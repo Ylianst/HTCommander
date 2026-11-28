@@ -38,14 +38,16 @@ abstract class FirmwareRadio {
 /// Dart port of the `benlink` reference `firmware_updater.py`. The update is
 /// split into two phases separated by a radio reboot:
 ///
-/// **Phase 1 — [transfer]:** `VM_CONNECT → UPDATE_SYNC_REQ → UPDATE_START_REQ →
+/// **Phase 1 — [transfer]:** `VM_CONNECT → REGISTER_BT_NOTIFICATION →
+/// UPDATE_SYNC_REQ → UPDATE_START_REQ →
 /// UPDATE_DATA_START_REQ → [device-driven chunk loop] →
 /// UPDATE_IS_VALIDATION_DONE_REQ → UPDATE_TRANSFER_COMPLETE_RES`. The radio then
 /// reboots and the Bluetooth connection drops.
 ///
-/// **Phase 2 — [confirm]** (after reconnect): `VM_CONNECT → UPDATE_SYNC_REQ →
+/// **Phase 2 — [confirm]** (after reconnect): `VM_CONNECT →
+/// REGISTER_BT_NOTIFICATION → UPDATE_SYNC_REQ →
 /// UPDATE_START_REQ (GOTO_NEXT_STATE) → UPDATE_IN_PROGRESS_RES →
-/// UPDATE_COMPLETE_IND → VM_DISCONNECT`.
+/// UPDATE_COMPLETE_IND → CANCEL_BT_NOTIFICATION → VM_DISCONNECT`.
 class FirmwareUpdater {
   final FirmwareRadio radio;
   final FirmwareBundle bundle;
@@ -90,7 +92,10 @@ class FirmwareUpdater {
       }
 
       // Phase 1b: data transfer (device-driven chunking).
-      radio.sendVmCommand(RadioExtendedCommand.vmControl, VmControl.dataStartReq());
+      radio.sendVmCommand(
+        RadioExtendedCommand.vmControl,
+        VmControl.dataStartReq(),
+      );
 
       int offset = 0;
       while (offset < total) {
@@ -121,15 +126,7 @@ class FirmwareUpdater {
       }
 
       // Phase 1c: validation & transfer-complete.
-      radio.sendVmCommand(
-        RadioExtendedCommand.vmControl,
-        VmControl.isValidationDoneReq(),
-      );
-      await _waitVmu(
-        inbox,
-        VmuPacketType.updateTransferCompleteInd,
-        _validationTimeout,
-      );
+      await _validate(inbox);
 
       // Tell the radio the transfer is complete and to commit into the trial
       // image — it will now reboot. The action byte MUST be 0x00 (commit);
@@ -151,7 +148,10 @@ class FirmwareUpdater {
   /// Call on a radio that has been reconnected post-reboot. The radio expects
   /// `UPDATE_START_CFM` to return `GOTO_NEXT_STATE`, indicating it is ready to
   /// finalise the update.
-  static Future<void> confirm(FirmwareRadio radio, FirmwareBundle bundle) async {
+  static Future<void> confirm(
+    FirmwareRadio radio,
+    FirmwareBundle bundle,
+  ) async {
     final updater = FirmwareUpdater(radio, bundle);
     final inbox = _VmEventInbox(radio.vmEvents);
 
@@ -197,6 +197,7 @@ class FirmwareUpdater {
         _completeTimeout,
       );
 
+      await updater._setVmuNotifications(inbox, enabled: false);
       radio.sendVmCommand(RadioExtendedCommand.vmDisconnect);
     } finally {
       inbox.dispose();
@@ -218,10 +219,79 @@ class FirmwareUpdater {
         'VM_CONNECT rejected (status ${event.replyStatus})',
       );
     }
+    await _setVmuNotifications(inbox, enabled: true);
+  }
+
+  Future<void> _setVmuNotifications(
+    _VmEventInbox inbox, {
+    required bool enabled,
+  }) async {
+    final cmd = enabled
+        ? RadioExtendedCommand.registerBtNotification
+        : RadioExtendedCommand.cancelBtNotification;
+    final future = inbox.take(
+      (e) => e.reply == cmd,
+      _vmReplyTimeout,
+      '${cmd.name} reply',
+    );
+    radio.sendVmCommand(cmd, Uint8List.fromList([BtEventType.vmuPacket]));
+    final event = await future;
+    if (event.replyStatus != 0) {
+      throw FirmwareUpdateException(
+        '${cmd.name} rejected (status ${event.replyStatus})',
+      );
+    }
+  }
+
+  Future<void> _validate(_VmEventInbox inbox) async {
+    final elapsed = Stopwatch()..start();
+    const description = 'VMU updateTransferCompleteInd';
+    while (true) {
+      final remaining = _validationTimeout - elapsed.elapsed;
+      if (remaining <= Duration.zero) {
+        throw const FirmwareUpdateException(
+          'Timed out (120s) waiting for $description',
+        );
+      }
+      final future = _waitVmuFuture(
+        inbox,
+        VmuPacketType.updateTransferCompleteInd,
+        remaining,
+        alternativeType: VmuPacketType.updateIsValidationDoneCfm,
+      );
+      radio.sendVmCommand(
+        RadioExtendedCommand.vmControl,
+        VmControl.isValidationDoneReq(),
+      );
+      final vmu = await future;
+      if (vmu.type == VmuPacketType.updateTransferCompleteInd) return;
+
+      if (vmu.body.length == 1) {
+        throw const FirmwareUpdateException(
+          'UPDATE_IS_VALIDATION_DONE_CFM has a truncated delay',
+        );
+      }
+      // Empty confirmations request an immediate retry; otherwise the delay
+      // is an unsigned big-endian 16-bit millisecond count.
+      final delay = vmu.body.isEmpty
+          ? Duration.zero
+          : Duration(milliseconds: (vmu.body[0] << 8) | vmu.body[1]);
+      final budget = _validationTimeout - elapsed.elapsed;
+      if (budget <= Duration.zero) {
+        throw const FirmwareUpdateException(
+          'Timed out (120s) waiting for $description',
+        );
+      }
+      await Future<void>.delayed(delay < budget ? delay : budget);
+    }
   }
 
   Future<VmuPacket> _sync(_VmEventInbox inbox) async {
-    final future = _waitVmuFuture(inbox, VmuPacketType.updateSyncCfm, _vmuTimeout);
+    final future = _waitVmuFuture(
+      inbox,
+      VmuPacketType.updateSyncCfm,
+      _vmuTimeout,
+    );
     radio.sendVmCommand(
       RadioExtendedCommand.vmControl,
       VmControl.syncReq(bundle.md5Tail),
@@ -230,7 +300,11 @@ class FirmwareUpdater {
   }
 
   Future<UpdateStartCfmCode> _start(_VmEventInbox inbox) async {
-    final future = _waitVmuFuture(inbox, VmuPacketType.updateStartCfm, _vmuTimeout);
+    final future = _waitVmuFuture(
+      inbox,
+      VmuPacketType.updateStartCfm,
+      _vmuTimeout,
+    );
     radio.sendVmCommand(RadioExtendedCommand.vmControl, VmControl.startReq());
     final vmu = await future;
     return vmu.startCfmCode;
@@ -257,17 +331,21 @@ class FirmwareUpdater {
   Future<VmuPacket> _waitVmuFuture(
     _VmEventInbox inbox,
     VmuPacketType type,
-    Duration timeout,
-  ) async {
+    Duration timeout, {
+    VmuPacketType? alternativeType,
+  }) async {
     final event = await inbox.take(
       (e) =>
           e.vmu != null &&
-          (e.vmu!.type == type || e.vmu!.type == VmuPacketType.updateError),
+          (e.vmu!.type == type ||
+              e.vmu!.type == alternativeType ||
+              e.vmu!.type == VmuPacketType.updateError),
       timeout,
       'VMU ${type.name}',
     );
     final vmu = event.vmu!;
-    if (vmu.type == VmuPacketType.updateError && type != VmuPacketType.updateError) {
+    if (vmu.type == VmuPacketType.updateError &&
+        type != VmuPacketType.updateError) {
       throw FirmwareUpdateException(
         'Radio reported UPDATE_ERROR: ${vmu.error.name}',
       );

@@ -157,6 +157,8 @@ sequenceDiagram
     participant Radio
     App->>Radio: VM_CONNECT
     Radio-->>App: (reply: SUCCESS)
+    App->>Radio: REGISTER_BT_NOTIFICATION (VMU_PACKET = 0x12)
+    Radio-->>App: (reply: SUCCESS)
     App->>Radio: UPDATE_SYNC_REQ (md5_tail)
     Radio-->>App: UPDATE_SYNC_CFM (state, md5_tail)
     App->>Radio: UPDATE_START_REQ
@@ -175,7 +177,10 @@ sequenceDiagram
 Step by step:
 
 1. **`VM_CONNECT`** — open a VM update session on the command channel. Wait for
-   the `is_reply=True` acknowledgement.
+   the `is_reply=True` acknowledgement, then register for VMU events with
+   **`REGISTER_BT_NOTIFICATION (0x12)`** and check its acknowledgement before
+   syncing. Without registration, radios such as the VR-N76 acknowledge the
+   VM commands but never deliver the required VMU notifications.
 
 2. **`UPDATE_SYNC_REQ` → `UPDATE_SYNC_CFM`** — the app sends the 4-byte
    `md5_tail`. The radio replies with its current `update_state` and echoes the
@@ -218,6 +223,11 @@ Step by step:
    every byte is delivered, the app asks the radio to validate. The radio checks
    the image (CRC/MD5) and, when it passes, sends `UPDATE_TRANSFER_COMPLETE_IND`.
    Validation can take a while, so this step gets a generous timeout.
+   Some firmware first returns `UPDATE_IS_VALIDATION_DONE_CFM` (`0x17`):
+   repeat the request immediately for an empty body, or after the unsigned
+   big-endian 16-bit delay in milliseconds. The entire validation step,
+   including retries and delays, remains bounded by 120 seconds; only
+   `UPDATE_TRANSFER_COMPLETE_IND` permits committing the transfer.
 
 7. **`UPDATE_TRANSFER_COMPLETE_RES (action = 0x00)`** — the app confirms. This
    is the trigger: the radio **reboots** into the newly-staged trial image, and
@@ -251,12 +261,16 @@ sequenceDiagram
     Note over Radio: Fresh connection after reboot
     App->>Radio: VM_CONNECT
     Radio-->>App: (reply: SUCCESS)
+    App->>Radio: REGISTER_BT_NOTIFICATION (VMU_PACKET = 0x12)
+    Radio-->>App: (reply: SUCCESS)
     App->>Radio: UPDATE_SYNC_REQ (md5_tail)
     Radio-->>App: UPDATE_SYNC_CFM (update_state = IN_PROGRESS = 3)
     App->>Radio: UPDATE_START_REQ
     Radio-->>App: UPDATE_START_CFM (code = OK)
     App->>Radio: UPDATE_IN_PROGRESS_RES (action=0x00)
     Radio-->>App: UPDATE_COMPLETE_IND
+    App->>Radio: CANCEL_BT_NOTIFICATION (VMU_PACKET = 0x12)
+    Radio-->>App: (reply: SUCCESS)
     App->>Radio: VM_DISCONNECT
 ```
 

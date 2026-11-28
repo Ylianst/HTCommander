@@ -13,6 +13,7 @@ btsnoop log in `src/tools/btsnoop_decoder/btsnoop_hci_firmware_upgrade.log`
 
   Phase 1 (transfer):
     VM_CONNECT              -> reply(success)
+    REGISTER_BT_NOTIFICATION(0x12) -> reply(success)
     UPDATE_SYNC_REQ         -> reply(success), UPDATE_SYNC_CFM(update_state=0)
     UPDATE_START_REQ        -> reply(success), UPDATE_START_CFM(code=OK)
     UPDATE_START_DATA_REQ   -> reply(success), UPDATE_DATA_BYTES_REQ(n)
@@ -22,9 +23,11 @@ btsnoop log in `src/tools/btsnoop_decoder/btsnoop_hci_firmware_upgrade.log`
 
   Phase 2 (confirm, on the post-reboot connection):
     VM_CONNECT              -> reply(success)
+    REGISTER_BT_NOTIFICATION(0x12) -> reply(success)
     UPDATE_SYNC_REQ         -> reply(success), UPDATE_SYNC_CFM(update_state=3)
     UPDATE_START_REQ        -> reply(success), UPDATE_START_CFM(code=OK)
     UPDATE_IN_PROGRESS_RES  -> reply(success), UPDATE_COMPLETE_IND
+    CANCEL_BT_NOTIFICATION(0x12) -> reply(success)
     VM_DISCONNECT           -> reply(success)
 */
 
@@ -35,6 +38,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/radio/firmware_updater.dart';
 import 'package:htcommander/radio/firmware_vm_protocol.dart';
 import 'package:htcommander/radio/gaia_protocol.dart';
+import 'package:htcommander/radio/radio.dart';
+import 'package:htcommander/radio/radio_transport.dart';
 import 'package:htcommander/radio/utils.dart';
 import 'package:htcommander/services/firmware_service.dart';
 
@@ -51,6 +56,11 @@ class SimulatedUvProRadio implements FirmwareRadio {
     this.phase2StartCfmCode = UpdateStartCfmCode.ok,
     this.injectErrorAfterBytes,
     this.rebooted = false,
+    this.requiresNotificationRegistration = false,
+    this.notificationReplyStatus = 0,
+    this.validationCfmBodies = const [],
+    this.validationError = false,
+    this.validationSilent = false,
   });
 
   /// Total size of the firmware image the radio expects to receive.
@@ -66,6 +76,14 @@ class SimulatedUvProRadio implements FirmwareRadio {
   /// When set, the radio answers with `UPDATE_ERROR` once it has received at
   /// least this many firmware bytes (used to exercise the abort path).
   final int? injectErrorAfterBytes;
+
+  final bool requiresNotificationRegistration;
+  final int notificationReplyStatus;
+  final List<List<int>> validationCfmBodies;
+  final bool validationError;
+  final bool validationSilent;
+  bool notificationsRegistered = false;
+  int validationRequests = 0;
 
   final StreamController<RadioVmEvent> _controller =
       StreamController<RadioVmEvent>.broadcast();
@@ -98,6 +116,24 @@ class SimulatedUvProRadio implements FirmwareRadio {
       case RadioExtendedCommand.vmDisconnect:
         commandLog.add('VM_DISCONNECT');
         _emitReply(cmd);
+        break;
+      case RadioExtendedCommand.registerBtNotification:
+      case RadioExtendedCommand.cancelBtNotification:
+        if (body == null ||
+            body.length != 1 ||
+            body[0] != BtEventType.vmuPacket) {
+          throw StateError('Expected notification type 0x12');
+        }
+        commandLog.add(
+          cmd == RadioExtendedCommand.registerBtNotification
+              ? 'REGISTER_BT_NOTIFICATION'
+              : 'CANCEL_BT_NOTIFICATION',
+        );
+        if (notificationReplyStatus == 0) {
+          notificationsRegistered =
+              cmd == RadioExtendedCommand.registerBtNotification;
+        }
+        _controller.add(RadioVmEvent.replyTo(cmd, notificationReplyStatus));
         break;
       case RadioExtendedCommand.vmControl:
         _handleVmControl(body ?? Uint8List(0));
@@ -144,18 +180,36 @@ class SimulatedUvProRadio implements FirmwareRadio {
         if (isFinal) sawFinalChunk = true;
         if (injectErrorAfterBytes != null &&
             received >= injectErrorAfterBytes!) {
-          _emitVmu(VmuPacketType.updateError, [0x00, UpdateError.batteryLow.value]);
+          _emitVmu(VmuPacketType.updateError, [
+            0x00,
+            UpdateError.batteryLow.value,
+          ]);
           break;
         }
         if (received < firmwareSize) _requestNextChunk();
         break;
       case VmControlType.updateIsValidationDoneReq:
         commandLog.add('UPDATE_IS_VALIDATION_DONE_REQ');
-        _emitVmu(VmuPacketType.updateTransferCompleteInd, const []);
+        validationRequests++;
+        if (validationSilent) break;
+        if (validationError) {
+          _emitVmu(VmuPacketType.updateError, [
+            0,
+            UpdateError.batteryLow.value,
+          ]);
+        } else if (validationRequests <= validationCfmBodies.length) {
+          _emitVmu(
+            VmuPacketType.updateIsValidationDoneCfm,
+            validationCfmBodies[validationRequests - 1],
+          );
+        } else {
+          _emitVmu(VmuPacketType.updateTransferCompleteInd, const []);
+        }
         break;
       case VmControlType.updateTransferCompleteRes:
         commandLog.add('UPDATE_TRANSFER_COMPLETE_RES');
         rebooted = true; // the radio reboots into the trial image
+        notificationsRegistered = false;
         break;
       case VmControlType.updateInProgressRes:
         commandLog.add('UPDATE_IN_PROGRESS_RES');
@@ -190,6 +244,7 @@ class SimulatedUvProRadio implements FirmwareRadio {
   /// same parser the radio uses, so the event surfaced to the updater is
   /// byte-for-byte what a physical radio would produce.
   void _emitVmu(VmuPacketType type, List<int> body) {
+    if (requiresNotificationRegistration && !notificationsRegistered) return;
     final payload = Uint8List(4 + body.length);
     payload[0] = BtEventType.vmuPacket;
     payload[1] = type.value & 0xFF;
@@ -211,8 +266,201 @@ Uint8List _fakeFirmware(int size) {
   return data;
 }
 
+class _FirmwareParserTransport extends MockRadioTransport {
+  @override
+  Future<void> disconnect() async {}
+}
+
 void main() {
+  test(
+    'radio parser forwards notification replies and captured VMU packets',
+    () async {
+      final transport = _FirmwareParserTransport();
+      final radio = Radio(deviceId: 9700, macAddress: 'test');
+      await radio.connect(transport);
+      final events = <RadioVmEvent>[];
+      final subscription = radio.vmEvents.listen(events.add);
+      addTearDown(() async {
+        await subscription.cancel();
+        radio.dispose();
+        await transport.dispose();
+      });
+
+      for (final frame in [
+        'FF010002000AC0010012',
+        'FF010002000AC0010112',
+        'FF010002000AC0020012',
+        'FF010001000A400112', // Not a reply.
+        'FF01000A000A40031214000600B244834A03',
+      ]) {
+        transport.simulateReceive(RadioUtils.hexStringToByteArray(frame)!);
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      expect(events, hasLength(4));
+      expect(events[0].reply, RadioExtendedCommand.registerBtNotification);
+      expect(events[0].replyStatus, 0);
+      expect(events[1].reply, RadioExtendedCommand.registerBtNotification);
+      expect(events[1].replyStatus, 1);
+      expect(events[2].reply, RadioExtendedCommand.cancelBtNotification);
+      expect(events[2].replyStatus, 0);
+      expect(events[3].vmu!.type, VmuPacketType.updateSyncCfm);
+      expect(events[3].vmu!.body, [0, 0xB2, 0x44, 0x83, 0x4A, 3]);
+    },
+  );
+
   group('Firmware update simulation (UV-Pro)', () {
+    testWidgets(
+      'registers VMU notifications in both phases and cancels at end',
+      (tester) async {
+        final bundle = FirmwareBundle(_fakeFirmware(2048));
+        final radio = SimulatedUvProRadio(
+          firmwareSize: bundle.size,
+          requiresNotificationRegistration: true,
+        );
+        addTearDown(radio.dispose);
+
+        final transfer = expectLater(
+          FirmwareUpdater(radio, bundle).transfer(),
+          completes,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 30));
+        await transfer;
+        expect(radio.notificationsRegistered, isFalse);
+
+        final confirm = expectLater(
+          FirmwareUpdater.confirm(radio, bundle),
+          completes,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 30));
+        await confirm;
+        expect(radio.receivedFirmware, equals(bundle.data));
+        expect(radio.updateCompleted, isTrue);
+        expect(radio.notificationsRegistered, isFalse);
+        expect(radio.commandLog, [
+          'VM_CONNECT',
+          'REGISTER_BT_NOTIFICATION',
+          'UPDATE_SYNC_REQ',
+          'UPDATE_START_REQ',
+          'UPDATE_START_DATA_REQ',
+          'UPDATE_IS_VALIDATION_DONE_REQ',
+          'UPDATE_TRANSFER_COMPLETE_RES',
+          'VM_CONNECT',
+          'REGISTER_BT_NOTIFICATION',
+          'UPDATE_SYNC_REQ',
+          'UPDATE_START_REQ',
+          'UPDATE_IN_PROGRESS_RES',
+          'CANCEL_BT_NOTIFICATION',
+          'VM_DISCONNECT',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'repeats validation requests after the big-endian millisecond delay',
+      (tester) async {
+        final bundle = FirmwareBundle(_fakeFirmware(1024));
+        final radio = SimulatedUvProRadio(
+          firmwareSize: bundle.size,
+          validationCfmBodies: const [
+            [0x01, 0x2C],
+            [],
+            [0, 0],
+          ],
+        );
+        addTearDown(radio.dispose);
+        final transfer = expectLater(
+          FirmwareUpdater(radio, bundle).transfer(),
+          completes,
+        );
+
+        await tester.pump();
+        expect(radio.rebooted, isFalse);
+        expect(radio.validationRequests, 1);
+        await tester.pump(const Duration(milliseconds: 299));
+        expect(radio.validationRequests, 1);
+        await tester.pump(const Duration(milliseconds: 1));
+        await tester.pump();
+        await transfer;
+        expect(radio.validationRequests, 4);
+        expect(radio.receivedFirmware, equals(bundle.data));
+        expect(radio.rebooted, isTrue);
+      },
+    );
+
+    test('rejected notification registration fails before sync', () async {
+      final bundle = FirmwareBundle(_fakeFirmware(1024));
+      final radio = SimulatedUvProRadio(
+        firmwareSize: bundle.size,
+        notificationReplyStatus: 1,
+      );
+      addTearDown(radio.dispose);
+      await expectLater(
+        FirmwareUpdater(radio, bundle).transfer(),
+        throwsA(
+          isA<FirmwareUpdateException>().having(
+            (e) => e.message,
+            'message',
+            contains('registerBtNotification rejected'),
+          ),
+        ),
+      );
+      expect(radio.commandLog, isNot(contains('UPDATE_SYNC_REQ')));
+      expect(radio.abortRequested, isTrue);
+    });
+
+    test(
+      'validation errors and truncated delays abort without committing',
+      () async {
+        final bundle = FirmwareBundle(_fakeFirmware(1024));
+        for (final radio in [
+          SimulatedUvProRadio(firmwareSize: bundle.size, validationError: true),
+          SimulatedUvProRadio(
+            firmwareSize: bundle.size,
+            validationCfmBodies: const [
+              [1],
+            ],
+          ),
+        ]) {
+          addTearDown(radio.dispose);
+          await expectLater(
+            FirmwareUpdater(radio, bundle).transfer(),
+            throwsA(isA<FirmwareUpdateException>()),
+          );
+          expect(radio.abortRequested, isTrue);
+          expect(radio.rebooted, isFalse);
+        }
+      },
+    );
+
+    testWidgets('silent validation times out and aborts without committing', (
+      tester,
+    ) async {
+      final bundle = FirmwareBundle(_fakeFirmware(1024));
+      final radio = SimulatedUvProRadio(
+        firmwareSize: bundle.size,
+        validationSilent: true,
+      );
+      addTearDown(radio.dispose);
+      final transfer = expectLater(
+        FirmwareUpdater(radio, bundle).transfer(),
+        throwsA(
+          isA<FirmwareUpdateException>().having(
+            (e) => e.message,
+            'message',
+            contains('Timed out'),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 120));
+      await transfer;
+      expect(radio.abortRequested, isTrue);
+      expect(radio.rebooted, isFalse);
+    });
+
     test('Phase 1 transfers the whole image and reboots the radio', () async {
       final bundle = FirmwareBundle(_fakeFirmware(9000));
       final radio = SimulatedUvProRadio(
@@ -230,10 +478,16 @@ void main() {
         equals(bundle.data),
         reason: 'the radio must receive the full image byte-for-byte',
       );
-      expect(radio.sawFinalChunk, isTrue,
-          reason: 'the last chunk must carry the is_final flag');
-      expect(radio.rebooted, isTrue,
-          reason: 'transfer must end with UPDATE_TRANSFER_COMPLETE_RES');
+      expect(
+        radio.sawFinalChunk,
+        isTrue,
+        reason: 'the last chunk must carry the is_final flag',
+      );
+      expect(
+        radio.rebooted,
+        isTrue,
+        reason: 'transfer must end with UPDATE_TRANSFER_COMPLETE_RES',
+      );
       // The sync must carry the last 4 bytes of the image MD5.
       expect(radio.lastMd5Tail, equals(bundle.md5Tail));
     });
@@ -310,8 +564,11 @@ void main() {
         FirmwareUpdater(radio, bundle).transfer(),
         throwsA(isA<FirmwareUpdateException>()),
       );
-      expect(radio.abortRequested, isTrue,
-          reason: 'the updater must send UPDATE_ABORT_REQ on error');
+      expect(
+        radio.abortRequested,
+        isTrue,
+        reason: 'the updater must send UPDATE_ABORT_REQ on error',
+      );
       expect(radio.rebooted, isFalse);
     });
 

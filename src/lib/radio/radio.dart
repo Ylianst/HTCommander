@@ -3181,7 +3181,8 @@ class Radio implements FirmwareRadio {
   /// Sends a GAIA extended command (command group [RadioCommandGroup.extended]).
   ///
   /// Used by the firmware-update (VM) protocol to send `VM_CONNECT`,
-  /// `VM_CONTROL` and `VM_DISCONNECT`. The command is wrapped in GAIA serial
+  /// `VM_CONTROL`, `VM_DISCONNECT` and BT notification registration/cancellation.
+  /// The command is wrapped in GAIA serial
   /// framing for Bluetooth Classic transports (the only transports firmware
   /// update supports).
   @override
@@ -4216,7 +4217,7 @@ class Radio implements FirmwareRadio {
 
   /// Handles an incoming extended-group command. Only the firmware-update VM
   /// protocol uses this group: `BT_EVENT_NOTIFICATION` carries VMU packets and
-  /// `VM_CONNECT`/`VM_CONTROL`/`VM_DISCONNECT` are acknowledged with a status
+  /// VM commands and BT notification registration/cancellation have a status
   /// byte. Parsed events are forwarded to [vmEvents].
   void _handleExtendedCommand(Uint8List cmd, Uint8List payload, bool isReply) {
     final cmdValue = RadioUtils.getShort(cmd, 2) & 0x7FFF;
@@ -4239,6 +4240,8 @@ class Radio implements FirmwareRadio {
       case RadioExtendedCommand.vmConnect:
       case RadioExtendedCommand.vmDisconnect:
       case RadioExtendedCommand.vmControl:
+      case RadioExtendedCommand.registerBtNotification:
+      case RadioExtendedCommand.cancelBtNotification:
         if (isReply) {
           final status = payload.isNotEmpty ? payload[0] : 0;
           _vmEventController.add(RadioVmEvent.replyTo(extCmd, status));

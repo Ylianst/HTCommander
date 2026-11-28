@@ -228,7 +228,8 @@ class RadioVmEvent {
   final VmuPacket? vmu;
 
   /// Non-null for replies to VM extended commands
-  /// (`VM_CONNECT` / `VM_CONTROL` / `VM_DISCONNECT`).
+  /// (`VM_CONNECT` / `VM_CONTROL` / `VM_DISCONNECT` and BT notification
+  /// registration/cancellation).
   final RadioExtendedCommand? reply;
 
   /// Reply status byte (0 = success); meaningful only when [reply] is set.
