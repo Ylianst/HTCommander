@@ -863,8 +863,13 @@ codec fixtures; real-peer captures remain necessary.
 
 ### Current implementation
 
-The native application now has **Transfer File...** in the Comms menu. Choose
-a file and the destination's exact callsign/SSID, then press **Transmit**.
+The native application now has **Send File...** alongside **Send Image...** and
+**Send Audio...** in the Comms menu. Choose
+a file of at most 64 KiB (65,536 bytes) before compression and the destination's
+exact callsign/SSID, then press **Transmit**. The destination can be selected
+from generic stations in Contacts using the callsign field's dropdown arrow,
+or typed into the same field; typed callsigns are
+capitalized and a missing SSID dash is added automatically.
 One outgoing chat card represents the queued offer and subsequent transfer.
 Incoming named-recipient and `ALL` offers are handled independently of the
 selected tab and appear as cards with **Accept / Reject**. Accepted transfers
@@ -891,8 +896,12 @@ Live radio interruption can resume within two minutes when the same radio,
 region, channel and frequencies are available again.
 
 Initial scope is **one-to-one sending** and reception of named or `ALL` files
-over hardware or software AFSK 1200. Broadcast sending, other modem encodings,
-and browser-based transfer controls are not enabled. Offers heard on the
+over hardware AFSK 1200 or software AFSK 1200, PSK 2400, DART, and XARA.
+The dialog identifies the protocol as PACSAT over AX.25. XARA uses its
+unconnected AX.25/KISS broadcasts, not a connected XARA stream. Both stations
+must use compatible modem settings; software modems require the radio's audio
+channel and transmit on VFO A. Replies keep the offer's modem encoding.
+Broadcast sending and browser-based transfer controls are not enabled. Offers heard on the
 APRS channel can be displayed, but transmission/acceptance on that channel is
 blocked; move both stations to their agreed packet channel and re-offer.
 The new UI strings use the localization catalog and are translated into all

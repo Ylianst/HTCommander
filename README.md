@@ -63,6 +63,27 @@ Handi-Talky Commander has a lot of features. There are the features available on
   for acknowledged, red for rejected or failed, orange for paused, and gray for
   stopped. Text labels, per-part delivery details, and retry/stop controls remain
   available.
+  In the WLNK-0 conversation (also displayed as WLNK), incoming `Login [734]:`
+  challenges offer **Prepare login response**. Using the locally saved Winlink
+  password, this prepares the [APRSLink six-character response](https://winlink.org/APRSLink):
+  three requested password characters plus three cryptographically random
+  decoys, all shuffled with secure randomness. Clicking the link immediately
+  replaces the outgoing draft without a dialog. Review it and press Send;
+  nothing is sent automatically. APRSLink still discloses part of
+  the password over unencrypted APRS, and callsigns can be spoofed. Only respond
+  to a login you initiated. Hosted-browser users must prepare it in the host
+  app, where the password remains private.
+  The round **APRSLink commands** button beside the WLNK-0 avatar prepares
+  drafts for listing pending mail (`L`), reading a message from the latest list
+  (`R1` to `R5`), finding three nearby gateways (`G3`), listing email aliases
+  (`AL`), help (`H`), service information (`I`), and logout (`BYE`).
+  Existing drafts require confirmation before replacement. Sending remains
+  manual. APRSLink requires a Winlink account and a previously sent position
+  beacon; multi-line email composition uses WLNK-1 and is not included here.
+  OTA position-report prompts also offer **Send Beacon** when the software
+  beacon is in manual or periodic mode (not Off). It triggers the same
+  one-time software beacon as **Send Beacon Now** in the APRS header, using
+  the existing beacon configuration and routing.
 - [BSS support](https://ylianst.github.io/HTCommanderSite/features/bss.html). Support for the propriatary short message binary protocol from Baofeng / BTech.
 - [APRS map](https://ylianst.github.io/HTCommanderSite/features/map.html). With Open Street Map support, you can see all the APRS stations at a glance.
   Settings > Map also offers an optional custom raster XYZ tile source. Enable

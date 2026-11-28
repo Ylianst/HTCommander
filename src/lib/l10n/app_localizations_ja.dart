@@ -9,6 +9,51 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'ビーコンを送信';
+
+  @override
+  String get aprsWinlinkCommands => 'APRSLinkコマンド';
+
+  @override
+  String get aprsWinlinkListMail => '未読メール一覧';
+
+  @override
+  String get aprsWinlinkReadMail => 'メールを読む';
+
+  @override
+  String get aprsWinlinkGateways => '近くのゲートウェイを3件検索';
+
+  @override
+  String get aprsWinlinkAliases => 'メール別名一覧';
+
+  @override
+  String get aprsWinlinkHelp => 'ヘルプ';
+
+  @override
+  String get aprsWinlinkInfo => 'サービス情報';
+
+  @override
+  String get aprsWinlinkLogoff => 'ログアウト';
+
+  @override
+  String get aprsWinlinkMessageNumber => '最新のL一覧のメッセージ番号';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      '現在の下書きが置き換わります。コマンドを確認してから送信を押してください。自動送信はしません。';
+
+  @override
+  String get aprsWinlinkPrepareResponse => 'ログイン応答を準備';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'まず設定でWinlinkパスワードを設定してください。ホスト型ブラウザーではホストアプリで応答を準備してください。ホストのパスワードはブラウザーには共有されません。';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      '保存済みのWinlinkパスワードがこの要求には短すぎるか、指定された文字をAPRSで送信できません。設定でパスワードを確認してください。';
+
+  @override
   String get otaCommands => 'OTAコマンド';
 
   @override
@@ -251,7 +296,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'まず相手局と専用のパケット周波数を取り決めてください。共有APRSチャネルでファイルを転送しないでください。免許で許可された内容のみ送信してください。送信データ本体の上限：1,474,560バイト。効果がある場合はgzipを使用します。';
+      'AX.25上のPACSATを使用します。まず相手局と専用のパケット周波数を取り決めてください。共有APRSチャネルでファイルを転送しないでください。ファイルサイズの上限：64 KiB。';
 
   @override
   String get fileTransferQueued => '送信待ち';
@@ -311,7 +356,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge => '圧縮前のファイルが50 MBを超えています';
+  String get fileTransferTooLarge => 'ファイルが64 KiBを超えています';
 
   @override
   String get fileTransferUnconfirmed => 'キュー登録の確認がありません。再送信する前にチャットを確認してください。';

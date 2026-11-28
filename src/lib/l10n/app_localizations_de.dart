@@ -9,6 +9,52 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'Bake senden';
+
+  @override
+  String get aprsWinlinkCommands => 'APRSLink-Befehle';
+
+  @override
+  String get aprsWinlinkListMail => 'Ausstehende Nachrichten auflisten';
+
+  @override
+  String get aprsWinlinkReadMail => 'Nachricht lesen';
+
+  @override
+  String get aprsWinlinkGateways => '3 nahe Gateways finden';
+
+  @override
+  String get aprsWinlinkAliases => 'E-Mail-Aliase auflisten';
+
+  @override
+  String get aprsWinlinkHelp => 'Hilfe';
+
+  @override
+  String get aprsWinlinkInfo => 'Dienstinformationen';
+
+  @override
+  String get aprsWinlinkLogoff => 'Abmelden';
+
+  @override
+  String get aprsWinlinkMessageNumber =>
+      'Nachrichtennummer aus der letzten L-Liste';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      'Ihr aktueller Entwurf wird ersetzt. Prüfen Sie den Befehl und drücken Sie dann Senden; nichts wird automatisch gesendet.';
+
+  @override
+  String get aprsWinlinkPrepareResponse => 'Login-Antwort vorbereiten';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'Legen Sie zuerst Ihr Winlink-Passwort in den Einstellungen fest. Bereiten Sie die Antwort im gehosteten Browser stattdessen in der Host-App vor; deren Passwort wird nie mit dem Browser geteilt.';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      'Das gespeicherte Winlink-Passwort ist für diese Abfrage zu kurz oder enthält ein angefordertes Zeichen, das nicht per APRS gesendet werden kann. Prüfen Sie Ihr Passwort in den Einstellungen.';
+
+  @override
   String get otaCommands => 'OTA-Befehle';
 
   @override
@@ -261,7 +307,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'Vereinbaren Sie zuerst eine separate Packet-Frequenz mit der anderen Station. Übertragen Sie keine Dateien auf dem gemeinsamen APRS-Kanal. Senden Sie nur Inhalte, die Ihre Lizenz erlaubt. Maximale übertragene Nutzdaten: 1.474.560 Bytes; gzip wird verwendet, wenn es vorteilhaft ist.';
+      'Verwendet PACSAT über AX.25. Vereinbaren Sie zuerst eine separate Packet-Frequenz mit der anderen Station. Übertragen Sie keine Dateien auf dem gemeinsamen APRS-Kanal. Maximale Dateigröße: 64 KiB.';
 
   @override
   String get fileTransferQueued => 'In Warteschlange';
@@ -322,8 +368,7 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge =>
-      'Datei überschreitet 50 MB vor der Komprimierung';
+  String get fileTransferTooLarge => 'Datei überschreitet 64 KiB';
 
   @override
   String get fileTransferUnconfirmed =>

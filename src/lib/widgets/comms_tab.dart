@@ -3270,7 +3270,7 @@ class _CommsTabState extends State<CommsTab>
             ),
           ),
         ],
-        const PopupMenuDivider(height: 8),
+        if (!_audioChannelSupported) const PopupMenuDivider(height: 8),
         PopupMenuItem<String>(
           value: 'transferFile',
           height: menuItemHeight,
@@ -3283,6 +3283,7 @@ class _CommsTabState extends State<CommsTab>
             ],
           ),
         ),
+        const PopupMenuDivider(height: 8),
         if (_isPhysicalRadioSelected)
           PopupMenuItem<String>(
             value: 'audioRelay',

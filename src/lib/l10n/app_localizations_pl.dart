@@ -9,6 +9,51 @@ class AppLocalizationsPl extends AppLocalizations {
   AppLocalizationsPl([String locale = 'pl']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'Wyślij beacon';
+
+  @override
+  String get aprsWinlinkCommands => 'Polecenia APRSLink';
+
+  @override
+  String get aprsWinlinkListMail => 'Lista oczekujących wiadomości';
+
+  @override
+  String get aprsWinlinkReadMail => 'Czytaj wiadomość';
+
+  @override
+  String get aprsWinlinkGateways => 'Znajdź 3 pobliskie bramy';
+
+  @override
+  String get aprsWinlinkAliases => 'Lista aliasów email';
+
+  @override
+  String get aprsWinlinkHelp => 'Pomoc';
+
+  @override
+  String get aprsWinlinkInfo => 'Informacje o usłudze';
+
+  @override
+  String get aprsWinlinkLogoff => 'Wyloguj';
+
+  @override
+  String get aprsWinlinkMessageNumber => 'Numer wiadomości z ostatniej listy L';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      'Bieżący szkic zostanie zastąpiony. Sprawdź polecenie, a następnie naciśnij Wyślij; nic nie jest wysyłane automatycznie.';
+
+  @override
+  String get aprsWinlinkPrepareResponse => 'Przygotuj odpowiedź logowania';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'Najpierw ustaw hasło Winlink w Ustawieniach. W przeglądarce hostowanej przygotuj odpowiedź w aplikacji hosta; jej hasło nigdy nie jest udostępniane przeglądarce.';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      'Zapisane hasło Winlink jest za krótkie dla tego wyzwania lub zawiera żądany znak, którego nie można wysłać przez APRS. Sprawdź hasło w Ustawieniach.';
+
+  @override
   String get otaCommands => 'Polecenia OTA';
 
   @override
@@ -256,7 +301,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'Najpierw uzgodnij z drugą stacją osobną częstotliwość dla transmisji pakietowej. Nie przesyłaj plików na wspólnym kanale APRS. Nadawaj tylko treści dozwolone przez Twoją licencję. Maksymalny rozmiar nadawanych danych: 1 474 560 bajtów; gzip jest używany, gdy daje korzyści.';
+      'Używa PACSAT przez AX.25. Najpierw uzgodnij z drugą stacją osobną częstotliwość dla transmisji pakietowej. Nie przesyłaj plików na wspólnym kanale APRS. Maksymalny rozmiar pliku: 64 KiB.';
 
   @override
   String get fileTransferQueued => 'W kolejce';
@@ -317,7 +362,7 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge => 'Plik przekracza 50 MB przed kompresją';
+  String get fileTransferTooLarge => 'Plik przekracza 64 KiB';
 
   @override
   String get fileTransferUnconfirmed =>

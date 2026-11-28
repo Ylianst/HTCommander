@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/file_transfer/file_transfer_engine.dart';
 import 'package:htcommander/file_transfer/pacsat.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
+import 'package:htcommander/models/station_info.dart';
 import 'package:htcommander/handlers/file_transfer_handler.dart';
 import 'package:htcommander/radio/ax25_address.dart';
 import 'package:htcommander/radio/ax25_packet.dart';
@@ -473,7 +474,21 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Transfer File...'));
+      expect(find.text('Transfer File...'), findsNothing);
+      final menuEntries = tester
+          .widgetList<PopupMenuEntry>(
+            find.byWidgetPredicate((widget) => widget is PopupMenuEntry),
+          )
+          .map((entry) => entry is PopupMenuItem<String> ? entry.value : null)
+          .toList();
+      final sendImageIndex = menuEntries.indexOf('sendImage');
+      expect(sendImageIndex, isNonNegative);
+      expect(menuEntries.sublist(sendImageIndex, sendImageIndex + 3), [
+        'sendImage',
+        'sendAudio',
+        'transferFile',
+      ]);
+      await tester.tap(find.text('Send File...'));
       await tester.pumpAndSettle();
       expect(find.byType(FileTransferDialog), findsOneWidget);
       expect(find.text('Choose file'), findsOneWidget);
@@ -499,6 +514,157 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('Send File formats callsigns and selects only generic contacts', (
+    tester,
+  ) async {
+    DataBroker.reset();
+    final bus = DataBrokerClient();
+    addTearDown(() {
+      bus.dispose();
+      DataBroker.reset();
+    });
+    bus.dispatch(
+      deviceId: 0,
+      name: 'Stations',
+      data: [
+        StationInfo(callsign: 'K1ABC-7', name: 'Alice').toJson(),
+        StationInfo(callsign: 'W1XYZ', name: 'Bob').toJson(),
+        StationInfo(
+          callsign: 'N1APRS',
+          name: 'APRS contact',
+          stationType: StationType.aprs,
+        ).toJson(),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const FileTransferDialog(deviceId: 100),
+      ),
+    );
+    await tester.enterText(find.byType(TextFormField), 'kk7vzt7');
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField)).controller!.text,
+      'KK7VZT-7',
+    );
+    expect(find.byType(TextFormField), findsOneWidget);
+    expect(find.byType(DropdownButtonFormField<StationInfo>), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(TextFormField),
+        matching: find.byType(PopupMenuButton<StationInfo>),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byIcon(Icons.arrow_drop_down));
+    await tester.pumpAndSettle();
+    expect(find.text('K1ABC-7 (Alice)'), findsWidgets);
+    expect(find.text('W1XYZ (Bob)'), findsWidgets);
+    expect(find.text('N1APRS (APRS contact)'), findsNothing);
+    await tester.tap(find.text('K1ABC-7 (Alice)').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField)).controller!.text,
+      'K1ABC-7',
+    );
+    await tester.enterText(find.byType(TextFormField), 'kk7vzt7');
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField)).controller!.text,
+      'KK7VZT-7',
+    );
+    expect(
+      find.textContaining('Only transmit content permitted by your license'),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Send File enforces the 64 KiB limit at selection and send', (
+    tester,
+  ) async {
+    DataBroker.reset();
+    final bus = DataBrokerClient();
+    const pickerChannel = MethodChannel(
+      'miguelruivo.flutter.plugins.filepicker',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var size = 65537;
+    var bytes = Uint8List(65537);
+    messenger.setMockMethodCallHandler(pickerChannel, (call) async {
+      expect(call.method, 'any');
+      return [
+        {'name': 'test.bin', 'size': size, 'bytes': bytes},
+      ];
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(pickerChannel, null);
+      bus.dispose();
+      DataBroker.reset();
+    });
+    final commands = <Map>[];
+    bus.subscribe(
+      deviceId: 1,
+      name: 'FileTransferSend',
+      callback: (_, _, data) => commands.add(data as Map),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const FileTransferDialog(deviceId: 100),
+      ),
+    );
+    expect(
+      tester
+          .widget<PopupMenuButton<StationInfo>>(
+            find.byType(PopupMenuButton<StationInfo>),
+          )
+          .enabled,
+      isFalse,
+    );
+    await tester.enterText(find.byType(TextFormField), 'kk7vzt7');
+    await tester.tap(find.text('Choose file'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('File exceeds 64 KiB'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+
+    // The file may have grown since the picker measured its size.
+    size = 65536;
+    await tester.tap(find.text('Choose file'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.text('Transmit'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('File exceeds 64 KiB'), findsOneWidget);
+    expect(commands, isEmpty);
+
+    bytes = Uint8List(65536);
+    await tester.tap(find.text('Choose file'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transmit'));
+    await tester.pump();
+    expect(commands, hasLength(1));
+    expect(commands.single['destination'], 'KK7VZT-7');
+    expect(base64Decode(commands.single['data'] as String).length, 65536);
+    expect(
+      tester
+          .widget<PopupMenuButton<StationInfo>>(
+            find.byType(PopupMenuButton<StationInfo>),
+          )
+          .enabled,
+      isFalse,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
 
   group('native broker adapter', () {
     late Directory directory;
@@ -566,7 +732,11 @@ void main() {
       DataBroker.reset();
     });
 
-    void receive(AX25Packet packet, {bool historical = false}) {
+    void receive(
+      AX25Packet packet, {
+      bool historical = false,
+      FragmentEncodingType encoding = FragmentEncodingType.hardwareAfsk1200,
+    }) {
       final frame = TncDataFragment(
         finalFragment: true,
         fragmentId: 0,
@@ -574,116 +744,197 @@ void main() {
         channelId: 1,
         regionId: 0,
         incoming: true,
-        encoding: FragmentEncodingType.hardwareAfsk1200,
+        encoding: encoding,
         frameType: FragmentFrameType.ax25,
         historical: historical,
       );
       bus.dispatch(deviceId: 100, name: 'DataFrame', data: frame, store: false);
     }
 
-    test(
-      'outgoing card is durable before queue confirmation; radio receives binary PID',
-      () async {
-        Map? result;
-        final packets = <AX25Packet>[];
-        bus.subscribe(
-          deviceId: 1,
-          name: 'FileTransferCommandResult',
-          callback: (_, _, data) {
-            result = data as Map;
-          },
-        );
-        bus.subscribe(
-          deviceId: 100,
-          name: 'TransmitDataFrame',
-          callback: (_, _, data) {
-            final packet = (data as TransmitDataFrameData).packet!;
-            packets.add(packet);
-            bus.dispatch(
-              deviceId: 100,
-              name: 'FileTransmitResult',
-              data: {'tag': packet.tag, 'accepted': true},
-              store: false,
-            );
-          },
-        );
+    test('outgoing commands enforce 64 KiB before compression', () async {
+      Map? result;
+      bus.subscribe(
+        deviceId: 1,
+        name: 'FileTransferCommandResult',
+        callback: (_, _, data) => result = data as Map,
+      );
+      for (final size in [65537, 65536]) {
+        result = null;
         bus.dispatch(
           deviceId: 1,
           name: 'FileTransferSend',
           data: {
-            'requestId': 'test',
+            'requestId': 'limit-$size',
             'deviceId': 100,
-            'name': 'hi.txt',
+            'name': 'zeros.bin',
             'destination': 'K1ABC-7',
-            'data': base64Encode([1, 2, 3]),
+            'data': base64Encode(Uint8List(size)),
           },
           store: false,
         );
         for (var i = 0; i < 100 && result == null; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
-        expect(result?['accepted'], true);
-        final archive = File(
-          '${directory.path}${Platform.pathSeparator}file-transfers${Platform.pathSeparator}transfers.json',
-        );
-        final stored = jsonDecode(await archive.readAsString()) as List;
-        expect(stored.single['data'], isNotNull);
-        expect(
-          (DataBroker.getValueDynamic(1, 'FileTransfers') as List)
-              .single['outgoing'],
-          true,
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        expect(packets, isNotEmpty);
-        expect(packets.first.pid, 0xbd);
-        expect(packets.first.addresses.first.callSignWithId, 'QST-1');
-        expect(
-          PacsatPiece.decode(packets.first.data!, directory: true).offset,
-          0,
-        );
-      },
-    );
+        expect(result?['requestId'], 'limit-$size');
+        expect(result?['accepted'], size == 65536);
+        if (size == 65537) {
+          expect(result?['error'], contains('64 KiB'));
+          expect(DataBroker.getValueDynamic(1, 'FileTransfers'), isEmpty);
+        } else {
+          expect(
+            (DataBroker.getValueDynamic(1, 'FileTransfers') as List)
+                .single['originalSize'],
+            65536,
+          );
+        }
+      }
+    });
 
-    test(
-      'live offer appears without Comms UI, historical offer does not; accepted file is saved',
-      () async {
-        final whole = PacsatFile.create(
-          fileId: 52,
-          name: 'received.txt',
-          source: 'K1ABC-7',
-          destination: 'N0CALL-9',
-          content: Uint8List.fromList([7, 8, 9]),
-          time: epoch,
-        );
-        final file = PacsatFile.fromBytes(whole);
-        AX25Packet packet(PacsatPiece piece) => AX25Packet.uiBytes([
-          AX25Address.parse('QST-1')!,
-          AX25Address.parse('K1ABC-7')!,
-        ], piece.encode())..pid = piece.directory ? 0xbd : 0xbb;
-        final offered = packet(
-          PacsatPiece(
-            directory: true,
-            last: true,
+    for (final modem in {
+      'None': FragmentEncodingType.hardwareAfsk1200,
+      'AFSK1200': FragmentEncodingType.softwareAfsk1200,
+      'PSK2400': FragmentEncodingType.softwarePsk2400,
+      'DART': FragmentEncodingType.softwareDart,
+      'XARA': FragmentEncodingType.softwareXara,
+    }.entries) {
+      test(
+        '${modem.key}: outgoing card is durable and offer uses selected modem',
+        () async {
+          bus.dispatch(deviceId: 0, name: 'SoftwareModemMode', data: modem.key);
+          bus.dispatch(deviceId: 100, name: 'AudioState', data: true);
+          if (modem.value != FragmentEncodingType.hardwareAfsk1200) {
+            bus.dispatch(
+              deviceId: 100,
+              name: 'Settings',
+              data: {'channelA': 1, 'channelB': 2, 'doubleChannel': 1},
+            );
+            bus.dispatch(
+              deviceId: 100,
+              name: 'HtStatus',
+              data: {'currRegion': 0, 'doubleChannel': 1, 'rssi': 0},
+            );
+          }
+          Map? result;
+          final packets = <AX25Packet>[];
+          bus.subscribe(
+            deviceId: 1,
+            name: 'FileTransferCommandResult',
+            callback: (_, _, data) {
+              result = data as Map;
+            },
+          );
+          bus.subscribe(
+            deviceId: 100,
+            name: 'TransmitDataFrame',
+            callback: (_, _, data) {
+              final tx = data as TransmitDataFrameData;
+              expect(tx.encoding, modem.value);
+              expect(tx.channelId, 1);
+              final packet = tx.packet!;
+              packets.add(packet);
+              bus.dispatch(
+                deviceId: 100,
+                name: 'FileTransmitResult',
+                data: {'tag': packet.tag, 'accepted': true},
+                store: false,
+              );
+            },
+          );
+          bus.dispatch(
+            deviceId: 1,
+            name: 'FileTransferSend',
+            data: {
+              'requestId': 'test',
+              'deviceId': 100,
+              'name': 'hi.txt',
+              'destination': 'K1ABC-7',
+              'data': base64Encode([1, 2, 3]),
+            },
+            store: false,
+          );
+          for (var i = 0; i < 100 && result == null; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect(result?['accepted'], true);
+          final archive = File(
+            '${directory.path}${Platform.pathSeparator}file-transfers${Platform.pathSeparator}transfers.json',
+          );
+          final stored = jsonDecode(await archive.readAsString()) as List;
+          expect(stored.single['data'], isNotNull);
+          expect((stored.single['link'] as Map)['encoding'], modem.value.name);
+          expect(
+            (DataBroker.getValueDynamic(1, 'FileTransfers') as List)
+                .single['outgoing'],
+            true,
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          expect(packets, isNotEmpty);
+          expect(packets.first.pid, 0xbd);
+          expect(packets.first.addresses.first.callSignWithId, 'QST-1');
+          expect(
+            PacsatPiece.decode(packets.first.data!, directory: true).offset,
+            0,
+          );
+        },
+      );
+
+      test(
+        '${modem.key}: live offer, binary data and completion reply use same modem',
+        () async {
+          bus.dispatch(deviceId: 0, name: 'SoftwareModemMode', data: modem.key);
+          bus.dispatch(deviceId: 100, name: 'AudioState', data: true);
+          final replies = <TransmitDataFrameData>[];
+          bus.subscribe(
+            deviceId: 100,
+            name: 'TransmitDataFrame',
+            callback: (_, _, data) {
+              final tx = data as TransmitDataFrameData;
+              replies.add(tx);
+              bus.dispatch(
+                deviceId: 100,
+                name: 'FileTransmitResult',
+                data: {'tag': tx.packet!.tag, 'accepted': true},
+                store: false,
+              );
+            },
+          );
+          final whole = PacsatFile.create(
             fileId: 52,
-            offset: 0,
-            bytes: file.header,
-          ),
-        );
-        receive(offered, historical: true);
-        expect(DataBroker.getValueDynamic(1, 'FileTransfers'), isEmpty);
-        receive(offered);
-        final row =
-            (DataBroker.getValueDynamic(1, 'FileTransfers') as List).single
-                as Map;
-        expect(row['state'], 'offering');
-        bus.dispatch(
-          deviceId: 1,
-          name: 'FileTransferAction',
-          data: {'id': row['id'], 'action': 'accept'},
-          store: false,
-        );
-        receive(
-          packet(
+            name: 'received.txt',
+            source: 'K1ABC-7',
+            destination: 'N0CALL-9',
+            content: Uint8List.fromList([7, 8, 9]),
+            time: epoch,
+          );
+          final file = PacsatFile.fromBytes(whole);
+          AX25Packet packet(PacsatPiece piece) => AX25Packet.uiBytes([
+            AX25Address.parse('QST-1')!,
+            AX25Address.parse('K1ABC-7')!,
+          ], piece.encode())..pid = piece.directory ? 0xbd : 0xbb;
+          final offered = packet(
+            PacsatPiece(
+              directory: true,
+              last: true,
+              fileId: 52,
+              offset: 0,
+              bytes: file.header,
+            ),
+          );
+          receive(offered, historical: true, encoding: modem.value);
+          expect(DataBroker.getValueDynamic(1, 'FileTransfers'), isEmpty);
+          receive(offered, encoding: modem.value);
+          final row =
+              (DataBroker.getValueDynamic(1, 'FileTransfers') as List).single
+                  as Map;
+          expect(row['state'], 'offering');
+          expect((row['link'] as Map)['encoding'], modem.value.name);
+          bus.dispatch(
+            deviceId: 1,
+            name: 'FileTransferAction',
+            data: {'id': row['id'], 'action': 'accept'},
+            store: false,
+          );
+          final bodyPacket = packet(
             PacsatPiece(
               directory: false,
               last: true,
@@ -691,30 +942,90 @@ void main() {
               offset: file.header.length,
               bytes: Uint8List.fromList([7, 8, 9]),
             ),
-          ),
-        );
-        Map? complete;
-        for (var i = 0; i < 100; i++) {
-          complete =
-              (DataBroker.getValueDynamic(1, 'FileTransfers') as List).single
-                  as Map;
-          if (complete['state'] == 'completed') break;
-          await Future<void>.delayed(const Duration(milliseconds: 20));
+          );
+          receive(
+            bodyPacket,
+            encoding: modem.value == FragmentEncodingType.softwareDart
+                ? FragmentEncodingType.softwareXara
+                : FragmentEncodingType.softwareDart,
+          );
+          expect(
+            (DataBroker.getValueDynamic(1, 'FileTransfers') as List)
+                .single['state'],
+            'receiving',
+          );
+          receive(bodyPacket, encoding: modem.value);
+          Map? complete;
+          for (var i = 0; i < 100; i++) {
+            complete =
+                (DataBroker.getValueDynamic(1, 'FileTransfers') as List).single
+                    as Map;
+            if (complete['state'] == 'completed') break;
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect(complete?['state'], 'completed');
+          expect(await File(complete!['savedPath'] as String).readAsBytes(), [
+            7,
+            8,
+            9,
+          ]);
+          expect(await handler.flush(), true);
+          for (var i = 0; i < 150 && replies.isEmpty; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect(replies, isNotEmpty);
+          expect(replies.first.encoding, modem.value);
+          expect(replies.first.packet!.pid, 0xbb);
+          expect(
+            replies.first.packet!.addresses.first.callSignWithId,
+            'K1ABC-7',
+          );
+          final completion = PacsatRequest.decode(replies.first.packet!.data!);
+          expect(completion.command, 2);
+          expect(completion.holes, isEmpty);
+          final archive = File(
+            '${directory.path}${Platform.pathSeparator}file-transfers${Platform.pathSeparator}transfers.json',
+          );
+          expect(
+            (jsonDecode(await archive.readAsString()) as List).single['state'],
+            'completed',
+          );
+        },
+      );
+    }
+
+    test(
+      'software file sending requires audio instead of falling back to packet',
+      () async {
+        for (final mode in ['DART', 'XARA']) {
+          bus.dispatch(deviceId: 0, name: 'SoftwareModemMode', data: mode);
+          Map? result;
+          final listener = DataBrokerClient();
+          listener.subscribe(
+            deviceId: 1,
+            name: 'FileTransferCommandResult',
+            callback: (_, _, data) => result = data as Map,
+          );
+          try {
+            bus.dispatch(
+              deviceId: 1,
+              name: 'FileTransferSend',
+              data: {
+                'requestId': mode,
+                'deviceId': 100,
+                'name': 'hi.txt',
+                'destination': 'K1ABC-7',
+                'data': base64Encode([1, 2, 3]),
+              },
+              store: false,
+            );
+            expect(result?['accepted'], false);
+            expect(result?['error'], contains('Enable the audio channel'));
+            expect(DataBroker.getValueDynamic(1, 'FileTransfers'), isEmpty);
+          } finally {
+            listener.dispose();
+          }
         }
-        expect(complete?['state'], 'completed');
-        expect(await File(complete!['savedPath'] as String).readAsBytes(), [
-          7,
-          8,
-          9,
-        ]);
-        expect(await handler.flush(), true);
-        final archive = File(
-          '${directory.path}${Platform.pathSeparator}file-transfers${Platform.pathSeparator}transfers.json',
-        );
-        expect(
-          (jsonDecode(await archive.readAsString()) as List).single['state'],
-          'completed',
-        );
       },
     );
   });

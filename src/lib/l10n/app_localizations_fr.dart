@@ -9,6 +9,52 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'Envoyer une balise';
+
+  @override
+  String get aprsWinlinkCommands => 'Commandes APRSLink';
+
+  @override
+  String get aprsWinlinkListMail => 'Lister les messages en attente';
+
+  @override
+  String get aprsWinlinkReadMail => 'Lire un message';
+
+  @override
+  String get aprsWinlinkGateways => 'Trouver 3 passerelles proches';
+
+  @override
+  String get aprsWinlinkAliases => 'Lister les alias de courriel';
+
+  @override
+  String get aprsWinlinkHelp => 'Aide';
+
+  @override
+  String get aprsWinlinkInfo => 'Informations du service';
+
+  @override
+  String get aprsWinlinkLogoff => 'Se déconnecter';
+
+  @override
+  String get aprsWinlinkMessageNumber =>
+      'Numéro du message dans la dernière liste L';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      'Cela remplace votre brouillon actuel. Vérifiez la commande, puis appuyez sur Envoyer ; rien n\'est envoyé automatiquement.';
+
+  @override
+  String get aprsWinlinkPrepareResponse => 'Préparer la réponse de connexion';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'Définissez d\'abord votre mot de passe Winlink dans les paramètres. Dans le navigateur hébergé, préparez cette réponse dans l\'application hôte ; son mot de passe n\'est jamais partagé avec le navigateur.';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      'Le mot de passe Winlink enregistré est trop court pour ce défi ou contient un caractère demandé qui ne peut pas être envoyé par APRS. Vérifiez votre mot de passe dans les paramètres.';
+
+  @override
   String get otaCommands => 'Commandes OTA';
 
   @override
@@ -259,7 +305,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'Convenez d\'abord d\'une fréquence dédiée aux paquets avec l\'autre station. Ne transférez pas de fichiers sur le canal APRS partagé. N\'émettez que du contenu autorisé par votre licence. Corps transmis maximal : 1 474 560 octets ; gzip est utilisé si cela est avantageux.';
+      'Utilise PACSAT sur AX.25. Convenez d\'abord d\'une fréquence dédiée aux paquets avec l\'autre station. Ne transférez pas de fichiers sur le canal APRS partagé. Taille maximale du fichier : 64 Kio.';
 
   @override
   String get fileTransferQueued => 'En file d\'attente';
@@ -320,8 +366,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge =>
-      'Le fichier dépasse 50 Mo avant compression';
+  String get fileTransferTooLarge => 'Le fichier dépasse 64 Kio';
 
   @override
   String get fileTransferUnconfirmed =>

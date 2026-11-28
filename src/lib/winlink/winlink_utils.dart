@@ -20,6 +20,42 @@ import '../radio/utils.dart';
 class WinlinkSecurity {
   WinlinkSecurity._();
 
+  static final _aprsLogin = RegExp(r'^Login \[([1-9]{3})\]:$');
+
+  static String? aprsLoginChallenge(String message) =>
+      _aprsLogin.firstMatch(message.trim())?.group(1);
+
+  /// APRSLink uses 1-based password positions, not the B2F MD5 response.
+  /// https://winlink.org/APRSLink
+  static String aprsLoginResponse(String challenge, String password) {
+    if (!RegExp(r'^[1-9]{3}$').hasMatch(challenge)) {
+      throw const FormatException('Invalid APRSLink challenge');
+    }
+    final characters = <String>[];
+    for (final digit in challenge.codeUnits) {
+      final position = digit - 0x31;
+      if (position >= password.length) {
+        throw const FormatException(
+          'Password is too short for APRSLink challenge',
+        );
+      }
+      final character = password.codeUnitAt(position);
+      // Non-space printable ASCII, excluding APRS's reserved { | } ~.
+      if (character < 0x21 || character > 0x7a) {
+        throw const FormatException(
+          'Password character cannot be sent via APRS',
+        );
+      }
+      characters.add(String.fromCharCode(character));
+    }
+    final random = Random.secure();
+    for (var i = 0; i < 3; i++) {
+      characters.add(String.fromCharCode(0x21 + random.nextInt(90)));
+    }
+    characters.shuffle(random);
+    return characters.join();
+  }
+
   static final Uint8List _winlinkSecureSalt = Uint8List.fromList(const [
     77,
     197,

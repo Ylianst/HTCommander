@@ -9,6 +9,52 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'Send Beacon';
+
+  @override
+  String get aprsWinlinkCommands => 'APRSLink commands';
+
+  @override
+  String get aprsWinlinkListMail => 'List pending mail';
+
+  @override
+  String get aprsWinlinkReadMail => 'Read mail';
+
+  @override
+  String get aprsWinlinkGateways => 'Find 3 nearby gateways';
+
+  @override
+  String get aprsWinlinkAliases => 'List email aliases';
+
+  @override
+  String get aprsWinlinkHelp => 'Help';
+
+  @override
+  String get aprsWinlinkInfo => 'Service information';
+
+  @override
+  String get aprsWinlinkLogoff => 'Log out';
+
+  @override
+  String get aprsWinlinkMessageNumber =>
+      'Message number from the latest L list';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      'This replaces your current draft. Review the command, then press Send; nothing is sent automatically.';
+
+  @override
+  String get aprsWinlinkPrepareResponse => 'Prepare login response';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'Set your Winlink password in Settings first. In the hosted browser, prepare this response in the host app; its password is never shared with the browser.';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      'The saved Winlink password is too short for this challenge or contains a requested character that cannot be sent via APRS. Check your password in Settings.';
+
+  @override
   String get otaCommands => 'OTA commands';
 
   @override
@@ -231,7 +277,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapWeatherRadarLegend => 'NEXRAD base reflectivity legend in dBZ';
 
   @override
-  String get commsTransferFile => 'Transfer File...';
+  String get commsTransferFile => 'Send File...';
 
   @override
   String get fileTransferChoose => 'Choose file';
@@ -256,7 +302,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'Agree a dedicated packet frequency with the other station first. Do not transfer files on the shared APRS channel. Only transmit content permitted by your license. Maximum transmitted body: 1,474,560 bytes; gzip is used when beneficial.';
+      'Uses PACSAT over AX.25. Agree a dedicated packet frequency with the other station first. Do not transfer files on the shared APRS channel. Maximum file size: 64 KiB.';
 
   @override
   String get fileTransferQueued => 'Queued';
@@ -317,7 +363,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge => 'File exceeds 50 MB before compression';
+  String get fileTransferTooLarge => 'File exceeds 64 KiB';
 
   @override
   String get fileTransferUnconfirmed =>

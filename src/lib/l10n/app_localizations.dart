@@ -112,6 +112,90 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @otaSendBeacon.
+  ///
+  /// In en, this message translates to:
+  /// **'Send Beacon'**
+  String get otaSendBeacon;
+
+  /// No description provided for @aprsWinlinkCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'APRSLink commands'**
+  String get aprsWinlinkCommands;
+
+  /// No description provided for @aprsWinlinkListMail.
+  ///
+  /// In en, this message translates to:
+  /// **'List pending mail'**
+  String get aprsWinlinkListMail;
+
+  /// No description provided for @aprsWinlinkReadMail.
+  ///
+  /// In en, this message translates to:
+  /// **'Read mail'**
+  String get aprsWinlinkReadMail;
+
+  /// No description provided for @aprsWinlinkGateways.
+  ///
+  /// In en, this message translates to:
+  /// **'Find 3 nearby gateways'**
+  String get aprsWinlinkGateways;
+
+  /// No description provided for @aprsWinlinkAliases.
+  ///
+  /// In en, this message translates to:
+  /// **'List email aliases'**
+  String get aprsWinlinkAliases;
+
+  /// No description provided for @aprsWinlinkHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get aprsWinlinkHelp;
+
+  /// No description provided for @aprsWinlinkInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Service information'**
+  String get aprsWinlinkInfo;
+
+  /// No description provided for @aprsWinlinkLogoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Log out'**
+  String get aprsWinlinkLogoff;
+
+  /// No description provided for @aprsWinlinkMessageNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Message number from the latest L list'**
+  String get aprsWinlinkMessageNumber;
+
+  /// No description provided for @aprsWinlinkReplaceDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'This replaces your current draft. Review the command, then press Send; nothing is sent automatically.'**
+  String get aprsWinlinkReplaceDraft;
+
+  /// No description provided for @aprsWinlinkPrepareResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare login response'**
+  String get aprsWinlinkPrepareResponse;
+
+  /// No description provided for @aprsWinlinkPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Set your Winlink password in Settings first. In the hosted browser, prepare this response in the host app; its password is never shared with the browser.'**
+  String get aprsWinlinkPasswordRequired;
+
+  /// No description provided for @aprsWinlinkInvalidPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved Winlink password is too short for this challenge or contains a requested character that cannot be sent via APRS. Check your password in Settings.'**
+  String get aprsWinlinkInvalidPassword;
+
   /// No description provided for @otaCommands.
   ///
   /// In en, this message translates to:
@@ -469,7 +553,7 @@ abstract class AppLocalizations {
   /// No description provided for @commsTransferFile.
   ///
   /// In en, this message translates to:
-  /// **'Transfer File...'**
+  /// **'Send File...'**
   String get commsTransferFile;
 
   /// No description provided for @fileTransferChoose.
@@ -517,7 +601,7 @@ abstract class AppLocalizations {
   /// No description provided for @fileTransferWarning.
   ///
   /// In en, this message translates to:
-  /// **'Agree a dedicated packet frequency with the other station first. Do not transfer files on the shared APRS channel. Only transmit content permitted by your license. Maximum transmitted body: 1,474,560 bytes; gzip is used when beneficial.'**
+  /// **'Uses PACSAT over AX.25. Agree a dedicated packet frequency with the other station first. Do not transfer files on the shared APRS channel. Maximum file size: 64 KiB.'**
   String get fileTransferWarning;
 
   /// No description provided for @fileTransferQueued.
@@ -625,7 +709,7 @@ abstract class AppLocalizations {
   /// No description provided for @fileTransferTooLarge.
   ///
   /// In en, this message translates to:
-  /// **'File exceeds 50 MB before compression'**
+  /// **'File exceeds 64 KiB'**
   String get fileTransferTooLarge;
 
   /// No description provided for @fileTransferUnconfirmed.

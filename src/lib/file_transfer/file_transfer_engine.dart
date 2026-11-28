@@ -25,7 +25,7 @@ class FileTransferLink {
     required this.channelId, required this.channel, required this.encoding,
     required this.rxFrequency, required this.txFrequency,
   });
-  String get key => '$radioMac:$regionId:$channelId:$rxFrequency:$txFrequency';
+  String get key => '$radioMac:$regionId:$channelId:$rxFrequency:$txFrequency:$encoding';
   Map<String, Object?> toJson() => {
     'deviceId':deviceId, 'radioMac':radioMac, 'regionId':regionId,
     'channelId':channelId, 'channel':channel, 'encoding':encoding,

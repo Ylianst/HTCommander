@@ -1128,6 +1128,62 @@ void main() {
     });
 
     testWidgets(
+      'position prompts send the same manual beacon only when software beacon is active',
+      (tester) async {
+        setting('CallSign', 'N0CALL');
+        setting('StationId', 7);
+        final beacons = <Object?>[];
+        final bus = DataBrokerClient();
+        addTearDown(bus.dispose);
+        bus.subscribe(
+          deviceId: 0,
+          name: 'SendSoftwareBeacon',
+          callback: (_, _, data) => beacons.add(data),
+        );
+        await tester.pumpWidget(app());
+        packet('OTA', 'Send a position report within 5 mins to chase W9KPK-7');
+        open('OTA');
+        await tester.pump();
+        expect(find.text('Beacon settings'), findsOneWidget);
+        expect(find.text('Send Beacon'), findsNothing);
+        final input = find.byType(TextField).last;
+        await tester.enterText(input, 'keep this draft');
+        for (final config in [
+          {'manual': true, 'intervalSeconds': 0},
+          {'manual': false, 'intervalSeconds': 300},
+        ]) {
+          setting('SoftwareBeaconConfig', config);
+          await tester.pump();
+          expect(find.text('Send Beacon'), findsOneWidget);
+          await tester.tap(find.text('Send Beacon'));
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(beacons.last, true);
+          expect(tester.widget<TextField>(input).controller!.text, 'keep this draft');
+          expect(find.byType(AlertDialog), findsNothing);
+        }
+        expect(beacons, [true, true]);
+        await tester.tap(find.byWidgetPredicate(
+          (widget) => widget is Tooltip &&
+              widget.message?.startsWith('Software beacon is active,') == true,
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Send Beacon Now'));
+        await tester.pumpAndSettle();
+        expect(beacons, [true, true, true]);
+        setting('SoftwareBeaconConfig', {'manual': false, 'intervalSeconds': 0});
+        await tester.pump();
+        expect(find.text('Send Beacon'), findsNothing);
+        setting('SoftwareBeaconConfig', {'manual': true, 'intervalSeconds': 0});
+        packet('W1AW', 'Send a position report within 5 mins to chase W9KPK-7');
+        open('W1AW');
+        await tester.pump();
+        expect(find.text('Send Beacon'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
       'decoded details and progress do not replace the raw messages',
       (tester) async {
         setting('CallSign', 'N0CALL');

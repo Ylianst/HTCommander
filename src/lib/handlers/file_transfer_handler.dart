@@ -16,6 +16,13 @@ import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 
 class FileTransferHandler {
+  static const _supportedEncodings = {
+    FragmentEncodingType.hardwareAfsk1200,
+    FragmentEncodingType.softwareAfsk1200,
+    FragmentEncodingType.softwarePsk2400,
+    FragmentEncodingType.softwareDart,
+    FragmentEncodingType.softwareXara,
+  };
   final DataBrokerClient _broker = DataBrokerClient();
   late final FileTransferEngine _engine;
   Directory? _directory;
@@ -157,10 +164,19 @@ class FileTransferHandler {
     final mode =
         (_broker.getValue<String>(0, 'SoftwareModemMode', 'None') ?? 'None')
             .toUpperCase();
-    final software = frame != null
-        ? frame.encoding == FragmentEncodingType.softwareAfsk1200
-        : mode == 'AFSK1200' &&
-              (_broker.getValue<bool>(id, 'AudioState', false) ?? false);
+    final encoding = frame?.encoding ?? switch (mode) {
+      'AFSK1200' => FragmentEncodingType.softwareAfsk1200,
+      'PSK2400' => FragmentEncodingType.softwarePsk2400,
+      'DART' => FragmentEncodingType.softwareDart,
+      'XARA' => FragmentEncodingType.softwareXara,
+      'NONE' || 'HARDWARE' || '' => FragmentEncodingType.hardwareAfsk1200,
+      _ => throw StateError('Unsupported file transfer modem: $mode'),
+    };
+    final software = encoding != FragmentEncodingType.hardwareAfsk1200;
+    if (frame == null && software &&
+        !(_broker.getValue<bool>(id, 'AudioState', false) ?? false)) {
+      throw StateError('Enable the audio channel to send files over $mode');
+    }
     final selected = software
         ? settings['channelA']
         : settings['doubleChannel'] != 0 && status['doubleChannel'] == 1
@@ -189,7 +205,7 @@ class FileTransferHandler {
       regionId: region,
       channelId: channelId,
       channel: channel['name'] as String? ?? '',
-      encoding: software ? 'softwareAfsk1200' : 'hardwareAfsk1200',
+      encoding: encoding.name,
       rxFrequency: channel['rxFreq'] as int,
       txFrequency: channel['txFreq'] as int,
     );
@@ -220,7 +236,10 @@ class FileTransferHandler {
             settings['channelB'] != link.channelId)) {
       return false;
     }
-    if (link.encoding == 'softwareAfsk1200' &&
+    if (!_supportedEncodings.any((encoding) => encoding.name == link.encoding)) {
+      return false;
+    }
+    if (link.encoding != 'hardwareAfsk1200' &&
         (settings['channelA'] != link.channelId ||
             !(_broker.getValue<bool>(id, 'AudioState', false) ?? false))) {
       return false;
@@ -284,10 +303,7 @@ class FileTransferHandler {
         data.historical ||
         data.encoding == FragmentEncodingType.loopback ||
         data.frameType == FragmentFrameType.xara ||
-        !const {
-          FragmentEncodingType.hardwareAfsk1200,
-          FragmentEncodingType.softwareAfsk1200,
-        }.contains(data.encoding)) {
+        !_supportedEncodings.contains(data.encoding)) {
       return;
     }
     final packet = AX25Packet.decode(data);
@@ -359,6 +375,9 @@ class FileTransferHandler {
         throw const FormatException('Choose a different station');
       }
       final content = base64Decode(data['data'] as String);
+      if (content.length > pacsatMaxSendOriginal) {
+        throw const FormatException('File exceeds 64 KiB');
+      }
       final now = DateTime.now();
       final random = Random.secure();
       var fileId = random.nextInt(0x100000000);

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 const pacsatMaxBody = 1474560;
 const pacsatMaxOriginal = 50000000;
+const pacsatMaxSendOriginal = 64 * 1024;
 const pacsatPieceSize = 245;
 
 int _read(List<int> bytes, int offset, int size) {

@@ -9,6 +9,50 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get otaSendBeacon => '发送信标';
+
+  @override
+  String get aprsWinlinkCommands => 'APRSLink命令';
+
+  @override
+  String get aprsWinlinkListMail => '列出待收邮件';
+
+  @override
+  String get aprsWinlinkReadMail => '阅读邮件';
+
+  @override
+  String get aprsWinlinkGateways => '查找附近的3个网关';
+
+  @override
+  String get aprsWinlinkAliases => '列出邮箱别名';
+
+  @override
+  String get aprsWinlinkHelp => '帮助';
+
+  @override
+  String get aprsWinlinkInfo => '服务信息';
+
+  @override
+  String get aprsWinlinkLogoff => '退出登录';
+
+  @override
+  String get aprsWinlinkMessageNumber => '最新L列表中的邮件编号';
+
+  @override
+  String get aprsWinlinkReplaceDraft => '这将替换当前草稿。请检查命令后再按发送；不会自动发送任何内容。';
+
+  @override
+  String get aprsWinlinkPrepareResponse => '准备登录响应';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      '请先在设置中配置Winlink密码。在托管浏览器中，请改用主机应用准备响应；主机密码永远不会与浏览器共享。';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      '已保存的Winlink密码对于此挑战过短，或指定的字符无法通过APRS发送。请在设置中检查密码。';
+
+  @override
   String get otaCommands => 'OTA命令';
 
   @override
@@ -247,7 +291,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      '请先与对方电台约定专用的分组通信频率。不要在共享APRS信道上传输文件。仅发送执照允许的内容。最大发送数据体：1,474,560字节；有利于减小体积时使用gzip。';
+      '使用AX.25上的PACSAT协议。请先与对方电台约定专用的分组通信频率。不要在共享APRS信道上传输文件。最大文件大小：64 KiB。';
 
   @override
   String get fileTransferQueued => '已排队';
@@ -307,7 +351,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge => '文件在压缩前超过50 MB';
+  String get fileTransferTooLarge => '文件超过64 KiB';
 
   @override
   String get fileTransferUnconfirmed => '未收到队列确认。再次发射前请检查聊天记录。';

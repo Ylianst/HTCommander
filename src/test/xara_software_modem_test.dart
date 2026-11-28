@@ -17,6 +17,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/file_transfer/pacsat.dart';
 import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/radio/software_modem.dart';
 import 'package:htcommander/radio/tnc_data_fragment.dart';
@@ -303,6 +304,39 @@ void main() {
           expect(frames.first.data, ui);
           expect(frames.first.encoding, FragmentEncodingType.softwareXara);
           expect(frames.first.radioDeviceId, radio);
+          final request = Uint8List.fromList([
+            ...ui.sublist(0, 14),
+            0x03,
+            0xbb,
+            ...PacsatRequest(2, 52).encode(),
+          ]);
+          expect(
+            modem.transmitPacket(
+              radio,
+              TncDataFragment(
+                finalFragment: true,
+                fragmentId: 0,
+                data: request,
+                channelId: 14,
+                regionId: 0,
+                channelName: 'Data',
+                encoding: FragmentEncodingType.softwareXara,
+                frameType: FragmentFrameType.ax25,
+              ),
+            ),
+            isTrue,
+          );
+          expect(
+            await waitFor(
+              () => peerEvents.any((event) => event['evt'] == 'kiss'),
+              const Duration(seconds: 20),
+            ),
+            isTrue,
+          );
+          expect(
+            peerEvents.firstWhere((event) => event['evt'] == 'kiss')['data'],
+            request,
+          );
         } finally {
           clock.cancel();
           peer.dispose();

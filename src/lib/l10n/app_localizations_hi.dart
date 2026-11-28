@@ -9,6 +9,51 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'बीकन भेजें';
+
+  @override
+  String get aprsWinlinkCommands => 'APRSLink कमांड';
+
+  @override
+  String get aprsWinlinkListMail => 'लंबित मेल की सूची';
+
+  @override
+  String get aprsWinlinkReadMail => 'मेल पढ़ें';
+
+  @override
+  String get aprsWinlinkGateways => 'पास के 3 गेटवे खोजें';
+
+  @override
+  String get aprsWinlinkAliases => 'ईमेल उपनामों की सूची';
+
+  @override
+  String get aprsWinlinkHelp => 'सहायता';
+
+  @override
+  String get aprsWinlinkInfo => 'सेवा की जानकारी';
+
+  @override
+  String get aprsWinlinkLogoff => 'लॉग आउट';
+
+  @override
+  String get aprsWinlinkMessageNumber => 'नवीनतम L सूची से संदेश संख्या';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      'यह वर्तमान ड्राफ्ट को बदल देगा। कमांड जांचें, फिर भेजें दबाएं; कुछ भी अपने आप नहीं भेजा जाता।';
+
+  @override
+  String get aprsWinlinkPrepareResponse => 'लॉगिन उत्तर तैयार करें';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'पहले सेटिंग्स में अपना Winlink पासवर्ड सेट करें। होस्ट किए गए ब्राउज़र में, उत्तर होस्ट ऐप में तैयार करें; उसका पासवर्ड ब्राउज़र से कभी साझा नहीं होता।';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      'सहेजा गया Winlink पासवर्ड इस चुनौती के लिए बहुत छोटा है या मांगा गया अक्षर APRS से नहीं भेजा जा सकता। सेटिंग्स में पासवर्ड जांचें।';
+
+  @override
   String get otaCommands => 'OTA कमांड';
 
   @override
@@ -256,7 +301,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'पहले दूसरे स्टेशन के साथ एक समर्पित पैकेट आवृत्ति तय करें। साझा APRS चैनल पर फ़ाइलें स्थानांतरित न करें। केवल अपने लाइसेंस द्वारा अनुमत सामग्री प्रसारित करें। अधिकतम प्रसारित डेटा: 1,474,560 बाइट; लाभ होने पर gzip का उपयोग किया जाता है।';
+      'AX.25 पर PACSAT का उपयोग करता है। पहले दूसरे स्टेशन के साथ एक समर्पित पैकेट आवृत्ति तय करें। साझा APRS चैनल पर फ़ाइलें स्थानांतरित न करें। अधिकतम फ़ाइल आकार: 64 KiB।';
 
   @override
   String get fileTransferQueued => 'कतार में';
@@ -317,7 +362,7 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge => 'संपीड़न से पहले फ़ाइल 50 MB से बड़ी है';
+  String get fileTransferTooLarge => 'फ़ाइल 64 KiB से बड़ी है';
 
   @override
   String get fileTransferUnconfirmed =>

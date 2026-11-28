@@ -9,6 +9,53 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'Enviar baliza';
+
+  @override
+  String get aprsWinlinkCommands => 'Comandos APRSLink';
+
+  @override
+  String get aprsWinlinkListMail => 'Listar correo pendiente';
+
+  @override
+  String get aprsWinlinkReadMail => 'Leer correo';
+
+  @override
+  String get aprsWinlinkGateways => 'Buscar 3 pasarelas cercanas';
+
+  @override
+  String get aprsWinlinkAliases => 'Listar alias de correo';
+
+  @override
+  String get aprsWinlinkHelp => 'Ayuda';
+
+  @override
+  String get aprsWinlinkInfo => 'Información del servicio';
+
+  @override
+  String get aprsWinlinkLogoff => 'Cerrar sesión';
+
+  @override
+  String get aprsWinlinkMessageNumber =>
+      'Número de mensaje de la última lista L';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      'Esto reemplaza el borrador actual. Revise el comando y pulse Enviar; nada se envía automáticamente.';
+
+  @override
+  String get aprsWinlinkPrepareResponse =>
+      'Preparar respuesta de inicio de sesión';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'Configure primero su contraseña de Winlink en Ajustes. En el navegador alojado, prepare esta respuesta en la aplicación anfitriona; su contraseña nunca se comparte con el navegador.';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      'La contraseña de Winlink guardada es demasiado corta para este desafío o contiene un carácter solicitado que no se puede enviar por APRS. Compruebe su contraseña en Ajustes.';
+
+  @override
   String get otaCommands => 'Comandos OTA';
 
   @override
@@ -258,7 +305,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'Acuerde primero una frecuencia dedicada a paquetes con la otra estación. No transfiera archivos por el canal APRS compartido. Transmita solo contenido permitido por su licencia. Cuerpo transmitido máximo: 1.474.560 bytes; se usa gzip cuando resulta beneficioso.';
+      'Usa PACSAT sobre AX.25. Acuerde primero una frecuencia dedicada a paquetes con la otra estación. No transfiera archivos por el canal APRS compartido. Tamaño máximo del archivo: 64 KiB.';
 
   @override
   String get fileTransferQueued => 'En cola';
@@ -319,8 +366,7 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge =>
-      'El archivo supera los 50 MB antes de comprimir';
+  String get fileTransferTooLarge => 'El archivo supera los 64 KiB';
 
   @override
   String get fileTransferUnconfirmed =>

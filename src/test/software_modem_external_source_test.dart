@@ -13,6 +13,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/file_transfer/pacsat.dart';
 import 'package:htcommander/echolink/pcm_resampler.dart';
 import 'package:htcommander/hamlib/audio_buffer.dart';
 import 'package:htcommander/hamlib/audio_config.dart';
@@ -20,6 +21,8 @@ import 'package:htcommander/hamlib/dart_modem.dart';
 import 'package:htcommander/hamlib/gen_tone.dart';
 import 'package:htcommander/hamlib/hdlc_send.dart';
 import 'package:htcommander/radio/radio_models.dart';
+import 'package:htcommander/radio/ax25_address.dart';
+import 'package:htcommander/radio/ax25_packet.dart';
 import 'package:htcommander/radio/software_modem.dart';
 import 'package:htcommander/radio/tnc_data_fragment.dart';
 import 'package:htcommander/services/data_broker.dart';
@@ -96,12 +99,33 @@ Uint8List _pcmToBytes(Int16List pcm) {
 }
 
 void main() {
-  for (final scenario in <({String name, String channel, int statusId, bool aprs})>[
-    (name: 'named data audio overrides cached APRS status', channel: 'House', statusId: 29, aprs: false),
-    (name: 'named APRS audio overrides cached data status', channel: 'APRS', statusId: 14, aprs: true),
-    (name: 'unnamed APRS audio falls back to channel id', channel: '', statusId: 29, aprs: true),
-    (name: 'unnamed data audio falls back to channel id', channel: '', statusId: 14, aprs: false),
-  ]) {
+  for (final scenario
+      in <({String name, String channel, int statusId, bool aprs})>[
+        (
+          name: 'named data audio overrides cached APRS status',
+          channel: 'House',
+          statusId: 29,
+          aprs: false,
+        ),
+        (
+          name: 'named APRS audio overrides cached data status',
+          channel: 'APRS',
+          statusId: 14,
+          aprs: true,
+        ),
+        (
+          name: 'unnamed APRS audio falls back to channel id',
+          channel: '',
+          statusId: 29,
+          aprs: true,
+        ),
+        (
+          name: 'unnamed data audio falls back to channel id',
+          channel: '',
+          statusId: 14,
+          aprs: false,
+        ),
+      ]) {
     test(scenario.name, () async {
       const deviceId = 110;
       final client = DataBrokerClient();
@@ -135,7 +159,9 @@ void main() {
       final frame = Uint8List.fromList(
         List<int>.generate(20, (i) => (i * 7 + 3) & 0xff),
       );
-      final pcm = scenario.aprs ? _encodeAfsk1200(frame) : _encodePsk2400(frame);
+      final pcm = scenario.aprs
+          ? _encodeAfsk1200(frame)
+          : _encodePsk2400(frame);
       try {
         if (scenario.channel.isEmpty) {
           client.dispatch(
@@ -179,52 +205,55 @@ void main() {
     });
   }
 
-  test('external AFSK source decodes and dispatches an attributed DataFrame',
-      () async {
-    final SoftwareModem modem = SoftwareModem();
-    modem.init();
+  test(
+    'external AFSK source decodes and dispatches an attributed DataFrame',
+    () async {
+      final SoftwareModem modem = SoftwareModem();
+      modem.init();
 
-    final DataBrokerClient client = DataBrokerClient();
-    final List<TncDataFragment> frames = <TncDataFragment>[];
-    client.subscribe(
-      deviceId: DataBroker.allDevices,
-      name: 'DataFrame',
-      callback: (int deviceId, String name, Object? data) {
-        if (data is TncDataFragment) frames.add(data);
-      },
-    );
+      final DataBrokerClient client = DataBrokerClient();
+      final List<TncDataFragment> frames = <TncDataFragment>[];
+      client.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: 'DataFrame',
+        callback: (int deviceId, String name, Object? data) {
+          if (data is TncDataFragment) frames.add(data);
+        },
+      );
 
-    // Arbitrary well-formed HDLC payload (the receiver validates the FCS only).
-    final Uint8List frame =
-        Uint8List.fromList(List<int>.generate(20, (int i) => (i * 7 + 3) & 0xff));
+      // Arbitrary well-formed HDLC payload (the receiver validates the FCS only).
+      final Uint8List frame = Uint8List.fromList(
+        List<int>.generate(20, (int i) => (i * 7 + 3) & 0xff),
+      );
 
-    modem.registerExternalSource(
-      sourceId: 300,
-      mode: SoftwareModemMode.afsk1200,
-      fecEnabled: false,
-      attributeDeviceId: 300,
-      channelName: 'TestRX',
-    );
+      modem.registerExternalSource(
+        sourceId: 300,
+        mode: SoftwareModemMode.afsk1200,
+        fecEnabled: false,
+        attributeDeviceId: 300,
+        channelName: 'TestRX',
+      );
 
-    modem.feedExternalSamples(300, _encodeAfsk1200(frame));
-    await modem.receiveIdle;
+      modem.feedExternalSamples(300, _encodeAfsk1200(frame));
+      await modem.receiveIdle;
 
-    expect(frames, isNotEmpty);
-    final TncDataFragment f = frames.first;
-    expect(f.data, equals(frame));
-    expect(f.radioDeviceId, 300);
-    expect(f.channelName, 'TestRX');
-    expect(f.incoming, isTrue);
+      expect(frames, isNotEmpty);
+      final TncDataFragment f = frames.first;
+      expect(f.data, equals(frame));
+      expect(f.radioDeviceId, 300);
+      expect(f.channelName, 'TestRX');
+      expect(f.incoming, isTrue);
 
-    // After unregistering, feeding more audio produces nothing.
-    modem.unregisterExternalSource(300);
-    frames.clear();
-    modem.feedExternalSamples(300, _encodeAfsk1200(frame));
-    expect(frames, isEmpty);
+      // After unregistering, feeding more audio produces nothing.
+      modem.unregisterExternalSource(300);
+      frames.clear();
+      modem.feedExternalSamples(300, _encodeAfsk1200(frame));
+      expect(frames, isEmpty);
 
-    client.dispose();
-    modem.dispose();
-  });
+      client.dispose();
+      modem.dispose();
+    },
+  );
 
   test('a paired source attributes frames to the radio device id', () async {
     final SoftwareModem modem = SoftwareModem();
@@ -240,8 +269,9 @@ void main() {
       },
     );
 
-    final Uint8List frame =
-        Uint8List.fromList(List<int>.generate(18, (int i) => (i * 5 + 1) & 0xff));
+    final Uint8List frame = Uint8List.fromList(
+      List<int>.generate(18, (int i) => (i * 5 + 1) & 0xff),
+    );
 
     // Paired: attributed to the radio's live device id, channel 'APRS'.
     modem.registerExternalSource(
@@ -266,78 +296,81 @@ void main() {
     modem.dispose();
   });
 
-  test('a followRadioChannel source stamps the paired radio\'s live channel',
-      () async {
-    final SoftwareModem modem = SoftwareModem();
-    modem.init();
+  test(
+    'a followRadioChannel source stamps the paired radio\'s live channel',
+    () async {
+      final SoftwareModem modem = SoftwareModem();
+      modem.init();
 
-    final DataBrokerClient client = DataBrokerClient();
+      final DataBrokerClient client = DataBrokerClient();
 
-    // Seed the paired radio (device 105): its channel list and the channel it
-    // is currently tuned to via HtStatus.
-    client.dispatch(
-      deviceId: 105,
-      name: 'Channels',
-      data: <Map<String, dynamic>>[
-        RadioChannelInfo(channelId: 0, name: 'Channel 0').toJson(),
-        RadioChannelInfo(channelId: 15, name: 'Repeater 15').toJson(),
-      ],
-      store: true,
-    );
-    client.dispatch(
-      deviceId: 105,
-      name: 'HtStatus',
-      data: <String, dynamic>{'currChId': 15, 'currRegion': 2},
-      store: true,
-    );
+      // Seed the paired radio (device 105): its channel list and the channel it
+      // is currently tuned to via HtStatus.
+      client.dispatch(
+        deviceId: 105,
+        name: 'Channels',
+        data: <Map<String, dynamic>>[
+          RadioChannelInfo(channelId: 0, name: 'Channel 0').toJson(),
+          RadioChannelInfo(channelId: 15, name: 'Repeater 15').toJson(),
+        ],
+        store: true,
+      );
+      client.dispatch(
+        deviceId: 105,
+        name: 'HtStatus',
+        data: <String, dynamic>{'currChId': 15, 'currRegion': 2},
+        store: true,
+      );
 
-    final List<TncDataFragment> frames = <TncDataFragment>[];
-    client.subscribe(
-      deviceId: DataBroker.allDevices,
-      name: 'DataFrame',
-      callback: (int deviceId, String name, Object? data) {
-        if (data is TncDataFragment) frames.add(data);
-      },
-    );
+      final List<TncDataFragment> frames = <TncDataFragment>[];
+      client.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: 'DataFrame',
+        callback: (int deviceId, String name, Object? data) {
+          if (data is TncDataFragment) frames.add(data);
+        },
+      );
 
-    final Uint8List frame =
-        Uint8List.fromList(List<int>.generate(18, (int i) => (i * 5 + 1) & 0xff));
+      final Uint8List frame = Uint8List.fromList(
+        List<int>.generate(18, (int i) => (i * 5 + 1) & 0xff),
+      );
 
-    modem.registerExternalSource(
-      sourceId: 305,
-      mode: SoftwareModemMode.afsk1200,
-      fecEnabled: false,
-      attributeDeviceId: 105,
-      channelName: '',
-      radioMac: '11:22:33:44:55:66',
-      followRadioChannel: true,
-    );
+      modem.registerExternalSource(
+        sourceId: 305,
+        mode: SoftwareModemMode.afsk1200,
+        fecEnabled: false,
+        attributeDeviceId: 105,
+        channelName: '',
+        radioMac: '11:22:33:44:55:66',
+        followRadioChannel: true,
+      );
 
-    modem.feedExternalSamples(305, _encodeAfsk1200(frame));
-    // Retune while decoding is still queued. Earlier audio must keep the old
-    // attribution, while later frames follow the newly selected channel.
-    client.dispatch(
-      deviceId: 105,
-      name: 'HtStatus',
-      data: <String, dynamic>{'currChId': 0, 'currRegion': 2},
-      store: true,
-    );
-    modem.feedExternalSamples(305, _encodeAfsk1200(frame));
-    await modem.receiveIdle;
-    expect(frames, isNotEmpty);
-    final TncDataFragment f = frames.first;
-    expect(f.data, equals(frame));
-    expect(f.radioDeviceId, 105);
-    expect(f.channelId, 15);
-    expect(f.regionId, 2);
-    expect(f.channelName, 'Repeater 15');
-    expect(f.radioMac, '11:22:33:44:55:66');
-    expect(frames.last.channelId, 0);
-    expect(frames.last.channelName, 'Channel 0');
+      modem.feedExternalSamples(305, _encodeAfsk1200(frame));
+      // Retune while decoding is still queued. Earlier audio must keep the old
+      // attribution, while later frames follow the newly selected channel.
+      client.dispatch(
+        deviceId: 105,
+        name: 'HtStatus',
+        data: <String, dynamic>{'currChId': 0, 'currRegion': 2},
+        store: true,
+      );
+      modem.feedExternalSamples(305, _encodeAfsk1200(frame));
+      await modem.receiveIdle;
+      expect(frames, isNotEmpty);
+      final TncDataFragment f = frames.first;
+      expect(f.data, equals(frame));
+      expect(f.radioDeviceId, 105);
+      expect(f.channelId, 15);
+      expect(f.regionId, 2);
+      expect(f.channelName, 'Repeater 15');
+      expect(f.radioMac, '11:22:33:44:55:66');
+      expect(frames.last.channelId, 0);
+      expect(frames.last.channelName, 'Channel 0');
 
-    client.dispose();
-    modem.dispose();
-  });
+      client.dispose();
+      modem.dispose();
+    },
+  );
 
   test('external AFSK source decodes at 48 kHz', () async {
     final SoftwareModem modem = SoftwareModem();
@@ -353,8 +386,9 @@ void main() {
       },
     );
 
-    final Uint8List frame =
-        Uint8List.fromList(List<int>.generate(20, (int i) => (i * 7 + 3) & 0xff));
+    final Uint8List frame = Uint8List.fromList(
+      List<int>.generate(20, (int i) => (i * 7 + 3) & 0xff),
+    );
 
     modem.registerExternalSource(
       sourceId: 300,
@@ -389,8 +423,9 @@ void main() {
       },
     );
 
-    final Uint8List frame =
-        Uint8List.fromList(List<int>.generate(20, (int i) => (i * 7 + 3) & 0xff));
+    final Uint8List frame = Uint8List.fromList(
+      List<int>.generate(20, (int i) => (i * 7 + 3) & 0xff),
+    );
 
     modem.registerExternalSource(
       sourceId: 302,
@@ -411,48 +446,58 @@ void main() {
     modem.dispose();
   });
 
-  test('external DART source at 48 kHz decodes a 32 kHz-native frame', () async {
-    final SoftwareModem modem = SoftwareModem();
-    modem.init();
+  test(
+    'external DART source at 48 kHz decodes a binary PACSAT request',
+    () async {
+      final SoftwareModem modem = SoftwareModem();
+      modem.init();
 
-    final DataBrokerClient client = DataBrokerClient();
-    final List<TncDataFragment> frames = <TncDataFragment>[];
-    client.subscribe(
-      deviceId: DataBroker.allDevices,
-      name: 'DataFrame',
-      callback: (int deviceId, String name, Object? data) {
-        if (data is TncDataFragment) frames.add(data);
-      },
-    );
+      final DataBrokerClient client = DataBrokerClient();
+      final List<TncDataFragment> frames = <TncDataFragment>[];
+      client.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: 'DataFrame',
+        callback: (int deviceId, String name, Object? data) {
+          if (data is TncDataFragment) frames.add(data);
+        },
+      );
 
-    final Uint8List payload =
-        Uint8List.fromList(List<int>.generate(20, (int i) => (i * 3 + 5) & 0xff));
+      final packet = AX25Packet.uiBytes([
+        AX25Address.parse('N0CALL-9')!,
+        AX25Address.parse('K1ABC-7')!,
+      ], PacsatRequest(2, 52).encode())..pid = 0xbb;
+      final payload = packet.toByteArray();
 
-    // DART's waveform is defined at 32k; upsample it to 48k to mimic a
-    // sound-card capture, which the 48k instance downsamples back before decode.
-    final Int16List pcm32 = DartModem().encode(
-      payload: payload,
-      mode: DartMode.mode0,
-    );
-    final Int16List pcm48 =
-        LinearResampler(inputRate: 32000, outputRate: 48000).process(pcm32);
+      // DART's waveform is defined at 32k; upsample it to 48k to mimic a
+      // sound-card capture, which the 48k instance downsamples back before decode.
+      final Int16List pcm32 = DartModem().encode(
+        payload: payload,
+        mode: DartMode.mode0,
+      );
+      final Int16List pcm48 = LinearResampler(
+        inputRate: 32000,
+        outputRate: 48000,
+      ).process(pcm32);
 
-    modem.registerExternalSource(
-      sourceId: 303,
-      mode: SoftwareModemMode.dart,
-      fecEnabled: false,
-      attributeDeviceId: 303,
-      channelName: 'TestDART',
-      sampleRate: 48000,
-    );
+      modem.registerExternalSource(
+        sourceId: 303,
+        mode: SoftwareModemMode.dart,
+        fecEnabled: false,
+        attributeDeviceId: 303,
+        channelName: 'TestDART',
+        sampleRate: 48000,
+      );
 
-    modem.feedExternalSamples(303, _pcmToBytes(pcm48));
-    await modem.receiveIdle;
+      modem.feedExternalSamples(303, _pcmToBytes(pcm48));
+      await modem.receiveIdle;
 
-    expect(frames, isNotEmpty);
-    expect(frames.first.data, equals(payload));
+      expect(frames, isNotEmpty);
+      expect(frames.first.data, equals(payload));
+      expect(frames.first.encoding, FragmentEncodingType.softwareDart);
+      expect(AX25Packet.decode(frames.first)!.pid, 0xbb);
 
-    client.dispose();
-    modem.dispose();
-  });
+      client.dispose();
+      modem.dispose();
+    },
+  );
 }

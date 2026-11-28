@@ -9,6 +9,52 @@ class AppLocalizationsIt extends AppLocalizations {
   AppLocalizationsIt([String locale = 'it']) : super(locale);
 
   @override
+  String get otaSendBeacon => 'Invia beacon';
+
+  @override
+  String get aprsWinlinkCommands => 'Comandi APRSLink';
+
+  @override
+  String get aprsWinlinkListMail => 'Elenca messaggi in attesa';
+
+  @override
+  String get aprsWinlinkReadMail => 'Leggi messaggio';
+
+  @override
+  String get aprsWinlinkGateways => 'Trova 3 gateway vicini';
+
+  @override
+  String get aprsWinlinkAliases => 'Elenca alias email';
+
+  @override
+  String get aprsWinlinkHelp => 'Aiuto';
+
+  @override
+  String get aprsWinlinkInfo => 'Informazioni sul servizio';
+
+  @override
+  String get aprsWinlinkLogoff => 'Disconnetti';
+
+  @override
+  String get aprsWinlinkMessageNumber =>
+      'Numero del messaggio dall\'ultimo elenco L';
+
+  @override
+  String get aprsWinlinkReplaceDraft =>
+      'La bozza attuale verrà sostituita. Controlla il comando, poi premi Invia; nulla viene inviato automaticamente.';
+
+  @override
+  String get aprsWinlinkPrepareResponse => 'Prepara risposta di accesso';
+
+  @override
+  String get aprsWinlinkPasswordRequired =>
+      'Imposta prima la password Winlink nelle Impostazioni. Nel browser ospitato, prepara la risposta nell\'app host; la sua password non viene mai condivisa con il browser.';
+
+  @override
+  String get aprsWinlinkInvalidPassword =>
+      'La password Winlink salvata è troppo corta per questa richiesta o contiene un carattere richiesto che non può essere inviato via APRS. Controlla la password nelle Impostazioni.';
+
+  @override
   String get otaCommands => 'Comandi OTA';
 
   @override
@@ -259,7 +305,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get fileTransferWarning =>
-      'Concorda prima una frequenza dedicata ai pacchetti con l\'altra stazione. Non trasferire file sul canale APRS condiviso. Trasmetti solo contenuti consentiti dalla tua licenza. Corpo trasmesso massimo: 1.474.560 byte; gzip viene usato quando conviene.';
+      'Usa PACSAT su AX.25. Concorda prima una frequenza dedicata ai pacchetti con l\'altra stazione. Non trasferire file sul canale APRS condiviso. Dimensione massima del file: 64 KiB.';
 
   @override
   String get fileTransferQueued => 'In coda';
@@ -320,8 +366,7 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get fileTransferTooLarge =>
-      'Il file supera 50 MB prima della compressione';
+  String get fileTransferTooLarge => 'Il file supera 64 KiB';
 
   @override
   String get fileTransferUnconfirmed =>

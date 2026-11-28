@@ -255,11 +255,13 @@ class OtaActivityMessageBody extends StatelessWidget {
   final String localStation;
   final ValueChanged<String>? onCommand;
   final VoidCallback onBeaconSettings;
+  final VoidCallback? onSendBeacon;
   final ValueChanged<Uri> onOpenLink;
 
   const OtaActivityMessageBody({
     super.key, required this.reply, required this.localStation,
-    this.onCommand, required this.onBeaconSettings, required this.onOpenLink,
+    this.onCommand, required this.onBeaconSettings, this.onSendBeacon,
+    required this.onOpenLink,
   });
 
   @override
@@ -294,6 +296,8 @@ class OtaActivityMessageBody extends StatelessWidget {
               reply.kind == OtaReplyKind.beaconChase) ...[
             Text(l10n.otaPositionHelp),
             _otaLink(l10n.otaBeaconSettings, onBeaconSettings),
+            if (onSendBeacon != null)
+              _otaLink(l10n.otaSendBeacon, onSendBeacon),
           ],
           if (reply.kind == OtaReplyKind.chasers)
             if (reply.stations.isEmpty) Text(l10n.otaNoneReported)

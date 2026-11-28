@@ -44,6 +44,8 @@ import '../meshcore/meshcore_protocol.dart'
 import '../services/window_service.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
+import '../services/host_bridge.dart';
+import '../winlink/winlink_utils.dart';
 import '../aprs/aprs_conversation.dart';
 import '../aprs/aprs_events.dart';
 import '../aprs/aprs_packet.dart';
@@ -1724,6 +1726,9 @@ class _AprsTabState extends State<AprsTab>
       _aprsIsEnabled && _allowTransmit && _callsign.trim().isNotEmpty;
 
   bool get _inOtaConversation => !_inMeshView && isOtaPeer(_selectedContact);
+
+  bool get _inWinlinkConversation =>
+      !_inMeshView && _selectedContact == 'WLNK';
 
   bool get _inWeatherConversation =>
       !_inMeshView &&
@@ -3734,7 +3739,8 @@ class _AprsTabState extends State<AprsTab>
                     child: ChatWidget(
                       key: ValueKey(_selectedContact),
                       messages: _messages,
-                      messageBodyBuilder: _inOtaConversation ? _buildOtaMessageBody : null,
+                      messageBodyBuilder: _inOtaConversation ? _buildOtaMessageBody :
+                          _inWinlinkConversation ? _buildWinlinkMessageBody : null,
                       messagePrefixBuilder: _inOtaConversation ? _buildOtaMessagePrefix : null,
                       historyHeader: _buildHistoryHeader(),
                       onMessageDoubleTap: _onMessageDoubleTap,
@@ -3756,6 +3762,67 @@ class _AprsTabState extends State<AprsTab>
         if (_allowTransmit) _buildInputPanel(),
       ],
     );
+  }
+
+  Widget? _buildWinlinkMessageBody(BuildContext context, ChatMessage message) {
+    final entry = message.tag;
+    if (entry is! _AprsEntry || message.isSender ||
+        aprsPeerKey(message.senderCallsign) != 'WLNK' ||
+        entry.peerCallsign != 'WLNK' ||
+        message.authState == ChatAuthState.failed) {
+      return null;
+    }
+    final recipient = aprsPeerKey(entry.aprsPacket.messageData.addressee);
+    final local = _stationId.isEmpty ? _callsign : '$_callsign-$_stationId';
+    if (recipient != aprsPeerKey(_callsign) && recipient != aprsPeerKey(local)) {
+      return null;
+    }
+    final challenge = WinlinkSecurity.aprsLoginChallenge(message.message);
+    if (challenge == null) return null;
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(message.message, style: const TextStyle(fontSize: 14, color: Colors.black)),
+        TextButton(
+          onPressed: _allowTransmit && _pendingCompose == null
+              ? () => _prepareWinlinkResponse(challenge) : null,
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: const Color(0xFF0B57D0),
+            textStyle: const TextStyle(fontSize: 14, decoration: TextDecoration.underline),
+          ),
+          child: Text(l10n.aprsWinlinkPrepareResponse),
+        ),
+      ],
+    );
+  }
+
+  void _prepareWinlinkResponse(String challenge) {
+    if (!_inWinlinkConversation || !_allowTransmit || _pendingCompose != null) {
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final password = _broker.getValue<String>(0, 'WinlinkPassword', '') ?? '';
+    if (HostBridge.isHosted || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.aprsWinlinkPasswordRequired)),
+      );
+      return;
+    }
+    try {
+      final response = WinlinkSecurity.aprsLoginResponse(challenge, password);
+      _messageController.text = response;
+      _messageController.selection = TextSelection.collapsed(offset: response.length);
+      _messageFocusNode.requestFocus();
+    } on FormatException {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.aprsWinlinkInvalidPassword)),
+      );
+    }
   }
 
   Future<void> _prepareOtaCommand(String command) async {
@@ -3845,6 +3912,7 @@ class _AprsTabState extends State<AprsTab>
         localStation: _stationId.isEmpty ? _callsign : '$_callsign-$_stationId',
         onCommand: _allowTransmit && _pendingCompose == null ? _fillOtaDraft : null,
         onBeaconSettings: () => showEditBeaconSettingsDialog(context),
+        onSendBeacon: _softwareBeacon.isActive ? _sendSoftwareBeaconNow : null,
         onOpenLink: _openOtaWebsite,
       );
     }
@@ -4007,6 +4075,104 @@ class _AprsTabState extends State<AprsTab>
     );
   }
 
+  Future<void> _selectWinlinkCommand(String command) async {
+    if (!_inWinlinkConversation || !_allowTransmit || _pendingCompose != null) {
+      return;
+    }
+    var draft = command;
+    if (command == 'R' || _messageController.text.isNotEmpty) {
+      final l10n = AppLocalizations.of(context);
+      var number = 1;
+      final result = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(l10n.aprsWinlinkCommands),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (command == 'R')
+                  DropdownButtonFormField<int>(
+                    initialValue: number,
+                    decoration: InputDecoration(
+                      labelText: l10n.aprsWinlinkMessageNumber,
+                    ),
+                    items: [
+                      for (var i = 1; i <= 5; i++)
+                        DropdownMenuItem(value: i, child: Text('$i')),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) setDialogState(() => number = value);
+                    },
+                  )
+                else
+                  Text(command),
+                if (_messageController.text.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(l10n.aprsWinlinkReplaceDraft),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(l10n.commonCancel)),
+              TextButton(
+                onPressed: () => Navigator.pop(
+                    dialogContext, command == 'R' ? 'R$number' : command),
+                child: Text(l10n.commonOk),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (result == null) return;
+      draft = result;
+    }
+    if (!mounted || !_inWinlinkConversation || !_allowTransmit ||
+        _pendingCompose != null) {
+      return;
+    }
+    _messageController.value = TextEditingValue(
+      text: draft, selection: TextSelection.collapsed(offset: draft.length),
+    );
+    _messageFocusNode.requestFocus();
+  }
+
+  Widget _buildWinlinkCommandsMenu() {
+    final l10n = AppLocalizations.of(context);
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      child: PopupMenuButton<String>(
+        tooltip: l10n.aprsWinlinkCommands,
+        icon: const Icon(Icons.more_horiz, size: 22),
+        onSelected: _selectWinlinkCommand,
+        itemBuilder: (_) => [
+          for (final (label, command, icon) in [
+            (l10n.aprsWinlinkListMail, 'L', Icons.mail_outline),
+            (l10n.aprsWinlinkReadMail, 'R', Icons.mark_email_read_outlined),
+            (l10n.aprsWinlinkGateways, 'G3', Icons.cell_tower),
+            (l10n.aprsWinlinkAliases, 'AL', Icons.contacts_outlined),
+            (l10n.aprsWinlinkHelp, 'H', Icons.help_outline),
+            (l10n.aprsWinlinkInfo, 'I', Icons.info_outline),
+            (l10n.aprsWinlinkLogoff, 'BYE', Icons.logout),
+          ])
+            PopupMenuItem(
+              value: command,
+              enabled: _allowTransmit && _pendingCompose == null,
+              child: Row(children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: 12),
+                Flexible(child: Text('$label ($command${command == 'R' ? '#' : ''})')),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Messenger mode
   // ---------------------------------------------------------------------------
@@ -4023,7 +4189,8 @@ class _AprsTabState extends State<AprsTab>
       top: 0,
       right: 0,
       child: SizedBox(
-        width: _inOtaConversation || _inWeatherConversation ? 152 : corner,
+        width: _inOtaConversation || _inWeatherConversation || _inWinlinkConversation
+            ? 152 : corner,
         height: corner,
         child: Stack(
           children: [
@@ -4035,12 +4202,14 @@ class _AprsTabState extends State<AprsTab>
                 ),
               ),
             ),
-            if (_inOtaConversation || _inWeatherConversation)
+            if (_inOtaConversation || _inWeatherConversation || _inWinlinkConversation)
               Positioned(
                 top: 20, right: 84, width: 40, height: 40,
                 child: _inOtaConversation
                     ? _buildOtaCommandsMenu()
-                    : _buildWeatherCommandsMenu(),
+                    : _inWeatherConversation
+                        ? _buildWeatherCommandsMenu()
+                        : _buildWinlinkCommandsMenu(),
               ),
             Positioned(
               top: 8,
@@ -4543,6 +4712,15 @@ class _AprsTabState extends State<AprsTab>
     );
   }
 
+  void _sendSoftwareBeaconNow() {
+    _broker.dispatch(
+      deviceId: 0,
+      name: 'SendSoftwareBeacon',
+      data: true,
+      store: false,
+    );
+  }
+
   /// Offers a one-time beacon or the software beacon settings.
   Future<void> _showSoftwareBeaconMenu(BuildContext anchorContext) async {
     final l10n = AppLocalizations.of(context);
@@ -4577,12 +4755,7 @@ class _AprsTabState extends State<AprsTab>
     if (value == null || !mounted) return;
     switch (value) {
       case 'sendNow':
-        _broker.dispatch(
-          deviceId: 0,
-          name: 'SendSoftwareBeacon',
-          data: true,
-          store: false,
-        );
+        _sendSoftwareBeaconNow();
         break;
       case 'settings':
         showSoftwareBeaconDialog(context);
