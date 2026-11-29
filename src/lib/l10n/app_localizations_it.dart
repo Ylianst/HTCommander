@@ -9,6 +9,21 @@ class AppLocalizationsIt extends AppLocalizations {
   AppLocalizationsIt([String locale = 'it']) : super(locale);
 
   @override
+  String get settingsAprsIsBulletins => 'Ricevi bollettini e annunci';
+
+  @override
+  String get aprsAllBulletins => 'Tutti i bollettini';
+
+  @override
+  String get aprsBulletins => 'Bollettini';
+
+  @override
+  String get aprsBulletinCleared => 'Bollettino cancellato';
+
+  @override
+  String get aprsBulletinReadOnly => 'Avvisi trasmessi - sola lettura';
+
+  @override
   String get otaSendBeacon => 'Invia beacon';
 
   @override

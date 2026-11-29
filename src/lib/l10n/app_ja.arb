@@ -1,4 +1,9 @@
 {
+  "settingsAprsIsBulletins": "掲示とアナウンスを受信",
+  "aprsAllBulletins": "すべての掲示",
+  "aprsBulletins": "掲示",
+  "aprsBulletinCleared": "掲示を消去",
+  "aprsBulletinReadOnly": "放送通知 - 読み取り専用",
   "otaSendBeacon": "ビーコンを送信",
   "aprsWinlinkCommands": "APRSLinkコマンド",
   "aprsJokeCommands": "JOKEコマンド",

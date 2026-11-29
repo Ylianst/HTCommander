@@ -9,6 +9,21 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get settingsAprsIsBulletins => 'बुलेटिन और घोषणाएँ प्राप्त करें';
+
+  @override
+  String get aprsAllBulletins => 'सभी बुलेटिन';
+
+  @override
+  String get aprsBulletins => 'बुलेटिन';
+
+  @override
+  String get aprsBulletinCleared => 'बुलेटिन हटाया गया';
+
+  @override
+  String get aprsBulletinReadOnly => 'प्रसारण सूचनाएँ - केवल पढ़ने के लिए';
+
+  @override
   String get otaSendBeacon => 'बीकन भेजें';
 
   @override

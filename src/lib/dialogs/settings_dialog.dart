@@ -2197,6 +2197,30 @@ class _SettingsDialogState extends State<SettingsDialog>
           Row(
             children: [
               Checkbox(
+                value: _settings.aprsIsBulletins,
+                onChanged: hasCallSign
+                    ? (value) => setState(
+                        () => _settings.aprsIsBulletins = value ?? false,
+                      )
+                    : null,
+              ),
+              Expanded(
+                child: GestureDetector(
+                  onTap: hasCallSign
+                      ? () => setState(
+                          () => _settings.aprsIsBulletins =
+                              !_settings.aprsIsBulletins,
+                        )
+                      : null,
+                  child: Text(l10n.settingsAprsIsBulletins),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Checkbox(
                 value: _settings.aprsIsGateToRf,
                 onChanged: hasCallSign
                     ? (value) => setState(

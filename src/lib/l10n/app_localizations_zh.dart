@@ -9,6 +9,21 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get settingsAprsIsBulletins => '接收公告和通知';
+
+  @override
+  String get aprsAllBulletins => '所有公告';
+
+  @override
+  String get aprsBulletins => '公告';
+
+  @override
+  String get aprsBulletinCleared => '公告已清除';
+
+  @override
+  String get aprsBulletinReadOnly => '广播通知 - 只读';
+
+  @override
   String get otaSendBeacon => '发送信标';
 
   @override

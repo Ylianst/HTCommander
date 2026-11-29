@@ -9,6 +9,21 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get settingsAprsIsBulletins => '掲示とアナウンスを受信';
+
+  @override
+  String get aprsAllBulletins => 'すべての掲示';
+
+  @override
+  String get aprsBulletins => '掲示';
+
+  @override
+  String get aprsBulletinCleared => '掲示を消去';
+
+  @override
+  String get aprsBulletinReadOnly => '放送通知 - 読み取り専用';
+
+  @override
   String get otaSendBeacon => 'ビーコンを送信';
 
   @override

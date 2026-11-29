@@ -36,6 +36,7 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import '../aprs/aprs_conversation.dart';
+import '../aprs/aprs_bulletin.dart';
 import '../aprs/aprs_auth.dart';
 import '../aprs/aprs_outbox.dart';
 import '../aprs/aprs_events.dart';
@@ -153,9 +154,9 @@ class AprsIsManager {
 
     // The range setting changes the server-side filter but not the connection;
     // apply it live without reconnecting.
-    _broker.subscribe(
+    _broker.subscribeMultiple(
       deviceId: 0,
-      name: 'AprsIsRangeKm',
+      names: const ['AprsIsRangeKm', 'AprsIsBulletins'],
       callback: (_, _, _) => _updateLiveFilter(),
     );
 
@@ -301,12 +302,11 @@ class AprsIsManager {
     bool inConversation(AprsPacket aprs) {
       final packet = aprs.packet;
       if (packet == null) return false;
-      return aprsPacketConversationPeer(
+      return aprsConversationMatches(aprsPacketConversationPeer(
             aprs,
             outgoing: !packet.incoming,
             local: local,
-          ) ==
-          peer;
+          ), peer);
     }
 
     _historyPackets.removeWhere(inConversation);
@@ -603,6 +603,9 @@ class AprsIsManager {
   /// Whether a live APRS-IS message duplicates one already in history (same
   /// source, addressee and text). Used to drop a sender's retransmissions.
   bool _isLiveMessageDuplicate(AprsPacket aprs, AX25Packet ax25) {
+    if (aprs.messageData.bulletin != null) {
+      return isAprsBulletinRepeat(aprs, _historyPackets);
+    }
     final src = ax25.addresses.length >= 2
         ? ax25.addresses[1].callSignWithId.toUpperCase()
         : '';
@@ -643,14 +646,19 @@ class AprsIsManager {
   }
 
   String _readFilter() {
+    final filters = <String>[];
+    if ((_broker.getValue<int>(0, 'AprsIsBulletins', 0) ?? 0) != 0) {
+      filters.add('g/BLN*');
+    }
     final km = _broker.getValue<int>(0, 'AprsIsRangeKm', 0) ?? 0;
-    if (km <= 0) return '';
     final valid =
         (_broker.getValue<int>(0, 'AprsIsPositionValid', 0) ?? 0) == 1;
-    if (!valid) return '';
     final lat = _broker.getValue<double>(0, 'AprsIsLat', 0) ?? 0;
     final lon = _broker.getValue<double>(0, 'AprsIsLon', 0) ?? 0;
-    return 'r/${lat.toStringAsFixed(4)}/${lon.toStringAsFixed(4)}/$km';
+    if (km > 0 && valid) {
+      filters.insert(0, 'r/${lat.toStringAsFixed(4)}/${lon.toStringAsFixed(4)}/$km');
+    }
+    return filters.join(' ');
   }
 
   /// Enables or disables APRS-IS to match the current settings. Enabled only
@@ -794,6 +802,7 @@ class AprsIsManager {
   }
 
   void _onLogin(bool verified) {
+    if (_client?.filter != _readFilter()) _updateLiveFilter();
     _retryDelay = _minRetry; // Reset backoff on a successful login.
     _publishState(verified ? 'Connected (verified)' : 'Connected (read-only)');
     _broker.dispatch(
@@ -837,7 +846,7 @@ class AprsIsManager {
     if (aprs.dataType == PacketDataType.message &&
         messageData.msgType != MessageType.mtAck &&
         messageData.msgType != MessageType.mtRej &&
-        messageData.msgText.isNotEmpty &&
+        (messageData.msgText.isNotEmpty || messageData.bulletin != null) &&
         _isLiveMessageDuplicate(aprs, ax25)) {
       _maybeAckOverAprsIs(aprs, ax25);
       return;
@@ -864,7 +873,7 @@ class AprsIsManager {
     if (aprs.dataType == PacketDataType.message &&
         messageData.msgType != MessageType.mtAck &&
         messageData.msgType != MessageType.mtRej &&
-        messageData.msgText.isNotEmpty) {
+        messageData.msgText.isNotEmpty && messageData.bulletin == null) {
       final source = ax25.addresses.length >= 2
           ? ax25.addresses[1].callSignWithId
           : '';
@@ -895,6 +904,7 @@ class AprsIsManager {
   void _maybeAckOverAprsIs(AprsPacket aprs, AX25Packet ax25) {
     if (aprs.dataType != PacketDataType.message) return;
     final messageData = aprs.messageData;
+    if (messageData.bulletin != null) return;
     if (messageData.msgType == MessageType.mtAck) return;
     if (messageData.msgType == MessageType.mtRej) return;
     if (ax25.authState == AuthState.failed) return;

@@ -9,6 +9,49 @@ On the upper right, you can click on the 3 bars to opt to not see telemetry mess
 The message context menu offers **Set as receiver** for received messages only
 in **All APRS Messages**, not inside a single-station conversation.
 
+## APRS bulletins and announcements
+
+In **Settings > APRS > APRS-IS**, enable **Receive bulletins and
+announcements** to subscribe to worldwide `BLN` broadcasts. This option is off
+by default and adds `g/BLN*` to the existing nearby-traffic filter. It works
+without GPS or a range selection, updates the active connection without a
+reconnect, and is restored on subsequent connections. Disabling it does not
+delete history or prevent bulletins already included in nearby traffic.
+
+While this subscription setting is enabled, the APRS tab includes a
+**Bulletins** feed for all publishers. Separate read-only threads by publisher
+and bulletin group appear only for senders saved as APRS contacts, such as
+**W1AW - Bulletins** or **N0CALL - WX**. Contacts match the sending callsign and
+SSID using the normal APRS contact rules (`-0` and no SSID are equivalent).
+Removing a contact hides its bulletin threads and closes any open one without
+deleting history; its broadcasts remain in the combined Bulletins feed.
+General bulletins (`BLN0` through `BLN9`) and announcements
+(`BLNA` through `BLNZ`) share the publisher's general thread. Group bulletin
+lines such as `BLN1WX` and `BLN2WX` share its WX thread. The header above each
+bubble identifies the publisher and original bulletin address.
+Bulletins and announcements are excluded from **All APRS Messages**, including
+when **Show all** is enabled. RF and internet bulletins appear only in their
+dedicated bulletin views.
+
+Unchanged repeats do not add bubbles; changed text adds an update to the
+chronological history, including a return to an earlier value. RF/internet
+echoes collapse, with the RF copy preferred. Empty lines appear as
+**Bulletin cleared**. This is a change history, not a current bulletin-board
+snapshot. Existing history retention, loading older messages, and CSV/TXT
+export also apply to bulletins.
+
+Dedicated bulletin views remain visible when internet traffic is hidden in
+the combined feed. Clearing a bulletin thread removes only that thread's
+history; clearing Bulletins removes bulletin history, not personal chats.
+A later broadcast can make a cleared bulletin reappear.
+Turning off the subscription hides these views and closes any open bulletin
+thread without deleting its history.
+
+The subscription receives live traffic while APRS-IS is connected, not past
+bulletins or background cloud-push delivery. Internet bulletins are never
+acknowledged or automatically rebroadcast over RF. NWS warnings and ANSRVR
+group subscriptions are separate services and are not included here.
+
 APRS chat keeps identical message text as separate transmissions when the
 APRS message IDs differ, including restored history. Retries and RF/internet
 echoes with the same sender, addressee, text, and message ID remain collapsed;

@@ -364,9 +364,20 @@ class AprsPacket {
     // Get addressee.
     messageData.addressee = s.substring(0, 9).toUpperCase().trim();
 
-    if (s.length < 10) return; // no message
+    if (s.length < 10 || s.codeUnitAt(9) != 0x3A) {
+      dataType = PacketDataType.invalidOrTestData;
+      return;
+    }
 
     s = s.substring(10);
+
+    final bulletin = messageData.bulletin;
+    if (bulletin != null) {
+      messageData.msgType = bulletin.kind == AprsBulletinKind.announcement
+          ? MessageType.mtAnnouncement : MessageType.mtBulletin;
+      messageData.msgText = s;
+      return;
+    }
 
     // Look for ack and reject messages.
     if (s.length > 3) {
@@ -411,18 +422,6 @@ class AprsPacket {
       } else if (upper.startsWith('NWS_')) {
         s = s.replaceAll('NWS_', 'NWS-');
         messageData.msgType = MessageType.mtNWS;
-      } else if (upper.startsWith('BLN')) {
-        if (RegExp(
-          r'^BLN[A-Z]',
-          caseSensitive: false,
-        ).hasMatch(messageData.addressee)) {
-          messageData.msgType = MessageType.mtAnnouncement;
-        } else if (RegExp(
-          r'^BLN[0-9]',
-          caseSensitive: false,
-        ).hasMatch(messageData.addressee)) {
-          messageData.msgType = MessageType.mtBulletin;
-        }
       } else if (RegExp(r'^AA:|^\[AA\]', caseSensitive: false).hasMatch(s)) {
         messageData.msgType = MessageType.mtAutoAnswer;
       }

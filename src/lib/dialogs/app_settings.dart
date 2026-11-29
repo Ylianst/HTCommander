@@ -33,6 +33,7 @@ class AppSettings {
   String aprsIsServer;
   int aprsIsPort;
   int aprsIsRangeKm;
+  bool aprsIsBulletins;
   bool aprsIsGateToRf;
   String aprsIsPasscode;
 
@@ -214,6 +215,7 @@ class AppSettings {
     this.aprsIsServer = 'rotate.aprs2.net',
     this.aprsIsPort = 14580,
     this.aprsIsRangeKm = 0,
+    this.aprsIsBulletins = false,
     this.aprsIsGateToRf = false,
     this.aprsIsPasscode = '',
     this.aprsCloudNotifications = false,
@@ -283,6 +285,7 @@ class AppSettings {
     String? aprsIsServer,
     int? aprsIsPort,
     int? aprsIsRangeKm,
+    bool? aprsIsBulletins,
     bool? aprsIsGateToRf,
     String? aprsIsPasscode,
     bool? aprsCloudNotifications,
@@ -351,6 +354,7 @@ class AppSettings {
       aprsIsServer: aprsIsServer ?? this.aprsIsServer,
       aprsIsPort: aprsIsPort ?? this.aprsIsPort,
       aprsIsRangeKm: aprsIsRangeKm ?? this.aprsIsRangeKm,
+      aprsIsBulletins: aprsIsBulletins ?? this.aprsIsBulletins,
       aprsIsGateToRf: aprsIsGateToRf ?? this.aprsIsGateToRf,
       aprsIsPasscode: aprsIsPasscode ?? this.aprsIsPasscode,
       aprsCloudNotifications:
@@ -458,6 +462,7 @@ class AppSettings {
           'rotate.aprs2.net',
       aprsIsPort: DataBroker.getValue<int>(0, 'AprsIsPort', 14580) ?? 14580,
       aprsIsRangeKm: DataBroker.getValue<int>(0, 'AprsIsRangeKm', 0) ?? 0,
+      aprsIsBulletins: (DataBroker.getValue<int>(0, 'AprsIsBulletins', 0) ?? 0) != 0,
       aprsIsGateToRf:
           (DataBroker.getValue<int>(0, 'AprsIsGateToRf', 0) ?? 0) == 1,
       aprsIsPasscode:
@@ -596,6 +601,7 @@ class AppSettings {
     );
     DataBroker.dispatch(deviceId: 0, name: 'AprsIsServer', data: aprsIsServer);
     DataBroker.dispatch(deviceId: 0, name: 'AprsIsPort', data: aprsIsPort);
+    DataBroker.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: aprsIsBulletins ? 1 : 0);
     DataBroker.dispatch(
       deviceId: 0,
       name: 'AprsIsRangeKm',

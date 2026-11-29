@@ -1,4 +1,9 @@
 {
+  "settingsAprsIsBulletins": "Receive bulletins and announcements",
+  "aprsAllBulletins": "All Bulletins",
+  "aprsBulletins": "Bulletins",
+  "aprsBulletinCleared": "Bulletin cleared",
+  "aprsBulletinReadOnly": "Broadcast notices - read only",
   "otaSendBeacon": "Send Beacon",
   "aprsWinlinkCommands": "APRSLink commands",
   "aprsJokeCommands": "JOKE commands",

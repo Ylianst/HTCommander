@@ -112,6 +112,36 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @settingsAprsIsBulletins.
+  ///
+  /// In en, this message translates to:
+  /// **'Receive bulletins and announcements'**
+  String get settingsAprsIsBulletins;
+
+  /// No description provided for @aprsAllBulletins.
+  ///
+  /// In en, this message translates to:
+  /// **'All Bulletins'**
+  String get aprsAllBulletins;
+
+  /// No description provided for @aprsBulletins.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletins'**
+  String get aprsBulletins;
+
+  /// No description provided for @aprsBulletinCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletin cleared'**
+  String get aprsBulletinCleared;
+
+  /// No description provided for @aprsBulletinReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Broadcast notices - read only'**
+  String get aprsBulletinReadOnly;
+
   /// No description provided for @otaSendBeacon.
   ///
   /// In en, this message translates to:

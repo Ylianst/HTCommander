@@ -1,4 +1,9 @@
 {
+  "settingsAprsIsBulletins": "बुलेटिन और घोषणाएँ प्राप्त करें",
+  "aprsAllBulletins": "सभी बुलेटिन",
+  "aprsBulletins": "बुलेटिन",
+  "aprsBulletinCleared": "बुलेटिन हटाया गया",
+  "aprsBulletinReadOnly": "प्रसारण सूचनाएँ - केवल पढ़ने के लिए",
   "otaSendBeacon": "बीकन भेजें",
   "aprsWinlinkCommands": "APRSLink कमांड",
   "aprsJokeCommands": "JOKE कमांड",

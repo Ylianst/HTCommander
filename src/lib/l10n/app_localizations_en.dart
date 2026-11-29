@@ -9,6 +9,21 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get settingsAprsIsBulletins => 'Receive bulletins and announcements';
+
+  @override
+  String get aprsAllBulletins => 'All Bulletins';
+
+  @override
+  String get aprsBulletins => 'Bulletins';
+
+  @override
+  String get aprsBulletinCleared => 'Bulletin cleared';
+
+  @override
+  String get aprsBulletinReadOnly => 'Broadcast notices - read only';
+
+  @override
   String get otaSendBeacon => 'Send Beacon';
 
   @override

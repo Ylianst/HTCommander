@@ -14,6 +14,55 @@ import 'package:htcommander/services/data_broker.dart';
 /// Regression coverage for issue #59: opening the settings dialog on desktop
 /// (Windows) must build and lay out every tab without throwing or overflowing.
 void main() {
+  testWidgets('APRS-IS bulletin subscription saves and reopens', (tester) async {
+    DataBroker.reset();
+    addTearDown(DataBroker.reset);
+    tester.view.physicalSize = const Size(1000, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    DataBroker.dispatch(deviceId: 0, name: 'CallSign', data: 'N0CALL');
+    Future<void> open() async {
+      await tester.pumpWidget(MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(builder: (context) => Scaffold(body: TextButton(
+          onPressed: () => showDialog<void>(context: context,
+            builder: (_) => const SettingsDialog(initialTabName: 'APRS')),
+          child: const Text('Open'),
+        ))),
+      ));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+    await open();
+    final label = find.text('Receive bulletins and announcements');
+    final row = find.ancestor(of: label, matching: find.byType(Row)).first;
+    final toggle = find.descendant(of: row, matching: find.byType(Checkbox));
+    final igateLabel = find.text('Gate internet messages to RF (IGate)');
+    final igateRow = find.ancestor(of: igateLabel, matching: find.byType(Row)).first;
+    final igateToggle = find.descendant(of: igateRow, matching: find.byType(Checkbox));
+    await tester.ensureVisible(label);
+    expect(tester.widget<Checkbox>(toggle).value, isFalse);
+    expect(tester.getTopLeft(toggle).dx, tester.getTopLeft(igateToggle).dx);
+    expect(tester.getTopLeft(label).dx, tester.getTopLeft(igateLabel).dx);
+    TextStyle effectiveStyle(Finder finder) =>
+        DefaultTextStyle.of(tester.element(finder)).style.merge(tester.widget<Text>(finder).style);
+    expect(effectiveStyle(label), effectiveStyle(igateLabel));
+    await tester.tap(toggle);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(DataBroker.getValue<int>(0, 'AprsIsBulletins', 0), 1);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(label);
+    expect(tester.widget<Checkbox>(toggle).value, isTrue);
+    await tester.tap(label);
+    await tester.pump();
+    expect(tester.widget<Checkbox>(toggle).value, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('local mail servers default off and save validated ports', (
     tester,
   ) async {

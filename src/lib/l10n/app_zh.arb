@@ -1,4 +1,9 @@
 {
+  "settingsAprsIsBulletins": "接收公告和通知",
+  "aprsAllBulletins": "所有公告",
+  "aprsBulletins": "公告",
+  "aprsBulletinCleared": "公告已清除",
+  "aprsBulletinReadOnly": "广播通知 - 只读",
   "otaSendBeacon": "发送信标",
   "aprsWinlinkCommands": "APRSLink命令",
   "aprsJokeCommands": "JOKE命令",

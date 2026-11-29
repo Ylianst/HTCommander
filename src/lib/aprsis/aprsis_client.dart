@@ -269,6 +269,7 @@ class AprsIsClient {
   ) {
     if (aprsPacket.dataType != PacketDataType.message) return false;
     final md = aprsPacket.messageData;
+    if (md.bulletin != null) return false;
     if (md.msgType == MessageType.mtAck || md.msgType == MessageType.mtRej) {
       return false;
     }

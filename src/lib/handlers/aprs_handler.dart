@@ -760,7 +760,7 @@ class AprsHandler {
     if (aprsPacket.dataType == PacketDataType.message &&
         messageData.msgType != MessageType.mtAck &&
         messageData.msgType != MessageType.mtRej &&
-        messageData.msgText.isNotEmpty) {
+        messageData.msgText.isNotEmpty && messageData.bulletin == null) {
       final source = aprsPacket.sourceCallsignWithId;
       _broker.dispatch(
         deviceId: deviceId,
@@ -847,6 +847,7 @@ class AprsHandler {
     if (aprsPacket.dataType != PacketDataType.message) return;
     if (aprsPacket.messageData.msgType == MessageType.mtAck) return;
     if (aprsPacket.messageData.msgType == MessageType.mtRej) return;
+    if (aprsPacket.messageData.bulletin != null) return;
     if (aprsPacket.messageData.seqId.isEmpty) return;
     if (ax25Packet.authState == AuthState.failed) return;
 
@@ -977,12 +978,11 @@ class AprsHandler {
     _aprsFrames.removeWhere((p) {
       final packet = p.packet;
       if (packet == null) return false;
-      return aprsPacketConversationPeer(
+      return aprsConversationMatches(aprsPacketConversationPeer(
             p,
             outgoing: !packet.incoming,
             local: local,
-          ) ==
-          peer;
+          ), peer);
     });
   }
 

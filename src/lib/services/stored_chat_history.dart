@@ -70,12 +70,11 @@ class StoredChatHistory {
                 local.callsign.isNotEmpty &&
                 aprsPeerKey(aprs.sourceCallsignWithId) ==
                     aprsPeerKey(local.callsignWithId));
-        return aprsPacketConversationPeer(
+        return aprsConversationMatches(aprsPacketConversationPeer(
               aprs,
               outgoing: outgoing,
               local: local,
-            ) ==
-            peerKey;
+            ), peerKey!);
       }
 
       final Map<String, Object?> page;

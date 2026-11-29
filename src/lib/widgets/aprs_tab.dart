@@ -49,6 +49,7 @@ import '../services/data_broker_client.dart';
 import '../services/host_bridge.dart';
 import '../winlink/winlink_utils.dart';
 import '../aprs/aprs_conversation.dart';
+import '../aprs/aprs_bulletin.dart';
 import '../aprs/aprs_events.dart';
 import '../aprs/aprs_packet.dart';
 import '../aprs/aprs_symbols.dart';
@@ -124,6 +125,7 @@ class _AprsEntry {
 /// message preview. Contacts from the address book with no message history are
 /// represented with an empty [lastMessage] and null [lastTime].
 class _AprsConversation {
+  final bool bulletin;
   final String callsign;
   final String? name;
   final String lastMessage;
@@ -131,6 +133,7 @@ class _AprsConversation {
   final bool lastFromMe;
 
   const _AprsConversation({
+    this.bulletin = false,
     required this.callsign,
     required this.name,
     required this.lastMessage,
@@ -214,6 +217,7 @@ class _AprsTabState extends State<AprsTab>
   bool _showAprsIs = true;
   bool _allowTransmit = true;
   bool _aprsIsEnabled = false;
+  bool _aprsIsBulletins = false;
   bool _historicalLoaded = false;
   bool _aprsIsHistoricalLoaded = false;
   // A literal bound, not `1 << 32`: on the web, shifts wrap at 32 bits, so
@@ -239,6 +243,18 @@ class _AprsTabState extends State<AprsTab>
   bool _viewAllMessages = false;
   // Selected conversation peer (uppercased callsign). Null shows the list.
   String? _selectedContact;
+  String? _selectedBulletin;
+  Set<AprsPacket>? _bulletinUpdateCache;
+
+  bool get _inBulletinView => _selectedBulletin != null;
+
+  Set<AprsPacket> get _bulletinUpdates => _bulletinUpdateCache ??=
+      aprsBulletinUpdates(_entries.map((e) => e.aprsPacket)).toSet();
+
+  String _bulletinTitle(String key) {
+    final parts = key.split(':');
+    return '${parts[1]} - ${parts[2].isEmpty ? AppLocalizations.of(context).aprsBulletins : parts[2]}';
+  }
   // Display names for APRS stations from the address book, keyed by callsign.
   Map<String, String> _contactNames = {};
   // Avatar overrides (chosen logo / custom image) keyed by uppercased callsign.
@@ -325,6 +341,7 @@ class _AprsTabState extends State<AprsTab>
     _stationId = stationIdInt > 0 ? stationIdInt.toString() : '';
     _allowTransmit = (_broker.getValue<int>(0, 'AllowTransmit', 1) ?? 1) != 0;
     _aprsIsEnabled = (_broker.getValue<int>(0, 'AprsIsEnabled', 0) ?? 0) != 0;
+    _aprsIsBulletins = (_broker.getValue<int>(0, 'AprsIsBulletins', 0) ?? 0) != 0;
     _showAllMessages =
         (_broker.getValue<int>(0, 'AprsShowTelemetry', 0) ?? 0) != 0;
     _showAprsIs = (_broker.getValue<int>(0, 'AprsShowAprsIs', 1) ?? 1) != 0;
@@ -478,6 +495,7 @@ class _AprsTabState extends State<AprsTab>
         'AprsRoutes',
         'AllowTransmit',
         'AprsIsEnabled',
+        'AprsIsBulletins',
         'Stations',
         'AprsCloudAvatars',
       ],
@@ -746,7 +764,7 @@ class _AprsTabState extends State<AprsTab>
 
   /// Whether a feed or conversation (rather than the list) is open.
   bool get _hasContent =>
-      _viewAllMessages || _selectedContact != null || _inMeshView;
+      _viewAllMessages || _selectedContact != null || _inMeshView || _inBulletinView;
 
   Map<dynamic, dynamic>? _meshContactByPrefix(String prefix) =>
       _meshContacts.where((c) => c['prefix'] == prefix).firstOrNull;
@@ -883,6 +901,7 @@ class _AprsTabState extends State<AprsTab>
 
   void _openAllMesh() {
     setState(() {
+      _selectedBulletin = null;
       _viewAllMessages = false;
       _selectedContact = null;
       _selectedMesh = null;
@@ -892,6 +911,7 @@ class _AprsTabState extends State<AprsTab>
 
   void _openMeshConversation(String key) {
     setState(() {
+      _selectedBulletin = null;
       _viewAllMessages = false;
       _selectedContact = null;
       _viewAllMesh = false;
@@ -1481,6 +1501,10 @@ class _AprsTabState extends State<AprsTab>
           final v = data is int ? data : int.tryParse('$data') ?? 0;
           _aprsIsEnabled = v != 0;
           break;
+        case 'AprsIsBulletins':
+          final v = data is int ? data : int.tryParse('$data') ?? 0;
+          _aprsIsBulletins = v != 0;
+          break;
         case 'Stations':
           _loadStationDestinations();
           break;
@@ -1489,6 +1513,12 @@ class _AprsTabState extends State<AprsTab>
           break;
       }
     });
+    if (!_aprsIsBulletins && _inBulletinView) _closeConversation();
+    if (name == 'Stations' && _selectedBulletin != null &&
+        _selectedBulletin != AprsBulletinAddress.allThreadKey &&
+        !_hasBulletinContact(_selectedBulletin!.split(':')[1])) {
+      _closeConversation();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1983,6 +2013,12 @@ class _AprsTabState extends State<AprsTab>
   /// Whether [e] should appear in the chat view given the current filters and,
   /// in Messenger mode with a selected contact, the conversation peer.
   bool _entryInCurrentView(_AprsEntry e) {
+    if (e.aprsPacket.messageData.bulletin != null) {
+      return _selectedBulletin != null &&
+          aprsConversationMatches(e.peerCallsign, _selectedBulletin!) &&
+          _bulletinUpdates.contains(e.aprsPacket);
+    }
+    if (_selectedBulletin != null) return false;
     if (_selectedContact != null) {
       // In a focused conversation, show every message to/from the peer,
       // ignoring the telemetry / internet-traffic toggles (those govern the
@@ -2081,10 +2117,8 @@ class _AprsTabState extends State<AprsTab>
       }
       // Shared threading rules, so clearing a conversation deletes exactly
       // these messages from the stores.
-      peerCallsign = aprsConversationPeer(
-        sender: senderCallsign,
-        addressee: addressee,
-        text: aprsPacket.messageData.msgText,
+      peerCallsign = aprsPacketConversationPeer(
+        aprsPacket,
         outgoing: sender,
         local: AprsLocalStation(_callsign, localCallsignWithId),
       );
@@ -2141,7 +2175,7 @@ class _AprsTabState extends State<AprsTab>
       // instead of dropping them entirely.
       final hasSymbol =
           aprsPacket.symbolTable.isNotEmpty && aprsPacket.symbol.isNotEmpty;
-      if (!hasSymbol) return null;
+      if (!hasSymbol && aprsPacket.messageData.bulletin == null) return null;
       messageText = '';
     }
 
@@ -2199,7 +2233,8 @@ class _AprsTabState extends State<AprsTab>
     }
 
     var removedLaterDuplicate = false;
-    if (aprsPacket.dataType == PacketDataType.message) {
+    if (aprsPacket.dataType == PacketDataType.message &&
+        aprsPacket.messageData.bulletin == null) {
       final duplicatesToRemove = <_AprsEntry>[];
       for (final n in _entries) {
         if (n.aprsPacket.dataType != PacketDataType.message ||
@@ -2231,7 +2266,7 @@ class _AprsTabState extends State<AprsTab>
         _removeEntries(duplicatesToRemove.toSet());
         removedLaterDuplicate = true;
       }
-    } else {
+    } else if (aprsPacket.messageData.bulletin == null) {
       // Keep the short duplicate window for beacons and other non-message
       // packets, where identical content can be a legitimate later update.
       // Our own transmissions are exempt so every manual beacon shows.
@@ -2250,6 +2285,7 @@ class _AprsTabState extends State<AprsTab>
     if (!rebuild) {
       // Bulk historical load: append now; the caller sorts afterwards.
       _entries.add(entry);
+      _bulletinUpdateCache = null;
       _countEntry(entry);
       _pruneHistory();
       return;
@@ -2265,10 +2301,11 @@ class _AprsTabState extends State<AprsTab>
       insertIndex--;
     }
     _entries.insert(insertIndex, entry);
+    _bulletinUpdateCache = null;
     _countEntry(entry);
     final appendedAtEnd = insertIndex == _entries.length - 1;
     _pruneHistory();
-    if (removedLaterDuplicate || !appendedAtEnd) {
+    if (removedLaterDuplicate || !appendedAtEnd || aprsPacket.messageData.bulletin != null) {
       _rebuildMessages();
     } else {
       _appendMessage(entry);
@@ -2288,6 +2325,7 @@ class _AprsTabState extends State<AprsTab>
   void _removeEntries(Set<_AprsEntry> removed) {
     if (removed.isEmpty) return;
     _entries.removeWhere(removed.contains);
+    _bulletinUpdateCache = null;
     for (final entry in removed) {
       if (entry.aprsPacket.fromAprsIs) {
         _internetEntryCount--;
@@ -2799,7 +2837,8 @@ class _AprsTabState extends State<AprsTab>
             value: 'location',
             child: Text(AppLocalizations.of(context).aprsShowLocation),
           ),
-        if (_viewAllMessages && !message.isSender)
+        if (_viewAllMessages && !message.isSender &&
+            (entry is! _AprsEntry || entry.aprsPacket.messageData.bulletin == null))
           PopupMenuItem<String>(
             value: 'setReceiver',
             child: Text(AppLocalizations.of(context).aprsSetReceiver),
@@ -2991,6 +3030,7 @@ class _AprsTabState extends State<AprsTab>
   void _openAllMessages() {
     _resetHistory();
     setState(() {
+      _selectedBulletin = null;
       _viewAllMessages = true;
       _selectedContact = null;
       _viewAllMesh = false;
@@ -3005,6 +3045,7 @@ class _AprsTabState extends State<AprsTab>
   void _openConversation(String callsign) {
     _resetHistory();
     setState(() {
+      _selectedBulletin = null;
       _viewAllMessages = false;
       _selectedContact = _peerKey(callsign);
       _viewAllMesh = false;
@@ -3018,6 +3059,7 @@ class _AprsTabState extends State<AprsTab>
   void _closeConversation() {
     _resetHistory();
     setState(() {
+      _selectedBulletin = null;
       _selectedContact = null;
       _viewAllMessages = false;
       _viewAllMesh = false;
@@ -3047,7 +3089,7 @@ class _AprsTabState extends State<AprsTab>
       );
       return;
     }
-    final inConversation = _selectedContact != null;
+    final inConversation = _selectedContact != null || _inBulletinView;
     final confirmed = await DialogHelper.showConfirmDialog(
       context,
       title: l10n.aprsClearTitle,
@@ -3066,7 +3108,7 @@ class _AprsTabState extends State<AprsTab>
       _broker.dispatch(
         deviceId: _aprsDeviceId,
         name: clearAprsConversationEvent,
-        data: <String, Object?>{'peer': _selectedContact!},
+        data: <String, Object?>{'peer': _selectedBulletin ?? _selectedContact!},
         store: false,
       );
       return;
@@ -3087,6 +3129,7 @@ class _AprsTabState extends State<AprsTab>
     _resetHistory();
     setState(() {
       _entries.clear();
+      _bulletinUpdateCache = null;
       _internetEntryCount = 0;
       _rfEntryCount = 0;
       _messages = [];
@@ -3105,7 +3148,7 @@ class _AprsTabState extends State<AprsTab>
             .where(
               (e) =>
                   e.peerCallsign != null &&
-                  e.peerCallsign!.toUpperCase() == peer,
+                  aprsConversationMatches(e.peerCallsign, peer),
             )
             .toSet(),
       );
@@ -3167,7 +3210,7 @@ class _AprsTabState extends State<AprsTab>
               1000
         : null;
     final sources = _historyHasMore.where((source) {
-      if (source == 'internet' && _selectedContact == null && !_showAprsIs) {
+      if (source == 'internet' && _selectedContact == null && !_inBulletinView && !_showAprsIs) {
         return false;
       }
       final before = _historyBefore[source];
@@ -3210,6 +3253,7 @@ class _AprsTabState extends State<AprsTab>
         'source': _historyPending.first,
         'before': _historyBefore[_historyPending.first],
         if (_selectedContact != null) 'peer': _selectedContact,
+        if (_selectedBulletin != null) 'peer': _selectedBulletin,
       },
     );
   }
@@ -3734,7 +3778,7 @@ class _AprsTabState extends State<AprsTab>
         if (_selectedContactRouteMissing) _buildMissingRouteBanner(),
         Expanded(
           child: DragTarget<radio.RadioChannelInfo>(
-            onWillAcceptWithDetails: (_) => true,
+            onWillAcceptWithDetails: (_) => !_inBulletinView,
             onAcceptWithDetails: (details) => _onChannelDropped(details.data),
             builder: (context, candidate, rejected) {
               final channelHover = candidate.isNotEmpty;
@@ -3742,11 +3786,11 @@ class _AprsTabState extends State<AprsTab>
                 children: [
                   Positioned.fill(
                     child: ChatWidget(
-                      key: ValueKey(_selectedContact),
+                      key: ValueKey(_selectedBulletin ?? _selectedContact),
                       messages: _messages,
                       messageBodyBuilder: _inOtaConversation ? _buildOtaMessageBody :
                           _inWinlinkConversation ? _buildWinlinkMessageBody :
-                          isFindPeer(_selectedContact) ? _buildFindMessageBody : null,
+                          isFindPeer(_selectedContact) ? _buildFindMessageBody : _buildBulletinBody,
                       messagePrefixBuilder: _inOtaConversation ? _buildOtaMessagePrefix : null,
                       historyHeader: _buildHistoryHeader(),
                       onMessageDoubleTap: _onMessageDoubleTap,
@@ -3765,9 +3809,31 @@ class _AprsTabState extends State<AprsTab>
             },
           ),
         ),
-        if (_allowTransmit) _buildInputPanel(),
+        if (_allowTransmit && !_inBulletinView) _buildInputPanel(),
       ],
     );
+  }
+
+  Widget? _buildBulletinBody(BuildContext context, ChatMessage message) {
+    final entry = message.tag;
+    if (entry is! _AprsEntry || entry.aprsPacket.messageData.bulletin == null ||
+        entry.messageText.trim().isNotEmpty) {
+      return null;
+    }
+    return Text(AppLocalizations.of(context).aprsBulletinCleared);
+  }
+
+  void _openBulletins(String key) {
+    _resetHistory();
+    setState(() {
+      _selectedBulletin = key;
+      _selectedContact = null;
+      _viewAllMessages = false;
+      _selectedMesh = null;
+      _viewAllMesh = false;
+    });
+    _rebuildMessages();
+    _startHistory();
   }
 
   Widget? _buildWinlinkMessageBody(BuildContext context, ChatMessage message) {
@@ -4408,6 +4474,11 @@ class _AprsTabState extends State<AprsTab>
     return '${diff.inDays ~/ 365}y';
   }
 
+  bool _hasBulletinContact(String publisher) {
+    final key = aprsPeerKey(publisher);
+    return _addressBookIds.contains(key) && !_smsContacts.contains(key);
+  }
+
   /// Builds the ordered list of Messenger conversations from message history and
   /// the APRS address book. Peers with recent messages come first (most recent
   /// on top); address-book contacts with no messages follow, sorted by name.
@@ -4416,6 +4487,12 @@ class _AprsTabState extends State<AprsTab>
     for (final e in _entries) {
       final peer = e.peerCallsign;
       if (peer == null || peer.isEmpty) continue;
+      if (e.aprsPacket.messageData.bulletin != null &&
+          (!_aprsIsBulletins ||
+              !_hasBulletinContact(e.senderCallsign) ||
+              !_bulletinUpdates.contains(e.aprsPacket))) {
+        continue;
+      }
       final key = peer.toUpperCase();
       final existing = byPeer[key];
       if (existing == null || e.time.isAfter(existing.time)) {
@@ -4428,6 +4505,7 @@ class _AprsTabState extends State<AprsTab>
       final e = entry.value;
       conversations.add(
         _AprsConversation(
+          bulletin: e.aprsPacket.messageData.bulletin != null,
           callsign: entry.key,
           name: _contactNames[entry.key],
           lastMessage: e.messageText.trim(),
@@ -4495,6 +4573,7 @@ class _AprsTabState extends State<AprsTab>
     ];
     final feeds = <Widget>[
       _buildAllMessagesTile(),
+      if (_aprsIsBulletins) _buildBulletinTile(),
       if (_meshEnabled) _buildAllMeshTile(),
     ];
 
@@ -4606,6 +4685,29 @@ class _AprsTabState extends State<AprsTab>
     );
   }
 
+  Widget _buildBulletinTile([_AprsConversation? conversation]) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final key = conversation?.callsign ?? AprsBulletinAddress.allThreadKey;
+    return ListTile(
+      selected: _selectedBulletin == key,
+      selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.4),
+      leading: CircleAvatar(
+        backgroundColor: scheme.primaryContainer,
+        child: Icon(Icons.campaign, color: scheme.onPrimaryContainer),
+      ),
+      title: Text(conversation == null ? l10n.aprsBulletins : _bulletinTitle(key),
+          maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: conversation == null ? null : Text(conversation.lastMessage,
+          maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: conversation?.lastTime == null ? null : Text(
+        _relativeTimeShort(conversation!.lastTime!),
+        style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+      ),
+      onTap: () => _openBulletins(key),
+    );
+  }
+
   /// The list entry that opens the combined MeshCore feed.
   Widget _buildAllMeshTile() {
     final scheme = Theme.of(context).colorScheme;
@@ -4679,6 +4781,7 @@ class _AprsTabState extends State<AprsTab>
   }
 
   Widget _buildConversationTile(_AprsConversation c) {
+    if (c.bulletin) return _buildBulletinTile(c);
     final scheme = Theme.of(context).colorScheme;
     final title = _contactDisplayName(c.callsign);
     final preview = c.lastMessage.isEmpty
@@ -5026,7 +5129,10 @@ class _AprsTabState extends State<AprsTab>
           final inContent = !wide && _hasContent;
           final l10n = AppLocalizations.of(context);
           final meshSel = _selectedMeshParts;
-          final String? subtitle = inConversation
+          final String? subtitle = _inBulletinView
+              ? _selectedBulletin == AprsBulletinAddress.allThreadKey
+                  ? l10n.aprsBulletins : _bulletinTitle(_selectedBulletin!)
+              : inConversation
               ? _contactDisplayName(_selectedContact!)
               : meshSel != null
               ? _meshTitle(meshSel.kind, meshSel.peer)
@@ -5034,7 +5140,7 @@ class _AprsTabState extends State<AprsTab>
           // Feeds and conversations are labelled with their network name.
           final network = (_viewAllMesh || meshSel != null)
               ? 'MeshCore'
-              : (_viewAllMessages || inConversation)
+              : (_viewAllMessages || inConversation || _inBulletinView)
               ? l10n.tabAprs
               : null;
           final title = network == null

@@ -360,6 +360,27 @@ void main() {
       expect((await AppDatabase.instance!.packets.recent(10)).length, 3);
     });
 
+    test('bulletin thread and all-bulletin clears survive restart without clearing direct chats', () async {
+      final dao = AppDatabase.instance!.packets;
+      await dao.insert(_rf('W1AW>APRS::BLN1WX   :Weather', t: 1));
+      await dao.insert(_rf('W1AW>APRS::BLNQ     :Announcement', t: 2));
+      await dao.insert(_rf(_fromW1aw, t: 3));
+      final store = PacketStore();
+      await store.init();
+      DataBroker.dispatch(deviceId: 1, name: clearAprsConversationEvent,
+          data: {'peer': 'BULLETIN:W1AW:WX'}, store: false);
+      await waitForHidden(1);
+      await store.dispose();
+      expect(await relaunch(), ['Announcement', 'hello']);
+      final restarted = PacketStore();
+      await restarted.init();
+      DataBroker.dispatch(deviceId: 1, name: clearAprsConversationEvent,
+          data: {'peer': 'BULLETIN:*'}, store: false);
+      await waitForHidden(2);
+      await restarted.dispose();
+      expect(await relaunch(), ['hello']);
+    });
+
     test('clearing all APRS messages removes them all', () async {
       await seed();
       final store = PacketStore();

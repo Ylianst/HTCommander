@@ -20,6 +20,10 @@ import 'packet_data_type.dart';
 /// Messenger conversation. Data: `{'peer': conversationKey}`.
 const String clearAprsConversationEvent = 'ClearAprsConversation';
 
+bool aprsConversationMatches(String? key, String selected) =>
+    key != null && (key == selected ||
+        (selected == AprsBulletinAddress.allThreadKey && key.startsWith('BULLETIN:')));
+
 /// Our own station identity, used to tell which messages are addressed to us.
 class AprsLocalStation {
   /// Bare callsign (e.g. "K7VZT").
@@ -96,6 +100,8 @@ String? aprsPacketConversationPeer(
   if (aprs.dataType != PacketDataType.message) return null;
   final type = aprs.messageData.msgType;
   if (type == MessageType.mtAck || type == MessageType.mtRej) return null;
+  final bulletin = aprs.messageData.bulletin;
+  if (bulletin != null) return bulletin.threadKey(aprsPeerKey(aprs.sourceCallsignWithId));
   final packet = aprs.packet;
   if (packet == null || packet.addresses.isEmpty) return null;
   return aprsConversationPeer(

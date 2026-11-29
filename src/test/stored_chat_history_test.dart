@@ -100,6 +100,38 @@ void main() {
   });
 
   for (final source in ['rf', 'internet']) {
+    test('$source bulletin history filters groups and all bulletins without local identity', () async {
+      final lines = [
+        'W1AW>APRS::BLN1WX   :Weather',
+        'W1AW>APRS::BLN2WX   :Second line',
+        'W1AW>APRS::BLNQ     :Announcement',
+        'N0CALL>APRS::BLN1WX   :Other publisher',
+        'W1AW>APRS::N0CALL   :Personal message',
+      ];
+      for (final line in lines) {
+        if (source == 'internet') {
+          await db.aprsis.insert(DateTime(2026), line);
+        } else {
+          await db.packets.insert(TncDataFragment(
+            finalFragment: true, fragmentId: 0,
+            data: Tnc2Codec.decode(line)!.toByteArray(),
+            channelId: 0, regionId: 0, channelName: 'APRS',
+            incoming: true, time: DateTime(2026),
+          ));
+        }
+      }
+      final grouped = await service.page({
+        'requestId': 'grouped', 'source': source, 'peer': 'BULLETIN:W1AW:WX',
+      });
+      expect(grouped['error'], isNull);
+      expect(grouped['entries'], hasLength(2));
+      final all = await service.page({
+        'requestId': 'all', 'source': source, 'peer': 'BULLETIN:*',
+      });
+      expect(all['error'], isNull);
+      expect(all['entries'], hasLength(4));
+    });
+
     test(
       '$source pages count only messages belonging to the requested peer',
       () async {

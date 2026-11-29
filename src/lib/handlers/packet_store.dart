@@ -218,7 +218,7 @@ class PacketStore {
     );
     bool match(TncDataFragment f) =>
         f.channelName == 'APRS' &&
-        aprsFrameConversationPeer(f, local: local) == peer;
+        aprsConversationMatches(aprsFrameConversationPeer(f, local: local), peer);
     for (final p in _packets) {
       if (!p.aprsHidden && match(p)) p.aprsHidden = true;
     }

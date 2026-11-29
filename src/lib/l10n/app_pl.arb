@@ -1,4 +1,9 @@
 {
+  "settingsAprsIsBulletins": "Odbieraj biuletyny i ogłoszenia",
+  "aprsAllBulletins": "Wszystkie biuletyny",
+  "aprsBulletins": "Biuletyny",
+  "aprsBulletinCleared": "Biuletyn usunięty",
+  "aprsBulletinReadOnly": "Komunikaty rozgłoszeniowe - tylko do odczytu",
   "otaSendBeacon": "Wyślij beacon",
   "aprsWinlinkCommands": "Polecenia APRSLink",
   "aprsJokeCommands": "Polecenia JOKE",

@@ -38,6 +38,150 @@ void main() {
   List<ChatMessage> messages(WidgetTester tester) =>
       tester.widget<ChatWidget>(find.byType(ChatWidget).first).messages;
 
+  for (final width in [500.0, 1200.0]) {
+    testWidgets('bulletin threads are grouped, read-only and clear only bulletins at $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(const AprsTab()));
+      void receive(String address, String text, int t) {
+        final ax = Tnc2Codec.decode('W1AW>APRS::${address.padRight(9)}:$text')!
+          ..time = DateTime(2026).add(Duration(seconds: t));
+        final p = AprsPacket.parse(ax)!..fromAprsIs = true;
+        DataBroker.dispatch(deviceId: 1, name: 'AprsFrame',
+          data: AprsFrameEventArgs(p, ax, null), store: false);
+      }
+      receive('BLN1WX', 'A', 1);
+      receive('BLN1WX', 'A', 2);
+      receive('BLN1WX', 'B', 3);
+      receive('BLN1WX', 'A', 4);
+      receive('BLN2WX', 'Second line', 5);
+      receive('BLNQ', 'Announcement', 6);
+      await tester.pump();
+      expect(find.text('Bulletins'), findsNothing);
+      expect(find.text('W1AW - WX'), findsNothing);
+      expect(find.text('W1AW - Bulletins'), findsNothing);
+      DataBroker.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
+      await tester.pump();
+      expect(find.text('Bulletins'), findsOneWidget);
+      expect(find.text('W1AW - WX'), findsNothing);
+      expect(find.text('W1AW - Bulletins'), findsNothing);
+      void contacts(bool enabled) => DataBroker.dispatch(
+        deviceId: 0, name: 'Stations',
+        data: enabled
+            ? [{'Callsign': 'w1aw-0', 'StationType': 'APRS'}]
+            : <Map<String, dynamic>>[],
+      );
+      contacts(true);
+      await tester.pump();
+      expect(find.text('W1AW - WX'), findsOneWidget);
+      expect(find.text('W1AW - Bulletins'), findsOneWidget);
+      await tester.tap(find.text('W1AW - WX'));
+      await tester.pump();
+      expect(messages(tester).map((m) => m.message), ['A', 'B', 'A', 'Second line']);
+      expect(find.text('W1AW-0 - BLN2WX'), findsNothing);
+      expect(find.text('W1AW-0 → BLN2WX'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.widgetWithIcon(ElevatedButton, Icons.send), findsNothing);
+      expect(find.text('Broadcast notices - read only'), findsNothing);
+      contacts(false);
+      await tester.pump();
+      expect(find.text('W1AW - WX'), findsNothing);
+      expect(find.text('W1AW - Bulletins'), findsNothing);
+      expect(find.byType(ChatWidget), findsNothing);
+      contacts(true);
+      await tester.pump();
+      await tester.tap(find.text('W1AW - WX'));
+      await tester.pump();
+      expect(messages(tester).map((m) => m.message), ['A', 'B', 'A', 'Second line']);
+      DataBroker.dispatch(deviceId: 1, name: 'ClearAprsConversation',
+          data: {'peer': 'BULLETIN:W1AW:WX'}, store: false);
+      await tester.pump();
+      expect(messages(tester), isEmpty);
+      if (width < 900) {
+        await tester.tap(find.byIcon(Icons.arrow_back).first);
+        await tester.pump();
+      }
+      await tester.tap(find.text('Bulletins').first);
+      await tester.pump();
+      expect(find.text('APRS - Bulletins'), findsOneWidget);
+      expect(find.text('Broadcast notices - read only'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('APRS - All Bulletins'), findsNothing);
+      expect(messages(tester).map((m) => m.message), ['Announcement']);
+      expect(find.text('W1AW-0 - BLNQ'), findsNothing);
+      expect(find.text('W1AW-0 → BLNQ'), findsOneWidget);
+      DataBroker.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 0);
+      await tester.pump();
+      expect(find.text('Bulletins'), findsNothing);
+      expect(find.text('W1AW - Bulletins'), findsNothing);
+      expect(find.byType(ChatWidget), findsNothing);
+      DataBroker.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
+      await tester.pump();
+      await tester.tap(find.text('Bulletins').first);
+      await tester.pump();
+      expect(messages(tester).map((m) => m.message), ['Announcement']);
+      contacts(false);
+      await tester.pump();
+      expect(find.text('W1AW - Bulletins'), findsNothing);
+      expect(messages(tester).map((m) => m.message), ['Announcement']);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final historical in [false, true]) {
+    testWidgets('All APRS Messages excludes every bulletin kind (${historical ? 'history' : 'live'})',
+        (tester) async {
+      tester.view.physicalSize = const Size(500, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      DataBroker.dispatch(deviceId: 0, name: 'CallSign', data: 'N0CALL');
+      DataBroker.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
+      DataBroker.dispatch(deviceId: 0, name: 'AprsShowTelemetry', data: 1);
+      final lines = [
+        ('W1AW>APRS::BLN1     :General bulletin', false),
+        ('W1AW>APRS::BLN1WX   :Group bulletin', true),
+        ('W1AW>APRS::BLNQ     :Announcement', true),
+        ('W1AW>APRS::N0CALL   :Personal message', false),
+        ('W1AW>APRS:>Nearby status', true),
+      ];
+      final packets = [
+        for (var i = 0; i < lines.length; i++)
+          AprsPacket.parse(Tnc2Codec.decode(lines[i].$1)!
+            ..time = DateTime(2026).add(Duration(seconds: i)))!
+              ..fromAprsIs = lines[i].$2,
+      ];
+      await tester.pumpWidget(app(const AprsTab()));
+      await tester.tap(find.text('All APRS Messages').first);
+      await tester.pump();
+      if (historical) {
+        DataBroker.dispatch(deviceId: 1, name: 'AprsPacketList',
+            data: packets.where((p) => !p.fromAprsIs).toList(), store: false);
+        DataBroker.dispatch(deviceId: 1, name: 'AprsIsPacketList',
+            data: packets.where((p) => p.fromAprsIs).toList(), store: false);
+      } else {
+        for (final packet in packets) {
+          DataBroker.dispatch(deviceId: 1, name: 'AprsFrame',
+              data: AprsFrameEventArgs(packet, packet.packet!, null), store: false);
+        }
+      }
+      await tester.pump();
+      expect(messages(tester).map((m) => m.message), ['Personal message', 'Nearby status']);
+      await tester.tap(find.byIcon(Icons.arrow_back).first);
+      await tester.pump();
+      expect(find.text('W1AW - Bulletins'), findsNothing);
+      expect(find.text('W1AW - WX'), findsNothing);
+      await tester.tap(find.text('Bulletins').first);
+      await tester.pump();
+      expect(messages(tester).map((m) => m.message),
+          ['General bulletin', 'Group bulletin', 'Announcement']);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   for (final historical in [false, true]) {
     testWidgets('APRS repeated sends keep distinct wire IDs (${historical ? 'history' : 'live'})',
         (tester) async {

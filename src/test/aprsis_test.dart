@@ -361,7 +361,8 @@ void main() {
       DataBroker.clearDevice(radioId);
     });
 
-    Future<void> connect({bool verified = true}) async {
+    Future<void> connect({bool verified = true, String? expectedFilter,
+        void Function()? beforeLogin}) async {
       final loggedIn = Completer<void>();
       bus.subscribe(
         deviceId: DataBroker.allDevices,
@@ -390,6 +391,10 @@ void main() {
         isTrue,
       );
       expect(lines!.current, startsWith('user N0CALL-7 pass '));
+      if (expectedFilter != null) {
+        expect(lines!.current, endsWith('filter $expectedFilter'));
+      }
+      beforeLogin?.call();
       socket!.write(
         '# logresp N0CALL-7 ${verified ? 'verified' : 'unverified'}, test\r\n',
       );
@@ -407,6 +412,81 @@ void main() {
       }
       fail('APRS-IS socket closed before the filter command');
     }
+
+    test('bulletin subscription works without GPS, combines range and updates live', () async {
+      bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
+      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 100);
+      await connect(expectedFilter: 'g/BLN*');
+      Future<void> next(String expected) async {
+        expect(await lines!.moveNext().timeout(const Duration(seconds: 5)), isTrue);
+        expect(lines!.current, expected);
+      }
+      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 0);
+      await next('#filter g/BLN*');
+      bus.dispatch(deviceId: 0, name: 'AprsIsLat', data: 40.0);
+      bus.dispatch(deviceId: 0, name: 'AprsIsLon', data: -75.0);
+      bus.dispatch(deviceId: 0, name: 'AprsIsPositionValid', data: 1);
+      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 100);
+      await next('#filter r/40.0000/-75.0000/100 g/BLN*');
+      bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 0);
+      await next('#filter r/40.0000/-75.0000/100');
+      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 0);
+      await next('#filter default');
+    });
+
+    test('subscription changes during login are applied after connecting', () async {
+      await connect(beforeLogin: () =>
+          bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1));
+      expect(await lines!.moveNext().timeout(const Duration(seconds: 5)), isTrue);
+      expect(lines!.current, '#filter g/BLN*');
+    });
+
+    test('bulletin changes persist without ACK, RF gating or personal-message events', () async {
+      bus.dispatch(deviceId: 0, name: 'AprsIsGateToRf', data: 1);
+      await connect();
+      final last = Completer<void>();
+      var messageEvents = 0;
+      bus.subscribe(deviceId: 1, name: 'AprsMessageReceived',
+          callback: (_, _, _) => messageEvents++);
+      bus.subscribe(deviceId: 1, name: 'AprsFrame', callback: (_, _, data) {
+        if (data is AprsFrameEventArgs && data.aprsPacket.messageData.msgText == 'Announcement') {
+          last.complete();
+        }
+      });
+      for (final text in ['A', 'A', 'B', 'A', '', '']) {
+        socket!.write('W1AW>APRS::BLN1     :$text\r\n');
+      }
+      socket!.write('W1AW>APRS::BLNQ     :Announcement\r\n');
+      await last.future.timeout(const Duration(seconds: 5));
+      expect(await sentLines(), isEmpty);
+      expect(rf, isEmpty);
+      expect(messageEvents, 0);
+      expect(manager.historyPackets.map((p) => p.messageData.msgText),
+          ['A', 'B', 'A', '', 'Announcement']);
+      final dao = AppDatabase.instance!.aprsis;
+      for (var i = 0; i < 100 && (await dao.recent(10)).length != 5; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(await dao.recent(10), hasLength(5));
+      await manager.dispose();
+      bus.dispatch(deviceId: 0, name: 'AprsIsEnabled', data: 0);
+      manager = AprsIsManager();
+      final ready = Completer<void>();
+      bus.subscribe(deviceId: 1, name: 'AprsIsStoreReady', callback: (_, _, _) {
+        if (!ready.isCompleted) ready.complete();
+      });
+      manager.init();
+      await ready.future.timeout(const Duration(seconds: 5));
+      expect(manager.historyPackets.map((p) => p.messageData.msgText),
+          ['A', 'B', 'A', '', 'Announcement']);
+      bus.dispatch(deviceId: 1, name: 'ClearAprsConversation',
+          data: {'peer': 'BULLETIN:*'}, store: false);
+      expect(manager.historyPackets, isEmpty);
+      for (var i = 0; i < 100 && (await dao.recent(10)).isNotEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(await dao.recent(10), isEmpty);
+    });
 
     Future<void> send(int deviceId, {AprsLinkPolicy policy = AprsLinkPolicy.automatic, String message = 'Hello'}) async {
       bus.dispatch(
