@@ -1,6 +1,7 @@
 {
   "otaSendBeacon": "发送信标",
   "aprsWinlinkCommands": "APRSLink命令",
+  "aprsJokeCommands": "JOKE命令",
   "aprsWinlinkListMail": "列出待收邮件",
   "aprsWinlinkReadMail": "阅读邮件",
   "aprsWinlinkGateways": "查找附近的3个网关",

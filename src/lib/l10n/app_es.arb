@@ -1,6 +1,7 @@
 {
   "otaSendBeacon": "Enviar baliza",
   "aprsWinlinkCommands": "Comandos APRSLink",
+  "aprsJokeCommands": "Comandos JOKE",
   "aprsWinlinkListMail": "Listar correo pendiente",
   "aprsWinlinkReadMail": "Leer correo",
   "aprsWinlinkGateways": "Buscar 3 pasarelas cercanas",

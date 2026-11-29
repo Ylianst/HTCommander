@@ -6,10 +6,50 @@ The main tab in Handi-Talky Commander is the APRS tab. You can use this tab to s
 
 On the upper right, you can click on the 3 bars to opt to not see telemetry messages. You can also send SMS message to normal phones which is great if you need to send a text message and don't have cell phone access.
 
+The message context menu offers **Set as receiver** for received messages only
+in **All APRS Messages**, not inside a single-station conversation.
+
 APRS chat keeps identical message text as separate transmissions when the
 APRS message IDs differ, including restored history. Retries and RF/internet
 echoes with the same sender, addressee, text, and message ID remain collapsed;
 the local RF copy takes precedence.
+
+For stations with a known default avatar (such as WLNK-0, OTA-0, or FIND-0),
+**Choose Logo...** places that default first. Selecting it clears custom
+icons/images and restores the default. Other stations keep the standard icon list.
+Placeholder avatars use the first three letters for number-free station names
+(ignoring the SSID, so JOKE-0 displays JOK). Callsigns containing numbers keep
+their last three letters; phone numbers and email avatars are unchanged.
+
+## JOKE-0 commands
+
+Open an APRS conversation with **JOKE-0** (`JOKE` is the same peer).
+The round **JOKE commands** button beside the top-right avatar offers
+`borat`, `dadjoke`, `fortune`, `joke`, `ping`, and `version`.
+Selecting a command fills the ordinary composer; press **Send** to transmit.
+Replacing an existing draft requires confirmation. Commands are disabled
+when transmit is disallowed or a send is awaiting confirmation.
+The menu appears only in this conversation, not in All APRS Messages or
+other station threads.
+
+## FIND-0 station lookup
+
+Open or create an APRS conversation with **FIND-0** (`FIND` is the same peer).
+Its default avatar is a location pin; custom icons and images take precedence.
+Send the station's callsign and SSID, such as `KK7VZT-6`, through the ordinary
+composer. See the [FIND service documentation](https://aprs.wiki/find/).
+
+Recognized replies appear as compact station cards showing the time since
+last heard, relaying gateway, speed when supplied, distance, and grid square.
+The round **Location** button opens a map at the approximate center of the
+six-character Maidenhead grid and outlines its area, just like OTA grid maps.
+This is not an exact or live station position; time and distance are the bot's
+reported values at the time of the reply.
+
+Formatting is limited to replies from FIND/FIND-0 addressed to you inside that
+conversation. Unknown, incomplete, and error replies remain plain text.
+The original reply remains available for copying and message details.
+There is no automatic lookup, polling, or transmission when opening the thread.
 
 ## APRS OTA conversation
 

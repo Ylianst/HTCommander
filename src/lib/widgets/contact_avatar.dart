@@ -45,6 +45,7 @@ const Map<String, String> _botLogos = {
   'ANSRVR': 'group',
   'CQSRVR': 'announce',
   'WHO-IS': 'search',
+  'FIND': 'location',
   'REPEAT': 'repeat',
 };
 
@@ -55,8 +56,10 @@ String contactCallsignBase(String callsign) {
 }
 
 /// Up to three characters for the placeholder avatar. Email addresses show the
-/// first three letters (e.g. "john@x.com" -> "JOH"); callsigns show the last
-/// three letters (e.g. "KK7VZT" -> "VZT"); phone numbers (no letters) show the
+/// first three letters (e.g. "john@x.com" -> "JOH"); number-free station names
+/// show the first three letters, ignoring SSIDs (e.g. "JOKE-0" -> "JOK").
+/// Callsigns with numbers show the last three letters (e.g. "KK7VZT" -> "VZT");
+/// phone numbers (no letters) show the
 /// first three digits so SMS contacts render consistently everywhere.
 String contactInitials(String callsign) {
   if (callsign.contains('@')) {
@@ -72,9 +75,10 @@ String contactInitials(String callsign) {
     if (digits.isEmpty) return '?';
     return digits.length <= 3 ? digits : digits.substring(0, 3);
   }
-  return letters.length <= 3
-      ? letters
-      : letters.substring(letters.length - 3);
+  if (letters.length <= 3) return letters;
+  return RegExp(r'[0-9]').hasMatch(base)
+      ? letters.substring(letters.length - 3)
+      : letters.substring(0, 3);
 }
 
 /// Up to two characters for an avatar derived from a display name: the first
@@ -104,6 +108,12 @@ Color contactColorForCallsign(String callsign) {
 String? autoContactLogo(String callsign) {
   final upper = callsign.toUpperCase();
   return _botLogos[upper] ?? _botLogos[contactCallsignBase(upper)];
+}
+
+/// The bundled default image for a known APRS service, or null.
+String? autoContactImage(String callsign) {
+  final peer = callsign.trim().toUpperCase();
+  return peer == 'OTA' || peer == 'OTA-0' ? 'assets/images/aprs_ota.png' : null;
 }
 
 /// The effective icon for a contact: an explicitly chosen [avatarIcon] logo,
@@ -148,12 +158,11 @@ class ContactAvatar extends StatelessWidget {
         // Fall through to icon/initials on a malformed image.
       }
     }
-    final peer = callsign.trim().toUpperCase();
-    if ((peer == 'OTA' || peer == 'OTA-0') &&
-        !kContactLogos.containsKey(avatarIcon)) {
+    final defaultImage = autoContactImage(callsign);
+    if (defaultImage != null && !kContactLogos.containsKey(avatarIcon)) {
       return CircleAvatar(
         radius: radius,
-        backgroundImage: const AssetImage('assets/images/aprs_ota.png'),
+        backgroundImage: AssetImage(defaultImage),
       );
     }
     final icon = contactLogoIcon(callsign, avatarIcon);

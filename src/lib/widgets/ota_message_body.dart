@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../aprs/ota.dart';
-import '../aprs/aprs_util.dart';
 import '../dialogs/aprs_location_dialog.dart';
 import '../l10n/app_localizations.dart';
 import '../services/callsign_lookup_service.dart';
@@ -25,19 +22,10 @@ Widget _otaLink(String label, VoidCallback? onTap, {String? tooltip}) {
 }
 
 void _showOtaGridLocation(BuildContext context, String grid) {
-  final center = AprsUtil.gridSquareToLatLon(grid);
-  final bounds = AprsUtil.gridSquareBounds(grid);
-  showAprsLocationDialog(
+  showAprsGridLocationDialog(
     context,
-    latitude: center.latitude,
-    longitude: center.longitude,
-    title: AppLocalizations.of(context).otaGridCenterTitle(grid),
-    defaultZoom: 11,
+    grid,
     zoomStorageKey: 'OtaGridZoom',
-    areaBounds: LatLngBounds(
-      LatLng(bounds.south, bounds.west),
-      LatLng(bounds.north, bounds.east),
-    ),
   );
 }
 

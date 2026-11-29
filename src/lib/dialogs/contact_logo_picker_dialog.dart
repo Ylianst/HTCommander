@@ -5,8 +5,14 @@ import '../widgets/contact_avatar.dart';
 import 'dialog_utils.dart';
 
 /// Shows a grid of the built-in contact logos and returns the chosen logo name,
-/// or null if cancelled.
-Future<String?> showContactLogoPicker(BuildContext context) {
+/// an empty string to restore the station's default, or null if cancelled.
+Future<String?> showContactLogoPicker(
+  BuildContext context, {
+  String? callsign,
+}) {
+  final station = callsign?.trim() ?? '';
+  final hasDefault =
+      autoContactLogo(station) != null || autoContactImage(station) != null;
   return showDialog<String>(
     context: context,
     builder: (context) {
@@ -19,14 +25,24 @@ Future<String?> showContactLogoPicker(BuildContext context) {
           width: 320,
           child: GridView.builder(
             shrinkWrap: true,
-            itemCount: entries.length,
+            itemCount: entries.length + (hasDefault ? 1 : 0),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 5,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
             ),
             itemBuilder: (context, index) {
-              final entry = entries[index];
+              if (hasDefault && index == 0) {
+                return Tooltip(
+                  message: l10n.contactAvatarReset,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => Navigator.of(context).pop(''),
+                    child: ContactAvatar(callsign: station, radius: 20),
+                  ),
+                );
+              }
+              final entry = entries[index - (hasDefault ? 1 : 0)];
               return InkWell(
                 borderRadius: BorderRadius.circular(24),
                 onTap: () => Navigator.of(context).pop(entry.key),

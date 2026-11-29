@@ -674,10 +674,13 @@ class _StationDialogState extends State<_StationDialog> {
   }
 
   Future<void> _chooseLogo() async {
-    final name = await showContactLogoPicker(context);
+    final name = await showContactLogoPicker(
+      context,
+      callsign: _callsignController.text,
+    );
     if (name == null || !mounted) return;
     setState(() {
-      _avatarIcon = name;
+      _avatarIcon = name.isEmpty ? null : name;
       _avatarImage = null; // a logo replaces any custom image
     });
   }

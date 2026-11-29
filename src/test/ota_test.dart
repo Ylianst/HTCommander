@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,12 +12,16 @@ import 'package:htcommander/aprs/aprs_outbox.dart';
 import 'package:htcommander/aprs/aprs_packet.dart';
 import 'package:htcommander/aprs/aprs_util.dart';
 import 'package:htcommander/aprs/ota.dart';
+import 'package:htcommander/aprs/find.dart';
 import 'package:htcommander/callsign/callsign_database.dart';
 import 'package:htcommander/callsign/callsign_record.dart';
 import 'package:htcommander/aprsis/tnc2_codec.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/dialogs/aprs_location_dialog.dart';
 import 'package:htcommander/dialogs/aprs_weather_dialog.dart';
+import 'package:htcommander/dialogs/add_station_dialog.dart';
+import 'package:htcommander/dialogs/contact_logo_picker_dialog.dart';
+import 'package:htcommander/models/station_info.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/callsign_lookup_service.dart';
@@ -24,8 +29,66 @@ import 'package:htcommander/widgets/aprs_tab.dart';
 import 'package:htcommander/widgets/chat_widget.dart';
 import 'package:htcommander/widgets/contact_avatar.dart';
 import 'package:htcommander/widgets/ota_message_body.dart';
+import 'package:htcommander/widgets/find_message_body.dart';
 
 void main() {
+  test('number-free avatar names use their first letters, ignoring SSIDs', () {
+    for (final (station, initials) in [
+      ('JOKE', 'JOK'),
+      ('joke-0', 'JOK'),
+      ('JOKE-9', 'JOK'),
+      ('HELLO', 'HEL'),
+      ('AB-0', 'AB'),
+      ('KK7VZT', 'VZT'),
+      ('KK7VZT-6', 'VZT'),
+      ('N0CALL', 'ALL'),
+      ('5551234', '555'),
+      ('john@example.com', 'JOH'),
+      ('', '?'),
+    ]) {
+      expect(contactInitials(station), initials, reason: station);
+    }
+  });
+
+  test('FIND decodes lookup replies with optional speed and compound ages', () {
+    final reply = decodeFindReply(
+      'KK7VZT-6: 32m ago Via T2RDU 0.0mi away CN85oj',
+    )!;
+    expect(reply.station, 'KK7VZT-6');
+    expect(reply.lastHeard, '32m');
+    expect(reply.gateway, 'T2RDU');
+    expect(reply.speed, isNull);
+    expect(reply.distance, '0.0mi');
+    expect(reply.grid, 'CN85oj');
+    final moving = decodeFindReply(
+      ' K7TME-9: 4d23h57m ago Via HAPPYV 9mph 65.9mi away CN85rm ',
+    )!;
+    expect(moving.lastHeard, '4d23h57m');
+    expect(moving.speed, '9mph');
+    expect(moving.distance, '65.9mi');
+    final metric = decodeFindReply(
+      'k7tme: 0s ago via HAPPYV 14.5kmh 106.1km away cn85rm',
+    )!;
+    expect(metric.station, 'K7TME');
+    expect(metric.speed, '14.5kmh');
+    expect(metric.distance, '106.1km');
+    for (final invalid in [
+      'Station not found',
+      'KK7VZT-6: 32m ago Via T2RDU 0.0mi away',
+      'KK7VZT-16: 32m ago Via T2RDU 0.0mi away CN85oj',
+      'KK7VZT-6: ago Via T2RDU 0.0mi away CN85oj',
+      'KK7VZT-6: 32m ago Via T2RDU -1mi away CN85oj',
+      'KK7VZT-6: 32m ago Via T2RDU 0.0mi away ZZ85oj',
+      'KK7VZT-6: 32m ago Via T2RDU 0.0mi away CN85yy',
+      'KK7VZT-6: 32m ago Via T2RDU 0.0mi away CN85oj extra',
+    ]) {
+      expect(decodeFindReply(invalid), isNull, reason: invalid);
+    }
+    expect(isFindPeer(' find-0 '), isTrue);
+    expect(isFindPeer('FIND'), isTrue);
+    expect(isFindPeer('FIND-1'), isFalse);
+  });
+
   test('Maidenhead maps use the subsquare center in both hemispheres', () {
     final center = AprsUtil.gridSquareToLatLon('QF44oo');
     final bounds = AprsUtil.gridSquareBounds('QF44oo');
@@ -221,6 +284,182 @@ void main() {
     },
   );
 
+  testWidgets('FIND defaults to a location avatar, preserving overrides', (
+    tester,
+  ) async {
+    final image = base64Encode(
+      (await rootBundle.load(
+        'assets/images/aprs_ota.png',
+      )).buffer.asUint8List(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Row(
+            children: [
+              const ContactAvatar(callsign: 'FIND'),
+              const ContactAvatar(callsign: 'FIND-0'),
+              const ContactAvatar(callsign: 'FIND-0', avatarIcon: 'search'),
+              ContactAvatar(callsign: 'FIND-0', avatarImage: image),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.location_on), findsNWidgets(2));
+    expect(find.byIcon(Icons.person_search), findsOneWidget);
+    final avatars = tester
+        .widgetList<CircleAvatar>(find.byType(CircleAvatar))
+        .toList();
+    expect(avatars.last.backgroundImage, isA<MemoryImage>());
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'avatar picker prepends defaults only for known service avatars',
+    (tester) async {
+      for (final station in [
+        'WLNK-0',
+        ' ota-0 ',
+        'FIND-0',
+        'W1AW',
+        'OTA-7',
+        null,
+      ]) {
+        String? selected;
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () async {
+                    selected = await showContactLogoPicker(
+                      context,
+                      callsign: station,
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        final grid = find.byType(GridView);
+        final first = find
+            .descendant(of: grid, matching: find.byType(CircleAvatar))
+            .first;
+        final known = ['WLNK-0', ' ota-0 ', 'FIND-0'].contains(station);
+        if (known) {
+          expect(find.byTooltip('Reset to Default'), findsOneWidget);
+          if (station == ' ota-0 ') {
+            expect(
+              tester.widget<CircleAvatar>(first).backgroundImage,
+              isA<AssetImage>(),
+            );
+          } else {
+            expect(
+              find.descendant(
+                of: first,
+                matching: find.byIcon(
+                  station == 'WLNK-0' ? Icons.mail : Icons.location_on,
+                ),
+              ),
+              findsOneWidget,
+            );
+          }
+          final second = find
+              .descendant(of: grid, matching: find.byType(CircleAvatar))
+              .at(1);
+          expect(
+            find.descendant(of: second, matching: find.byIcon(Icons.mail)),
+            findsOneWidget,
+          );
+        } else {
+          expect(find.byTooltip('Reset to Default'), findsNothing);
+          expect(
+            find.descendant(of: first, matching: find.byIcon(Icons.mail)),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(first);
+        await tester.pumpAndSettle();
+        expect(selected, known ? '' : 'mail');
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
+  testWidgets('choosing the first avatar restores and saves the OTA default', (
+    tester,
+  ) async {
+    DataBroker.reset();
+    addTearDown(DataBroker.reset);
+    const clipboardChannel = MethodChannel('pasteboard');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(clipboardChannel, (call) async {
+          if (call.method == 'image') return null;
+          throw MissingPluginException();
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(clipboardChannel, null);
+    });
+    final image = base64Encode(
+      (await rootBundle.load(
+        'assets/images/aprs_ota.png',
+      )).buffer.asUint8List(),
+    );
+    StationInfo? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                saved = await showStationDialog(
+                  context,
+                  existing: StationInfo(
+                    callsign: 'OTA-0',
+                    stationType: StationType.aprs,
+                    avatarIcon: 'star',
+                    avatarImage: image,
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Customize avatar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose Logo...'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Reset to Default'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CircleAvatar>(find.byType(CircleAvatar)).backgroundImage,
+      isA<AssetImage>(),
+    );
+    await tester.tap(find.widgetWithText(ElevatedButton, 'OK'));
+    await tester.pumpAndSettle();
+    expect(saved, isNotNull);
+    final restored = StationInfo.fromJson(saved!.toJson());
+    expect(restored.avatarIcon, isNull);
+    expect(restored.avatarImage, isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('human and machine commands share an operator-wide local cooldown', () {
     final now = DateTime(2026);
     final sent = AprsOutgoingMessage(
@@ -274,6 +513,242 @@ void main() {
       data: peer,
       store: false,
     );
+
+    testWidgets(
+      'JOKE commands are scoped, prepare drafts, and never auto-send',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        setting('CallSign', 'N0CALL');
+        setting('StationId', 7);
+        setting('AprsIsEnabled', 1);
+        final requests = <AprsSendMessageData>[];
+        final bus = DataBrokerClient();
+        addTearDown(bus.dispose);
+        bus.subscribe(
+          deviceId: 1,
+          name: 'SendAprsMessage',
+          callback: (_, _, data) {
+            if (data is AprsSendMessageData) requests.add(data);
+          },
+        );
+        await tester.pumpWidget(app());
+        await tester.tap(find.text('All APRS Messages'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('JOKE commands'), findsNothing);
+        open('JOKE-0');
+        await tester.pumpAndSettle();
+        final menu = find.byTooltip('JOKE commands');
+        expect(menu, findsOneWidget);
+        expect(tester.getSize(menu), const Size(40, 40));
+        expect(find.text('JOK'), findsWidgets);
+        final composer = tester
+            .widget<TextField>(find.byType(TextField).last)
+            .controller!;
+
+        setting('AllowTransmit', 0);
+        await tester.pump();
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widgetList<PopupMenuItem<String>>(
+                find.byType(PopupMenuItem<String>),
+              )
+              .every((item) => !item.enabled),
+          isTrue,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        setting('AllowTransmit', 1);
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField).last, 'keep my draft');
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('fortune'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('This replaces your current draft.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(composer.text, 'keep my draft');
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('fortune'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(composer.text, 'fortune');
+        expect(requests, isEmpty);
+
+        const commands = [
+          'borat',
+          'dadjoke',
+          'fortune',
+          'joke',
+          'ping',
+          'version',
+        ];
+        for (final command in commands) {
+          await tester.enterText(find.byType(TextField).last, '');
+          await tester.tap(menu);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widgetList<PopupMenuItem<String>>(
+                  find.byType(PopupMenuItem<String>),
+                )
+                .map((item) => item.value),
+            commands,
+          );
+          await tester.tap(find.text(command));
+          await tester.pumpAndSettle();
+          expect(composer.text, command);
+          expect(requests, isEmpty);
+        }
+        await tester.tap(find.widgetWithIcon(ElevatedButton, Icons.send));
+        await tester.pump();
+        expect(requests.single.destination, 'JOKE');
+        expect(requests.single.message, 'version');
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widgetList<PopupMenuItem<String>>(
+                find.byType(PopupMenuItem<String>),
+              )
+              .every((item) => !item.enabled),
+          isTrue,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        open('W1AW');
+        await tester.pumpAndSettle();
+        expect(menu, findsNothing);
+        open('JOKE-1');
+        await tester.pumpAndSettle();
+        expect(menu, findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('Set as receiver appears only in All APRS Messages', (
+      tester,
+    ) async {
+      setting('CallSign', 'N0CALL');
+      setting('StationId', 7);
+      await tester.pumpWidget(app());
+      packet('W1AW', 'hello from W1AW');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All APRS Messages'));
+      await tester.pumpAndSettle();
+      final messageBubble = find.descendant(
+        of: find.byType(ChatWidget),
+        matching: find.text('hello from W1AW'),
+      );
+      await tester.tap(messageBubble, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Set as receiver'), findsOneWidget);
+      await tester.tap(find.text('Set as receiver'));
+      await tester.pumpAndSettle();
+      expect(DataBroker.getValue<String>(0, 'AprsDestination', ''), 'W1AW-0');
+
+      open('W1AW');
+      await tester.pumpAndSettle();
+      await tester.tap(messageBubble, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Set as receiver'), findsNothing);
+      expect(find.text('Details...'), findsOneWidget);
+      expect(find.text('Copy Message'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('All APRS Messages'));
+      await tester.pumpAndSettle();
+      await tester.tap(messageBubble, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Set as receiver'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('FIND cards stay in the bot thread and preserve raw replies', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      setting('CallSign', 'N0CALL');
+      setting('StationId', 7);
+      await tester.pumpWidget(app());
+      const reply = 'KK7VZT-6: 32m ago Via T2RDU 0.0mi away CN85oj';
+      packet('FIND-0', reply);
+      await tester.pump();
+      expect(find.byType(FindMessageBody), findsNothing);
+      open('FIND-0');
+      await tester.pumpAndSettle();
+      expect(find.byType(FindMessageBody), findsOneWidget);
+      for (final text in [
+        'KK7VZT-6',
+        '32m ago',
+        'Via T2RDU',
+        '0.0mi away',
+        'CN85oj',
+      ]) {
+        expect(find.text(text), findsOneWidget);
+      }
+      final location = find.descendant(
+        of: find.byType(FindMessageBody),
+        matching: find.byType(IconButton),
+      );
+      expect(tester.getSize(location), const Size(32, 32));
+      expect(
+        tester.widget<IconButton>(location).style!.shape!.resolve({}),
+        isA<CircleBorder>(),
+      );
+      expect(
+        tester
+            .widget<ChatWidget>(find.byType(ChatWidget))
+            .messages
+            .last
+            .message,
+        reply,
+      );
+      packet(
+        'FIND',
+        'K7TME-9: 4d23h57m ago Via HAPPYV 9mph 65.9mi away CN85rm',
+      );
+      packet('FIND', 'Station not found');
+      packet('FIND', 'K7TME-9: 1m ago Via HAPPYV 0mi away ZZ85rm');
+      packet('FIND', reply, addressee: 'W1AW');
+      packet('N0CALL-7', reply, addressee: 'FIND-0');
+      await tester.pumpAndSettle();
+      expect(find.byType(FindMessageBody), findsNWidgets(2));
+      expect(find.text('9mph'), findsOneWidget);
+      expect(find.text('Station not found'), findsOneWidget);
+      expect(
+        find.text('K7TME-9: 1m ago Via HAPPYV 0mi away ZZ85rm'),
+        findsOneWidget,
+      );
+      open('W1AW');
+      packet('W1AW', reply);
+      await tester.pumpAndSettle();
+      expect(find.byType(FindMessageBody), findsNothing);
+      expect(find.text(reply), findsOneWidget);
+      open('FIND-1');
+      packet('FIND-1', reply);
+      await tester.pumpAndSettle();
+      expect(find.byType(FindMessageBody), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets(
       'WXBOT forecasts prepare presets and send only from the composer',
@@ -784,7 +1259,7 @@ void main() {
     );
 
     testWidgets(
-      'CQ grids and INFO coordinates open maps with distinct positions',
+      'OTA and FIND grids and INFO coordinates map distinct positions',
       (tester) async {
         final root = (await tester.runAsync(
           () => Directory.systemTemp.createTemp('htcommander-ota-map-'),
@@ -912,6 +1387,21 @@ void main() {
           find.descendant(
             of: find.byType(OtaActivityMessageBody),
             matching: find.widgetWithText(TextButton, 'QF44oo'),
+          ),
+          -35.39583333333333,
+          149.20833333333334,
+          gridArea: true,
+        );
+        open('FIND-0');
+        packet('FIND-0', 'VK2JKB-7: 32m ago Via T2RDU 0.0mi away QF44oo');
+        await tester.pumpAndSettle();
+        await checkMap(
+          find.descendant(
+            of: find.byType(FindMessageBody),
+            matching: find.widgetWithIcon(
+              IconButton,
+              Icons.location_on_outlined,
+            ),
           ),
           -35.39583333333333,
           149.20833333333334,
@@ -1158,19 +1648,29 @@ void main() {
           await tester.tap(find.text('Send Beacon'));
           await tester.pump(const Duration(milliseconds: 350));
           expect(beacons.last, true);
-          expect(tester.widget<TextField>(input).controller!.text, 'keep this draft');
+          expect(
+            tester.widget<TextField>(input).controller!.text,
+            'keep this draft',
+          );
           expect(find.byType(AlertDialog), findsNothing);
         }
         expect(beacons, [true, true]);
-        await tester.tap(find.byWidgetPredicate(
-          (widget) => widget is Tooltip &&
-              widget.message?.startsWith('Software beacon is active,') == true,
-        ));
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Tooltip &&
+                widget.message?.startsWith('Software beacon is active,') ==
+                    true,
+          ),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Send Beacon Now'));
         await tester.pumpAndSettle();
         expect(beacons, [true, true, true]);
-        setting('SoftwareBeaconConfig', {'manual': false, 'intervalSeconds': 0});
+        setting('SoftwareBeaconConfig', {
+          'manual': false,
+          'intervalSeconds': 0,
+        });
         await tester.pump();
         expect(find.text('Send Beacon'), findsNothing);
         setting('SoftwareBeaconConfig', {'manual': true, 'intervalSeconds': 0});

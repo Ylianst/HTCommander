@@ -12,6 +12,8 @@ import 'chat_widget.dart';
 import 'callsign_license_line.dart';
 import 'contact_avatar.dart';
 import 'ota_message_body.dart';
+import 'find_message_body.dart';
+import '../aprs/find.dart';
 import '../aprs/ota.dart';
 import '../dialogs/aprs_configuration_dialog.dart';
 import '../dialogs/aprs_outbox_dialog.dart';
@@ -1735,6 +1737,9 @@ class _AprsTabState extends State<AprsTab>
       _selectedContact != null &&
       aprsPeerKey(_selectedContact!) == 'WXBOT';
 
+  bool get _inJokeConversation =>
+      !_inMeshView && _selectedContact == 'JOKE';
+
   AprsLinkPolicy get _effectiveMessageLinkPolicy =>
       _inOtaConversation && otaCommandRequiresRf(_messageController.text)
           ? AprsLinkPolicy.rfOnly : _messageLinkPolicy;
@@ -2794,7 +2799,7 @@ class _AprsTabState extends State<AprsTab>
             value: 'location',
             child: Text(AppLocalizations.of(context).aprsShowLocation),
           ),
-        if (!message.isSender)
+        if (_viewAllMessages && !message.isSender)
           PopupMenuItem<String>(
             value: 'setReceiver',
             child: Text(AppLocalizations.of(context).aprsSetReceiver),
@@ -3740,7 +3745,8 @@ class _AprsTabState extends State<AprsTab>
                       key: ValueKey(_selectedContact),
                       messages: _messages,
                       messageBodyBuilder: _inOtaConversation ? _buildOtaMessageBody :
-                          _inWinlinkConversation ? _buildWinlinkMessageBody : null,
+                          _inWinlinkConversation ? _buildWinlinkMessageBody :
+                          isFindPeer(_selectedContact) ? _buildFindMessageBody : null,
                       messagePrefixBuilder: _inOtaConversation ? _buildOtaMessagePrefix : null,
                       historyHeader: _buildHistoryHeader(),
                       onMessageDoubleTap: _onMessageDoubleTap,
@@ -3870,6 +3876,24 @@ class _AprsTabState extends State<AprsTab>
     final recipient = aprsPeerKey(entry.aprsPacket.messageData.addressee);
     final local = _stationId.isEmpty ? _callsign : '$_callsign-$_stationId';
     return recipient == aprsPeerKey(_callsign) || recipient == aprsPeerKey(local);
+  }
+
+  Widget? _buildFindMessageBody(BuildContext context, ChatMessage message) {
+    final entry = message.tag;
+    if (message.isSender ||
+        message.authState == ChatAuthState.failed ||
+        !isFindPeer(message.senderCallsign) ||
+        entry is! _AprsEntry ||
+        entry.aprsPacket.dataType != PacketDataType.message) {
+      return null;
+    }
+    final recipient = aprsPeerKey(entry.aprsPacket.messageData.addressee);
+    final local = _stationId.isEmpty ? _callsign : '$_callsign-$_stationId';
+    if (recipient != aprsPeerKey(_callsign) && recipient != aprsPeerKey(local)) {
+      return null;
+    }
+    final reply = decodeFindReply(message.message);
+    return reply == null ? null : FindMessageBody(reply: reply);
   }
 
   Widget? _buildOtaMessagePrefix(BuildContext context, ChatMessage message) {
@@ -4075,6 +4099,65 @@ class _AprsTabState extends State<AprsTab>
     );
   }
 
+  Future<void> _selectJokeCommand(String command) async {
+    if (!_inJokeConversation || !_allowTransmit || _pendingCompose != null) {
+      return;
+    }
+    if (_messageController.text.isNotEmpty) {
+      final l10n = AppLocalizations.of(context);
+      final confirmed = await DialogHelper.showConfirmDialog(
+        context,
+        title: l10n.aprsJokeCommands,
+        message: '$command\n\n${l10n.aprsWinlinkReplaceDraft}',
+        okText: l10n.commonOk,
+        cancelText: l10n.commonCancel,
+      );
+      if (!confirmed) return;
+    }
+    if (!mounted || !_inJokeConversation || !_allowTransmit ||
+        _pendingCompose != null) {
+      return;
+    }
+    _messageController.value = TextEditingValue(
+      text: command,
+      selection: TextSelection.collapsed(offset: command.length),
+    );
+    _messageFocusNode.requestFocus();
+  }
+
+  Widget _buildJokeCommandsMenu() {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      child: PopupMenuButton<String>(
+        tooltip: AppLocalizations.of(context).aprsJokeCommands,
+        icon: const Icon(Icons.more_horiz, size: 22),
+        onSelected: _selectJokeCommand,
+        itemBuilder: (_) => [
+          for (final (command, icon) in [
+            ('borat', Icons.face_outlined),
+            ('dadjoke', Icons.sentiment_satisfied_outlined),
+            ('fortune', Icons.auto_awesome_outlined),
+            ('joke', Icons.sentiment_very_satisfied_outlined),
+            ('ping', Icons.network_ping),
+            ('version', Icons.info_outline),
+          ])
+            PopupMenuItem(
+              value: command,
+              enabled: _allowTransmit && _pendingCompose == null,
+              child: Row(children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: 12),
+                Text(command),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _selectWinlinkCommand(String command) async {
     if (!_inWinlinkConversation || !_allowTransmit || _pendingCompose != null) {
       return;
@@ -4184,13 +4267,14 @@ class _AprsTabState extends State<AprsTab>
     final callsign = _selectedContact!;
     final scheme = Theme.of(context).colorScheme;
     final avatar = _avatarDataFor(callsign);
+    final hasCommands = _inOtaConversation || _inWeatherConversation ||
+        _inWinlinkConversation || _inJokeConversation;
     const double corner = 104;
     return Positioned(
       top: 0,
       right: 0,
       child: SizedBox(
-        width: _inOtaConversation || _inWeatherConversation || _inWinlinkConversation
-            ? 152 : corner,
+        width: hasCommands ? 152 : corner,
         height: corner,
         child: Stack(
           children: [
@@ -4202,14 +4286,16 @@ class _AprsTabState extends State<AprsTab>
                 ),
               ),
             ),
-            if (_inOtaConversation || _inWeatherConversation || _inWinlinkConversation)
+            if (hasCommands)
               Positioned(
                 top: 20, right: 84, width: 40, height: 40,
                 child: _inOtaConversation
                     ? _buildOtaCommandsMenu()
                     : _inWeatherConversation
                         ? _buildWeatherCommandsMenu()
-                        : _buildWinlinkCommandsMenu(),
+                        : _inWinlinkConversation
+                            ? _buildWinlinkCommandsMenu()
+                            : _buildJokeCommandsMenu(),
               ),
             Positioned(
               top: 8,

@@ -1,6 +1,7 @@
 {
   "otaSendBeacon": "Bake senden",
   "aprsWinlinkCommands": "APRSLink-Befehle",
+  "aprsJokeCommands": "JOKE-Befehle",
   "aprsWinlinkListMail": "Ausstehende Nachrichten auflisten",
   "aprsWinlinkReadMail": "Nachricht lesen",
   "aprsWinlinkGateways": "3 nahe Gateways finden",

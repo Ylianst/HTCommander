@@ -15,6 +15,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aprsWinlinkCommands => 'APRSLink命令';
 
   @override
+  String get aprsJokeCommands => 'JOKE命令';
+
+  @override
   String get aprsWinlinkListMail => '列出待收邮件';
 
   @override

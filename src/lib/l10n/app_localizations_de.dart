@@ -15,6 +15,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get aprsWinlinkCommands => 'APRSLink-Befehle';
 
   @override
+  String get aprsJokeCommands => 'JOKE-Befehle';
+
+  @override
   String get aprsWinlinkListMail => 'Ausstehende Nachrichten auflisten';
 
   @override

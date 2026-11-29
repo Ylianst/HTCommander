@@ -124,6 +124,12 @@ abstract class AppLocalizations {
   /// **'APRSLink commands'**
   String get aprsWinlinkCommands;
 
+  /// No description provided for @aprsJokeCommands.
+  ///
+  /// In en, this message translates to:
+  /// **'JOKE commands'**
+  String get aprsJokeCommands;
+
   /// No description provided for @aprsWinlinkListMail.
   ///
   /// In en, this message translates to:

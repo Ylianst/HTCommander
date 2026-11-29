@@ -10,10 +10,33 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../aprs/aprs_util.dart';
 import '../l10n/app_localizations.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../utils/map_tile_provider.dart';
+
+/// Maps the approximate center and geographic area of a Maidenhead subsquare.
+Future<void> showAprsGridLocationDialog(
+  BuildContext context,
+  String grid, {
+  required String zoomStorageKey,
+}) {
+  final center = AprsUtil.gridSquareToLatLon(grid);
+  final bounds = AprsUtil.gridSquareBounds(grid);
+  return showAprsLocationDialog(
+    context,
+    latitude: center.latitude,
+    longitude: center.longitude,
+    title: AppLocalizations.of(context).otaGridCenterTitle(grid),
+    defaultZoom: 11,
+    zoomStorageKey: zoomStorageKey,
+    areaBounds: LatLngBounds(
+      LatLng(bounds.south, bounds.west),
+      LatLng(bounds.north, bounds.east),
+    ),
+  );
+}
 
 /// Shows a dialog with a map permanently centered on [latitude]/[longitude]
 /// with a red marker at that location. Mirrors the C# APRS "Show Location..."
@@ -198,7 +221,8 @@ class _AprsLocationDialogState extends State<AprsLocationDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      widget.title ?? AppLocalizations.of(context).locationTitle,
+                      widget.title ??
+                          AppLocalizations.of(context).locationTitle,
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
@@ -237,7 +261,8 @@ class _AprsLocationDialogState extends State<AprsLocationDialog> {
                       TileLayer(
                         urlTemplate:
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'HTCommander/1.0 (amateur-radio-app; github.com/Ylianst/HTCommander)',
+                        userAgentPackageName:
+                            'HTCommander/1.0 (amateur-radio-app; github.com/Ylianst/HTCommander)',
                         tileProvider: _tileProvider,
                       ),
                       if (widget.areaBounds case final bounds?)
@@ -267,7 +292,8 @@ class _AprsLocationDialogState extends State<AprsLocationDialog> {
                                 ? widget.centerMarkerHeight
                                 : 30,
                             alignment: Alignment.topCenter,
-                            child: widget.centerMarker ??
+                            child:
+                                widget.centerMarker ??
                                 const Icon(
                                   Icons.location_pin,
                                   color: Colors.red,
@@ -297,10 +323,7 @@ class _AprsLocationDialogState extends State<AprsLocationDialog> {
                                   fontSize: 11,
                                   color: Colors.black87,
                                   shadows: [
-                                    Shadow(
-                                      blurRadius: 2,
-                                      color: Colors.white,
-                                    ),
+                                    Shadow(blurRadius: 2, color: Colors.white),
                                   ],
                                 ),
                               ),

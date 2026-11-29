@@ -1,6 +1,7 @@
 {
   "otaSendBeacon": "Send Beacon",
   "aprsWinlinkCommands": "APRSLink commands",
+  "aprsJokeCommands": "JOKE commands",
   "aprsWinlinkListMail": "List pending mail",
   "aprsWinlinkReadMail": "Read mail",
   "aprsWinlinkGateways": "Find 3 nearby gateways",

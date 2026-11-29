@@ -1,6 +1,7 @@
 {
   "otaSendBeacon": "बीकन भेजें",
   "aprsWinlinkCommands": "APRSLink कमांड",
+  "aprsJokeCommands": "JOKE कमांड",
   "aprsWinlinkListMail": "लंबित मेल की सूची",
   "aprsWinlinkReadMail": "मेल पढ़ें",
   "aprsWinlinkGateways": "पास के 3 गेटवे खोजें",

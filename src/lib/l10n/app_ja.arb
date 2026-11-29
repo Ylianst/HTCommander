@@ -1,6 +1,7 @@
 {
   "otaSendBeacon": "ビーコンを送信",
   "aprsWinlinkCommands": "APRSLinkコマンド",
+  "aprsJokeCommands": "JOKEコマンド",
   "aprsWinlinkListMail": "未読メール一覧",
   "aprsWinlinkReadMail": "メールを読む",
   "aprsWinlinkGateways": "近くのゲートウェイを3件検索",

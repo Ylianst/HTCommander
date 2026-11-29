@@ -1,6 +1,7 @@
 {
   "otaSendBeacon": "Wyślij beacon",
   "aprsWinlinkCommands": "Polecenia APRSLink",
+  "aprsJokeCommands": "Polecenia JOKE",
   "aprsWinlinkListMail": "Lista oczekujących wiadomości",
   "aprsWinlinkReadMail": "Czytaj wiadomość",
   "aprsWinlinkGateways": "Znajdź 3 pobliskie bramy",
