@@ -4855,6 +4855,20 @@ class AppLocalizationsEs extends AppLocalizations {
   String get fwTitle => 'Actualización del firmware de la radio';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      'Esta radio ya tiene pendiente otra imagen de firmware. ¿Desea descartar esa actualización y transferir la imagen seleccionada? Mantenga la radio encendida y desactive el Bluetooth de los teléfonos cercanos durante la actualización.';
+
+  @override
+  String get fwPendingKeep => 'Conservar actualización pendiente';
+
+  @override
+  String get fwPendingReplace => 'Descartar y reemplazar';
+
+  @override
+  String get fwPendingPreserved =>
+      'Se conservó la actualización de firmware pendiente. No se transfirió ninguna imagen de reemplazo.';
+
+  @override
   String get fwStatusInitial =>
       'Busque una actualización de firmware en línea o cargue un archivo de firmware desde el disco.';
 

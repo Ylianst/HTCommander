@@ -8656,6 +8656,30 @@ abstract class AppLocalizations {
   /// **'Radio Firmware Update'**
   String get fwTitle;
 
+  /// No description provided for @fwPendingUpdatePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'A different firmware image is already pending on this radio. Discard that pending update and transfer the selected image instead? Keep the radio powered on and turn off Bluetooth on nearby phones during the update.'**
+  String get fwPendingUpdatePrompt;
+
+  /// No description provided for @fwPendingKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep pending update'**
+  String get fwPendingKeep;
+
+  /// No description provided for @fwPendingReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard and replace'**
+  String get fwPendingReplace;
+
+  /// No description provided for @fwPendingPreserved.
+  ///
+  /// In en, this message translates to:
+  /// **'The pending firmware update was kept. No replacement image was transferred.'**
+  String get fwPendingPreserved;
+
   /// No description provided for @fwStatusInitial.
   ///
   /// In en, this message translates to:

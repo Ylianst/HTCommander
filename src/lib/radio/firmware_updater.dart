@@ -7,6 +7,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../services/firmware_service.dart';
 import 'firmware_vm_protocol.dart';
 import 'gaia_protocol.dart';
@@ -18,6 +20,16 @@ class FirmwareUpdateException implements Exception {
   const FirmwareUpdateException(this.message);
   @override
   String toString() => 'FirmwareUpdateException: $message';
+}
+
+/// A pending image is preserved until the user explicitly authorises an abort.
+class FirmwarePendingUpdateException extends FirmwareUpdateException {
+  const FirmwarePendingUpdateException()
+    : super('A different firmware image is pending on the radio.');
+}
+
+class _FirmwareRetryableException extends FirmwareUpdateException {
+  const _FirmwareRetryableException(super.message);
 }
 
 /// The slice of [Radio] behaviour the firmware updater relies on.
@@ -48,12 +60,21 @@ abstract class FirmwareRadio {
 /// REGISTER_BT_NOTIFICATION → UPDATE_SYNC_REQ →
 /// UPDATE_START_REQ (GOTO_NEXT_STATE) → UPDATE_IN_PROGRESS_RES →
 /// UPDATE_COMPLETE_IND → CANCEL_BT_NOTIFICATION → VM_DISCONNECT`.
+/// Radios that disconnect while committing are reconnected by
+/// [confirmAfterReboot], which verifies the image and completed sync state.
 class FirmwareUpdater {
   final FirmwareRadio radio;
   final FirmwareBundle bundle;
   final FirmwareProgress? progress;
+  final void Function(String) log;
+  bool _notificationsRegistered = false;
 
-  FirmwareUpdater(this.radio, this.bundle, {this.progress});
+  FirmwareUpdater(
+    this.radio,
+    this.bundle, {
+    this.progress,
+    void Function(String)? log,
+  }) : log = log ?? debugPrint;
 
   // Timeouts (mirroring the reference implementation).
   static const Duration _vmReplyTimeout = Duration(seconds: 15);
@@ -72,15 +93,28 @@ class FirmwareUpdater {
   /// (`UPDATE_TRANSFER_COMPLETE_RES` sent). Shortly afterwards the radio reboots
   /// and the Bluetooth connection drops. The caller should then disconnect,
   /// wait for the radio to reboot, reconnect, and call [confirm].
+  /// If the same image is already staged, skips retransmission so the caller
+  /// can resume confirmation safely.
   Future<void> transfer() async {
     final fw = bundle.data;
     final total = fw.length;
     final inbox = _VmEventInbox(radio.vmEvents);
+    var transferring = false;
+    var rebooting = false;
 
     try {
       // Phase 1a: handshake.
       await _vmConnect(inbox);
-      await _sync(inbox);
+      final syncCfm = await _sync(inbox);
+      if (syncCfm.syncUpdateState == 2 ||
+          syncCfm.syncUpdateState == _updateStateInProgress ||
+          syncCfm.syncUpdateState == 5) {
+        log(
+          'Matching image is already staged (state '
+          '${syncCfm.syncUpdateState}); continuing with confirmation.',
+        );
+        return;
+      }
 
       final cfmCode = await _start(inbox);
       if (cfmCode == UpdateStartCfmCode.gotoNextState) {
@@ -90,8 +124,14 @@ class FirmwareUpdater {
           'retry, or call confirm() if a previous transfer completed.',
         );
       }
+      if (cfmCode != UpdateStartCfmCode.ok) {
+        throw FirmwareUpdateException(
+          'Unexpected UPDATE_START_CFM code: ${cfmCode.name}',
+        );
+      }
 
       // Phase 1b: data transfer (device-driven chunking).
+      transferring = true;
       radio.sendVmCommand(
         RadioExtendedCommand.vmControl,
         VmControl.dataStartReq(),
@@ -135,30 +175,48 @@ class FirmwareUpdater {
         RadioExtendedCommand.vmControl,
         VmControl.transferCompleteRes(commit: true),
       );
+      rebooting = true;
     } catch (_) {
-      _abort();
+      if (transferring) {
+        try {
+          await _abort(inbox);
+        } catch (cleanupError) {
+          log('Could not abort failed transfer: $cleanupError');
+        }
+      }
       rethrow;
     } finally {
+      if (!rebooting) await _closeSession(inbox);
       inbox.dispose();
     }
   }
 
   /// Phase 2: confirm the completed update after the radio reboots.
   ///
-  /// Call on a radio that has been reconnected post-reboot. The radio expects
-  /// `UPDATE_START_CFM` to return `GOTO_NEXT_STATE`, indicating it is ready to
-  /// finalise the update.
+  /// Call on a radio that has been reconnected post-reboot. Accepts OK or
+  /// GOTO_NEXT_STATE after sync state 3, or an image-matched completed state 5.
+  /// Use [confirmAfterReboot] for readiness retries and disconnect recovery.
   static Future<void> confirm(
     FirmwareRadio radio,
-    FirmwareBundle bundle,
-  ) async {
-    final updater = FirmwareUpdater(radio, bundle);
-    final inbox = _VmEventInbox(radio.vmEvents);
+    FirmwareBundle bundle, {
+    DateTime? deadline,
+    void Function(String)? log,
+  }) async {
+    final updater = FirmwareUpdater(radio, bundle, log: log);
+    final inbox = _VmEventInbox(radio.vmEvents, deadline: deadline);
 
     try {
       await updater._vmConnect(inbox);
       final syncCfm = await updater._sync(inbox);
 
+      // Some VR-N76 firmware commits by dropping the link instead of emitting
+      // COMPLETE_IND. Only a fresh, image-matched sync in state 5 proves success.
+      if (syncCfm.syncUpdateState == 5) return;
+      if (syncCfm.syncUpdateState == 2) {
+        throw const _FirmwareRetryableException(
+          'The radio is still applying the trial image (update_state 2).',
+        );
+      }
       // On a unit that applied the Phase 1 trial, the post-reboot UPDATE_SYNC_CFM
       // reports update_state = 3 (IN_PROGRESS) — the resume point that only
       // appears once the Phase 1 commit byte (0x00) actually took effect.
@@ -196,10 +254,76 @@ class FirmwareUpdater {
         VmuPacketType.updateCompleteInd,
         _completeTimeout,
       );
-
-      await updater._setVmuNotifications(inbox, enabled: false);
-      radio.sendVmCommand(RadioExtendedCommand.vmDisconnect);
     } finally {
+      await updater._closeSession(inbox);
+      inbox.dispose();
+    }
+  }
+
+  /// Disconnect immediately after transfer, then allow slow radios to finish
+  /// applying the image before retrying the complete reconnect/confirm sequence.
+  /// A link loss alone never counts as success.
+  static Future<void> confirmAfterReboot(
+    FirmwareBundle bundle, {
+    required Future<FirmwareRadio?> Function(Duration remaining) reconnect,
+    required Future<void> Function() disconnect,
+    void Function(String)? log,
+    Duration rebootDelay = const Duration(seconds: 60),
+    Duration timeout = const Duration(minutes: 4),
+    Duration retryDelay = const Duration(seconds: 8),
+  }) async {
+    final writeLog = log ?? debugPrint;
+    final deadline = DateTime.now().add(timeout);
+    Duration remaining() => deadline.difference(DateTime.now());
+    Future<void> pause(Duration delay) async {
+      final budget = remaining();
+      if (budget > Duration.zero) {
+        await Future<void>.delayed(delay < budget ? delay : budget);
+      }
+    }
+
+    await disconnect();
+    await pause(rebootDelay);
+    String lastError = 'Radio could not reconnect';
+    while (remaining() > Duration.zero) {
+      try {
+        final radio = await reconnect(remaining());
+        if (radio != null) {
+          await confirm(radio, bundle, deadline: deadline, log: writeLog);
+          return;
+        }
+        lastError = 'Radio could not reconnect';
+      } on FirmwareUpdateException catch (error) {
+        if (error is! _FirmwareRetryableException) {
+          await disconnect();
+          rethrow;
+        }
+        lastError = error.message;
+      }
+      writeLog('Firmware confirmation not ready; retrying: $lastError');
+      await disconnect();
+      await pause(retryDelay);
+    }
+    throw FirmwareUpdateException(
+      'Could not verify firmware confirmation within ${timeout.inSeconds}s. '
+      '$lastError. Keep the radio powered on, turn off phone Bluetooth, and '
+      'reconnect to recover the pending update.',
+    );
+  }
+
+  /// Only call after explicit user consent, then reconnect before transferring.
+  static Future<void> abortPending(
+    FirmwareRadio radio,
+    FirmwareBundle bundle, {
+    void Function(String)? log,
+  }) async {
+    final updater = FirmwareUpdater(radio, bundle, log: log);
+    final inbox = _VmEventInbox(radio.vmEvents);
+    try {
+      await updater._vmConnect(inbox);
+      await updater._abort(inbox);
+    } finally {
+      await updater._closeSession(inbox);
       inbox.dispose();
     }
   }
@@ -215,6 +339,11 @@ class FirmwareUpdater {
     radio.sendVmCommand(RadioExtendedCommand.vmConnect);
     final event = await future;
     if (event.replyStatus != 0) {
+      if (event.replyStatus == 6) {
+        throw const _FirmwareRetryableException(
+          'VM_CONNECT rejected (status 6)',
+        );
+      }
       throw FirmwareUpdateException(
         'VM_CONNECT rejected (status ${event.replyStatus})',
       );
@@ -240,6 +369,35 @@ class FirmwareUpdater {
       throw FirmwareUpdateException(
         '${cmd.name} rejected (status ${event.replyStatus})',
       );
+    }
+    _notificationsRegistered = enabled;
+  }
+
+  Future<void> _closeSession(_VmEventInbox inbox) async {
+    if (inbox.closed) return;
+    try {
+      if (_notificationsRegistered) {
+        await _setVmuNotifications(inbox, enabled: false);
+      }
+    } catch (error) {
+      log('Could not cancel firmware notifications: $error');
+    }
+    if (inbox.closed) return;
+    try {
+      final reply = inbox.take(
+        (event) => event.reply == RadioExtendedCommand.vmDisconnect,
+        const Duration(seconds: 3),
+        'VM_DISCONNECT reply',
+      );
+      radio.sendVmCommand(RadioExtendedCommand.vmDisconnect);
+      final event = await reply;
+      if (event.replyStatus != 0) {
+        throw FirmwareUpdateException(
+          'VM_DISCONNECT rejected (${event.replyStatus})',
+        );
+      }
+    } catch (error) {
+      log('Could not close firmware VM session: $error');
     }
   }
 
@@ -296,7 +454,19 @@ class FirmwareUpdater {
       RadioExtendedCommand.vmControl,
       VmControl.syncReq(bundle.md5Tail),
     );
-    return future;
+    final packet = await future;
+    final tail = bundle.md5Tail;
+    if (packet.body.length < 6) {
+      throw const FirmwareUpdateException('Truncated UPDATE_SYNC_CFM');
+    }
+    for (var i = 0; i < tail.length; i++) {
+      if (packet.body[i + 1] != tail[i]) {
+        throw const FirmwareUpdateException(
+          'UPDATE_SYNC_CFM identifies a different firmware image.',
+        );
+      }
+    }
+    return packet;
   }
 
   Future<UpdateStartCfmCode> _start(_VmEventInbox inbox) async {
@@ -310,12 +480,10 @@ class FirmwareUpdater {
     return vmu.startCfmCode;
   }
 
-  void _abort() {
-    try {
-      radio.sendVmCommand(RadioExtendedCommand.vmControl, VmControl.abortReq());
-    } catch (_) {
-      // best-effort
-    }
+  Future<void> _abort(_VmEventInbox inbox) async {
+    final reply = _waitVmu(inbox, VmuPacketType.updateAbortCfm, _vmuTimeout);
+    radio.sendVmCommand(RadioExtendedCommand.vmControl, VmControl.abortReq());
+    await reply;
   }
 
   /// Wait for a VMU packet of [type], sending nothing. Fails if an
@@ -346,6 +514,9 @@ class FirmwareUpdater {
     final vmu = event.vmu!;
     if (vmu.type == VmuPacketType.updateError &&
         type != VmuPacketType.updateError) {
+      if (vmu.error == UpdateError.syncIsDifferent) {
+        throw const FirmwarePendingUpdateException();
+      }
       throw FirmwareUpdateException(
         'Radio reported UPDATE_ERROR: ${vmu.error.name}',
       );
@@ -360,9 +531,26 @@ class _VmEventInbox {
   final List<RadioVmEvent> _buffer = [];
   final List<_Waiter> _waiters = [];
   late final StreamSubscription<RadioVmEvent> _sub;
+  final DateTime? deadline;
+  bool closed = false;
 
-  _VmEventInbox(Stream<RadioVmEvent> stream) {
-    _sub = stream.listen(_onEvent);
+  _VmEventInbox(Stream<RadioVmEvent> stream, {this.deadline}) {
+    _sub = stream.listen(
+      _onEvent,
+      onDone: () =>
+          _fail(const _FirmwareRetryableException('Radio disconnected')),
+      onError: (Object error, StackTrace stack) =>
+          _fail(_FirmwareRetryableException('Radio connection failed: $error')),
+    );
+  }
+
+  void _fail(FirmwareUpdateException error) {
+    closed = true;
+    for (final waiter in _waiters) {
+      waiter.completer.completeError(error);
+    }
+    _waiters.clear();
+    _buffer.clear();
   }
 
   void _onEvent(RadioVmEvent event) {
@@ -383,6 +571,15 @@ class _VmEventInbox {
     Duration timeout,
     String description,
   ) {
+    if (closed) {
+      return Future.error(
+        const _FirmwareRetryableException('Radio disconnected'),
+      );
+    }
+    final budget = deadline?.difference(DateTime.now());
+    if (budget != null && budget < timeout) {
+      timeout = budget > Duration.zero ? budget : Duration.zero;
+    }
     for (var i = 0; i < _buffer.length; i++) {
       if (match(_buffer[i])) {
         return Future.value(_buffer.removeAt(i));
@@ -395,7 +592,7 @@ class _VmEventInbox {
       timeout,
       onTimeout: () {
         _waiters.remove(waiter);
-        throw FirmwareUpdateException(
+        throw _FirmwareRetryableException(
           'Timed out (${timeout.inSeconds}s) waiting for $description',
         );
       },

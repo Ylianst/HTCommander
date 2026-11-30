@@ -1533,6 +1533,10 @@
   "mdbgNoTraffic": "Derzeit kein Datenverkehr.",
 
   "fwTitle": "Funkgerät-Firmware-Update",
+  "fwPendingUpdatePrompt": "Auf diesem Funkgerät steht bereits ein anderes Firmware-Update aus. Dieses verwerfen und stattdessen das ausgewählte Image übertragen? Lassen Sie das Funkgerät eingeschaltet und deaktivieren Sie während des Updates Bluetooth auf Handys in der Nähe.",
+  "fwPendingKeep": "Ausstehendes Update behalten",
+  "fwPendingReplace": "Verwerfen und ersetzen",
+  "fwPendingPreserved": "Das ausstehende Firmware-Update wurde beibehalten. Es wurde kein Ersatz-Image übertragen.",
   "fwStatusInitial": "Suchen Sie online nach einem Firmware-Update oder laden Sie eine Firmware-Datei von der Festplatte.",
   "fwErrNotConnected": "Das Funkgerät ist nicht verbunden.",
   "fwErrNoDeviceInfo": "Die Funkgerät-Geräteinformationen sind noch nicht verfügbar.",

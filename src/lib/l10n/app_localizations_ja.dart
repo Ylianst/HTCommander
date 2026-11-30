@@ -4725,6 +4725,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get fwTitle => '無線機のファームウェア更新';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      'この無線機には別のファームウェアイメージの更新が保留されています。その更新を破棄して、選択したイメージを転送しますか？更新中は無線機の電源を入れたままにし、近くのスマートフォンのBluetoothをオフにしてください。';
+
+  @override
+  String get fwPendingKeep => '保留中の更新を保持';
+
+  @override
+  String get fwPendingReplace => '破棄して置き換える';
+
+  @override
+  String get fwPendingPreserved => '保留中のファームウェア更新を保持しました。置き換え用のイメージは転送されていません。';
+
+  @override
   String get fwStatusInitial =>
       'オンラインでファームウェア更新を確認するか、ディスクからファームウェアファイルを読み込みます。';
 

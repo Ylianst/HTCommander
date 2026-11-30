@@ -27,6 +27,31 @@ into the radio over Bluetooth.*
 
 ## The 30,000-foot view
 
+### HTCommander recovery behaviour (issue #139)
+
+VR-N76 firmware can expose Bluetooth before its trial image is ready. After
+transfer, HTCommander closes RFCOMM immediately, waits 60 seconds, and retries
+the reconnect, VM handshake, and confirmation sequence within a four-minute
+window. Attempts are spaced eight seconds apart. A transient sync state 2,
+VM_CONNECT timeout, or busy VM session is retried rather than aborting the image.
+
+The normal completion proof remains `UPDATE_COMPLETE_IND`. Some VR-N76 versions
+instead close the link after `UPDATE_IN_PROGRESS_RES`; HTCommander reconnects and
+requires sync state 5 with the selected image's MD5 tail before reporting success.
+A disconnect alone is not proof of completion. Confirmation recovery never sends
+an automatic abort.
+
+If sync reports `SYNC_IS_DIFFERENT`, the pending image is preserved and the user
+is asked before discarding it. An approved abort must receive `UPDATE_ABORT_CFM`,
+then the app closes the VM session and reconnects before transferring the selected
+image. Failed transfers also await abort acknowledgement and close their session;
+cleanup errors are logged without hiding the original failure.
+Retrying with the same image already staged in state 2, 3, or 5 skips data
+transfer and proceeds to confirmation instead of overwriting the pending image.
+
+Keep the radio powered on throughout recovery and disable Bluetooth on nearby
+phones so their apps cannot take over the radio's connection.
+
 A full update happens in three layers, and the third layer is itself split into
 two phases separated by a **radio reboot**:
 

@@ -77,6 +77,7 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
 
   FirmwareUpdateInfo? _updateInfo;
   FirmwareBundle? _bundle;
+  Radio? _reconnectedRadio;
 
   /// True while the operation must not be interrupted (radio is being written
   /// or rebooted). Disables closing the dialog.
@@ -87,7 +88,7 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
       _stage == _Stage.rebooting ||
       _stage == _Stage.confirming;
 
-  Radio? get _radio => _bt.radioInstance(widget.deviceId);
+  Radio? get _radio => _reconnectedRadio ?? _bt.radioInstance(widget.deviceId);
 
   String get _currentVersion => _formatVersion(_radio?.info?.softVer);
 
@@ -198,9 +199,9 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
       );
       if (path == null) return; // cancelled
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.fwSavedTo(path))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.fwSavedTo(path))));
     } catch (e) {
       _fail(l10n.fwErrSaveFailed('$e'));
     }
@@ -238,7 +239,7 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
 
   Future<void> _flash() async {
     final l10n = AppLocalizations.of(context);
-    final radio = _radio;
+    var radio = _radio;
     final bundle = _bundle;
     if (radio == null || bundle == null) {
       _fail(l10n.fwErrNotConnected);
@@ -257,8 +258,59 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
     });
 
     try {
-      final updater = FirmwareUpdater(radio, bundle, progress: _onFlashProgress);
-      await updater.transfer();
+      try {
+        await FirmwareUpdater(
+          radio,
+          bundle,
+          progress: _onFlashProgress,
+          log: _log,
+        ).transfer();
+      } on FirmwarePendingUpdateException {
+        if (!mounted) return;
+        final approved = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: Text(l10n.fwTitle),
+            content: Text(l10n.fwPendingUpdatePrompt),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(l10n.fwPendingKeep),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(l10n.fwPendingReplace),
+              ),
+            ],
+          ),
+        );
+        if (approved != true) {
+          _fail(l10n.fwPendingPreserved);
+          return;
+        }
+        await FirmwareUpdater.abortPending(radio, bundle, log: _log);
+        // After ABORT_CFM the VR-N76 requires a fresh RFCOMM connection.
+        final freshRadio = await _bt.reconnectAfterReboot(
+          mac,
+          name,
+          rebootDelay: const Duration(seconds: 8),
+          log: _log,
+        );
+        if (freshRadio == null) {
+          throw const FirmwareUpdateException(
+            'Could not reconnect after aborting the pending update.',
+          );
+        }
+        radio = freshRadio;
+        _reconnectedRadio = freshRadio;
+        await FirmwareUpdater(
+          freshRadio,
+          bundle,
+          progress: _onFlashProgress,
+          log: _log,
+        ).transfer();
+      }
     } catch (e) {
       _fail(l10n.fwErrTransferFailed('$e'));
       return;
@@ -274,31 +326,32 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
       _progressValue = null;
     });
 
-    Radio? newRadio;
     try {
-      newRadio = await _bt.reconnectAfterReboot(mac, name);
-    } catch (e) {
-      _fail(l10n.fwErrReconnectFailed('$e'));
-      return;
-    }
-    if (!mounted) return;
-    if (newRadio == null) {
-      _fail(
-        l10n.fwErrReconnectNull,
+      await FirmwareUpdater.confirmAfterReboot(
+        bundle,
+        disconnect: () => _bt.disconnectRadioByMac(mac),
+        reconnect: (remaining) async {
+          final newRadio = await _bt.reconnectAfterReboot(
+            mac,
+            name,
+            rebootDelay: Duration.zero,
+            timeout: remaining,
+            log: _log,
+          );
+          if (newRadio != null) {
+            _reconnectedRadio = newRadio;
+            if (mounted) {
+              setState(() {
+                _stage = _Stage.confirming;
+                _statusText = l10n.fwStatusFinalising;
+                _progressLabel = l10n.fwProgressConfirming;
+              });
+            }
+          }
+          return newRadio;
+        },
+        log: _log,
       );
-      return;
-    }
-
-    // Phase 2 — confirm.
-    setState(() {
-      _stage = _Stage.confirming;
-      _statusText = l10n.fwStatusFinalising;
-      _progressLabel = l10n.fwProgressConfirming;
-      _progressValue = null;
-    });
-
-    try {
-      await FirmwareUpdater.confirm(newRadio, bundle);
     } catch (e) {
       _fail(l10n.fwErrConfirmFailed('$e'));
       return;
@@ -324,8 +377,7 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
         _ => stage,
       };
       _progressLabel = total > 0
-          ? l10n.fwProgressBytes(
-              label, _formatBytes(done), _formatBytes(total))
+          ? l10n.fwProgressBytes(label, _formatBytes(done), _formatBytes(total))
           : '$label…';
       _progressValue = total > 0 ? done / total : null;
     });
@@ -336,7 +388,9 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
     final l10n = AppLocalizations.of(context);
     setState(() {
       _progressLabel = l10n.fwProgressTransferringBytes(
-          _formatBytes(done), _formatBytes(total));
+        _formatBytes(done),
+        _formatBytes(total),
+      );
       _progressValue = total > 0 ? done / total : null;
     });
   }
@@ -444,11 +498,12 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
   Widget _buildContent() {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final statusText =
-        _statusText.isEmpty ? l10n.fwStatusInitial : _statusText;
+    final statusText = _statusText.isEmpty ? l10n.fwStatusInitial : _statusText;
     final children = <Widget>[
-      Text(l10n.fwCurrentFirmware(_currentVersion),
-          style: DialogStyles.labelStyle),
+      Text(
+        l10n.fwCurrentFirmware(_currentVersion),
+        style: DialogStyles.labelStyle,
+      ),
       const SizedBox(height: 12),
     ];
 

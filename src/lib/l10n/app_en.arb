@@ -2560,6 +2560,10 @@
   "mdbgNoTraffic": "No traffic yet.",
 
   "fwTitle": "Radio Firmware Update",
+  "fwPendingUpdatePrompt": "A different firmware image is already pending on this radio. Discard that pending update and transfer the selected image instead? Keep the radio powered on and turn off Bluetooth on nearby phones during the update.",
+  "fwPendingKeep": "Keep pending update",
+  "fwPendingReplace": "Discard and replace",
+  "fwPendingPreserved": "The pending firmware update was kept. No replacement image was transferred.",
   "fwStatusInitial": "Check online for a firmware update, or load a firmware file from disk.",
   "fwErrNotConnected": "Radio is not connected.",
   "fwErrNoDeviceInfo": "Radio device information is not available yet.",

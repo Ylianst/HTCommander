@@ -1504,6 +1504,10 @@
   "mdbgNoTraffic": "Nessun traffico ancora.",
 
   "fwTitle": "Aggiornamento firmware radio",
+  "fwPendingUpdatePrompt": "Su questa radio è già in sospeso un'altra immagine firmware. Scartare quell'aggiornamento e trasferire l'immagine selezionata? Tenere la radio accesa e disattivare il Bluetooth dei telefoni vicini durante l'aggiornamento.",
+  "fwPendingKeep": "Mantieni aggiornamento in sospeso",
+  "fwPendingReplace": "Scarta e sostituisci",
+  "fwPendingPreserved": "L'aggiornamento firmware in sospeso è stato mantenuto. Non è stata trasferita alcuna immagine sostitutiva.",
   "fwStatusInitial": "Controlla online la disponibilità di un aggiornamento firmware oppure carica un file firmware dal disco.",
   "fwErrNotConnected": "La radio non è connessa.",
   "fwErrNoDeviceInfo": "Le informazioni sul dispositivo radio non sono ancora disponibili.",

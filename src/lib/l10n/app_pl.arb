@@ -1533,6 +1533,10 @@
   "mdbgNoTraffic": "Obecnie brak ruchu.",
 
   "fwTitle": "Aktualizacja oprogramowania radiotelefonu",
+  "fwPendingUpdatePrompt": "Na tym radiotelefonie oczekuje już inny obraz oprogramowania. Odrzucić tę aktualizację i przesłać wybrany obraz? Pozostaw radiotelefon włączony i wyłącz Bluetooth w pobliskich telefonach na czas aktualizacji.",
+  "fwPendingKeep": "Zachowaj oczekującą aktualizację",
+  "fwPendingReplace": "Odrzuć i zastąp",
+  "fwPendingPreserved": "Oczekująca aktualizacja oprogramowania została zachowana. Nie przesłano obrazu zastępczego.",
   "fwStatusInitial": "Sprawdź dostępność aktualizacji oprogramowania online lub załaduj plik oprogramowania z dysku.",
   "fwErrNotConnected": "Radiotelefon nie jest połączony.",
   "fwErrNoDeviceInfo": "Informacje o urządzeniu radiotelefonu nie są jeszcze dostępne.",

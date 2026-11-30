@@ -1533,6 +1533,10 @@
   "mdbgNoTraffic": "No hay tráfico por el momento.",
 
   "fwTitle": "Actualización del firmware de la radio",
+  "fwPendingUpdatePrompt": "Esta radio ya tiene pendiente otra imagen de firmware. ¿Desea descartar esa actualización y transferir la imagen seleccionada? Mantenga la radio encendida y desactive el Bluetooth de los teléfonos cercanos durante la actualización.",
+  "fwPendingKeep": "Conservar actualización pendiente",
+  "fwPendingReplace": "Descartar y reemplazar",
+  "fwPendingPreserved": "Se conservó la actualización de firmware pendiente. No se transfirió ninguna imagen de reemplazo.",
   "fwStatusInitial": "Busque una actualización de firmware en línea o cargue un archivo de firmware desde el disco.",
   "fwErrNotConnected": "La radio no está conectada.",
   "fwErrNoDeviceInfo": "La información del dispositivo de radio aún no está disponible.",

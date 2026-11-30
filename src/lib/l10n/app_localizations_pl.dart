@@ -4850,6 +4850,20 @@ class AppLocalizationsPl extends AppLocalizations {
   String get fwTitle => 'Aktualizacja oprogramowania radiotelefonu';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      'Na tym radiotelefonie oczekuje już inny obraz oprogramowania. Odrzucić tę aktualizację i przesłać wybrany obraz? Pozostaw radiotelefon włączony i wyłącz Bluetooth w pobliskich telefonach na czas aktualizacji.';
+
+  @override
+  String get fwPendingKeep => 'Zachowaj oczekującą aktualizację';
+
+  @override
+  String get fwPendingReplace => 'Odrzuć i zastąp';
+
+  @override
+  String get fwPendingPreserved =>
+      'Oczekująca aktualizacja oprogramowania została zachowana. Nie przesłano obrazu zastępczego.';
+
+  @override
   String get fwStatusInitial =>
       'Sprawdź dostępność aktualizacji oprogramowania online lub załaduj plik oprogramowania z dysku.';
 

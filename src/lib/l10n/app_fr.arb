@@ -1533,6 +1533,10 @@
   "mdbgNoTraffic": "Aucun trafic pour le moment.",
 
   "fwTitle": "Mise à jour du micrologiciel de la radio",
+  "fwPendingUpdatePrompt": "Une autre image de micrologiciel est déjà en attente sur cette radio. Abandonner cette mise à jour et transférer l'image sélectionnée à la place ? Gardez la radio allumée et désactivez le Bluetooth des téléphones à proximité pendant la mise à jour.",
+  "fwPendingKeep": "Conserver la mise à jour en attente",
+  "fwPendingReplace": "Abandonner et remplacer",
+  "fwPendingPreserved": "La mise à jour du micrologiciel en attente a été conservée. Aucune image de remplacement n'a été transférée.",
   "fwStatusInitial": "Recherchez une mise à jour du micrologiciel en ligne, ou chargez un fichier de micrologiciel depuis le disque.",
   "fwErrNotConnected": "La radio n'est pas connectée.",
   "fwErrNoDeviceInfo": "Les informations de l'appareil radio ne sont pas encore disponibles.",

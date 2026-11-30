@@ -4670,6 +4670,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fwTitle => '电台固件更新';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      '此电台已有另一个固件映像等待更新。是否放弃该更新并传输所选映像？更新期间请保持电台开机，并关闭附近手机的蓝牙。';
+
+  @override
+  String get fwPendingKeep => '保留待完成的更新';
+
+  @override
+  String get fwPendingReplace => '放弃并替换';
+
+  @override
+  String get fwPendingPreserved => '已保留待完成的固件更新。未传输替换映像。';
+
+  @override
   String get fwStatusInitial => '在线检查固件更新，或从磁盘加载固件文件。';
 
   @override

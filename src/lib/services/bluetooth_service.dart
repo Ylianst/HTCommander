@@ -948,6 +948,7 @@ class BluetoothService {
     String friendlyName, {
     Duration rebootDelay = const Duration(seconds: 18),
     Duration timeout = const Duration(seconds: 90),
+    void Function(String message)? log,
   }) async {
     await disconnectRadioByMac(macAddress);
     await Future<void>.delayed(rebootDelay);
@@ -957,22 +958,31 @@ class BluetoothService {
       int? newId;
       try {
         newId = await connectToRadio(macAddress, friendlyName);
-      } catch (_) {
+      } catch (error) {
+        (log ?? debugPrint)('Firmware reconnect failed: $error');
         newId = null;
       }
       if (newId != null) {
         final radio = _radioInstances[newId];
         if (radio != null) {
-          final connectDeadline = DateTime.now().add(
-            const Duration(seconds: 15),
-          );
+          final readyDeadline = DateTime.now().add(const Duration(seconds: 15));
+          final connectDeadline = readyDeadline.isBefore(deadline)
+              ? readyDeadline
+              : deadline;
           while (DateTime.now().isBefore(connectDeadline)) {
             if (radio.state == RadioState.connected) return radio;
             await Future<void>.delayed(const Duration(milliseconds: 300));
           }
         }
       }
-      await Future<void>.delayed(const Duration(seconds: 2));
+      await disconnectRadioByMac(macAddress);
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining > Duration.zero) {
+        const retryDelay = Duration(seconds: 8);
+        await Future<void>.delayed(
+          remaining < retryDelay ? remaining : retryDelay,
+        );
+      }
     }
     return null;
   }

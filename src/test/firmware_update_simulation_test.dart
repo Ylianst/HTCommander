@@ -61,6 +61,14 @@ class SimulatedUvProRadio implements FirmwareRadio {
     this.validationCfmBodies = const [],
     this.validationError = false,
     this.validationSilent = false,
+    this.syncState,
+    this.vmConnectStatus = 0,
+    this.silentVmConnect = false,
+    this.closeOnConfirm = false,
+    this.silentComplete = false,
+    this.pendingImage = false,
+    this.corruptSyncTail = false,
+    this.abortAcknowledged = true,
   });
 
   /// Total size of the firmware image the radio expects to receive.
@@ -82,6 +90,14 @@ class SimulatedUvProRadio implements FirmwareRadio {
   final List<List<int>> validationCfmBodies;
   final bool validationError;
   final bool validationSilent;
+  final int? syncState;
+  final int vmConnectStatus;
+  final bool silentVmConnect;
+  final bool closeOnConfirm;
+  final bool silentComplete;
+  final bool corruptSyncTail;
+  final bool abortAcknowledged;
+  bool pendingImage;
   bool notificationsRegistered = false;
   int validationRequests = 0;
 
@@ -111,7 +127,9 @@ class SimulatedUvProRadio implements FirmwareRadio {
     switch (cmd) {
       case RadioExtendedCommand.vmConnect:
         commandLog.add('VM_CONNECT');
-        _emitReply(cmd);
+        if (!silentVmConnect) {
+          _controller.add(RadioVmEvent.replyTo(cmd, vmConnectStatus));
+        }
         break;
       case RadioExtendedCommand.vmDisconnect:
         commandLog.add('VM_DISCONNECT');
@@ -159,9 +177,16 @@ class SimulatedUvProRadio implements FirmwareRadio {
       case VmControlType.updateSyncReq:
         commandLog.add('UPDATE_SYNC_REQ');
         lastMd5Tail = inner;
+        if (pendingImage) {
+          _emitVmu(VmuPacketType.updateError, [
+            0,
+            UpdateError.syncIsDifferent.value,
+          ]);
+          break;
+        }
         _emitVmu(VmuPacketType.updateSyncCfm, [
-          rebooted ? 3 : 0, // update_state
-          ...inner, // md5 tail echoed back
+          syncState ?? (rebooted ? 3 : 0),
+          ...inner.map((byte) => corruptSyncTail ? byte ^ 0xFF : byte),
           0x03, // trailing byte seen in the capture
         ]);
         break;
@@ -214,12 +239,19 @@ class SimulatedUvProRadio implements FirmwareRadio {
       case VmControlType.updateInProgressRes:
         commandLog.add('UPDATE_IN_PROGRESS_RES');
         updateCompleted = true;
-        _emitVmu(VmuPacketType.updateCompleteInd, const []);
+        if (closeOnConfirm) {
+          unawaited(_controller.close());
+        } else if (!silentComplete) {
+          _emitVmu(VmuPacketType.updateCompleteInd, const []);
+        }
         break;
       case VmControlType.updateAbortReq:
         commandLog.add('UPDATE_ABORT_REQ');
         abortRequested = true;
-        _emitVmu(VmuPacketType.updateAbortCfm, const []);
+        if (abortAcknowledged) {
+          pendingImage = false;
+          _emitVmu(VmuPacketType.updateAbortCfm, const []);
+        }
         break;
       default:
         break;
@@ -310,6 +342,306 @@ void main() {
   );
 
   group('Firmware update simulation (UV-Pro)', () {
+    testWidgets('waits for reboot before the first reconnect', (tester) async {
+      final bundle = FirmwareBundle(_fakeFirmware(16));
+      final radio = SimulatedUvProRadio(firmwareSize: 16, rebooted: true);
+      addTearDown(radio.dispose);
+      var attempts = 0;
+      var disconnected = false;
+      final finished = expectLater(
+        FirmwareUpdater.confirmAfterReboot(
+          bundle,
+          disconnect: () async {
+            disconnected = true;
+          },
+          reconnect: (_) async {
+            attempts++;
+            return radio;
+          },
+        ),
+        completes,
+      );
+      await tester.pump();
+      expect(disconnected, isTrue);
+      await tester.pump(const Duration(seconds: 59));
+      expect(attempts, 0);
+      await tester.pump(const Duration(seconds: 1));
+      await finished;
+      expect(attempts, 1);
+    });
+
+    testWidgets(
+      'reconnects after transient state 2 and closes stale VM session',
+      (tester) async {
+        final bundle = FirmwareBundle(_fakeFirmware(16));
+        final applying = SimulatedUvProRadio(firmwareSize: 16, syncState: 2);
+        final ready = SimulatedUvProRadio(firmwareSize: 16, rebooted: true);
+        addTearDown(applying.dispose);
+        addTearDown(ready.dispose);
+        var attempts = 0;
+        var disconnects = 0;
+        final finished = expectLater(
+          FirmwareUpdater.confirmAfterReboot(
+            bundle,
+            rebootDelay: Duration.zero,
+            retryDelay: const Duration(seconds: 1),
+            reconnect: (_) async => attempts++ == 0 ? applying : ready,
+            disconnect: () async {
+              disconnects++;
+            },
+          ),
+          completes,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await finished;
+        expect(attempts, 2);
+        expect(disconnects, 2);
+        expect(
+          applying.commandLog,
+          containsAllInOrder([
+            'UPDATE_SYNC_REQ',
+            'CANCEL_BT_NOTIFICATION',
+            'VM_DISCONNECT',
+          ]),
+        );
+        expect(applying.abortRequested, isFalse);
+        expect(ready.updateCompleted, isTrue);
+      },
+    );
+
+    testWidgets('retries missing VM_CONNECT replies and busy VM sessions', (
+      tester,
+    ) async {
+      final bundle = FirmwareBundle(_fakeFirmware(16));
+      final radios = [
+        SimulatedUvProRadio(firmwareSize: 16, silentVmConnect: true),
+        SimulatedUvProRadio(firmwareSize: 16, vmConnectStatus: 6),
+        SimulatedUvProRadio(firmwareSize: 16, rebooted: true),
+      ];
+      for (final radio in radios) {
+        addTearDown(radio.dispose);
+      }
+      var attempts = 0;
+      final finished = expectLater(
+        FirmwareUpdater.confirmAfterReboot(
+          bundle,
+          rebootDelay: Duration.zero,
+          retryDelay: const Duration(seconds: 1),
+          reconnect: (_) async => attempts++ == 0 ? null : radios[attempts - 2],
+          disconnect: () async {},
+        ),
+        completes,
+      );
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await finished;
+      expect(attempts, 4);
+      expect(radios.first.commandLog, contains('VM_DISCONNECT'));
+      expect(radios.last.updateCompleted, isTrue);
+    });
+
+    test(
+      'verifies state 5 after link loss instead of assuming success',
+      () async {
+        final bundle = FirmwareBundle(_fakeFirmware(16));
+        final committing = SimulatedUvProRadio(
+          firmwareSize: 16,
+          rebooted: true,
+          closeOnConfirm: true,
+        );
+        final committed = SimulatedUvProRadio(firmwareSize: 16, syncState: 5);
+        addTearDown(committing.dispose);
+        addTearDown(committed.dispose);
+        var attempts = 0;
+        await expectLater(
+          FirmwareUpdater.confirmAfterReboot(
+            bundle,
+            rebootDelay: Duration.zero,
+            retryDelay: Duration.zero,
+            reconnect: (_) async => attempts++ == 0 ? committing : committed,
+            disconnect: () async {},
+          ).timeout(const Duration(seconds: 2)),
+          completes,
+        );
+        expect(attempts, 2);
+        expect(committed.commandLog, isNot(contains('UPDATE_IN_PROGRESS_RES')));
+        expect(committed.commandLog, contains('VM_DISCONNECT'));
+      },
+    );
+
+    test(
+      'link loss without completion proof fails within the deadline',
+      () async {
+        final bundle = FirmwareBundle(_fakeFirmware(16));
+        final radio = SimulatedUvProRadio(
+          firmwareSize: 16,
+          rebooted: true,
+          closeOnConfirm: true,
+        );
+        addTearDown(radio.dispose);
+        var attempts = 0;
+        final elapsed = Stopwatch()..start();
+        await expectLater(
+          FirmwareUpdater.confirmAfterReboot(
+            bundle,
+            rebootDelay: Duration.zero,
+            timeout: const Duration(milliseconds: 50),
+            retryDelay: const Duration(milliseconds: 10),
+            reconnect: (_) async => attempts++ == 0 ? radio : null,
+            disconnect: () async {},
+          ).timeout(const Duration(seconds: 2)),
+          throwsA(
+            isA<FirmwareUpdateException>().having(
+              (error) => error.message,
+              'message',
+              contains('Could not verify'),
+            ),
+          ),
+        );
+        expect(elapsed.elapsed, lessThan(const Duration(seconds: 1)));
+      },
+    );
+
+    test('overall deadline bounds a silent completion wait', () async {
+      final bundle = FirmwareBundle(_fakeFirmware(16));
+      final radio = SimulatedUvProRadio(
+        firmwareSize: 16,
+        rebooted: true,
+        silentComplete: true,
+      );
+      addTearDown(radio.dispose);
+      final elapsed = Stopwatch()..start();
+      await expectLater(
+        FirmwareUpdater.confirmAfterReboot(
+          bundle,
+          rebootDelay: Duration.zero,
+          timeout: const Duration(milliseconds: 50),
+          reconnect: (_) async => radio,
+          disconnect: () async {},
+        ).timeout(const Duration(seconds: 2)),
+        throwsA(isA<FirmwareUpdateException>()),
+      );
+      expect(elapsed.elapsed, lessThan(const Duration(seconds: 1)));
+      expect(radio.abortRequested, isFalse);
+    });
+
+    test('state 5 for a different image is not accepted as success', () async {
+      final bundle = FirmwareBundle(_fakeFirmware(16));
+      final radio = SimulatedUvProRadio(
+        firmwareSize: 16,
+        syncState: 5,
+        corruptSyncTail: true,
+      );
+      addTearDown(radio.dispose);
+      await expectLater(
+        FirmwareUpdater.confirm(radio, bundle),
+        throwsA(isA<FirmwareUpdateException>()),
+      );
+      expect(radio.commandLog, contains('VM_DISCONNECT'));
+      expect(radio.commandLog, isNot(contains('UPDATE_IN_PROGRESS_RES')));
+    });
+
+    test('preserves a different pending image until explicit abort', () async {
+      final bundle = FirmwareBundle(_fakeFirmware(16));
+      final radio = SimulatedUvProRadio(firmwareSize: 16, pendingImage: true);
+      addTearDown(radio.dispose);
+      await expectLater(
+        FirmwareUpdater(radio, bundle).transfer(),
+        throwsA(isA<FirmwarePendingUpdateException>()),
+      );
+      expect(radio.pendingImage, isTrue);
+      expect(radio.abortRequested, isFalse);
+      expect(radio.received, 0);
+      expect(radio.commandLog.last, 'VM_DISCONNECT');
+
+      await FirmwareUpdater.abortPending(radio, bundle);
+      expect(radio.pendingImage, isFalse);
+      expect(
+        radio.commandLog,
+        containsAllInOrder([
+          'VM_DISCONNECT',
+          'VM_CONNECT',
+          'REGISTER_BT_NOTIFICATION',
+          'UPDATE_ABORT_REQ',
+          'CANCEL_BT_NOTIFICATION',
+          'VM_DISCONNECT',
+        ]),
+      );
+    });
+
+    test(
+      'resumes confirmation without retransmitting a matching staged image',
+      () async {
+        final bundle = FirmwareBundle(_fakeFirmware(16));
+        for (final state in [2, 3, 5]) {
+          final radio = SimulatedUvProRadio(firmwareSize: 16, syncState: state);
+          addTearDown(radio.dispose);
+          await FirmwareUpdater(radio, bundle).transfer();
+          expect(radio.received, 0);
+          expect(radio.abortRequested, isFalse);
+          expect(radio.commandLog, isNot(contains('UPDATE_START_DATA_REQ')));
+          expect(radio.commandLog.last, 'VM_DISCONNECT');
+        }
+      },
+    );
+
+    test('unexpected sync state is fatal and closes the connection', () async {
+      final bundle = FirmwareBundle(_fakeFirmware(16));
+      final radio = SimulatedUvProRadio(firmwareSize: 16);
+      addTearDown(radio.dispose);
+      var attempts = 0;
+      var disconnects = 0;
+      await expectLater(
+        FirmwareUpdater.confirmAfterReboot(
+          bundle,
+          rebootDelay: Duration.zero,
+          reconnect: (_) async {
+            attempts++;
+            return radio;
+          },
+          disconnect: () async {
+            disconnects++;
+          },
+        ),
+        throwsA(
+          isA<FirmwareUpdateException>().having(
+            (error) => error.message,
+            'message',
+            contains('update_state 0'),
+          ),
+        ),
+      );
+      expect(attempts, 1);
+      expect(disconnects, 2);
+      expect(radio.abortRequested, isFalse);
+      expect(radio.commandLog.last, 'VM_DISCONNECT');
+    });
+
+    testWidgets(
+      'missing abort acknowledgement fails instead of starting transfer',
+      (tester) async {
+        final bundle = FirmwareBundle(_fakeFirmware(16));
+        final radio = SimulatedUvProRadio(
+          firmwareSize: 16,
+          pendingImage: true,
+          abortAcknowledged: false,
+        );
+        addTearDown(radio.dispose);
+        final finished = expectLater(
+          FirmwareUpdater.abortPending(radio, bundle),
+          throwsA(isA<FirmwareUpdateException>()),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 30));
+        await finished;
+        expect(radio.pendingImage, isTrue);
+        expect(radio.received, 0);
+        expect(radio.commandLog.last, 'VM_DISCONNECT');
+      },
+    );
+
     testWidgets(
       'registers VMU notifications in both phases and cancels at end',
       (tester) async {
@@ -408,7 +740,8 @@ void main() {
         ),
       );
       expect(radio.commandLog, isNot(contains('UPDATE_SYNC_REQ')));
-      expect(radio.abortRequested, isTrue);
+      expect(radio.abortRequested, isFalse);
+      expect(radio.commandLog.last, 'VM_DISCONNECT');
     });
 
     test(
@@ -569,6 +902,7 @@ void main() {
         isTrue,
         reason: 'the updater must send UPDATE_ABORT_REQ on error',
       );
+      expect(radio.commandLog.last, 'VM_DISCONNECT');
       expect(radio.rebooted, isFalse);
     });
 

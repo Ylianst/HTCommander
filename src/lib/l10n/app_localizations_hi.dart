@@ -4815,6 +4815,20 @@ class AppLocalizationsHi extends AppLocalizations {
   String get fwTitle => 'रेडियो फ़र्मवेयर अपडेट';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      'इस रेडियो पर पहले से एक अलग फ़र्मवेयर इमेज लंबित है। क्या उस अपडेट को हटाकर चुनी गई इमेज भेजना चाहते हैं? अपडेट के दौरान रेडियो चालू रखें और आस-पास के फ़ोन का ब्लूटूथ बंद करें।';
+
+  @override
+  String get fwPendingKeep => 'लंबित अपडेट रखें';
+
+  @override
+  String get fwPendingReplace => 'हटाएँ और बदलें';
+
+  @override
+  String get fwPendingPreserved =>
+      'लंबित फ़र्मवेयर अपडेट सुरक्षित रखा गया। कोई वैकल्पिक इमेज नहीं भेजी गई।';
+
+  @override
   String get fwStatusInitial =>
       'ऑनलाइन फ़र्मवेयर अपडेट के लिए जाँचें, या डिस्क से एक फ़र्मवेयर फ़ाइल लोड करें।';
 

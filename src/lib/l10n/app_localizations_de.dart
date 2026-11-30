@@ -4858,6 +4858,20 @@ class AppLocalizationsDe extends AppLocalizations {
   String get fwTitle => 'Funkgerät-Firmware-Update';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      'Auf diesem Funkgerät steht bereits ein anderes Firmware-Update aus. Dieses verwerfen und stattdessen das ausgewählte Image übertragen? Lassen Sie das Funkgerät eingeschaltet und deaktivieren Sie während des Updates Bluetooth auf Handys in der Nähe.';
+
+  @override
+  String get fwPendingKeep => 'Ausstehendes Update behalten';
+
+  @override
+  String get fwPendingReplace => 'Verwerfen und ersetzen';
+
+  @override
+  String get fwPendingPreserved =>
+      'Das ausstehende Firmware-Update wurde beibehalten. Es wurde kein Ersatz-Image übertragen.';
+
+  @override
   String get fwStatusInitial =>
       'Suchen Sie online nach einem Firmware-Update oder laden Sie eine Firmware-Datei von der Festplatte.';
 

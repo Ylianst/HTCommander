@@ -4853,6 +4853,20 @@ class AppLocalizationsFr extends AppLocalizations {
   String get fwTitle => 'Mise à jour du micrologiciel de la radio';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      'Une autre image de micrologiciel est déjà en attente sur cette radio. Abandonner cette mise à jour et transférer l\'image sélectionnée à la place ? Gardez la radio allumée et désactivez le Bluetooth des téléphones à proximité pendant la mise à jour.';
+
+  @override
+  String get fwPendingKeep => 'Conserver la mise à jour en attente';
+
+  @override
+  String get fwPendingReplace => 'Abandonner et remplacer';
+
+  @override
+  String get fwPendingPreserved =>
+      'La mise à jour du micrologiciel en attente a été conservée. Aucune image de remplacement n\'a été transférée.';
+
+  @override
   String get fwStatusInitial =>
       'Recherchez une mise à jour du micrologiciel en ligne, ou chargez un fichier de micrologiciel depuis le disque.';
 

@@ -4801,6 +4801,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fwTitle => 'Radio Firmware Update';
 
   @override
+  String get fwPendingUpdatePrompt =>
+      'A different firmware image is already pending on this radio. Discard that pending update and transfer the selected image instead? Keep the radio powered on and turn off Bluetooth on nearby phones during the update.';
+
+  @override
+  String get fwPendingKeep => 'Keep pending update';
+
+  @override
+  String get fwPendingReplace => 'Discard and replace';
+
+  @override
+  String get fwPendingPreserved =>
+      'The pending firmware update was kept. No replacement image was transferred.';
+
+  @override
   String get fwStatusInitial =>
       'Check online for a firmware update, or load a firmware file from disk.';
 
