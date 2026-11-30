@@ -1060,8 +1060,8 @@ void main() {
             await tester.ensureVisible(action);
             await tester.pumpAndSettle();
             expect(
-              tester.getRect(action).right,
-              lessThan(tester.getRect(link).left),
+              tester.getRect(action).top,
+              greaterThan(tester.getRect(link).bottom),
             );
             if (tooltip.startsWith('Chase:')) {
               actionLeft ??= tester.getRect(action).left;
@@ -1129,7 +1129,7 @@ void main() {
     );
 
     testWidgets(
-      'CQ unknown grids disable location and large text fits narrow rows',
+      'CQ narrow cards have equal widths and fit large text with unknown grids',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -1142,7 +1142,9 @@ void main() {
                 child: SizedBox(
                   width: 220,
                   child: OtaCqMessageBody(
-                    reply: decodeOtaReply('CQ! 1/1 1 K7ABC-6 _ _')!,
+                    reply: decodeOtaReply(
+                      'CQ! 1/1 3 K7ABC-6 _ _ LU2DGE-10 _ 2 DL7PJ-9 _ 23',
+                    )!,
                   ),
                 ),
               ),
@@ -1150,8 +1152,16 @@ void main() {
           ),
         );
         final icons = tester.widgetList<IconButton>(find.byType(IconButton));
-        expect(icons, hasLength(3));
+        expect(icons, hasLength(9));
         expect(icons.every((button) => button.onPressed == null), isTrue);
+        final cards = find.descendant(
+          of: find.byType(OtaCqMessageBody),
+          matching: find.byType(Container),
+        );
+        expect(cards, findsNWidgets(3));
+        for (var index = 0; index < 3; index++) {
+          expect(tester.getSize(cards.at(index)).width, 220);
+        }
         expect(tester.takeException(), isNull);
       },
     );
@@ -1247,16 +1257,83 @@ void main() {
         expect(find.text('VK2JKB-7'), findsOneWidget);
         expect(find.byType(TextButton), findsNothing);
         expect(tester.takeException(), isNull);
-        await tester.pumpWidget(body(220));
+        await tester.runAsync(() async {
+          await tester.pumpWidget(body(220));
+          await service.lookup('W1AW');
+        });
         await tester.pumpAndSettle();
-        expect(
-          find.text('Test Canadian Operator / Ottawa, ON / Advanced'),
-          findsOneWidget,
-        );
+        for (final (station, summary) in [
+          ('K7ABC-6', 'Test US Operator / Seattle, WA / General'),
+          ('W1AW', 'Test US Club / Newington, CT'),
+          ('VE3ABC-9', 'Test Canadian Operator / Ottawa, ON / Advanced'),
+        ]) {
+          final name = tester.getRect(find.text(station));
+          final details = tester.getRect(find.text(summary));
+          expect(details.top, greaterThanOrEqualTo(name.bottom));
+          expect(details.left, closeTo(name.left, 1));
+          expect(name.width, lessThanOrEqualTo(204));
+          expect(name.height, lessThan(25), reason: 'Callsign stays on one line');
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },
     );
+
+    testWidgets('phone composer hides counter and fits scaled text', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 760);
+      addTearDown(tester.view.reset);
+      setting('CallSign', 'N0CALL');
+      setting('StationId', 7);
+      var textScale = 1.0;
+      Widget scaledApp() => MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child!,
+          ),
+          home: const Scaffold(body: AprsTab()),
+      );
+      await tester.pumpWidget(scaledApp());
+      open('W1AW');
+      await tester.pump();
+      textScale = 2;
+      await tester.pumpWidget(scaledApp());
+      final input = find.byType(TextField).last;
+      await tester.enterText(input, 'CHASE KJ5IMV-2');
+      await tester.pump();
+      expect(tester.widget<TextField>(input).decoration!.suffixText, isNull);
+      final editable = find.descendant(
+        of: input,
+        matching: find.byType(EditableText),
+      );
+      final fieldRect = tester.getRect(input);
+      final textRect = tester.getRect(editable);
+      expect(textRect.height, greaterThanOrEqualTo(28));
+      expect(textRect.top - fieldRect.top, greaterThanOrEqualTo(7));
+      expect(fieldRect.bottom - textRect.bottom, greaterThanOrEqualTo(7));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+
+      tester.view.physicalSize = const Size(1000, 760);
+      await tester.pumpWidget(app());
+      open('OTA');
+      await tester.pump();
+      final desktopInput = find.byType(TextField).last;
+      await tester.enterText(desktopInput, 'CHASE KJ5IMV-2');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(desktopInput).decoration!.suffixText,
+        '14/67 B',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
 
     testWidgets(
       'OTA and FIND grids and INFO coordinates map distinct positions',

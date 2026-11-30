@@ -215,6 +215,12 @@ recognition, always with the original message available.
 
 ## Proposed OTA conversation panel
 
+On narrow CQ cards, callsigns and lookup details stack above the chase,
+info, and location actions so the buttons do not squeeze the station name.
+All station cards fill the available CQ message width, regardless of text length.
+The APRS composer hides its byte counter on phone-sized displays (under
+600 logical pixels wide) and grows with the text size to avoid clipping.
+
 ### 1. A distinctive default avatar
 
 Use an automatic **radio-beacon/activity** avatar for OTA instead of the

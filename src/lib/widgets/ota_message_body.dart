@@ -41,7 +41,10 @@ class OtaCqMessageBody extends StatelessWidget {
   final ValueChanged<String>? onInfo;
 
   const OtaCqMessageBody({
-    super.key, required this.reply, this.onChase, this.onInfo,
+    super.key,
+    required this.reply,
+    this.onChase,
+    this.onInfo,
   });
 
   @override
@@ -66,10 +69,12 @@ class OtaCqMessageBody extends StatelessWidget {
       style: const TextStyle(fontSize: 14, color: Colors.black),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('CQ! ${reply.page}/${reply.pages}',
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(
+            'CQ! ${reply.page}/${reply.pages}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
           for (final op in reply.ops)
             Container(
               margin: const EdgeInsets.only(top: 6),
@@ -79,46 +84,78 @@ class OtaCqMessageBody extends StatelessWidget {
                 border: Border.all(color: Colors.black.withValues(alpha: 0.08)),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        action(Icons.flag_outlined, '${l10n.otaChase}: ${op.station}',
-                            onChase == null ? null : () => onChase!(op.station)),
-                        const SizedBox(width: 4),
-                        action(Icons.info_outline, 'INFO! ${op.station}',
-                            onInfo == null ? null : () => onInfo!(op.station)),
-                        const SizedBox(width: 4),
-                        action(Icons.location_on_outlined,
-                            op.grid == null ? l10n.otaNoPosition :
-                                l10n.otaGridCenterTitle(op.grid!),
-                            op.grid == null ? null :
-                                () => _showOtaGridLocation(context, op.grid!)),
-                      ]),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Column(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 480;
+                  final actions = Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      action(
+                        Icons.flag_outlined,
+                        '${l10n.otaChase}: ${op.station}',
+                        onChase == null ? null : () => onChase!(op.station),
+                      ),
+                      const SizedBox(width: 4),
+                      action(
+                        Icons.info_outline,
+                        'INFO! ${op.station}',
+                        onInfo == null ? null : () => onInfo!(op.station),
+                      ),
+                      const SizedBox(width: 4),
+                      action(
+                        Icons.location_on_outlined,
+                        op.grid == null
+                            ? l10n.otaNoPosition
+                            : l10n.otaGridCenterTitle(op.grid!),
+                        op.grid == null
+                            ? null
+                            : () => _showOtaGridLocation(context, op.grid!),
+                      ),
+                    ],
+                  );
+                  final details = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _OtaCallsignSummary(
+                        key: ValueKey(op.station),
+                        station: op.station,
+                        compact: compact,
+                      ),
+                      const SizedBox(height: 2),
+                      Tooltip(
+                        message: op.minutes == null
+                            ? l10n.otaStale
+                            : l10n.otaMinutes(op.minutes!),
+                        child: Text(
+                          op.minutes == null
+                              ? l10n.otaStale
+                              : l10n.otaMinutes(op.minutes!),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                  if (compact) {
+                    return Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _OtaCallsignSummary(
-                          key: ValueKey(op.station),
-                          station: op.station,
-                        ),
-                        const SizedBox(height: 2),
-                        Tooltip(
-                      message: op.minutes == null ? l10n.otaStale : l10n.otaMinutes(op.minutes!),
-                      child: Text(
-                            op.minutes == null ? l10n.otaStale : l10n.otaMinutes(op.minutes!),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12, color: Colors.black87)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                      children: [details, const SizedBox(height: 6), actions],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      actions,
+                      const SizedBox(width: 6),
+                      Expanded(child: details),
+                    ],
+                  );
+                },
               ),
             ),
         ],
@@ -129,8 +166,13 @@ class OtaCqMessageBody extends StatelessWidget {
 
 class _OtaCallsignSummary extends StatefulWidget {
   final String station;
+  final bool compact;
 
-  const _OtaCallsignSummary({super.key, required this.station});
+  const _OtaCallsignSummary({
+    super.key,
+    required this.station,
+    required this.compact,
+  });
 
   @override
   State<_OtaCallsignSummary> createState() => _OtaCallsignSummaryState();
@@ -156,26 +198,56 @@ class _OtaCallsignSummaryState extends State<_OtaCallsignSummary> {
           if (record != null && record.location.isNotEmpty) record.location,
           if (licenseGradeText(record) case final String grade) grade,
         ].join(' / ');
+        if (widget.compact) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.station,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              if (summary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Tooltip(
+                    message: summary,
+                    child: Text(
+                      summary,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }
         return Row(
           children: [
             Flexible(
               flex: 3,
-              child: Text(widget.station,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              child: Text(
+                widget.station,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
             if (summary.isNotEmpty) ...[
               const SizedBox(width: 8),
               Expanded(
                 flex: 7,
                 child: Tooltip(
-                message: summary,
-                child: Text(
-                  summary,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: Colors.black87),
+                  message: summary,
+                  child: Text(
+                    summary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: Colors.black87),
+                  ),
                 ),
-              ),
               ),
             ],
           ],

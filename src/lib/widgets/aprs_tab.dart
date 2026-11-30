@@ -5277,37 +5277,50 @@ class _AprsTabState extends State<AprsTab>
 
   Widget _buildInputPanel() {
     final scheme = Theme.of(context).colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < 600;
     // In a Messenger conversation the destination is fixed to the selected
     // contact, so the destination combo box is hidden.
     final inConversation = _selectedContact != null;
     return Container(
-      height: 50,
+      constraints: const BoxConstraints(minHeight: 50),
       decoration: BoxDecoration(color: scheme.surfaceContainerHigh),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      clipBehavior: Clip.hardEdge,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SizedBox(width: 36, height: 34, child: PopupMenuButton<AprsLinkPolicy>(
-            tooltip: aprsLinkPolicyLabel(AppLocalizations.of(context), _effectiveMessageLinkPolicy),
-            icon: Icon(switch (_effectiveMessageLinkPolicy) {
-              AprsLinkPolicy.automatic => Icons.route,
-              AprsLinkPolicy.rfOnly => Icons.cell_tower,
-              AprsLinkPolicy.internetOnly => Icons.cloud_outlined,
-              AprsLinkPolicy.both => Icons.compare_arrows,
-            }, size: 18),
-            onSelected: (policy) => setState(() => _messageLinkPolicy = policy),
-            itemBuilder: (_) => [
-              for (final policy in AprsLinkPolicy.values)
-                CheckedPopupMenuItem(value: policy, checked: policy == _messageLinkPolicy,
-                  child: Text(aprsLinkPolicyLabel(AppLocalizations.of(context), policy))),
-            ],
-          )),
+          SizedBox(
+            width: 36,
+            height: 34,
+            child: PopupMenuButton<AprsLinkPolicy>(
+              tooltip: aprsLinkPolicyLabel(
+                AppLocalizations.of(context),
+                _effectiveMessageLinkPolicy,
+              ),
+              icon: Icon(switch (_effectiveMessageLinkPolicy) {
+                AprsLinkPolicy.automatic => Icons.route,
+                AprsLinkPolicy.rfOnly => Icons.cell_tower,
+                AprsLinkPolicy.internetOnly => Icons.cloud_outlined,
+                AprsLinkPolicy.both => Icons.compare_arrows,
+              }, size: 18),
+              onSelected: (policy) =>
+                  setState(() => _messageLinkPolicy = policy),
+              itemBuilder: (_) => [
+                for (final policy in AprsLinkPolicy.values)
+                  CheckedPopupMenuItem(
+                    value: policy,
+                    checked: policy == _messageLinkPolicy,
+                    child: Text(
+                      aprsLinkPolicyLabel(AppLocalizations.of(context), policy),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           // Destination combo box (text input with dropdown)
           if (!inConversation) ...[
-            SizedBox(
+            Container(
               width: 120,
-              height: 34,
+              constraints: const BoxConstraints(minHeight: 34),
               child: Container(
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerLow,
@@ -5321,11 +5334,14 @@ class _AprsTabState extends State<AprsTab>
                         controller: _destinationController,
                         inputFormatters: const [CallsignInputFormatter()],
                         style: const TextStyle(fontSize: 14),
+                        textAlignVertical: TextAlignVertical.center,
                         decoration: const InputDecoration(
-                          contentPadding: EdgeInsets.symmetric(horizontal: 8),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
                           border: InputBorder.none,
                           isDense: true,
-                          isCollapsed: true,
                         ),
                         onChanged: (value) {
                           _selectedDestination = value.toUpperCase();
@@ -5376,23 +5392,26 @@ class _AprsTabState extends State<AprsTab>
           // Text input
           Expanded(
             child: Container(
-              height: 34,
+              constraints: const BoxConstraints(minHeight: 34),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow,
                 border: Border.all(color: scheme.onSurfaceVariant),
                 borderRadius: BorderRadius.circular(4),
               ),
-              padding: const EdgeInsets.symmetric(vertical: 6),
               child: TextField(
                 controller: _messageController,
                 focusNode: _messageFocusNode,
                 style: const TextStyle(fontSize: 14),
+                textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(
                   hintText: AppLocalizations.of(context).aprsTypeMessage,
-                  suffixText: _composeCounter(),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  suffixText: compact ? null : _composeCounter(),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
                   border: InputBorder.none,
-                  isCollapsed: true,
+                  isDense: true,
                 ),
                 onSubmitted: (_) => _sendMessage(),
               ),
