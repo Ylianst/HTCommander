@@ -112,6 +112,84 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @sstvReportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSTV signal report'**
+  String get sstvReportTitle;
+
+  /// No description provided for @sstvReportCompletion.
+  ///
+  /// In en, this message translates to:
+  /// **'Decoded lines'**
+  String get sstvReportCompletion;
+
+  /// No description provided for @sstvReportComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete'**
+  String get sstvReportComplete;
+
+  /// No description provided for @sstvReportPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial'**
+  String get sstvReportPartial;
+
+  /// No description provided for @sstvReportAudioDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Measured audio'**
+  String get sstvReportAudioDuration;
+
+  /// No description provided for @sstvReportSampleRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Sample rate'**
+  String get sstvReportSampleRate;
+
+  /// No description provided for @sstvReportRms.
+  ///
+  /// In en, this message translates to:
+  /// **'RMS audio level'**
+  String get sstvReportRms;
+
+  /// No description provided for @sstvReportPeak.
+  ///
+  /// In en, this message translates to:
+  /// **'Peak audio level'**
+  String get sstvReportPeak;
+
+  /// No description provided for @sstvReportClipping.
+  ///
+  /// In en, this message translates to:
+  /// **'Full-scale samples'**
+  String get sstvReportClipping;
+
+  /// No description provided for @sstvReportSyncCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted sync pulses'**
+  String get sstvReportSyncCount;
+
+  /// No description provided for @sstvReportOffset.
+  ///
+  /// In en, this message translates to:
+  /// **'Mean sync frequency offset'**
+  String get sstvReportOffset;
+
+  /// No description provided for @sstvReportTiming.
+  ///
+  /// In en, this message translates to:
+  /// **'RMS sync timing error'**
+  String get sstvReportTiming;
+
+  /// No description provided for @sstvReportSilence.
+  ///
+  /// In en, this message translates to:
+  /// **'Silence (-inf dBFS)'**
+  String get sstvReportSilence;
+
   /// No description provided for @settingsAprsIsBulletins.
   ///
   /// In en, this message translates to:
@@ -1731,6 +1809,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tab Names'**
   String get menuTabNames;
+
+  /// Compact-mode override that places tabs on the right instead of the bottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Tabs on Right'**
+  String get menuTabsOnRight;
 
   /// Toggle that reveals every tab, including hidden ones.
   ///

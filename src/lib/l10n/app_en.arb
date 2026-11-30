@@ -1,4 +1,17 @@
 {
+  "sstvReportTitle": "SSTV signal report",
+  "sstvReportCompletion": "Decoded lines",
+  "sstvReportComplete": "Complete",
+  "sstvReportPartial": "Partial",
+  "sstvReportAudioDuration": "Measured audio",
+  "sstvReportSampleRate": "Sample rate",
+  "sstvReportRms": "RMS audio level",
+  "sstvReportPeak": "Peak audio level",
+  "sstvReportClipping": "Full-scale samples",
+  "sstvReportSyncCount": "Accepted sync pulses",
+  "sstvReportOffset": "Mean sync frequency offset",
+  "sstvReportTiming": "RMS sync timing error",
+  "sstvReportSilence": "Silence (-inf dBFS)",
   "settingsAprsIsBulletins": "Receive bulletins and announcements",
   "aprsAllBulletins": "All Bulletins",
   "aprsBulletins": "Bulletins",
@@ -532,6 +545,10 @@
     "description": "Toggle that shows or hides the tab strip in compact mode."
   },
   "menuTabNames": "Tab Names",
+  "menuTabsOnRight": "Tabs on Right",
+  "@menuTabsOnRight": {
+    "description": "Compact-mode override that places tabs on the right instead of the bottom."
+  },
   "@menuTabNames": {
     "description": "Toggle that shows or hides the text names under tab icons."
   },

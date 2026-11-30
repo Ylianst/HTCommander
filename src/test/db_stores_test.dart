@@ -23,6 +23,7 @@ import 'package:htcommander/handlers/comms_handler.dart';
 import 'package:htcommander/radio/tnc_data_fragment.dart';
 import 'package:htcommander/services/db/app_database_io.dart';
 import 'package:htcommander/services/db/legacy_import.dart';
+import 'package:htcommander/sstv/signal_report.dart';
 
 void main() {
   late AppDatabase db;
@@ -36,6 +37,51 @@ void main() {
   });
 
   group('CommsDao', () {
+    test(
+      'SSTV report survives database reopen and version 8 upgrade',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('sstv_report_test_');
+        final path = '${dir.path}${Platform.pathSeparator}history.db';
+        try {
+          await AppDatabase.close();
+          db = await AppDatabase.openFileForTesting(path);
+          await db.comms.insert(
+            DecodedTextEntry(
+              text: 'old picture',
+              encoding: VoiceTextEncodingType.picture,
+            ),
+          );
+          await db.db.execute(
+            'ALTER TABLE comms_events DROP COLUMN sstv_signal_report_json',
+          );
+          await db.db.execute('PRAGMA user_version = 8');
+          await AppDatabase.close();
+          db = await AppDatabase.openFileForTesting(path);
+          final measurements = SstvSignalMeasurements(8000)..addSample(0.5);
+          final report = measurements.snapshot(120, 240);
+          await db.comms.insert(
+            DecodedTextEntry(
+              text: 'Robot 36 Color',
+              encoding: VoiceTextEncodingType.picture,
+              filename: 'sstv.png',
+              sstvSignalReport: report,
+            ),
+          );
+          await AppDatabase.close();
+          db = await AppDatabase.openFileForTesting(path);
+          final entries = await db.comms.recent(10);
+          expect(entries, hasLength(2));
+          expect(entries.first.sstvSignalReport, isNull);
+          expect(entries.last.sstvSignalReport!.toJson(), report.toJson());
+          final page = await db.comms.page();
+          expect(jsonEncode(page), contains('sstvSignalReport'));
+        } finally {
+          await AppDatabase.close();
+          await dir.delete(recursive: true);
+        }
+      },
+    );
+
     test(
       'insert then recent round-trips fields in chronological order',
       () async {

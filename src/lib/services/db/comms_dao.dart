@@ -29,6 +29,9 @@ class CommsDao {
 
   static const String _table = 'comms_events';
 
+  static Future<void> addSstvSignalReportColumn(Database db) =>
+      db.execute('ALTER TABLE $_table ADD COLUMN sstv_signal_report_json TEXT');
+
   /// Adds `original_text` if missing; older schema labels can already have it.
   static Future<void> addOriginalTextColumn(Database db) async {
     final columns = await db.rawQuery('PRAGMA table_info($_table)');
@@ -155,6 +158,7 @@ class CommsDao {
     final j = entry.toJson();
     final sarsat = j['sarsat'];
     final radiosonde = j['radiosonde'];
+    final sstvSignalReport = j['sstvSignalReport'];
     return <String, Object?>{
       'time_ms': j['time'],
       'encoding': j['encoding'],
@@ -172,12 +176,16 @@ class CommsDao {
       'key_type': j['keyType'],
       'sarsat_json': sarsat == null ? null : jsonEncode(sarsat),
       'radiosonde_json': radiosonde == null ? null : jsonEncode(radiosonde),
+      'sstv_signal_report_json': sstvSignalReport == null
+          ? null
+          : jsonEncode(sstvSignalReport),
     };
   }
 
   static DecodedTextEntry _fromRow(Map<String, Object?> row) {
     final sarsat = row['sarsat_json'] as String?;
     final radiosonde = row['radiosonde_json'] as String?;
+    final sstvSignalReport = row['sstv_signal_report_json'] as String?;
     return DecodedTextEntry.fromJson(<String, dynamic>{
       'text': row['text'],
       'originalText': row['original_text'],
@@ -195,6 +203,9 @@ class CommsDao {
       'keyType': row['key_type'],
       'sarsat': sarsat == null ? null : jsonDecode(sarsat),
       'radiosonde': radiosonde == null ? null : jsonDecode(radiosonde),
+      'sstvSignalReport': sstvSignalReport == null
+          ? null
+          : jsonDecode(sstvSignalReport),
     });
   }
 }

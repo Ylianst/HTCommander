@@ -133,6 +133,7 @@ class _SstvDecoder implements DecoderProcessor {
       await Future<void>.delayed(Duration.zero);
     } else if (command is int && command == _context?.deviceId && _active) {
       final image = monitor.getPartialImage();
+      final signalReport = monitor.getSignalReport();
       monitor.reset();
       _active = false;
       emit(
@@ -143,6 +144,7 @@ class _SstvDecoder implements DecoderProcessor {
             width: image?.width ?? 0,
             height: image?.height ?? 0,
             image: image,
+            signalReport: signalReport,
           ),
         ),
       );

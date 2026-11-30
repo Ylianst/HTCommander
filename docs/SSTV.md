@@ -6,6 +6,28 @@ Handi-Talky Commander has built-in support to transmit and receive SSTV with a w
 
 On the receive side, incoming SSTV transmissions are automatically detected and will show up on the "Communication" tab as the image is received. Once received, double click on the image to have a larger view of it.
 
+## Receive signal report
+
+After reception finishes, right-click the SSTV image and choose **Details...**
+to see the **SSTV signal report** section. It is not displayed in the image
+bubble or during reception. Reports are saved with the communication history;
+older images and transmitted images have no receive report.
+
+The report includes decoded/total lines (complete or partial), measured audio
+duration and sample rate, RMS and peak audio levels in dBFS, full-scale sample
+percentage, accepted sync-pulse count, mean sync-tone frequency offset, and
+RMS sync timing error relative to the mode's nominal scan-line interval.
+Offset and timing are omitted if no sync pulses were accepted.
+
+Audio levels are measured on incoming PCM blocks after mode detection through
+completion (or the end of an interrupted reception), before demodulation.
+The detection block is excluded; the final block is included, so the measurement
+window has audio-block resolution. Sync statistics include only pulses accepted
+while the image is being decoded. A report requires no retained audio recording.
+These are audio-domain diagnostics, **not calibrated RF signal strength, SNR,
+or an automatically assigned RST report**. Receiver gain/AGC and the Bluetooth
+audio codec can affect the measurements.
+
 ## Receive performance
 
 Windows, Linux, macOS, and Android builds automatically use a native C++

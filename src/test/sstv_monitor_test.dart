@@ -8,92 +8,139 @@ import 'package:htcommander/sstv/encoder.dart';
 import 'package:htcommander/sstv/pixel_buffer.dart';
 import 'package:htcommander/sstv/sstv_monitor.dart';
 import 'package:htcommander/sstv/sstv_worker.dart';
+import 'package:htcommander/sstv/signal_report.dart';
 
 void main() {
-  test('worker preserves images, progress, and ordered end-of-run partials', () async {
-    const rate = 8000;
-    final errors = <Object>[];
-    final worker = SstvWorker(
-      sampleRate: rate,
-      onError: (error, _) => errors.add(error),
-    );
-    final reference = SstvMonitor(sampleRate: rate);
-    addTearDown(worker.dispose);
-    addTearDown(reference.dispose);
-    final events = <String>[];
-    final complete = <SstvDecodingComplete>[];
-    final expected = <SstvDecodingComplete>[];
-    final sources = <int>[];
-    SstvImage? snapshot;
-    Int32List? snapshotCopy;
-    worker.onDecodingStarted.listen((event) {
-      events.add('start');
-      sources.add(worker.context!.deviceId);
-    });
-    worker.onDecodingProgress.listen((event) {
-      events.add('progress');
-      snapshot ??= worker.getPartialImage();
-      snapshotCopy ??= Int32List.fromList(snapshot!.pixels);
-    });
-    worker.onDecodingComplete.listen((event) {
-      events.add('complete');
-      sources.add(worker.context!.deviceId);
-      complete.add(event);
-    });
-    reference.onDecodingComplete.listen(expected.add);
-    final audio = Encoder(rate).encodePcm16(
-      Int32List.fromList([0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff]),
-      2,
-      2,
-      'Robot 36 Color',
-    );
-    final run = Uint8List(audio.length + rate * 4)..setAll(0, audio);
-    for (int offset = 0; offset < run.length; offset += 1024) {
-      final length = math.min(1024, run.length - offset);
-      worker.processPcm16(
-        run,
-        offset,
-        length,
-        context: const SstvReceiveContext(101, 'SSTV', false),
-      );
-      reference.processPcm16(run, offset, length);
-      if (offset % (1024 * 16) == 0) await worker.idle;
+  test('signal measurements preserve levels, clipping and sync statistics', () {
+    final measurements = SstvSignalMeasurements(8000);
+    for (final sample in [-1.0, 32767 / 32768, -0.5, 0.5]) {
+      measurements.addSample(sample);
     }
-    worker.end(101);
-    await worker.idle;
-    expect(errors, isEmpty);
-    expect(complete, hasLength(1));
-    expect(expected, hasLength(1));
-    expect(complete.single.image!.pixels, expected.single.image!.pixels);
-    expect(events.first, 'start');
-    expect(events.last, 'complete');
-    expect(events.where((event) => event == 'progress'), isNotEmpty);
-    expect(snapshot!.pixels, snapshotCopy);
-
-    events.clear();
-    reference.reset();
-    // Queue an end while VIS detection and partial decoding are still pending.
-    // An end from a different radio must not finish this image.
-    for (int offset = 0; offset < rate * 2 * 3; offset += 1024) {
-      final length = math.min(1024, rate * 2 * 3 - offset);
-      worker.processPcm16(
-        audio,
-        offset,
-        length,
-        context: const SstvReceiveContext(202, 'Other SSTV', true),
-      );
-      reference.processPcm16(audio, offset, length);
-    }
-    worker.end(101);
-    worker.end(202);
-    await worker.idle;
-    expect(errors, isEmpty);
-    expect(complete, hasLength(2));
-    expect(complete.last.image!.pixels, reference.getPartialImage()!.pixels);
-    expect(events.first, 'start');
-    expect(events.last, 'complete');
-    expect(sources, [101, 101, 202, 202]);
+    measurements.addSync(10, 8);
+    measurements.addSync(30, -8);
+    final report = measurements.snapshot(12, 240);
+    expect(
+      report.rms,
+      closeTo(math.sqrt((1 + math.pow(32767 / 32768, 2) + 0.5) / 4), 1e-12),
+    );
+    expect(report.peakDbfs, 0);
+    expect(report.clippedPercent, 50);
+    expect(report.durationSeconds, 0.0005);
+    expect(report.frequencyOffsetHz, 20);
+    expect(report.syncTimingErrorMs, 1);
+    expect(report.complete, isFalse);
+    expect(
+      SstvSignalReport.fromJson(report.toJson()).toJson(),
+      report.toJson(),
+    );
+    final silent = SstvSignalMeasurements(8000)..addSample(0);
+    expect(silent.snapshot(1, 240).rmsDbfs, isNull);
+    expect(silent.snapshot(1, 240).frequencyOffsetHz, isNull);
   });
+
+  test(
+    'worker preserves images, progress, and ordered end-of-run partials',
+    () async {
+      const rate = 8000;
+      final errors = <Object>[];
+      final worker = SstvWorker(
+        sampleRate: rate,
+        onError: (error, _) => errors.add(error),
+      );
+      final reference = SstvMonitor(sampleRate: rate);
+      addTearDown(worker.dispose);
+      addTearDown(reference.dispose);
+      final events = <String>[];
+      final complete = <SstvDecodingComplete>[];
+      final expected = <SstvDecodingComplete>[];
+      final sources = <int>[];
+      SstvImage? snapshot;
+      Int32List? snapshotCopy;
+      worker.onDecodingStarted.listen((event) {
+        events.add('start');
+        sources.add(worker.context!.deviceId);
+      });
+      worker.onDecodingProgress.listen((event) {
+        events.add('progress');
+        snapshot ??= worker.getPartialImage();
+        snapshotCopy ??= Int32List.fromList(snapshot!.pixels);
+      });
+      worker.onDecodingComplete.listen((event) {
+        events.add('complete');
+        sources.add(worker.context!.deviceId);
+        complete.add(event);
+      });
+      reference.onDecodingComplete.listen(expected.add);
+      final audio = Encoder(rate).encodePcm16(
+        Int32List.fromList([0xffff0000, 0xff00ff00, 0xff0000ff, 0xffffffff]),
+        2,
+        2,
+        'Robot 36 Color',
+      );
+      final run = Uint8List(audio.length + rate * 4)..setAll(0, audio);
+      for (int offset = 0; offset < run.length; offset += 1024) {
+        final length = math.min(1024, run.length - offset);
+        worker.processPcm16(
+          run,
+          offset,
+          length,
+          context: const SstvReceiveContext(101, 'SSTV', false),
+        );
+        reference.processPcm16(run, offset, length);
+        if (offset % (1024 * 16) == 0) await worker.idle;
+      }
+      worker.end(101);
+      await worker.idle;
+      expect(errors, isEmpty);
+      expect(complete, hasLength(1));
+      expect(expected, hasLength(1));
+      expect(complete.single.image!.pixels, expected.single.image!.pixels);
+      final report = complete.single.signalReport!;
+      expect(report.toJson(), expected.single.signalReport!.toJson());
+      expect(report.complete, isTrue);
+      expect(report.decodedLines, 240);
+      expect(report.durationSeconds, inInclusiveRange(35.0, 37.0));
+      expect(report.rmsDbfs!, inInclusiveRange(-4.0, -2.0));
+      expect(report.peakDbfs!, closeTo(0, 0.01));
+      expect(report.syncCount, greaterThan(100));
+      expect(report.frequencyOffsetHz!, closeTo(0, 5));
+      expect(report.syncTimingErrorMs!, lessThan(1));
+      expect(events.first, 'start');
+      expect(events.last, 'complete');
+      expect(events.where((event) => event == 'progress'), isNotEmpty);
+      expect(snapshot!.pixels, snapshotCopy);
+
+      events.clear();
+      reference.reset();
+      // Queue an end while VIS detection and partial decoding are still pending.
+      // An end from a different radio must not finish this image.
+      for (int offset = 0; offset < rate * 2 * 3; offset += 1024) {
+        final length = math.min(1024, rate * 2 * 3 - offset);
+        worker.processPcm16(
+          audio,
+          offset,
+          length,
+          context: const SstvReceiveContext(202, 'Other SSTV', true),
+        );
+        reference.processPcm16(audio, offset, length);
+      }
+      worker.end(101);
+      worker.end(202);
+      await worker.idle;
+      expect(errors, isEmpty);
+      expect(complete, hasLength(2));
+      expect(complete.last.image!.pixels, reference.getPartialImage()!.pixels);
+      expect(complete.last.signalReport!.complete, isFalse);
+      expect(
+        complete.last.signalReport!.toJson(),
+        reference.getSignalReport()!.toJson(),
+      );
+      expect(complete.last.signalReport!.durationSeconds, lessThan(3));
+      expect(events.first, 'start');
+      expect(events.last, 'complete');
+      expect(sources, [101, 101, 202, 202]);
+    },
+  );
 
   for (final mode in ['Robot 36 Color', 'Martin 2', 'PD 290']) {
     test('$mode works without scope storage and sizes its image on VIS', () {
@@ -157,14 +204,18 @@ void main() {
       final monitor = SstvMonitor(sampleRate: rate);
       final reference = SstvMonitor(sampleRate: rate);
       final images = <SstvImage>[];
+      final reports = <SstvSignalReport>[];
       final expectedImages = <SstvImage>[];
+      final expectedReports = <SstvSignalReport>[];
       final subscription = monitor.onDecodingComplete.listen((event) {
         images.add(event.image!);
+        reports.add(event.signalReport!);
       });
       final referenceSubscription = reference.onDecodingComplete.listen((
         event,
       ) {
         expectedImages.add(event.image!);
+        expectedReports.add(event.signalReport!);
       });
       SstvImage? savedPartial;
       Int32List? partialCopy;
@@ -217,6 +268,7 @@ void main() {
           await Future<void>.delayed(Duration.zero);
           expect(images.length, expectedImages.length);
           expect(images.last.pixels, orderedEquals(expectedImages.last.pixels));
+          expect(reports.last.toJson(), expectedReports.last.toJson());
           if (firstImageCopy == null) {
             firstImageCopy = Int32List.fromList(images.first.pixels);
           } else {

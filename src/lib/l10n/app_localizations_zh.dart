@@ -9,6 +9,45 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'SSTV 信号报告';
+
+  @override
+  String get sstvReportCompletion => '已解码行数';
+
+  @override
+  String get sstvReportComplete => '完整';
+
+  @override
+  String get sstvReportPartial => '部分';
+
+  @override
+  String get sstvReportAudioDuration => '测量音频';
+
+  @override
+  String get sstvReportSampleRate => '采样率';
+
+  @override
+  String get sstvReportRms => 'RMS 音频电平';
+
+  @override
+  String get sstvReportPeak => '峰值音频电平';
+
+  @override
+  String get sstvReportClipping => '满量程采样';
+
+  @override
+  String get sstvReportSyncCount => '已接受的同步脉冲';
+
+  @override
+  String get sstvReportOffset => '平均同步频率偏移';
+
+  @override
+  String get sstvReportTiming => 'RMS 同步时序误差';
+
+  @override
+  String get sstvReportSilence => '静音 (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => '接收公告和通知';
 
   @override
@@ -902,6 +941,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get menuTabNames => '标签页名称';
+
+  @override
+  String get menuTabsOnRight => '在右侧显示标签页';
 
   @override
   String get menuShowAllTabs => '显示所有标签页';

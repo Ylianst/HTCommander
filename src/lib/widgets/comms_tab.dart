@@ -30,6 +30,7 @@ import '../file_transfer/file_transfer_engine.dart';
 import 'file_transfer_card.dart';
 import '../l10n/app_localizations.dart';
 import '../sstv/encoder.dart';
+import '../sstv/signal_report.dart';
 import '../radio/dtmf_engine.dart';
 import '../radio/morse_keyer.dart';
 import '../radiosonde/radiosonde_fix.dart';
@@ -1556,6 +1557,9 @@ class _CommsTabState extends State<CommsTab>
       radiosonde: data['radiosonde'] is Map
           ? RadiosondeDetails.fromJson(data['radiosonde'] as Map)
           : null,
+      sstvSignalReport: data['sstvSignalReport'] is Map
+          ? SstvSignalReport.fromJson(data['sstvSignalReport'] as Map)
+          : null,
       updateKey: data['updateKey'] as String?,
     );
   }
@@ -1579,6 +1583,7 @@ class _CommsTabState extends State<CommsTab>
     String? keyType,
     Sarsat1gDetails? sarsat,
     RadiosondeDetails? radiosonde,
+    SstvSignalReport? sstvSignalReport,
     String? updateKey,
   }) {
     final hasLocation = latitude != 0 || longitude != 0;
@@ -1631,6 +1636,7 @@ class _CommsTabState extends State<CommsTab>
         keyType: keyType,
         sarsat: sarsat,
         radiosonde: radiosonde,
+        sstvSignalReport: sstvSignalReport,
       ),
     );
     setState(() {
@@ -1726,6 +1732,9 @@ class _CommsTabState extends State<CommsTab>
         : null;
     final imagePath = _sstvImagePath(encoding, filename);
     // SSTV pictures show the mode label in the header; the bubble is image-only.
+    final sstvSignalReport = raw['sstvSignalReport'] is Map
+        ? SstvSignalReport.fromJson(raw['sstvSignalReport'] as Map)
+        : null;
     final isPicture = encoding == 'Picture' && imagePath != null;
 
     final id = storedId != null
@@ -1779,6 +1788,7 @@ class _CommsTabState extends State<CommsTab>
         keyType: keyType,
         sarsat: sarsat,
         radiosonde: radiosonde,
+        sstvSignalReport: sstvSignalReport,
       ),
     );
   }

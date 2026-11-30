@@ -9,6 +9,46 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'Informe de señal SSTV';
+
+  @override
+  String get sstvReportCompletion => 'Líneas decodificadas';
+
+  @override
+  String get sstvReportComplete => 'Completo';
+
+  @override
+  String get sstvReportPartial => 'Parcial';
+
+  @override
+  String get sstvReportAudioDuration => 'Audio medido';
+
+  @override
+  String get sstvReportSampleRate => 'Frecuencia de muestreo';
+
+  @override
+  String get sstvReportRms => 'Nivel RMS de audio';
+
+  @override
+  String get sstvReportPeak => 'Nivel máximo de audio';
+
+  @override
+  String get sstvReportClipping => 'Muestras a escala completa';
+
+  @override
+  String get sstvReportSyncCount => 'Pulsos de sincronización aceptados';
+
+  @override
+  String get sstvReportOffset =>
+      'Desviación media de frecuencia de sincronización';
+
+  @override
+  String get sstvReportTiming => 'Error RMS de temporización de sincronización';
+
+  @override
+  String get sstvReportSilence => 'Silencio (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => 'Recibir boletines y anuncios';
 
   @override
@@ -934,6 +974,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get menuTabNames => 'Nombres de pestañas';
+
+  @override
+  String get menuTabsOnRight => 'Pestañas a la derecha';
 
   @override
   String get menuShowAllTabs => 'Mostrar todas las pestañas';

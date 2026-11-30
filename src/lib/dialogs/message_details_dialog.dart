@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../radiosonde/radiosonde_fix.dart';
 import '../sarsat/sarsat_1g_decoder.dart';
+import '../sstv/signal_report.dart';
 import '../utils/format_utils.dart';
 import 'dialog_utils.dart';
 
@@ -45,6 +46,7 @@ class CommsMessageDetails {
 
   /// Structured decoded fields for DFM radiosonde entries (null otherwise).
   final RadiosondeDetails? radiosonde;
+  final SstvSignalReport? sstvSignalReport;
 
   const CommsMessageDetails({
     required this.encoding,
@@ -64,6 +66,7 @@ class CommsMessageDetails {
     this.keyType,
     this.sarsat,
     this.radiosonde,
+    this.sstvSignalReport,
   });
 }
 
@@ -71,7 +74,8 @@ class CommsMessageDetails {
 class MessageDetailItem {
   final String name;
   final String value;
-  const MessageDetailItem(this.name, this.value);
+  final bool isSection;
+  const MessageDetailItem(this.name, this.value, {this.isSection = false});
 }
 
 /// Dialog that shows the detailed contents of a Comms tab message.
@@ -312,6 +316,59 @@ class MessageDetailsDialog extends StatelessWidget {
     if (filename != null && filename.isNotEmpty) {
       items.add(MessageDetailItem(l10n.msgdFieldFile, filename));
     }
+    final report = d.sstvSignalReport;
+    if (d.encoding == 'Picture' && d.isReceived && report != null) {
+      String level(double? dbfs) => dbfs == null
+          ? l10n.sstvReportSilence
+          : '${dbfs.toStringAsFixed(1)} dBFS';
+      items.add(MessageDetailItem(l10n.sstvReportTitle, '', isSection: true));
+      items.add(
+        MessageDetailItem(
+          l10n.sstvReportCompletion,
+          '${report.decodedLines}/${report.totalLines} '
+          '(${report.complete ? l10n.sstvReportComplete : l10n.sstvReportPartial})',
+        ),
+      );
+      items.add(
+        MessageDetailItem(
+          l10n.sstvReportAudioDuration,
+          '${report.durationSeconds.toStringAsFixed(2)} s',
+        ),
+      );
+      items.add(
+        MessageDetailItem(l10n.sstvReportSampleRate, '${report.sampleRate} Hz'),
+      );
+      items.add(MessageDetailItem(l10n.sstvReportRms, level(report.rmsDbfs)));
+      items.add(MessageDetailItem(l10n.sstvReportPeak, level(report.peakDbfs)));
+      items.add(
+        MessageDetailItem(
+          l10n.sstvReportClipping,
+          '${report.clippedPercent.toStringAsFixed(2)}% '
+          '(${report.clippedSamples}/${report.sampleCount})',
+        ),
+      );
+      items.add(
+        MessageDetailItem(l10n.sstvReportSyncCount, '${report.syncCount}'),
+      );
+      final offset = report.frequencyOffsetHz;
+      final timing = report.syncTimingErrorMs;
+      if (offset != null) {
+        items.add(
+          MessageDetailItem(
+            l10n.sstvReportOffset,
+            '${offset.toStringAsFixed(1)} Hz',
+          ),
+        );
+      }
+      if (timing != null) {
+        items.add(
+          MessageDetailItem(
+            l10n.sstvReportTiming,
+            '${timing.toStringAsFixed(2)} ms',
+          ),
+        );
+      }
+    }
     return items;
   }
 
@@ -362,6 +419,10 @@ class MessageDetailsDialog extends StatelessWidget {
     final sb = StringBuffer();
     for (final item in items) {
       sb.write(item.name);
+      if (item.isSection) {
+        sb.write('\r\n');
+        continue;
+      }
       sb.write('\t');
       sb.write(item.value);
       sb.write('\r\n');
@@ -471,6 +532,17 @@ class MessageDetailsDialog extends StatelessWidget {
                               const Divider(height: 1, thickness: 1),
                           itemBuilder: (context, index) {
                             final item = items[index];
+                            if (item.isSection) {
+                              return Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Text(
+                                  item.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              );
+                            }
                             return _DetailRow(
                               item: item,
                               striped: index.isOdd,

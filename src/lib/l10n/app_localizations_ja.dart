@@ -9,6 +9,45 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'SSTV信号レポート';
+
+  @override
+  String get sstvReportCompletion => 'デコード済み行数';
+
+  @override
+  String get sstvReportComplete => '完了';
+
+  @override
+  String get sstvReportPartial => '部分受信';
+
+  @override
+  String get sstvReportAudioDuration => '測定した音声';
+
+  @override
+  String get sstvReportSampleRate => 'サンプルレート';
+
+  @override
+  String get sstvReportRms => 'RMS音声レベル';
+
+  @override
+  String get sstvReportPeak => 'ピーク音声レベル';
+
+  @override
+  String get sstvReportClipping => 'フルスケールサンプル';
+
+  @override
+  String get sstvReportSyncCount => '受理した同期パルス';
+
+  @override
+  String get sstvReportOffset => '平均同期周波数オフセット';
+
+  @override
+  String get sstvReportTiming => 'RMS同期タイミング誤差';
+
+  @override
+  String get sstvReportSilence => '無音 (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => '掲示とアナウンスを受信';
 
   @override
@@ -913,6 +952,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get menuTabNames => 'タブ名';
+
+  @override
+  String get menuTabsOnRight => 'タブを右側に表示';
 
   @override
   String get menuShowAllTabs => 'すべてのタブを表示';

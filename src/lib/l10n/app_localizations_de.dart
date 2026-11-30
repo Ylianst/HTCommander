@@ -9,6 +9,45 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'SSTV-Signalbericht';
+
+  @override
+  String get sstvReportCompletion => 'Dekodierte Zeilen';
+
+  @override
+  String get sstvReportComplete => 'Vollständig';
+
+  @override
+  String get sstvReportPartial => 'Teilweise';
+
+  @override
+  String get sstvReportAudioDuration => 'Gemessenes Audio';
+
+  @override
+  String get sstvReportSampleRate => 'Abtastrate';
+
+  @override
+  String get sstvReportRms => 'RMS-Audiopegel';
+
+  @override
+  String get sstvReportPeak => 'Audio-Spitzenpegel';
+
+  @override
+  String get sstvReportClipping => 'Vollaussteuerungs-Samples';
+
+  @override
+  String get sstvReportSyncCount => 'Akzeptierte Sync-Impulse';
+
+  @override
+  String get sstvReportOffset => 'Mittlerer Sync-Frequenzversatz';
+
+  @override
+  String get sstvReportTiming => 'RMS-Sync-Zeitfehler';
+
+  @override
+  String get sstvReportSilence => 'Stille (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => 'Bulletins und Ankündigungen empfangen';
 
   @override
@@ -934,6 +973,9 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get menuTabNames => 'Tab-Namen';
+
+  @override
+  String get menuTabsOnRight => 'Tabs rechts';
 
   @override
   String get menuShowAllTabs => 'Alle Tabs anzeigen';

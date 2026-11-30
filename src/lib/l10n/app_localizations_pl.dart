@@ -9,6 +9,46 @@ class AppLocalizationsPl extends AppLocalizations {
   AppLocalizationsPl([String locale = 'pl']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'Raport sygnału SSTV';
+
+  @override
+  String get sstvReportCompletion => 'Zdekodowane linie';
+
+  @override
+  String get sstvReportComplete => 'Kompletny';
+
+  @override
+  String get sstvReportPartial => 'Częściowy';
+
+  @override
+  String get sstvReportAudioDuration => 'Zmierzony dźwięk';
+
+  @override
+  String get sstvReportSampleRate => 'Częstotliwość próbkowania';
+
+  @override
+  String get sstvReportRms => 'Poziom RMS dźwięku';
+
+  @override
+  String get sstvReportPeak => 'Szczytowy poziom dźwięku';
+
+  @override
+  String get sstvReportClipping => 'Próbki pełnej skali';
+
+  @override
+  String get sstvReportSyncCount => 'Zaakceptowane impulsy synchronizacji';
+
+  @override
+  String get sstvReportOffset =>
+      'Średnie przesunięcie częstotliwości synchronizacji';
+
+  @override
+  String get sstvReportTiming => 'Błąd RMS czasu synchronizacji';
+
+  @override
+  String get sstvReportSilence => 'Cisza (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => 'Odbieraj biuletyny i ogłoszenia';
 
   @override
@@ -927,6 +967,9 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get menuTabNames => 'Nazwy kart';
+
+  @override
+  String get menuTabsOnRight => 'Karty po prawej';
 
   @override
   String get menuShowAllTabs => 'Pokaż wszystkie karty';

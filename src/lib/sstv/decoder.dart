@@ -16,6 +16,7 @@ import 'robot_72_color.dart';
 import 'pauldon.dart';
 import 'simple_moving_average.dart';
 import 'sstv_round.dart';
+import 'signal_report.dart';
 
 class Decoder {
   final SimpleMovingAverage _pulseFilter;
@@ -51,6 +52,7 @@ class Decoder {
   final List<IMode> _syncPulse20msModes;
 
   late IMode currentMode;
+  SstvSignalMeasurements? signalMeasurements;
   bool _lockMode = false;
   int _currentSample = 0;
   int _leaderBreakIndex = 0;
@@ -637,6 +639,12 @@ class Decoder {
       _drawLines(0xff000000, 10);
     }
     final frequencyOffset = _frequencyOffsetMean(freqOffs);
+    if (_imageBuffer.line >= 0 && _imageBuffer.line < _imageBuffer.height) {
+      signalMeasurements?.addSync(
+        _demodulator.frequencyOffset * 400,
+        lineLengths.last - currentMode.getScanLineSamples(),
+      );
+    }
     if (syncIndexes[0] >= scanLineSamples && pictureChanged) {
       final endPulse = syncIndexes[0];
       final extrapolate = endPulse ~/ scanLineSamples;

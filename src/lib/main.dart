@@ -118,6 +118,7 @@ import 'widgets/agent_control_banner.dart';
 import 'echolink/echolink_client.dart' show echoLinkDeviceId;
 import 'allstar/allstar_client.dart' show allStarDeviceId;
 import 'widgets/comms_tab.dart';
+import 'widgets/compact_tab_bar.dart';
 import 'widgets/audio_tab.dart';
 import 'widgets/aprs_tab.dart';
 import 'widgets/tab_visibility.dart';
@@ -1138,9 +1139,10 @@ class _MainFormState extends State<MainForm>
   late List<_TabInfo> _currentTabs;
   bool _radioVisible = true;
   bool _showTabNames = true;
-  // Whether the vertical tab list on the right is shown. Only togglable while
+  // Whether the tab navigation is shown. Only togglable while
   // in compact mode; always shown when not in compact mode.
   bool _tabsVisible = true;
+  bool _compactTabsOnRight = false;
   bool _showAllChannels = false;
   // Whether channel tiles show the frequency under the name. Toggled from the
   // View menu to declutter the channel grid. Disabled by default.
@@ -1384,6 +1386,7 @@ class _MainFormState extends State<MainForm>
         'ShowAllChannels',
         'ShowChannelFrequency',
         'ShowStatusBar',
+        'CompactTabsOnRight',
         'SatelliteSupport',
       ],
       callback: _onSettingsChanged,
@@ -1680,6 +1683,8 @@ class _MainFormState extends State<MainForm>
     _satelliteSupport =
         (DataBroker.getValue<int>(0, 'SatelliteSupport', 0) ?? 0) == 1;
     _showTabNames = (DataBroker.getValue<int>(0, 'ShowTabNames', 1) ?? 1) == 1;
+    _compactTabsOnRight =
+        (DataBroker.getValue<int>(0, 'CompactTabsOnRight', 0) ?? 0) == 1;
     _showAllChannels =
         (DataBroker.getValue<int>(0, 'ShowAllChannels', 0) ?? 0) == 1;
     _showChannelFrequency =
@@ -1805,6 +1810,9 @@ class _MainFormState extends State<MainForm>
           break;
         case 'ShowStatusBar':
           _showStatusBar = (data as int?) == 1;
+          break;
+        case 'CompactTabsOnRight':
+          _compactTabsOnRight = (data as int?) == 1;
           break;
         case 'CheckForUpdates':
           _checkForUpdatesEnabled = (data as int?) == 1;
@@ -3895,6 +3903,16 @@ class _MainFormState extends State<MainForm>
               onPressed: _toggleTabsVisible,
               checked: _tabsVisible,
             ),
+          if (_isCompactMode)
+            AppMenuAction(
+              label: l10n.menuTabsOnRight,
+              onPressed: () => _broker.dispatch(
+                deviceId: 0,
+                name: 'CompactTabsOnRight',
+                data: _compactTabsOnRight ? 0 : 1,
+              ),
+              checked: _compactTabsOnRight,
+            ),
           AppMenuAction(
             label: l10n.menuTabNames,
             onPressed: () {
@@ -4306,7 +4324,7 @@ class _MainFormState extends State<MainForm>
                 ),
               ),
             ),
-          // Toggle the right-side tab list (only meaningful in compact mode).
+          // Toggle tab navigation (only meaningful in compact mode).
           // Overlaid on top of the menu bar so the menu keeps its normal layout.
           if (_isCompactMode)
             Positioned(
@@ -4406,6 +4424,8 @@ class _MainFormState extends State<MainForm>
   }
 
   Widget _buildTabPanel() {
+    // Scaffold removes body insets, so read keyboard visibility above it.
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     // Use a key based on compact mode to force clean rebuild when mode changes
     return Column(
       key: ValueKey('tab_panel_${_isCompactMode}_${_currentTabs.length}'),
@@ -4435,12 +4455,60 @@ class _MainFormState extends State<MainForm>
                 ),
               ),
               // Hide the tab list only in compact mode when the user toggles it off
-              if (!_isCompactMode || _tabsVisible) _buildVerticalTabList(),
+              if (!_isCompactMode || (_tabsVisible && _compactTabsOnRight))
+                _buildVerticalTabList(),
             ],
           ),
         ),
+        if (_isCompactMode && _tabsVisible && !_compactTabsOnRight)
+          AnimatedBuilder(
+            animation: _tabController,
+            builder: (context, _) => CompactTabBar(
+              destinations: [
+                for (final tab in _currentTabs)
+                  NavigationDestination(
+                    icon: Image.asset(
+                      tab.assetPath,
+                      width: 32,
+                      height: 32,
+                      errorBuilder: (context, error, stackTrace) =>
+                          Icon(tab.fallbackIcon, size: 32),
+                    ),
+                    label: _tabDisplayName(tab.label),
+                  ),
+              ],
+              selectedIndex: _tabController.index,
+              onSelected: _selectTab,
+              moreLabel: AppLocalizations.of(context).chMore,
+              showNames: _showTabNames,
+              keyboardVisible: keyboardVisible,
+              onContextMenu: (index, position) =>
+                  _showTabContextMenu(context, position, _currentTabs[index]),
+            ),
+          ),
       ],
     );
+  }
+
+  void _selectTab(int index) {
+    final tab = _currentTabs[index];
+    if (_tabController.index == index && tab.label == 'APRS') {
+      _broker.dispatch(
+        deviceId: 1,
+        name: 'AprsShowContactList',
+        data: null,
+        store: false,
+      );
+    }
+    if (_tabController.index == index && tab.label == 'Mail') {
+      _broker.dispatch(
+        deviceId: 0,
+        name: 'MailShowList',
+        data: null,
+        store: false,
+      );
+    }
+    _tabController.animateTo(index);
   }
 
   Widget _buildVerticalTabList() {
@@ -4483,31 +4551,7 @@ class _MainFormState extends State<MainForm>
                         );
                       },
                       child: InkWell(
-                        onTap: () {
-                          // Re-tapping the already-selected APRS tab returns it
-                          // to the conversation list.
-                          if (_tabController.index == index &&
-                              tab.label == 'APRS') {
-                            _broker.dispatch(
-                              deviceId: 1,
-                              name: 'AprsShowContactList',
-                              data: null,
-                              store: false,
-                            );
-                          }
-                          // Re-tapping the already-selected Mail tab returns it
-                          // to the mailbox list (saving a draft when composing).
-                          if (_tabController.index == index &&
-                              tab.label == 'Mail') {
-                            _broker.dispatch(
-                              deviceId: 0,
-                              name: 'MailShowList',
-                              data: null,
-                              store: false,
-                            );
-                          }
-                          _tabController.animateTo(index);
-                        },
+                        onTap: () => _selectTab(index),
                         child: Stack(
                           children: [
                             // Selection marker on the leading edge, matching the

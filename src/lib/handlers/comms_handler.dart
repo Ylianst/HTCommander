@@ -68,6 +68,7 @@ import '../services/notification_service.dart';
 import '../services/tts_service.dart';
 import '../services/wav_recording_writer.dart';
 import '../sstv/sstv_monitor.dart';
+import '../sstv/signal_report.dart';
 import '../sstv/sstv_worker.dart';
 import '../utils/num_parsing.dart';
 import 'speech_to_text_engine.dart';
@@ -195,6 +196,7 @@ class DecodedTextEntry {
 
   /// Structured decoded fields for DFM radiosonde entries (null otherwise).
   RadiosondeDetails? radiosonde;
+  SstvSignalReport? sstvSignalReport;
 
   /// True once this entry has been written to the database. Transient (not
   /// serialized); used to persist only newly added entries.
@@ -218,6 +220,7 @@ class DecodedTextEntry {
     this.keyType,
     this.sarsat,
     this.radiosonde,
+    this.sstvSignalReport,
   }) : time = time ?? DateTime.now();
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -238,6 +241,7 @@ class DecodedTextEntry {
     'keyType': keyType,
     'sarsat': sarsat?.toJson(),
     'radiosonde': radiosonde?.toJson(),
+    'sstvSignalReport': sstvSignalReport?.toJson(),
   };
 
   factory DecodedTextEntry.fromJson(Map<String, dynamic> json) {
@@ -271,6 +275,9 @@ class DecodedTextEntry {
           : null,
       radiosonde: json['radiosonde'] is Map
           ? RadiosondeDetails.fromJson(json['radiosonde'] as Map)
+          : null,
+      sstvSignalReport: json['sstvSignalReport'] is Map
+          ? SstvSignalReport.fromJson(json['sstvSignalReport'] as Map)
           : null,
     );
   }
@@ -2337,11 +2344,15 @@ class CommsHandler {
 
   /// Called when the monitor has completed decoding an image.
   void _onSstvDecodingComplete(SstvDecodingComplete e) {
-    unawaited(_handleSstvComplete(e.modeName, e.image));
+    unawaited(_handleSstvComplete(e.modeName, e.image, e.signalReport));
   }
 
   /// Saves a decoded SSTV image to disk and records it in the text history.
-  Future<void> _handleSstvComplete(String modeName, SstvImage? image) async {
+  Future<void> _handleSstvComplete(
+    String modeName,
+    SstvImage? image,
+    SstvSignalReport? signalReport,
+  ) async {
     final deviceId = _sstvDeviceId;
     final entry = _currentSstvEntry;
     _currentSstvEntry = null;
@@ -2406,6 +2417,7 @@ class CommsHandler {
       if (entry != null) {
         entry.text = modeName;
         entry.filename = filename;
+        entry.sstvSignalReport = signalReport;
         _decodedTextHistory.add(entry);
       } else {
         _decodedTextHistory.add(
@@ -2416,6 +2428,7 @@ class CommsHandler {
             isReceived: true,
             encoding: VoiceTextEncodingType.picture,
             filename: filename,
+            sstvSignalReport: signalReport,
           ),
         );
       }
@@ -2431,6 +2444,7 @@ class CommsHandler {
         filename: filename,
         imageUpdated: true,
         deviceId: deviceId,
+        signalReport: signalReport,
       );
     } catch (e) {
       _broker.logError('[CommsHandler] Error saving SSTV image: $e');
@@ -2448,6 +2462,7 @@ class CommsHandler {
     String? filename,
     bool imageUpdated = false,
     int? deviceId,
+    SstvSignalReport? signalReport,
   }) {
     final targetDeviceId = deviceId ?? _sstvDeviceId;
     if (_disposed || targetDeviceId <= 0) return;
@@ -2468,6 +2483,7 @@ class CommsHandler {
         'filename': filename,
         'duration': 0,
         'imageUpdated': imageUpdated,
+        'sstvSignalReport': signalReport?.toJson(),
       },
       store: false,
     );

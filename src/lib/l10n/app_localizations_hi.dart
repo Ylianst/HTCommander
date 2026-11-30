@@ -9,6 +9,45 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'SSTV सिग्नल रिपोर्ट';
+
+  @override
+  String get sstvReportCompletion => 'डिकोड की गई पंक्तियाँ';
+
+  @override
+  String get sstvReportComplete => 'पूर्ण';
+
+  @override
+  String get sstvReportPartial => 'आंशिक';
+
+  @override
+  String get sstvReportAudioDuration => 'मापा गया ऑडियो';
+
+  @override
+  String get sstvReportSampleRate => 'सैंपल दर';
+
+  @override
+  String get sstvReportRms => 'RMS ऑडियो स्तर';
+
+  @override
+  String get sstvReportPeak => 'अधिकतम ऑडियो स्तर';
+
+  @override
+  String get sstvReportClipping => 'पूर्ण-स्केल सैंपल';
+
+  @override
+  String get sstvReportSyncCount => 'स्वीकृत सिंक पल्स';
+
+  @override
+  String get sstvReportOffset => 'औसत सिंक आवृत्ति ऑफसेट';
+
+  @override
+  String get sstvReportTiming => 'RMS सिंक समय त्रुटि';
+
+  @override
+  String get sstvReportSilence => 'मौन (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => 'बुलेटिन और घोषणाएँ प्राप्त करें';
 
   @override
@@ -923,6 +962,9 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get menuTabNames => 'टैब नाम';
+
+  @override
+  String get menuTabsOnRight => 'दाईं ओर टैब';
 
   @override
   String get menuShowAllTabs => 'सभी टैब दिखाएँ';

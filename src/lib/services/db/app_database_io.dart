@@ -70,7 +70,7 @@ class AppDatabase {
 
   /// Current schema version. Bump and add an [onUpgrade] branch when the schema
   /// changes.
-  static const int _schemaVersion = 8;
+  static const int _schemaVersion = 9;
 
   static const String _dbFileName = 'htcommander.db';
 
@@ -135,6 +135,7 @@ class AppDatabase {
           if (oldVersion < 6) await CommsDao.addOriginalTextColumn(db);
           if (oldVersion < 7) await _createAprsOutbox(db);
           if (oldVersion < 8) await _createAprsObservations(db);
+          if (oldVersion < 9) await CommsDao.addSstvSignalReportColumn(db);
         },
       ),
     );
@@ -159,7 +160,8 @@ class AppDatabase {
         wpm INTEGER,
         key_type TEXT,
         sarsat_json TEXT,
-        radiosonde_json TEXT
+        radiosonde_json TEXT,
+        sstv_signal_report_json TEXT
       )
     ''');
     await db.execute('CREATE INDEX idx_comms_time ON comms_events(time_ms)');

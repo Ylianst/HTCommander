@@ -9,6 +9,46 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'Rapport de signal SSTV';
+
+  @override
+  String get sstvReportCompletion => 'Lignes décodées';
+
+  @override
+  String get sstvReportComplete => 'Complet';
+
+  @override
+  String get sstvReportPartial => 'Partiel';
+
+  @override
+  String get sstvReportAudioDuration => 'Audio mesuré';
+
+  @override
+  String get sstvReportSampleRate => 'Fréquence d\'échantillonnage';
+
+  @override
+  String get sstvReportRms => 'Niveau audio RMS';
+
+  @override
+  String get sstvReportPeak => 'Niveau audio de crête';
+
+  @override
+  String get sstvReportClipping => 'Échantillons à pleine échelle';
+
+  @override
+  String get sstvReportSyncCount => 'Impulsions de synchronisation acceptées';
+
+  @override
+  String get sstvReportOffset => 'Écart moyen de fréquence de synchronisation';
+
+  @override
+  String get sstvReportTiming =>
+      'Erreur RMS de temporisation de synchronisation';
+
+  @override
+  String get sstvReportSilence => 'Silence (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => 'Recevoir les bulletins et annonces';
 
   @override
@@ -933,6 +973,9 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get menuTabNames => 'Noms des onglets';
+
+  @override
+  String get menuTabsOnRight => 'Onglets à droite';
 
   @override
   String get menuShowAllTabs => 'Afficher tous les onglets';

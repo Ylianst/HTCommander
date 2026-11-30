@@ -16,6 +16,7 @@ import 'dart:typed_data';
 
 import 'decoder.dart';
 import 'pixel_buffer.dart';
+import 'signal_report.dart';
 
 /// A decoded SSTV image as a flat ARGB pixel array.
 class SstvImage {
@@ -65,12 +66,14 @@ class SstvDecodingComplete {
 
   /// The decoded image, or null on failure.
   final SstvImage? image;
+  final SstvSignalReport? signalReport;
 
   SstvDecodingComplete({
     required this.modeName,
     required this.width,
     required this.height,
     required this.image,
+    this.signalReport,
   });
 }
 
@@ -81,6 +84,7 @@ class SstvDecodingComplete {
 class SstvMonitor {
   late Decoder _decoder;
   late PixelBuffer _imageBuffer;
+  late SstvSignalMeasurements _signalMeasurements;
   final int sampleRate;
   bool _disposed = false;
 
@@ -124,6 +128,8 @@ class SstvMonitor {
     _imageBuffer.line = -1;
 
     _decoder = Decoder(null, _imageBuffer, 'Raw', sampleRate);
+    _signalMeasurements = SstvSignalMeasurements(sampleRate);
+    _decoder.signalMeasurements = _signalMeasurements;
     _previousLine = -1;
     _isDecoding = false;
     _currentModeName = null;
@@ -147,6 +153,13 @@ class SstvMonitor {
     if (_disposed) return;
     if (length <= 1) return;
 
+    RangeError.checkValidRange(offset, offset + length, pcmData.length);
+    if (_isDecoding) {
+      final data = ByteData.sublistView(pcmData);
+      for (int i = offset; i + 1 < offset + length; i += 2) {
+        _signalMeasurements.addSample(data.getInt16(i, Endian.little) / 32768);
+      }
+    }
     _updateEvents(_decoder.processPcm16(pcmData, offset, length));
   }
 
@@ -155,8 +168,21 @@ class SstvMonitor {
     if (_disposed) return;
     if (samples.isEmpty) return;
 
+    // Demodulation overwrites the input, so measure the original PCM first.
+    if (_isDecoding) {
+      for (final sample in samples) {
+        _signalMeasurements.addSample(sample);
+      }
+    }
     _updateEvents(_decoder.process(samples, 0));
   }
+
+  SstvSignalReport? getSignalReport() => _isDecoding
+      ? _signalMeasurements.snapshot(
+          _imageBuffer.line.clamp(0, _imageBuffer.height),
+          _imageBuffer.height,
+        )
+      : null;
 
   void _updateEvents(bool newLines) {
     SstvDecodingStarted? startedArgs;
@@ -203,6 +229,7 @@ class SstvMonitor {
         width: image?.width ?? 0,
         height: image?.height ?? 0,
         image: image,
+        signalReport: getSignalReport(),
       );
 
       // Reset for next image

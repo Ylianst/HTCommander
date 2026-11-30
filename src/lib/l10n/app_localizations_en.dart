@@ -9,6 +9,45 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get sstvReportTitle => 'SSTV signal report';
+
+  @override
+  String get sstvReportCompletion => 'Decoded lines';
+
+  @override
+  String get sstvReportComplete => 'Complete';
+
+  @override
+  String get sstvReportPartial => 'Partial';
+
+  @override
+  String get sstvReportAudioDuration => 'Measured audio';
+
+  @override
+  String get sstvReportSampleRate => 'Sample rate';
+
+  @override
+  String get sstvReportRms => 'RMS audio level';
+
+  @override
+  String get sstvReportPeak => 'Peak audio level';
+
+  @override
+  String get sstvReportClipping => 'Full-scale samples';
+
+  @override
+  String get sstvReportSyncCount => 'Accepted sync pulses';
+
+  @override
+  String get sstvReportOffset => 'Mean sync frequency offset';
+
+  @override
+  String get sstvReportTiming => 'RMS sync timing error';
+
+  @override
+  String get sstvReportSilence => 'Silence (-inf dBFS)';
+
+  @override
   String get settingsAprsIsBulletins => 'Receive bulletins and announcements';
 
   @override
@@ -925,6 +964,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get menuTabNames => 'Tab Names';
+
+  @override
+  String get menuTabsOnRight => 'Tabs on Right';
 
   @override
   String get menuShowAllTabs => 'Show All Tabs';

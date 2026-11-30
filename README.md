@@ -42,6 +42,13 @@ architecture; Google Play selects the appropriate architecture automatically.
 
 ### Features
 
+In compact layouts (less than 800 logical pixels wide), tabs appear along the
+bottom. The rightmost **More** button opens any tabs that do not fit. Bottom
+tabs hide while the on-screen keyboard is open. **View > Tabs on Right** is
+available only in compact mode and saves an override to restore the right-side
+tabs; desktop layouts keep tabs on the right. **View > Tabs** still toggles
+compact tab navigation, and **View > Tab Names** controls icon labels.
+
 The **Tips** dialog opens on startup and is also available from **Help > Tips**.
 It starts with license setup on a fresh install and advances through helpful
 feature tips on later launches. Use **Previous** and **Next** to browse, or
