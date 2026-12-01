@@ -519,8 +519,14 @@ jobs:
           wget -q "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimagetool_arch }}.AppImage" -O appimagetool
           chmod +x appimagetool
 
+          # Avoid stale GitHub release redirects (HTTP 618) in the implicit runtime download.
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-${{ matrix.appimagetool_arch }}?cachebust=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --output appimage-runtime
+          test -s appimage-runtime
+
           # Build AppImage
-          ARCH=${{ matrix.appimagetool_arch }} ./appimagetool --no-appstream "$APPDIR" "htcommander-linux-${{ matrix.arch }}.AppImage"
+          ARCH=${{ matrix.appimagetool_arch }} ./appimagetool --runtime-file appimage-runtime --no-appstream "$APPDIR" "htcommander-linux-${{ matrix.arch }}.AppImage"
 
       - name: Upload Linux packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

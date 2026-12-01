@@ -232,6 +232,12 @@ machines). On an ARM64 host — like a Raspberry Pi or an ARM laptop — the exa
 same command and package list apply; Flutter selects the ARM64 toolchain
 automatically. Use `flutter run -d linux` for live development.
 
+CI packages both Linux architectures as AppImages. The packaging workflows
+download the matching AppImage runtime explicitly with retries and a per-run
+cache-busting URL, then pass it to `appimagetool --runtime-file`. This avoids
+the tool's implicit runtime download, which can fail with HTTP 618 when GitHub
+serves a stale release-asset redirect.
+
 ### Android
 
 **Setup:**
