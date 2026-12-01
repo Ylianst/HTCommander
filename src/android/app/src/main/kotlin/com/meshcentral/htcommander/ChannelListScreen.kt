@@ -71,7 +71,7 @@ class ChannelListScreen(
                         "VFO $vfo → $name",
                         CarToast.LENGTH_SHORT,
                     ).show()
-                    screenManager.popToRoot()
+                    screenManager.popTo("radio-status")
                 }
                 listBuilder.addItem(row.build())
             }

@@ -207,6 +207,15 @@ object AndroidAutoBridge : MethodChannel.MethodCallHandler {
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "updateMapState" -> {
+                val map = call.arguments as? Map<*, *>
+                if (map == null) {
+                    result.error("INVALID_MAP_STATE", "Expected an APRS map snapshot.", null)
+                } else {
+                    CarMapState.update(map)
+                    result.success(null)
+                }
+            }
             "updateState" -> {
                 @Suppress("UNCHECKED_CAST")
                 val map = call.arguments as? Map<String, Any?> ?: emptyMap()

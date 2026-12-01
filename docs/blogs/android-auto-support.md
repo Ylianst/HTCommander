@@ -104,6 +104,14 @@ callsign (including its station ID/SSID forms), plus mail in the Winlink Inbox.
 
 ## The deliberate limits
 
+**Development update:** Version 0.2.2 adds an APRS POI map, nearby stations,
+red movement trails, and navigation handoff alongside the existing radio
+controls. Signed release builds include Android Auto for Google Play
+closed-testing review; production approval is still pending.
+See [the testing guide](../Android-Auto-Testing.md) for the current
+feature set and validation steps; the original description below documents the
+initial radio-only experience.
+
 Android Auto is designed to reduce visual and manual distraction, and that
 shapes this feature more than screen size does.
 

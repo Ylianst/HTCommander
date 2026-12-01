@@ -7,17 +7,59 @@ while an Android phone runs Android Auto and the HTCommander app.
 
 ## What the car interface provides
 
-The Android Auto app appears in the IoT/device-control category and provides:
+Builds declare POI and IoT/device-control categories. Starting with 0.2.2+104,
+signed release builds include Android Auto for Google Play closed-testing review.
+This does not mean Google has approved the combined experience for production.
+Release builds validate host signatures using the AndroidX host allowlist;
+debug builds allow development hosts.
+The map requires a host supporting Car App API 7 or newer.
 
-- A list of channels from the preferred connected radio.
-- A `Current` indicator on the active channel.
-- One-tap channel changes.
-- A `Messages` screen containing recent APRS messages addressed to the station.
+- A nearby APRS station map with APRS symbols and red movement trails.
+- A distance-sorted station list when phone, radio, or external GPS is available;
+  otherwise, newest reports first, explicitly labeled as waiting for GPS.
+- Station details and a `Navigate` action that hands the latest reported
+  coordinates to a compatible installed car navigation app. HTCommander does
+  not provide turn-by-turn routing or automatically chase moving stations.
+- A `Radio` action preserving the existing channel, scan, dual-watch, region,
+  connection, power, and message screens.
+
+The map uses the same OpenStreetMap or configured custom raster XYZ source as
+the phone. Custom sources must use HTTPS on the car. Attribution stays visible;
+tile failures and invalid configuration are surfaced in the list/details.
+The car has a separate bounded tile cache; it does not share the phone map cache.
+Symbols use the same APRS-to-Material-icon mapping as the phone (with a generic
+pin for custom widget-only symbols), not a new APRS bitmap symbol set.
+
+The car snapshot retains up to 128 stations and 64 reports per station from the
+last 24 hours. RF and APRS-IS history loads without opening the phone map.
+The existing **Show Internet Traffic** setting also filters the car map.
+Phone location permission must be granted on the phone when safely parked.
+Without a fresh phone fix, the map falls back to the preferred radio/external
+GPS fix. Without any fix, it centers on the most recently reported station.
 
 Android Auto renders these screens from standard car templates, so their exact
 colors, spacing, and navigation chrome can vary by Android Auto version and
-head unit. When HTCommander is not connected to a radio, the channel screen
-displays `Open HTCommander and connect a radio`.
+head unit. APRS-IS stations remain available without a radio connection; the
+`Radio` screen offers reconnection to paired radios.
+
+### Map acceptance checks
+
+1. Launch the debug build on the phone, enable APRS-IS or receive RF position
+   reports, and launch HTCommander in the DHU without opening the phone map.
+2. Confirm APRS symbols, visible map attribution, and red trails between moving
+   station reports. Change the custom tile source and internet filter on the
+   phone and confirm that the car updates.
+3. Confirm nearest-first ordering with a GPS fix, newest-first ordering without
+   a fix, zoom controls, and station details following new reports.
+4. Choose **Navigate** and verify handoff to a navigation app at the station's
+   last reported coordinates. Test with no compatible navigation app installed.
+5. Open **Radio**, change a saved channel, toggle scan/dual-watch, then return
+   to the map. Confirm connection/power and message screens still work.
+6. Clear APRS history while station details are open: navigation must no longer
+   be offered. Test no stations, disabled location, offline tiles, invalid
+   custom sources, and repeated car connect/disconnect and map/radio transitions.
+7. Test a narrow and a wide DHU display, light/dark mode, and ensure the list
+   never obscures the centered marker or the map attribution.
 
 ## Requirements
 

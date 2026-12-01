@@ -17,11 +17,11 @@
     <!-- Show pop-up notifications for incoming messages (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Android Auto temporarily disabled pending Google Play approval.
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+    <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
     <uses-feature
         android:name="android.software.car.templates_host"
         android:required="false" />
-    -->
 
     <application
         android:label="HTCommander"
@@ -56,10 +56,9 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- Android Auto temporarily disabled pending Google Play approval.
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
-            android:value="1" />
+            android:value="7" />
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
@@ -69,10 +68,10 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
                 <category android:name="androidx.car.app.category.IOT" />
             </intent-filter>
         </service>
-        -->
 
         <!-- Enables androidx.appcompat locale persistence so the per-app language
              picker works on Android 12 and below (API < 33). -->

@@ -30,6 +30,7 @@ class RadioStatusScreen(carContext: CarContext) :
     private val stateListener: () -> Unit = { invalidate() }
 
     init {
+        setMarker("radio-status")
         lifecycle.addObserver(this)
     }
 
@@ -94,7 +95,7 @@ class RadioStatusScreen(carContext: CarContext) :
                 .build()
             return ListTemplate.Builder()
                 .setTitle(title)
-                .setHeaderAction(Action.APP_ICON)
+                .setHeaderAction(Action.BACK)
                 .setActionStrip(ActionStrip.Builder().addAction(refreshAction).build())
                 .setSingleList(listBuilder.build())
                 .build()
@@ -121,7 +122,7 @@ class RadioStatusScreen(carContext: CarContext) :
                 .build()
             return ListTemplate.Builder()
                 .setTitle(title)
-                .setHeaderAction(Action.APP_ICON)
+                .setHeaderAction(Action.BACK)
                 .setSingleList(offList)
                 .build()
         }
@@ -212,7 +213,7 @@ class RadioStatusScreen(carContext: CarContext) :
 
         return ListTemplate.Builder()
             .setTitle(title)
-            .setHeaderAction(Action.APP_ICON)
+            .setHeaderAction(Action.BACK)
             .setActionStrip(ActionStrip.Builder().addAction(messagesAction).build())
             .setSingleList(listBuilder.build())
             .build()

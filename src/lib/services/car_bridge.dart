@@ -11,12 +11,17 @@ import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../aprs/aprs_events.dart';
+import '../aprs/aprs_packet.dart';
+import '../gps/gps_data.dart';
+import '../utils/map_tile_source.dart';
 import '../allstar/allstar_client.dart' show allStarDeviceId;
 import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../models/radio_models.dart';
 import '../radio/radio_transport.dart';
 import '../winlink/winlink_mail.dart';
 import 'bluetooth_service.dart';
+import 'car_aprs_state.dart';
 import 'data_broker.dart';
 import 'data_broker_client.dart';
 
@@ -39,10 +44,9 @@ import 'data_broker_client.dart';
 class CarBridge {
   /// Method channel name for the native car UI, selected per platform. The
   /// state payload and control events are identical on both.
-  static String get _channelName =>
-      (!kIsWeb && Platform.isIOS)
-          ? 'com.htcommander/carplay'
-          : 'com.htcommander/android_auto';
+  static String get _channelName => (!kIsWeb && Platform.isIOS)
+      ? 'com.htcommander/carplay'
+      : 'com.htcommander/android_auto';
 
   static final MethodChannel _channel = MethodChannel(_channelName);
 
@@ -72,6 +76,9 @@ class CarBridge {
   /// Whether a car (Android Auto) session is currently projecting. Incoming
   /// messages are only read aloud while this is true.
   bool _carConnected = false;
+  final _aprs = CarAprsState();
+  Timer? _mapUpdate;
+  Timer? _mapExpiry;
 
   /// Last region index pushed to the car, used to suppress the continuous
   /// (RSSI-carrying) `HtStatus` updates that don't change the region.
@@ -99,6 +106,35 @@ class CarBridge {
     _active = true;
 
     _channel.setMethodCallHandler(_onNativeCall);
+    if (Platform.isAndroid) {
+      _broker.subscribeMultiple(
+        deviceId: 1,
+        names: [
+          'AprsFrame',
+          'AprsPacketList',
+          'AprsIsPacketList',
+          'AprsPacketsCleared',
+          'AprsStoreReady',
+          'AprsIsStoreReady',
+        ],
+        callback: _onCarAprs,
+      );
+      _broker.subscribeMultiple(
+        deviceId: DataBroker.allDevices,
+        names: ['Position', 'GpsData'],
+        callback: (_, _, _) => _scheduleMapState(),
+      );
+      _broker.subscribeMultiple(
+        deviceId: 0,
+        names: [
+          customMapEnabledKey,
+          customMapUrlKey,
+          customMapAttributionKey,
+          'AprsShowAprsIs',
+        ],
+        callback: (_, _, _) => _scheduleMapState(),
+      );
+    }
 
     _preferredRadioId =
         DataBroker.getValue<int>(1, 'SelectedRadioDeviceId', -1) ?? -1;
@@ -208,6 +244,8 @@ class CarBridge {
     _broker.dispose();
     _channel.setMethodCallHandler(null);
     _tts?.stop();
+    _mapUpdate?.cancel();
+    _mapExpiry?.cancel();
     _active = false;
   }
 
@@ -217,6 +255,20 @@ class CarBridge {
         return _buildState();
       case 'carConnected':
         _carConnected = call.arguments as bool? ?? false;
+        if (Platform.isAndroid) {
+          _mapExpiry?.cancel();
+          if (_carConnected) {
+            _requestCarAprs();
+            _scheduleMapState();
+            _mapExpiry = Timer.periodic(
+              const Duration(seconds: 30),
+              (_) => _scheduleMapState(),
+            );
+          } else {
+            _mapUpdate?.cancel();
+            _mapUpdate = null;
+          }
+        }
         if (_carConnected && _preferredRadioId <= 0) {
           await _refreshAvailableRadios();
         } else if (!_carConnected) {
@@ -314,6 +366,7 @@ class CarBridge {
     _lastPushedRegion = -1000;
     _lastPushedPowerOn = null;
     _pushState();
+    _scheduleMapState();
     if (wasConnected && _preferredRadioId <= 0 && _carConnected) {
       unawaited(_refreshAvailableRadios());
     }
@@ -321,6 +374,98 @@ class CarBridge {
 
   void _onRadioStateChanged(int deviceId, String name, Object? data) {
     _pushState();
+  }
+
+  void _requestCarAprs() {
+    for (final name in ['RequestAprsPackets', 'RequestAprsIsPackets']) {
+      _broker.dispatch(deviceId: 1, name: name, data: null, store: false);
+    }
+  }
+
+  void _onCarAprs(int deviceId, String name, Object? data) {
+    if (name == 'AprsPacketsCleared') {
+      _aprs.clear();
+    } else if (!_carConnected) {
+      return;
+    } else if (name.endsWith('StoreReady')) {
+      _requestCarAprs();
+      return;
+    } else if (data is AprsFrameEventArgs) {
+      _aprs.add(data.aprsPacket);
+    } else if (data is List) {
+      for (final packet in data.whereType<AprsPacket>()) {
+        _aprs.add(packet);
+      }
+    }
+    _scheduleMapState();
+  }
+
+  void _scheduleMapState() {
+    if (!_active || !_carConnected || !Platform.isAndroid) return;
+    _mapUpdate ??= Timer(const Duration(milliseconds: 250), () {
+      _mapUpdate = null;
+      unawaited(_pushMapState());
+    });
+  }
+
+  Future<void> _pushMapState() async {
+    MapTileSource? source;
+    String? error;
+    final custom =
+        (DataBroker.getValue<int>(0, customMapEnabledKey, 0) ?? 0) == 1;
+    final url = DataBroker.getValue<String>(0, customMapUrlKey, '') ?? '';
+    if (!custom) {
+      source = const MapTileSource.openStreetMap();
+    } else if (MapTileSource.isValidUrl(url, requireHttps: true)) {
+      source = MapTileSource.custom(
+        url,
+        attribution:
+            DataBroker.getValue<String>(0, customMapAttributionKey, '') ?? '',
+      );
+    } else {
+      error =
+          'Car map requires a valid HTTPS XYZ source. Check Settings > Map.';
+      debugPrint('CarBridge: $error');
+    }
+    final positionData = _broker.getValueDynamic(_preferredRadioId, 'Position');
+    final position = positionData is RadioPosition
+        ? positionData
+        : positionData is Map
+        ? RadioPosition.fromJson(Map<String, dynamic>.from(positionData))
+        : null;
+    final gpsData = _broker.getValueDynamic(1, 'GpsData');
+    final gps = gpsData is GpsData
+        ? gpsData
+        : gpsData is Map
+        ? GpsData.fromJson(Map<String, dynamic>.from(gpsData))
+        : null;
+    List<double>? ownPosition;
+    if (position != null &&
+        (position.locked ||
+            position.latitude != 0 ||
+            position.longitude != 0) &&
+        CarAprsState.validPosition(position.latitude, position.longitude)) {
+      ownPosition = [position.latitude, position.longitude];
+    } else if (gps != null &&
+        gps.isFixed &&
+        CarAprsState.validPosition(gps.latitude, gps.longitude)) {
+      ownPosition = [gps.latitude, gps.longitude];
+    }
+    try {
+      await _channel.invokeMethod('updateMapState', {
+        'stations': _aprs.snapshot(
+          now: DateTime.now(),
+          showInternet:
+              (DataBroker.getValue<int>(0, 'AprsShowAprsIs', 1) ?? 1) == 1,
+        ),
+        'ownPosition': ownPosition,
+        'tileUrl': source?.urlTemplate,
+        'attribution': source?.attributionText ?? '',
+        'error': error,
+      });
+    } on PlatformException catch (error) {
+      debugPrint('CarBridge: map update failed: $error');
+    }
   }
 
   /// True when an EchoLink / AllStarLink device `State` reports it is online

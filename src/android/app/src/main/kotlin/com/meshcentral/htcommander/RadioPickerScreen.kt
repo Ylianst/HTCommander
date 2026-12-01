@@ -16,7 +16,7 @@ class RadioPickerScreen(carContext: CarContext, private val pageStart: Int) :
     Screen(carContext), DefaultLifecycleObserver {
 
     private val stateListener: () -> Unit = {
-        if (AndroidAutoBridge.connected) screenManager.popToRoot() else invalidate()
+        if (AndroidAutoBridge.connected) screenManager.popTo("radio-status") else invalidate()
     }
 
     init {
