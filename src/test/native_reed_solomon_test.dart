@@ -1,5 +1,6 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:math';
+import 'dart:collection';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/fec/native_reed_solomon.dart';
@@ -7,6 +8,29 @@ import 'package:htcommander/hamlib/fx25.dart';
 import 'package:htcommander/hamlib/fx25_encode.dart';
 import 'package:htcommander/hamlib/reed_solomon_codec.dart' as fx;
 import 'package:htcommander/radiosonde/reed_solomon.dart' as sonde;
+
+class _CallbackBytes extends ListBase<int> {
+  final List<int> values;
+  final void Function()? onRead;
+  final void Function()? onWrite;
+  _CallbackBytes(int length, {this.onRead, this.onWrite})
+    : values = List<int>.filled(length, 0);
+  @override
+  int get length => values.length;
+  @override
+  set length(int value) => throw UnsupportedError('Fixed length');
+  @override
+  int operator [](int index) {
+    onRead?.call();
+    return values[index];
+  }
+
+  @override
+  void operator []=(int index, int value) {
+    onWrite?.call();
+    values[index] = value;
+  }
+}
 
 List<int> _damage(List<int> block, int count, Random random) {
   final positions = List.generate(255, (i) => i)..shuffle(random);
@@ -17,6 +41,41 @@ List<int> _damage(List<int> block, int count, Random random) {
 }
 
 void main() {
+  test('custom block access cannot use a disposed native plan', () {
+    Fx25.init(0);
+    final rs = Fx25.getRs(1);
+    NativeReedSolomon plan() => createNativeReedSolomon(
+      mode: 1,
+      roots: rs.nRoots,
+      fcr: rs.fcr,
+      prim: rs.prim,
+      inversePrim: rs.iPrim,
+      exp: rs.alphaTo,
+      log: rs.indexOf,
+      generator: rs.genPoly,
+    );
+    final reading = plan();
+    try {
+      expect(
+        () => reading.encode(
+          _CallbackBytes(255, onRead: reading.dispose),
+          Uint8List(rs.nRoots),
+        ),
+        throwsStateError,
+      );
+    } finally {
+      reading.dispose();
+    }
+    final writing = plan();
+    try {
+      final parity = _CallbackBytes(rs.nRoots, onWrite: writing.dispose);
+      writing.encode(Uint8List(255), parity);
+      expect(parity.values, List<int>.filled(rs.nRoots, 0));
+    } finally {
+      writing.dispose();
+    }
+  }, skip: !nativeReedSolomonSupported);
+
   for (final ccsds in [false, true]) {
     sonde.ReedSolomon codec(bool native) => sonde.ReedSolomon(
       nroots: ccsds ? 32 : 24,

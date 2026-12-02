@@ -46,9 +46,10 @@ class Messenger : public flutter::BinaryMessenger {
     }
   }
 
-  void Call(const std::string& method, flutter::BinaryReply reply) {
+  void Call(const std::string& method, flutter::BinaryReply reply,
+            std::unique_ptr<EV> arguments = nullptr) {
     const auto bytes = flutter::StandardMethodCodec::GetInstance()
-                           .EncodeMethodCall(flutter::MethodCall<EV>(method, nullptr));
+                           .EncodeMethodCall(flutter::MethodCall<EV>(method, std::move(arguments)));
     // Keep the invoked handler alive while teardown unregisters its channel.
     const auto handler = handlers.at(kChannel);
     handler(bytes->data(), bytes->size(), std::move(reply));
@@ -77,6 +78,30 @@ int main() {
                 .DecodeAndProcessResponseEnvelope(data, length, &result));
     });
     CHECK(rejected);
+  }
+
+  for (const auto* method : {"connect", "disconnect", "send", "connectAudio",
+                            "disconnectAudio", "sendAudio", "blePair", "bleUnpair"}) {
+    for (const auto& arguments : {
+             EV(42), EV(flutter::EncodableMap{{EV("address"), EV(42)}}),
+             EV(flutter::EncodableMap{{EV("address"), EV("00:00:00:00:00:00")},
+                                     {EV("data"), EV("not bytes")}})}) {
+      if (std::holds_alternative<flutter::EncodableMap>(arguments) &&
+          std::get<flutter::EncodableMap>(arguments).size() == 2 &&
+          std::string(method) != "send" && std::string(method) != "sendAudio") continue;
+      bool rejected = false;
+      messenger.Call(method, [&](const uint8_t* data, size_t length) {
+        flutter::MethodResultFunctions<EV> result(
+            [](const EV*) { std::abort(); },
+            [&](const std::string& code, const std::string&, const EV*) {
+              CHECK(code == "INVALID_ARGS");
+              rejected = true;
+            }, [] { std::abort(); });
+        CHECK(flutter::StandardMethodCodec::GetInstance()
+                  .DecodeAndProcessResponseEnvelope(data, length, &result));
+      }, std::make_unique<EV>(arguments));
+      CHECK(rejected);
+    }
   }
 
   // An availability reply is deliberately held in flight. Destruction must

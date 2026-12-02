@@ -43,9 +43,19 @@ typedef struct {
   int channels;
   gint64 queued_frames;   // frames queued but not yet handed to PulseAudio
   pa_simple* pa;          // playback stream (created in setup)
+  gint refcount;
 } PcmPlugin;
 
 static PcmPlugin* g_pcm_plugin = NULL;
+
+static void pcm_plugin_unref(PcmPlugin* p) {
+  if (g_atomic_int_dec_and_test(&p->refcount)) {
+    g_queue_free(p->queue);
+    g_cond_clear(&p->cond);
+    g_mutex_clear(&p->lock);
+    g_free(p);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Feed-callback dispatch (marshaled to the platform thread)
@@ -62,12 +72,14 @@ static gboolean pcm_emit_feed_idle(gpointer user_data) {
     g_autoptr(FlValue) v = fl_value_new_int(m->value);
     fl_event_channel_send(p->event_channel, v, NULL, NULL);
   }
+  pcm_plugin_unref(p);
   g_free(m);
   return G_SOURCE_REMOVE;
 }
 
 static void pcm_emit_feed(PcmPlugin* p, gint value) {
   PcmFeedMsg* m = g_new0(PcmFeedMsg, 1);
+  g_atomic_int_inc(&p->refcount);
   m->plugin = p;
   m->value = value;
   g_idle_add(pcm_emit_feed_idle, m);
@@ -301,12 +313,25 @@ static FlMethodErrorResponse* pcm_feed_cancel(FlEventChannel* channel,
 // ---------------------------------------------------------------------------
 // Registration
 // ---------------------------------------------------------------------------
+static void pcm_view_destroyed(FlView*, gpointer user_data) {
+  PcmPlugin* p = static_cast<PcmPlugin*>(user_data);
+  if (g_pcm_plugin == p) g_pcm_plugin = NULL;
+  p->listening = FALSE;
+  pcm_release(p);
+  fl_method_channel_set_method_call_handler(p->method_channel, NULL, NULL, NULL);
+  fl_event_channel_set_stream_handlers(p->event_channel, NULL, NULL, NULL, NULL);
+  g_clear_object(&p->method_channel);
+  g_clear_object(&p->event_channel);
+  pcm_plugin_unref(p);  // Pending feed messages retain state until dispatched.
+}
+
 void pcm_player_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
   if (g_pcm_plugin) return;
 
   FlBinaryMessenger* messenger = fl_plugin_registrar_get_messenger(registrar);
 
   PcmPlugin* p = g_new0(PcmPlugin, 1);
+  p->refcount = 1;
   g_mutex_init(&p->lock);
   g_cond_init(&p->cond);
   p->queue = g_queue_new();
@@ -326,4 +351,6 @@ void pcm_player_plugin_register_with_registrar(FlPluginRegistrar* registrar) {
                                        pcm_feed_cancel, NULL, NULL);
 
   g_pcm_plugin = p;
+  FlView* view = fl_plugin_registrar_get_view(registrar);
+  if (view) g_signal_connect(view, "destroy", G_CALLBACK(pcm_view_destroyed), p);
 }

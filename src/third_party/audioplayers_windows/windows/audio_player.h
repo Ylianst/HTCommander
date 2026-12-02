@@ -38,6 +38,9 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 #include "MediaEngineWrapper.h"
 #include "MediaFoundationHelpers.h"
@@ -89,6 +92,8 @@ class AudioPlayer {
   void SetSourceBytes(std::vector<uint8_t> bytes);
 
   void SetSourceUrl(std::string url);
+  void SetSourceUrlAsync(std::string url);
+  void SetSourceBytesAsync(std::vector<uint8_t> bytes);
 
   void OnLog(const std::string& message);
 
@@ -105,9 +110,12 @@ class AudioPlayer {
   media::MFPlatformRef m_mfPlatform;
   winrt::com_ptr<media::MediaEngineWrapper> m_mediaEngineWrapper;
 
-  bool _isInitialized = false;
-  ReleaseMode _releaseMode = ReleaseMode::release;
+  std::atomic<bool> _isInitialized{false};
+  std::atomic<ReleaseMode> _releaseMode{ReleaseMode::release};
   std::string _url{};
+  std::mutex _urlMutex;
+  std::thread _sourceThread;
+  bool _disposed = false;
 
   void SendInitialized();
 

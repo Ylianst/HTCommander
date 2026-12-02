@@ -19,6 +19,14 @@ final class RecordConfigTests: XCTestCase {
     XCTAssertNil(config.streamBufferSize)
   }
 
+  func testInvalidSizesAreRejectedBeforeNativeConversions() {
+    for key in ["bitRate", "sampleRate", "numChannels", "streamBufferSize"] {
+      for value in [-1, 0, Int(UInt32.max) + 1, Int.max] {
+        XCTAssertThrowsError(try RecordConfig.fromMap(["encoder": "aacLc", key: value]), "\(key)=\(value)")
+      }
+    }
+  }
+
   // Dart sends the enum index: follow, pause, stop.
   func testTheRouteChangeModeIsRead() throws {
     for (index, mode) in [(0, AudioRouteChangeMode.follow), (1, .pause), (2, .stop)] {

@@ -53,6 +53,8 @@ final class _ScanLine implements NativeSstvScanLine, Finalizable {
     if (config.length != 11) {
       throw ArgumentError.value(config.length, 'config.length', 'Must be 11');
     }
+    config = List<int>.of(config, growable: false);
+    if (_disposed) throw StateError('SSTV scanline is disposed');
     for (int i = 0; i < config.length; ++i) {
       RangeError.checkValueInInterval(
         config[i],

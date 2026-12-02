@@ -46,10 +46,13 @@ public class DesktopDropPlugin: NSObject, FlutterPlugin {
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult){
  
       if call.method ==  "startAccessingSecurityScopedResource"{
-            let map = call.arguments as! NSDictionary 
+            guard let map = call.arguments as? NSDictionary,
+                  let bookmarkByte = map["apple-bookmark"] as? FlutterStandardTypedData else {
+              result(FlutterError(code: "invalid_arguments", message: "Expected apple-bookmark bytes.", details: nil))
+              return
+            }
             var isStale: Bool = false
 
-          let bookmarkByte = map["apple-bookmark"] as! FlutterStandardTypedData
           let bookmark = bookmarkByte.data
             
             let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
@@ -59,9 +62,12 @@ public class DesktopDropPlugin: NSObject, FlutterPlugin {
       }
 
       if call.method ==  "stopAccessingSecurityScopedResource"{
-            let map = call.arguments as! NSDictionary 
+            guard let map = call.arguments as? NSDictionary,
+                  let bookmarkByte = map["apple-bookmark"] as? FlutterStandardTypedData else {
+              result(FlutterError(code: "invalid_arguments", message: "Expected apple-bookmark bytes.", details: nil))
+              return
+            }
             var isStale: Bool = false 
-          let bookmarkByte = map["apple-bookmark"] as! FlutterStandardTypedData
           let bookmark = bookmarkByte.data
             let url = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope], relativeTo: nil, bookmarkDataIsStale: &isStale)
             url?.stopAccessingSecurityScopedResource()

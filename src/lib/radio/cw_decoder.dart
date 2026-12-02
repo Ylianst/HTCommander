@@ -175,6 +175,7 @@ class CwDecoder {
 
   void _addSamples(Float64List samples, int count) {
     if (count == 0) return;
+    final generation = _generation;
     for (int i = 0; i < count; i++) {
       _buffer.add(samples[i]);
     }
@@ -182,6 +183,7 @@ class CwDecoder {
       final native = _native;
       if (native == null) {
         _processWindow(_readPos);
+        if (generation != _generation) return;
         _readPos += hopSize;
       } else {
         final windows = math.min(
@@ -197,6 +199,7 @@ class CwDecoder {
             metrics[w * 3 + 1],
             peak >= 0 ? _probeFreqs[peak] : 0.0,
           );
+          if (generation != _generation) return;
           _readPos += hopSize;
         }
       }
@@ -405,9 +408,12 @@ class CwDecoder {
     if (_hasContent) _finish(now);
   }
 
+  int _generation = 0;
+
   /// Clears all state without emitting, e.g. when switching radios or modes.
   void reset() {
     _checkNotDisposed();
+    _generation++;
     _buffer.clear();
     _readPos = 0;
     _absBase = 0;

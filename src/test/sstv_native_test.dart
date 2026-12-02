@@ -46,6 +46,29 @@ Float64List _tones(int rate, int channel) {
 }
 
 void main() {
+  test('PCM result remains memory-safe after native growth and disposal', () {
+    final native = createNativeSstvDemodulator(
+      8000,
+      Float64List.fromList([1]),
+      1,
+      1,
+      2,
+      3,
+      4,
+      useSimd: true,
+    )!;
+    try {
+      final samples = native.processPcm16(Uint8List(16), 0, 16).$1;
+      final expected = Float64List.fromList(samples);
+      native.process(Float64List(4096)..fillRange(0, 4096, 1), 0);
+      native.processPcm16(Uint8List(8192), 0, 8192);
+      native.dispose();
+      expect(samples, orderedEquals(expected));
+    } finally {
+      native.dispose();
+    }
+  }, skip: !nativeSstvSupported);
+
   test('native demodulator rejects zero-length filter storage', () {
     expect(
       () => createNativeSstvDemodulator(

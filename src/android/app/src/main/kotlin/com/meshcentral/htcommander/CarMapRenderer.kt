@@ -259,7 +259,8 @@ class CarMapRenderer(
                     bitmap = decodeTile(file.inputStream().use { it.readBytesBounded() })
                 }
                 if (bitmap == null && !closed) {
-                    val connection = URL(url).openConnection() as HttpURLConnection
+                    val connection = URL(url).openConnection() as? HttpURLConnection
+                        ?: throw IOException("Map tiles require an HTTP connection")
                     try {
                         connection.connectTimeout = 8000
                         connection.readTimeout = 8000
@@ -326,6 +327,7 @@ class CarMapRenderer(
             throw IOException("Map server returned an invalid raster tile")
         }
         val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
             while (max(bounds.outWidth, bounds.outHeight) / inSampleSize > 256) {
                 inSampleSize *= 2
             }

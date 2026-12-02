@@ -165,13 +165,17 @@ extension AVAudioFormat {
     channels: Int,
     interleaved: Bool
   ) throws -> AVAudioFormat {
+    guard sampleRate.isFinite, sampleRate > 0, channels > 0,
+          let channelCount = AVAudioChannelCount(exactly: channels) else {
+      throw RecorderError.startFailed("Invalid sample rate or channel count.")
+    }
     guard let format = AVAudioFormat(
       commonFormat: commonFormat,
       sampleRate: sampleRate,
-      channels: AVAudioChannelCount(channels),
+      channels: channelCount,
       interleaved: interleaved
     ) else {
-      throw RecorderError.startFailed("Format is not supported: \(Int(sampleRate))Hz - \(channels) channels.")
+      throw RecorderError.startFailed("Format is not supported: \(sampleRate)Hz - \(channels) channels.")
     }
     return format
   }
@@ -201,9 +205,11 @@ extension AVAudioConverter {
 
   // Converts one whole tap buffer.
   func convert(_ buffer: AVAudioPCMBuffer) throws -> AVAudioPCMBuffer {
-    let capacity = AVAudioFrameCount(
-      Double(buffer.frameLength) * outputFormat.sampleRate / buffer.format.sampleRate
-    )
+    let frames = ceil(Double(buffer.frameLength) * outputFormat.sampleRate / buffer.format.sampleRate)
+    guard frames.isFinite, frames >= 0, frames <= Double(AVAudioFrameCount.max) else {
+      throw Self.conversionFailed
+    }
+    let capacity = AVAudioFrameCount(frames)
     guard let out = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else {
       throw Self.conversionFailed
     }

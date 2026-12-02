@@ -48,6 +48,9 @@ changes invalidate cached plans. Optional sonde `dispose()` and FX.25
 `ReedSolomon.dispose(rs)` eagerly free storage; later calls may recreate it.
 Native plan instances are synchronous and not safe for concurrent native calls.
 Byte arrays/subviews are copied respecting their Dart offsets.
+Custom list inputs are staged before native access, and parity/corrections are
+copied to Dart-owned storage before invoking output list setters. A getter or
+setter that disposes a plan therefore cannot read or write freed native memory.
 FX.25 overlapping message/parity views retain the order-dependent Dart encode
 path (the alias check is conservative for equal-sized backing buffers).
 

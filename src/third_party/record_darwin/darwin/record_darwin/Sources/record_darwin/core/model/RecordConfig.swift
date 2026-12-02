@@ -80,11 +80,21 @@ extension RecordConfig {
       throw RecorderError.error(message: "Call missing mandatory parameter encoder.", details: nil)
     }
 
+    let bitRate = args["bitRate"] as? Int ?? 128000
+    let sampleRate = args["sampleRate"] as? Int ?? 44100
+    let channels = args["numChannels"] as? Int ?? 2
+    let streamBufferSize = args["streamBufferSize"] as? Int
+    guard bitRate > 0, UInt32(exactly: bitRate) != nil,
+          sampleRate > 0, UInt32(exactly: sampleRate) != nil,
+          channels > 0, UInt32(exactly: channels) != nil,
+          streamBufferSize.map({ $0 > 0 && UInt32(exactly: $0) != nil }) ?? true else {
+      throw RecorderError.error(message: "Invalid recording sizes or rates.", details: nil)
+    }
     return RecordConfig(
       encoder: encoder,
-      bitRate: args["bitRate"] as? Int ?? 128000,
-      sampleRate: args["sampleRate"] as? Int ?? 44100,
-      numChannels: args["numChannels"] as? Int ?? 2,
+      bitRate: bitRate,
+      sampleRate: sampleRate,
+      numChannels: channels,
       device: (args["device"] as? [String: Any]).flatMap(Device.init(map:)),
       autoGain: args["autoGain"] as? Bool ?? false,
       echoCancel: args["echoCancel"] as? Bool ?? false,
@@ -93,7 +103,7 @@ extension RecordConfig {
       // An unknown value, from a newer Dart side, keeps the default.
       audioRouteChange: (args["audioRouteChange"] as? Int)
         .flatMap(AudioRouteChangeMode.init(rawValue:)) ?? .pause,
-      streamBufferSize: args["streamBufferSize"] as? Int,
+      streamBufferSize: streamBufferSize,
       rawArgs: args
     )
   }

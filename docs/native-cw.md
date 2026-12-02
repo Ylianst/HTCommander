@@ -25,8 +25,11 @@ without emitting pending text; a native finalizer covers abandoned decoders.
 Calls after disposal throw. Native errors (allocation, invalid arguments,
 non-finite samples) are explicit rather than silently switching backend.
 
-The public low-level `NativeCw.analyze` result is a borrowed view valid only
-until the next call or disposal. Processing and allocation calls are non-leaf;
+The public low-level `NativeCw.analyze` result is a Dart-owned snapshot that
+remains safe after another call or disposal. Inputs are staged in Dart before
+accessing native storage, including when a custom list getter disposes the
+workspace. Decoder callbacks may reset or dispose the decoder; processing stops
+before consuming stale windows. Processing and allocation calls are non-leaf;
 only the constant-time result-pointer getter is leaf.
 
 ## Hook integration

@@ -205,6 +205,11 @@ final class _Recording implements NativeTelemetryRecording, Finalizable {
     List<double> header,
   ) {
     _check();
+    if (header.length > 1024) {
+      throw ArgumentError.value(header.length, 'header', 'Maximum 1024 chips');
+    }
+    header = List<double>.of(header, growable: false);
+    _check();
     final mode = sondeMode.index;
     RangeError.checkValueInInterval(mode, 0, 4, 'mode');
     RangeError.checkValueInInterval(chipRate, 1, _rate, 'chipRate');
@@ -231,9 +236,6 @@ final class _Recording implements NativeTelemetryRecording, Finalizable {
         'header',
         'Expected 1..1024 +/-1 chips',
       );
-    }
-    if (header.length > 1024) {
-      throw ArgumentError.value(header.length, 'header', 'Maximum 1024 chips');
     }
     if (_length == 0) return const [];
     if (header.isNotEmpty) _chips.asTypedList(header.length).setAll(0, header);

@@ -13,8 +13,8 @@ bool get nativeCwEnabled =>
 abstract class NativeCw {
   static const int maxWindows = 256;
 
-  /// Returns borrowed [energy, maximumPower, peakProbeIndex] triples.
-  /// The view is invalidated by the next call or [dispose]. Input must be finite.
+  /// Returns Dart-owned [energy, maximumPower, peakProbeIndex] triples.
+  /// Input must be finite.
   Float64List analyze(List<double> samples, int start, int windows);
   void dispose();
 }

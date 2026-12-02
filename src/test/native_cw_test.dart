@@ -1,9 +1,27 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:math' as math;
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/radio/native_cw.dart';
+
+class _DisposingSamples extends ListBase<double> {
+  final void Function() onRead;
+  _DisposingSamples(this.onRead);
+  @override
+  int get length => 16;
+  @override
+  set length(int value) => throw UnsupportedError('Fixed length');
+  @override
+  double operator [](int index) {
+    onRead();
+    return 0;
+  }
+  @override
+  void operator []=(int index, double value) =>
+      throw UnsupportedError('Read only');
+}
 
 Float64List _reference(
   List<double> samples,
@@ -47,6 +65,30 @@ Float64List _reference(
 }
 
 void main() {
+  test('metrics survive workspace reuse, growth and disposal', () {
+    final native = createNativeCw(Float64List.fromList([1.5]), 16, 4)!;
+    try {
+      final metrics = native.analyze(Float64List(16), 0, 1);
+      native.analyze(Float64List(24)..fillRange(0, 24, 1), 0, 3);
+      native.dispose();
+      expect(metrics, [0.0, 0.0, -1.0]);
+    } finally {
+      native.dispose();
+    }
+  }, skip: !nativeCwEnabled);
+
+  test('custom input getters can dispose without writing freed memory', () {
+    final native = createNativeCw(Float64List.fromList([1.5]), 16, 4)!;
+    try {
+      expect(
+        () => native.analyze(_DisposingSamples(native.dispose), 0, 1),
+        throwsStateError,
+      );
+    } finally {
+      native.dispose();
+    }
+  }, skip: !nativeCwEnabled);
+
   test('batched native metrics match independent Dart overlapping windows', () {
     const window = 257;
     const hop = 63;

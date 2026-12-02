@@ -562,22 +562,28 @@ final class _Resampler extends _Storage implements NativeXaraResampler {
         (whole == 0 && part == 0)) {
       throw ArgumentError('Invalid native XARA resampler phase or step');
     }
-    final available = samples.length - half - index;
+    // A custom list getter can re-enter this plan and replace its native
+    // allocation. Finish user-defined reads before borrowing native storage.
+    final input = samples is Float64List
+        ? samples
+        : Float64List.fromList(samples);
+    RangeError.checkValueInInterval(input.length, 0, 0x7fffffff, 'length');
+    final available = input.length - half - index;
     if (available <= 0) return (<double>[], index, fraction);
     final capacity = (available / (whole + part)).ceil() + 1;
     if (_ensure(
-      (table.length + samples.length + capacity) * sizeOf<Double>() +
+      (table.length + input.length + capacity) * sizeOf<Double>() +
           sizeOf<_Resampled>(),
     )) {
       _memory.cast<Double>().asTypedList(table.length).setAll(0, table);
     }
     final h = _memory.cast<Double>(), x = h + table.length;
-    final out = x + samples.length,
+    final out = x + input.length,
         result = (out + capacity).cast<_Resampled>();
-    x.asTypedList(samples.length).setAll(0, samples);
+    x.asTypedList(input.length).setAll(0, input);
     final status = _resample(
       x,
-      samples.length,
+      input.length,
       h,
       half,
       phases,

@@ -79,7 +79,11 @@ final class HalInput: CaptureInput {
         unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, inputBus, format.streamDescription.pointee, "set format")
 
       // A take on a stream sends a chunk about each 100 ms, unless it asks for smaller ones.
-      let chunkFrames = AVAudioFrameCount(max(1, config.streamBufferSize ?? Int(format.sampleRate / 10)))
+      let requestedFrames = config.streamBufferSize.map(Double.init) ?? max(1, format.sampleRate / 10)
+      guard requestedFrames.isFinite, requestedFrames > 0, requestedFrames <= Double(AVAudioFrameCount.max) else {
+        throw RecorderError.startFailed("Invalid stream buffer size.")
+      }
+      let chunkFrames = AVAudioFrameCount(requestedFrames)
       let feed = Feed(unit: unit, format: format, chunkFrames: chunkFrames, onBuffer: onBuffer, onChange: onChange)
       let callback = AURenderCallbackStruct(inputProc: renderInput, inputProcRefCon: Unmanaged.passUnretained(feed).toOpaque())
       try setProperty(unit, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, callback, "set callback")
@@ -92,7 +96,7 @@ final class HalInput: CaptureInput {
       try check(AudioUnitInitialize(unit), "initialize")
 
       let maxFrames = property(unit, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, initial: UInt32(4096))
-      feed.allocate(maxFrames: maxFrames ?? 4096)
+      try feed.allocate(maxFrames: maxFrames ?? 4096)
 
       // Voice processing opens all the mics (built-in: 1 to 3 channels). We keep that format, else the take sees a change.
       let openFormat = voiceProcessing ? Self.deviceFormat(of: device) ?? deviceFormat : deviceFormat
@@ -168,7 +172,7 @@ final class HalInput: CaptureInput {
 
   // Float samples, one buffer per channel: what the take expects from an input. Nil if the device has none.
   static func format(sampleRate: Double, channels: Int) -> AVAudioFormat? {
-    guard sampleRate > 0, channels > 0 else { return nil }
+    guard sampleRate.isFinite, sampleRate > 0, channels > 0, channels <= 65535 else { return nil }
     if channels <= 2 { return AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: AVAudioChannelCount(channels)) }
 
     guard let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(channels)) else { return nil }
@@ -303,12 +307,19 @@ private final class Feed {
   }
 
   // Before the unit starts: the IO thread must not allocate.
-  func allocate(maxFrames: UInt32) {
+  func allocate(maxFrames: UInt32) throws {
     m_render = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: maxFrames)
     // About 1 s, so the queue can fall behind.
-    let size = max(AVAudioFrameCount(format.sampleRate), 4 * (chunkFrames + maxFrames))
+    let requestedSize = max(format.sampleRate, Double(4 * (UInt64(chunkFrames) + UInt64(maxFrames))))
+    guard requestedSize.isFinite, requestedSize > 0, requestedSize <= Double(AVAudioFrameCount.max) else {
+      throw RecorderError.startFailed("Capture buffer is too large.")
+    }
+    let size = AVAudioFrameCount(requestedSize)
     m_ring = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: size)
     m_ring?.frameLength = size
+    guard m_render != nil, m_ring != nil else {
+      throw RecorderError.startFailed("Cannot allocate capture buffers.")
+    }
 
     // Half a chunk, so a full chunk does not wait long.
     let interval = min(max(Double(chunkFrames) / format.sampleRate / 2, 0.005), 0.05)

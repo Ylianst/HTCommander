@@ -12,6 +12,9 @@
 extern "C" void* ht_satellite_create();
 extern "C" void ht_satellite_destroy(void*);
 extern "C" double* ht_satellite_rows(void*);
+extern "C" double* ht_satellite_times(void*);
+extern "C" double* ht_satellite_coefficients(void*);
+extern "C" int32_t ht_satellite_batch(void*, int32_t);
 extern "C" void ht_satellite_init(void*);
 extern "C" void ht_satellite_observer(void*, double, double, double);
 extern "C" int32_t ht_satellite_look_grid(void*, int64_t, int64_t, int64_t,
@@ -119,6 +122,16 @@ int main() {
   assert(rows[0] == 17 && rows[5] == 17);
   assert(ht_satellite_look_grid(satellite, 0, -1000, 1000, 0, 2) == 0);
   assert(rows[0] == 2 && rows[5] == 2);
+  double* coefficients = ht_satellite_coefficients(satellite);
+  coefficients[8] = 1;  // Deep-space method.
+  coefficients[34] = 1;  // Resonance integrator.
+  ht_satellite_init(satellite);
+  double* times = ht_satellite_times(satellite);
+  times[0] = std::numeric_limits<double>::infinity();
+  times[1] = -std::numeric_limits<double>::infinity();
+  times[2] = std::numeric_limits<double>::quiet_NaN();
+  assert(ht_satellite_batch(satellite, 3) == 0);
+  assert(rows[0] == 99 && rows[7] == 99 && rows[14] == 99);
   ht_satellite_destroy(satellite);
   return 0;
 }

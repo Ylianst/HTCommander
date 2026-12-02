@@ -30,6 +30,9 @@ final class HalInputTests: XCTestCase {
   func testADeviceWithoutInputHasNoFormat() {
     XCTAssertNil(HalInput.format(sampleRate: 48000, channels: 0))
     XCTAssertNil(HalInput.format(sampleRate: 0, channels: 1))
+    XCTAssertNil(HalInput.format(sampleRate: .infinity, channels: 1))
+    XCTAssertNil(HalInput.format(sampleRate: .nan, channels: 1))
+    XCTAssertNil(HalInput.format(sampleRate: 48000, channels: Int.max))
   }
 
   // What HalInput captures in: each input of the Mac must give it.

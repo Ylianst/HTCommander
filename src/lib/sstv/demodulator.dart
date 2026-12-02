@@ -204,7 +204,7 @@ class Demodulator {
     return syncPulseDetected;
   }
 
-  /// The returned samples must be consumed before the next call or disposal.
+  /// The Dart-owned samples must be consumed before the next PCM call.
   (Float64List, bool) processPcm16(Uint8List pcm, int offset, int length) {
     if (_disposed) throw StateError('SSTV demodulator is disposed');
     RangeError.checkValidRange(offset, offset + length, pcm.length);

@@ -29,6 +29,8 @@ import java.lang.reflect.Field
 import java.util.Locale
 import java.util.MissingResourceException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.io.IOException
 
 
 /** FlutterTtsPlugin  */
@@ -45,7 +47,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
     private var tts: TextToSpeech? = null
     private val tag = "TTS"
     private val pendingMethodCalls = ArrayList<Runnable>()
-    private val utterances = HashMap<String, String>()
+    private val utterances = ConcurrentHashMap<String, String>()
     private var bundle: Bundle? = null
     private var silencems = 0
     private var lastProgress = 0
@@ -81,15 +83,20 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         stop()
-        tts!!.shutdown()
+        tts?.setOnUtteranceProgressListener(null)
+        tts?.shutdown()
         context = null
-        methodChannel!!.setMethodCallHandler(null)
+        methodChannel?.setMethodCallHandler(null)
         methodChannel = null
+        synchronized(this) { pendingMethodCalls.clear() }
+        closeParcelFileDescriptor(false)
+        releaseAudioFocus()
     }
 
     private val utteranceProgressListener: UtteranceProgressListener =
         object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {
+                if (utteranceId.startsWith(SILENCE_PREFIX)) return
                 if (utteranceId.startsWith(SYNTHESIZE_TO_FILE_PREFIX)) {
                     invokeMethod("synth.onStart", true)
                 } else {
@@ -102,7 +109,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
                     }
                 }
                 if (Build.VERSION.SDK_INT < 26) {
-                    onProgress(utteranceId, 0, utterances[utteranceId]!!.length)
+                    utterances[utteranceId]?.let { onProgress(utteranceId, 0, it.length) }
                 }
             }
 
@@ -146,12 +153,13 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
 
             private fun onProgress(utteranceId: String?, startAt: Int, endAt: Int) {
                 if (utteranceId != null && !utteranceId.startsWith(SYNTHESIZE_TO_FILE_PREFIX)) {
-                    val text = utterances[utteranceId]
+                    val text = utterances[utteranceId] ?: return
+                    if (startAt < 0 || endAt < startAt || endAt > text.length) return
                     val data = HashMap<String, String?>()
                     data["text"] = text
                     data["start"] = startAt.toString()
                     data["end"] = endAt.toString()
-                    data["word"] = text!!.substring(startAt, endAt)
+                    data["word"] = text.substring(startAt, endAt)
                     invokeMethod("speak.onProgress", data)
                 }
             }
@@ -159,6 +167,8 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
             // Requires Android 26 or later
             override fun onRangeStart(utteranceId: String, startAt: Int, endAt: Int, frame: Int) {
                 if (!utteranceId.startsWith(SYNTHESIZE_TO_FILE_PREFIX)) {
+                    val text = utterances[utteranceId] ?: return
+                    if (startAt < 0 || endAt < startAt || endAt > text.length) return
                     lastProgress = startAt
                     super.onRangeStart(utteranceId, startAt, endAt, frame)
                     onProgress(utteranceId, startAt, endAt)
@@ -200,7 +210,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
 
     fun speakCompletion(success: Int) {
         speaking = false
-        handler!!.post {
+        handler?.post {
             speakResult?.success(success)
             speakResult = null
         }
@@ -208,7 +218,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
 
     fun synthCompletion(success: Int) {
         synth = false
-        handler!!.post {
+        handler?.post {
             synthResult?.success(success)
             synthResult = null
         }
@@ -216,13 +226,16 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
 
     private val onInitListenerWithCallback: TextToSpeech.OnInitListener =
         TextToSpeech.OnInitListener { status ->
+            handler?.post {
+            if (methodChannel == null) return@post
             // Handle pending method calls (sent while TTS was initializing)
             synchronized(this@FlutterTtsPlugin) {
                 ttsStatus = status
-                for (call in pendingMethodCalls) {
+                val pending = pendingMethodCalls.toList()
+                pendingMethodCalls.clear()
+                for (call in pending) {
                     call.run()
                 }
-                pendingMethodCalls.clear()
             }
 
             if (status == TextToSpeech.SUCCESS) {
@@ -238,22 +251,26 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
                     Log.e(tag, "getDefaultLocale: " + e.message)
                 }
 
-                engineResult!!.success(1)
+                engineResult?.success(1)
             } else {
-                engineResult!!.error("TtsError","Failed to initialize TextToSpeech with status: $status", null)
+                engineResult?.error("TtsError","Failed to initialize TextToSpeech with status: $status", null)
             }
-            //engineResult = null
+            engineResult = null
+            }
         }
 
     private val onInitListenerWithoutCallback: TextToSpeech.OnInitListener =
         TextToSpeech.OnInitListener { status ->
+            handler?.post {
+            if (methodChannel == null) return@post
             // Handle pending method calls (sent while TTS was initializing)
             synchronized(this@FlutterTtsPlugin) {
                 ttsStatus = status
-                for (call in pendingMethodCalls) {
+                val pending = pendingMethodCalls.toList()
+                pendingMethodCalls.clear()
+                for (call in pending) {
                     call.run()
                 }
-                pendingMethodCalls.clear()
             }
 
             if (status == TextToSpeech.SUCCESS) {
@@ -271,6 +288,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
             } else {
                 Log.e(tag, "Failed to initialize TextToSpeech with status: $status")
             }
+            }
         }
 
     override fun onMethodCall(call: MethodCall, result: Result) {
@@ -278,7 +296,9 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
         synchronized(this@FlutterTtsPlugin) {
             if (ttsStatus == null) {
                 // Suspend method call until the TTS engine is ready
-                val suspendedCall = Runnable { onMethodCall(call, result) }
+                val suspendedCall = pendingTtsCall(
+                    { error -> result.error("TtsError", error.message, null) }
+                ) { onMethodCall(call, result) }
                 pendingMethodCalls.add(suspendedCall)
                 return
             }
@@ -311,7 +331,9 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
                 val b = speak(text, focus)
                 if (!b) {
                     synchronized(this@FlutterTtsPlugin) {
-                        val suspendedCall = Runnable { onMethodCall(call, result) }
+                        val suspendedCall = pendingTtsCall(
+                            { error -> result.error("TtsError", error.message, null) }
+                        ) { onMethodCall(call, result) }
                         pendingMethodCalls.add(suspendedCall)
                     }
                     return
@@ -360,7 +382,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
             "pause" -> {
                 isPaused = true
                 if (pauseText != null) {
-                    pauseText = pauseText!!.substring(lastProgress)
+                    pauseText = pauseText!!.substring(lastProgress.coerceIn(0, pauseText!!.length))
                 }
                 stop()
                 result.success(1)
@@ -689,19 +711,26 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
     private fun stop() {
         if (awaitSynthCompletion) synth = false
         if (awaitSpeakCompletion) speaking = false
-        tts!!.stop()
+        tts?.stop()
     }
 
     private val maxSpeechInputLength: Int
         get() = TextToSpeech.getMaxSpeechInputLength()
 
     private fun closeParcelFileDescriptor(isError: Boolean)  {
-        if (this.parcelFileDescriptor != null)  {
+        val descriptor = synchronized(this) {
+            val current = parcelFileDescriptor
+            parcelFileDescriptor = null
+            current
+        } ?: return
+        try {
             if (isError) {
-                this.parcelFileDescriptor!!.closeWithError("Error synthesizing TTS to file")
+                descriptor.closeWithError("Error synthesizing TTS to file")
             } else {
-                this.parcelFileDescriptor!!.close()
+                descriptor.close()
             }
+        } catch (error: IOException) {
+            Log.e(tag, "Closing TTS output failed: ${error.message}")
         }
     }
 
@@ -747,8 +776,8 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
     }
 
     private fun invokeMethod(method: String, arguments: Any) {
-        handler!!.post {
-            if (methodChannel != null) methodChannel!!.invokeMethod(
+        handler?.post {
+            methodChannel?.invokeMethod(
                 method,
                 arguments
             )
@@ -762,9 +791,9 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
         }
         val fields: Array<Field> = tts.javaClass.declaredFields
         for (j in fields.indices) {
-            fields[j].isAccessible = true
             if ("mServiceConnection" == fields[j].name && "android.speech.tts.TextToSpeech\$Connection" == fields[j].type.name) {
                 try {
+                    fields[j].isAccessible = true
                     if (fields[j][tts] == null) {
                         isBindConnection = false
                         Log.e(tag, "*******TTS -> mServiceConnection == null*******")
@@ -793,7 +822,7 @@ class FlutterTtsPlugin : MethodCallHandler, FlutterPlugin {
     }
 
     private fun requestAudioFocus() {
-        audioManager = context?.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audioManager = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)

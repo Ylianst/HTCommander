@@ -9,7 +9,7 @@
 //
 // Threading: `getVoices`, `preview` and `stopPreview` are cheap and run on the
 // platform thread (COM is initialized there in the constructor). `synthesize`
-// can take noticeable time, so it runs on a detached worker thread (with its
+// can take noticeable time, so it runs on an owned worker thread (with its
 // own COM apartment); the result is marshalled back to the platform thread via
 // a message-only window before the Flutter reply is sent, exactly like
 // pcm_player_plugin.cpp marshals its waveOut callbacks.
@@ -22,7 +22,9 @@
 #include <sapi.h>
 
 #include <cmath>
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <thread>
@@ -36,6 +38,7 @@
 #include <flutter/standard_method_codec.h>
 
 #include "tts_plugin.h"
+#include "native_thread_group.h"
 
 namespace {
 
@@ -101,6 +104,8 @@ std::string ToLower(std::string s) {
 
 // Maps a normalized rate (0.0-1.0, 0.5 = normal) to the SAPI -10..10 range.
 long RateToSapi(double rate) {
+  if (!std::isfinite(rate)) rate = 0.5;
+  rate = (std::clamp)(rate, 0.0, 1.0);
   long r = std::lround((rate - 0.5) * 20.0);
   if (r < -10) r = -10;
   if (r > 10) r = 10;
@@ -127,6 +132,8 @@ std::wstring XmlEscape(const std::wstring& in) {
 // Wraps text in a SAPI <pitch> element mapping pitch (0.5-2.0, 1.0 = normal)
 // to the -10..10 absmiddle scale.
 std::wstring BuildPitchXml(const std::wstring& text, double pitch) {
+  if (!std::isfinite(pitch)) pitch = 1.0;
+  pitch = (std::clamp)(pitch, 0.5, 2.0);
   long p = (pitch >= 1.0) ? std::lround((pitch - 1.0) * 10.0)
                           : std::lround((pitch - 1.0) * 20.0);
   if (p < -10) p = -10;
@@ -338,7 +345,7 @@ bool SynthesizeToPcm(const std::wstring& text, const std::string& voiceId,
       STATSTG stat = {};
       if (SUCCEEDED(mem->Stat(&stat, STATFLAG_NONAME))) {
         const ULONGLONG bytes = stat.cbSize.QuadPart;
-        if (bytes >= 2) {
+        if (bytes >= 2 && bytes <= (std::numeric_limits<ULONG>::max)()) {
           LARGE_INTEGER zero = {};
           mem->Seek(zero, STREAM_SEEK_SET, nullptr);
           std::vector<int16_t> pcm(static_cast<size_t>(bytes / 2));
@@ -390,6 +397,7 @@ struct TtsPlugin::Impl {
   HWND hwnd = nullptr;
   // Persistent voice used for local "preview" playback in Settings.
   ISpVoice* preview_voice = nullptr;
+  NativeThreadGroup workers;
 
   void HandleMethodCall(
       const flutter::MethodCall<EncodableValue>& call,
@@ -424,6 +432,20 @@ TtsPlugin::Impl::Impl(flutter::BinaryMessenger* messenger) {
 }
 
 TtsPlugin::Impl::~Impl() {
+  method_channel->SetMethodCallHandler(nullptr);
+  workers.Close();
+  workers.Join();
+  // Workers have stopped posting. Resolve replies while the messenger is still
+  // alive, rather than delivering them through a destroyed/reused window.
+  if (hwnd) {
+    MSG message;
+    while (PeekMessageW(&message, hwnd, kSynthDoneMessage, kSynthDoneMessage,
+                        PM_REMOVE)) {
+      std::unique_ptr<PendingSynth> pending(
+          reinterpret_cast<PendingSynth*>(message.lParam));
+      pending->result->Error("DISCONNECTED", "TTS plugin disposed");
+    }
+  }
   if (preview_voice) {
     preview_voice->Speak(nullptr, SPF_PURGEBEFORESPEAK, nullptr);
     preview_voice->Release();
@@ -440,7 +462,9 @@ void TtsPlugin::Impl::HandleMethodCall(
     const flutter::MethodCall<EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
   const std::string& method = call.method_name();
-  const auto* args = std::get_if<EncodableMap>(call.arguments());
+  const auto* args = call.arguments()
+                         ? std::get_if<EncodableMap>(call.arguments())
+                         : nullptr;
 
   if (method == "getVoices") {
     result->Success(EnumerateVoices());
@@ -457,19 +481,39 @@ void TtsPlugin::Impl::HandleMethodCall(
     const double rate = GetDoubleArg(args, "rate", 0.5);
     const double pitch = GetDoubleArg(args, "pitch", 1.0);
 
-    auto* pending = new PendingSynth();
+    if (!hwnd) {
+      result->Error("SYNTH_FAILED", "Could not create synthesis reply window");
+      return;
+    }
+    auto pending = std::make_unique<PendingSynth>();
     pending->result = std::move(result);
     HWND target = hwnd;
-
-    std::thread([target, pending, text, voiceId, locale, rate, pitch]() {
-      HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-      const bool owned = SUCCEEDED(hr);
-      pending->ok = SynthesizeToPcm(text, voiceId, locale, rate, pitch,
-                                    &pending->samples, &pending->sample_rate);
-      if (owned) CoUninitialize();
-      ::PostMessageW(target, kSynthDoneMessage, 0,
-                     reinterpret_cast<LPARAM>(pending));
-    }).detach();
+    auto* payload = pending.get();
+    try {
+      if (!workers.Start([target, payload, text, voiceId, locale, rate, pitch]() {
+            HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            const bool owned = SUCCEEDED(hr);
+            try {
+              if (owned) {
+                payload->ok = SynthesizeToPcm(text, voiceId, locale, rate, pitch,
+                    &payload->samples, &payload->sample_rate);
+              }
+            } catch (...) {
+              payload->ok = false;
+            }
+            if (owned) CoUninitialize();
+            if (!::PostMessageW(target, kSynthDoneMessage, 0,
+                                reinterpret_cast<LPARAM>(payload))) {
+              delete payload;
+            }
+          })) {
+        pending->result->Error("SYNTH_FAILED", "Synthesis worker unavailable");
+        return;
+      }
+      pending.release();
+    } catch (const std::exception& error) {
+      pending->result->Error("SYNTH_FAILED", error.what());
+    }
     return;
   }
   if (method == "preview") {

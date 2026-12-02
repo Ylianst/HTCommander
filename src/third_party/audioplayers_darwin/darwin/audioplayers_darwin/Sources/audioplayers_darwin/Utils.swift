@@ -26,7 +26,11 @@ func fromCMTime(time: CMTime) -> Int {
     return 0
   }
   let seconds: Float64 = CMTimeGetSeconds(time)
-  let milliseconds: Int = Int(seconds * 1000)
+  let scaled = seconds * 1000
+  guard scaled.isFinite, scaled >= Double(Int.min), scaled < Double(Int.max) else {
+    return 0
+  }
+  let milliseconds: Int = Int(scaled)
   return milliseconds
 }
 

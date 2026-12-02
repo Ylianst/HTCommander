@@ -15,6 +15,10 @@ class AacAdtsEncoder: AudioEnc {
 
   // The format must be Int16, interleaved.
   init(config: RecordConfig, format: AVAudioFormat) throws {
+    guard config.bitRate > 0, UInt32(exactly: config.bitRate) != nil,
+          config.numChannels > 0, config.numChannels <= 7 else {
+      throw RecorderError.startFailed("Invalid AAC bit rate or channel count.")
+    }
     var srcFormat = format.streamDescription.pointee
 
     var dstFormat = AudioStreamBasicDescription(
@@ -61,12 +65,16 @@ class AacAdtsEncoder: AudioEnc {
   }
 
   deinit {
+    if let converter = audioConverter { AudioConverterDispose(converter) }
     outputBuffer.deallocate()
   }
   
-  func encode(buffer: AVAudioPCMBuffer) -> [Data] {
+  func encode(buffer: AVAudioPCMBuffer) throws -> [Data] {
     let channels = Int(buffer.format.channelCount)
 
+    guard channels > 0, channels <= 7, buffer.format.isInterleaved else {
+      throw RecorderError.error(message: "Recording stopped", details: "Invalid AAC input layout.")
+    }
     guard let converter = audioConverter, let samples = buffer.int16ChannelData?[0] else { return [] }
     pcmBuffer.append(contentsOf: UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength) * channels))
 
@@ -75,8 +83,8 @@ class AacAdtsEncoder: AudioEnc {
     var readIndex = 0
 
     while readIndex + samplesPerPacket <= pcmBuffer.count {
-      let packet = pcmBuffer.withUnsafeBufferPointer { samples in
-        encode(
+      let packet = try pcmBuffer.withUnsafeBufferPointer { samples in
+        try encode(
           UnsafeBufferPointer(rebasing: samples[readIndex..<readIndex + samplesPerPacket]),
           converter: converter,
           channels: channels
@@ -92,7 +100,7 @@ class AacAdtsEncoder: AudioEnc {
     return aacDataList
   }
 
-  private func encode(_ pcmSamples: UnsafeBufferPointer<Int16>, converter: AudioConverterRef, channels: Int) -> Data? {
+  private func encode(_ pcmSamples: UnsafeBufferPointer<Int16>, converter: AudioConverterRef, channels: Int) throws -> Data? {
     guard let baseAddress = pcmSamples.baseAddress else { return nil }
 
     let inputBuffer = AudioBuffer(
@@ -137,6 +145,9 @@ class AacAdtsEncoder: AudioEnc {
     }
 
     let frameLength = Int(outputBufferList.mBuffers.mDataByteSize)
+    guard frameLength <= Self.outputBufferSize, frameLength + 7 <= 8191 else {
+      throw RecorderError.error(message: "Recording stopped", details: "Invalid AAC output packet length.")
+    }
 
     let adtsHeader = createADTSHeader(frameLength: frameLength, channels: channels)
 

@@ -125,56 +125,63 @@ final class _Plan implements NativeReedSolomon, Finalizable {
     );
   }
 
-  void _check(List<int> data, int length) {
+  List<int> _check(List<int> data, int length) {
     if (_disposed) throw StateError('Native Reed-Solomon plan disposed');
     RangeError.checkValidRange(0, length, data.length);
+    final input = data is Uint8List
+        ? data
+        : List<int>.generate(length, (i) => data[i], growable: false);
+    if (_disposed) throw StateError('Native Reed-Solomon plan disposed');
     // Uint8List already guarantees valid field symbols.
-    if (data is! Uint8List) {
+    if (input is! Uint8List) {
       for (int i = 0; i < length; i++) {
-        RangeError.checkValueInInterval(data[i], 0, 255, 'symbol');
+        RangeError.checkValueInInterval(input[i], 0, 255, 'symbol');
       }
     }
+    return input;
   }
 
   @override
   void encode(List<int> data, [List<int>? parity]) {
     final length = _mode == 0 ? 255 : 255 - _roots;
-    _check(data, length);
+    final input = _check(data, length);
     if (_mode == 1) {
       if (parity == null) throw ArgumentError.notNull('parity');
       RangeError.checkValidRange(0, _roots, parity.length);
     }
-    _bytes.setRange(0, length, data);
+    if (_disposed) throw StateError('Native Reed-Solomon plan disposed');
+    _bytes.setRange(0, length, input);
     final status = _process(_handle, 1, 0);
     if (status != 0) throw StateError('Native RS encode failed ($status)');
     if (_mode == 0) {
-      data.setRange(0, _roots, _bytes);
+      data.setRange(0, _roots, _bytes.sublist(0, _roots));
     } else {
-      parity!.setRange(0, _roots, _bytes, length);
+      parity!.setRange(0, _roots, _bytes.sublist(length, length + _roots));
     }
   }
 
   @override
   int decode(List<int> data, [List<int>? erasures, int count = 0]) {
-    _check(data, 255);
+    final input = _check(data, 255);
     RangeError.checkValueInInterval(count, 0, _roots, 'count');
     if (count > 0) {
       if (erasures == null) throw ArgumentError.notNull('erasures');
-      RangeError.checkValidRange(0, count, erasures.length);
+      final locations = _check(erasures, count);
       for (int i = 0; i < count; i++) {
-        RangeError.checkValueInInterval(erasures[i], 0, 254, 'erasure');
+        RangeError.checkValueInInterval(locations[i], 0, 254, 'erasure');
       }
-      _bytes.setRange(255, 255 + count, erasures);
+      _bytes.setRange(255, 255 + count, locations);
     }
-    _bytes.setRange(0, 255, data);
+    _bytes.setRange(0, 255, input);
     final status = _process(_handle, 0, count);
     if (status < -1) throw StateError('Native RS decode failed ($status)');
     // Both reference decoders may mutate the block before returning -1.
     // Avoid writes when decoding did not change data (also permits read-only
     // clean codewords, just as the reference does).
     if (status != 0) {
+      final corrected = Uint8List.fromList(_bytes);
       for (int i = 0; i < 255; i++) {
-        if (data[i] != _bytes[i]) data[i] = _bytes[i];
+        if (data[i] != corrected[i]) data[i] = corrected[i];
       }
     }
     return status;

@@ -108,6 +108,15 @@ class MediaEngineCallbackHelper
 }  // namespace
 
 // Public methods
+void MediaEngineWrapper::DetachCallbacks() {
+  if (m_detachCallbacks) m_detachCallbacks();
+}
+
+MediaEngineWrapper::~MediaEngineWrapper() {
+  DetachCallbacks();
+  if (m_mediaEngine) m_mediaEngine->Shutdown();
+  if (m_mediaEngineExtension) m_mediaEngineExtension->Shutdown();
+}
 
 void MediaEngineWrapper::Initialize() {
   RunSyncInMTA([&]() { CreateMediaEngine(); });
@@ -124,12 +133,15 @@ void MediaEngineWrapper::Pause() {
 }
 
 void MediaEngineWrapper::Shutdown() {
+  DetachCallbacks();
   RunSyncInMTA([&]() {
     auto lock = m_lock.lock();
     if (m_mediaEngine == nullptr) {
       return;
     }
     THROW_IF_FAILED(m_mediaEngine->Shutdown());
+    m_mediaEngine = nullptr;
+    if (m_mediaEngineExtension) m_mediaEngineExtension->Shutdown();
   });
 }
 
@@ -262,8 +274,8 @@ MediaEngineWrapper::GetBufferedRanges() {
     double start;
     double end;
     for (uint32_t i = 0; i < mediaTimeRange->GetLength(); i++) {
-      mediaTimeRange->GetStart(i, &start);
-      mediaTimeRange->GetEnd(i, &end);
+      THROW_IF_FAILED(mediaTimeRange->GetStart(i, &start));
+      THROW_IF_FAILED(mediaTimeRange->GetEnd(i, &end));
       result.push_back(
           std::make_tuple(ConvertSecondsToMs(start), ConvertSecondsToMs(end)));
     }
@@ -280,11 +292,13 @@ void MediaEngineWrapper::CreateMediaEngine() {
   m_platformRef.Startup();
 
   THROW_IF_FAILED(MFCreateAttributes(creationAttributes.put(), 7));
-  m_callbackHelper = winrt::make<MediaEngineCallbackHelper>(
+  auto callbackHelper = winrt::make_self<MediaEngineCallbackHelper>(
       [&]() { this->OnLoaded(); },
       [&](MF_MEDIA_ENGINE_ERR error, HRESULT hr) { this->OnError(error, hr); },
       [&](BufferingState state) { this->OnBufferingStateChange(state); },
       [&]() { this->OnPlaybackEnded(); }, [&]() { this->OnSeekCompleted(); });
+  m_callbackHelper = callbackHelper.as<IMFMediaEngineNotify>();
+  m_detachCallbacks = [callbackHelper]() { callbackHelper->DetachParent(); };
   THROW_IF_FAILED(creationAttributes->SetUnknown(MF_MEDIA_ENGINE_CALLBACK,
                                                  m_callbackHelper.get()));
   THROW_IF_FAILED(
@@ -309,6 +323,7 @@ void MediaEngineWrapper::CreateMediaEngine() {
 }
 
 void MediaEngineWrapper::SetMediaSource(IMFMediaSource* mediaSource) {
+  THROW_HR_IF(E_POINTER, !mediaSource);
   winrt::com_ptr<IUnknown> sourceUnknown;
   THROW_IF_FAILED(
       mediaSource->QueryInterface(IID_PPV_ARGS(sourceUnknown.put())));

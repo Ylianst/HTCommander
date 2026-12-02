@@ -83,6 +83,20 @@ struct Trellis {
 
 const Trellis trellis;
 
+float spectrum_float(double value) {
+  const double maximum = std::numeric_limits<float>::max();
+  const double magnitude = std::abs(value);
+  if (magnitude > maximum) {
+    // Float32 storage rounds the small interval above FLT_MAX back to FLT_MAX.
+    // Avoid an out-of-range C++ cast, including at the overflow midpoint.
+    const float rounded = magnitude - maximum < std::ldexp(1.0, 103)
+        ? std::numeric_limits<float>::max()
+        : std::numeric_limits<float>::infinity();
+    return std::signbit(value) ? -rounded : rounded;
+  }
+  return static_cast<float>(value);
+}
+
 double spectrum_hypot(double x, double y) {
   const double a = std::abs(x), b = std::abs(y);
   if (std::isinf(a) || std::isinf(b)) return std::numeric_limits<double>::infinity();
@@ -285,7 +299,7 @@ void ht_xara_append_spectrum(
       capacity < 1 || index < 0 || index >= capacity || n < 1 || n > 128 ||
       int64_t(n) * 2 * capacity > INT32_MAX) return invalid(__func__);
   for (int k = 0; k < n; ++k) {
-    const double ar = static_cast<float>(re[k]), ai = static_cast<float>(im[k]);
+    const double ar = spectrum_float(re[k]), ai = spectrum_float(im[k]);
     double dr = 0.0, di = 0.0;
     if (has_previous) {
       const double br = previous[2 * k], bi = previous[2 * k + 1];

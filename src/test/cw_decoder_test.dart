@@ -174,6 +174,43 @@ Float64List _concat(List<Float64List> parts) {
 }
 
 void main() {
+  for (final useNative in [false, true]) {
+    for (final dispose in [false, true]) {
+      test('callback can ${dispose ? 'dispose' : 'reset'} during a batch '
+          '(native: $useNative)', () {
+        final results = <String>[];
+        late CwDecoder decoder;
+        decoder = CwDecoder(
+          useNative: useNative,
+          onDecoded: (text, _) {
+            results.add(text);
+            if (dispose) {
+              decoder.dispose();
+            } else {
+              decoder.reset();
+            }
+          },
+        );
+        try {
+          decoder.addSamples(_concat([
+            _renderCw('OK', _tone(700, 0.5)),
+            _silence(4000),
+          ]));
+          expect(results, ['OK']);
+          if (!dispose) {
+            decoder.addSamples(_concat([
+              _renderCw('SOS', _tone(700, 0.5)),
+              _silence(4000),
+            ]));
+            expect(results, ['OK', 'SOS']);
+          }
+        } finally {
+          decoder.dispose();
+        }
+      });
+    }
+  }
+
   group('CW native/reference parity', () {
     test(
       'selects the reference explicitly and the platform default safely',

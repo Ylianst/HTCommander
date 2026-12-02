@@ -81,6 +81,7 @@ final class _Cw implements NativeCw, Finalizable {
   final int _hop;
   bool _disposed = false;
   int _capacity = 0;
+  Float64List _input = Float64List(0);
 
   _Cw(this._state, this._window, this._hop) {
     _finalizer.attach(this, _state, detach: this);
@@ -92,6 +93,13 @@ final class _Cw implements NativeCw, Finalizable {
     RangeError.checkValueInInterval(windows, 1, NativeCw.maxWindows, 'windows');
     final count = _window + (windows - 1) * _hop;
     RangeError.checkValidRange(start, start + count, samples.length);
+    if (count > _input.length) _input = Float64List(count);
+    final staged = _input;
+    for (int i = 0; i < count; i++) {
+      staged[i] = samples[start + i];
+    }
+    // A user-supplied List getter can dispose the workspace while copying.
+    if (_disposed) throw StateError('Native CW DSP is disposed');
     final input = _prepare(_state, windows);
     if (input == nullptr) throw StateError('Unable to resize native CW DSP');
     if (count > _capacity) {
@@ -105,9 +113,7 @@ final class _Cw implements NativeCw, Finalizable {
       );
     }
     final view = input.asTypedList(count);
-    for (int i = 0; i < count; i++) {
-      view[i] = samples[start + i];
-    }
+    view.setRange(0, count, staged);
     final status = _process(_state, windows);
     if (status != 0) {
       throw StateError('Native CW DSP failed (status $status)');
@@ -116,7 +122,7 @@ final class _Cw implements NativeCw, Finalizable {
     if (metrics == nullptr) {
       throw StateError('Native CW DSP returned no metrics');
     }
-    return metrics.asTypedList(windows * 3);
+    return Float64List.fromList(metrics.asTypedList(windows * 3));
   }
 
   @override
@@ -125,5 +131,6 @@ final class _Cw implements NativeCw, Finalizable {
     _disposed = true;
     _finalizer.detach(this);
     _destroy(_state);
+    _input = Float64List(0);
   }
 }

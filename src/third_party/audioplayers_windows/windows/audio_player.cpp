@@ -44,15 +44,37 @@ AudioPlayer::AudioPlayer(
   m_mediaEngineWrapper->Initialize();
 }
 
-AudioPlayer::~AudioPlayer() {}
+AudioPlayer::~AudioPlayer() {
+  try {
+    Dispose();
+  } catch (...) {
+    // Destruction must not throw across Flutter's plugin teardown.
+  }
+}
+
+void AudioPlayer::SetSourceUrlAsync(std::string url) {
+  if (_sourceThread.joinable()) _sourceThread.join();
+  _sourceThread = std::thread(&AudioPlayer::SetSourceUrl, this, std::move(url));
+}
+
+void AudioPlayer::SetSourceBytesAsync(std::vector<uint8_t> bytes) {
+  if (_sourceThread.joinable()) _sourceThread.join();
+  _sourceThread = std::thread(&AudioPlayer::SetSourceBytes, this, std::move(bytes));
+}
 
 // This method should be called asynchronously, to avoid freezing UI
 void AudioPlayer::SetSourceUrl(std::string url) {
-  if (_url != url) {
+  bool changed;
+  {
+    std::lock_guard<std::mutex> lock(_urlMutex);
+    changed = _url != url;
     _url = url;
+  }
+  if (changed) {
     _isInitialized = false;
 
     try {
+      auto apartment = wil::CoInitializeEx(COINIT_MULTITHREADED);
       // Create a source resolver to create an IMFMediaSource for the content
       // URL. This will create an instance of an inbuilt OS media source for
       // playback. An application can skip this step and instantiate a custom
@@ -91,10 +113,15 @@ void AudioPlayer::SetSourceUrl(std::string url) {
 
 void AudioPlayer::SetSourceBytes(std::vector<uint8_t> bytes) {
   _isInitialized = false;
-  _url.clear();
+  {
+    std::lock_guard<std::mutex> lock(_urlMutex);
+    _url.clear();
+  }
   size_t size = bytes.size();
 
   try {
+    auto apartment = wil::CoInitializeEx(COINIT_MULTITHREADED);
+    THROW_HR_IF(E_INVALIDARG, size > (std::numeric_limits<UINT>::max)());
     winrt::com_ptr<IMFSourceResolver> sourceResolver;
     THROW_IF_FAILED(MFCreateSourceResolver(sourceResolver.put()));
     constexpr uint32_t sourceResolutionFlags =
@@ -105,14 +132,15 @@ void AudioPlayer::SetSourceBytes(std::vector<uint8_t> bytes) {
 
     winrt::com_ptr<IMFMediaSource> mediaSource;
 
-    IStream* pstm =
-        SHCreateMemStream(bytes.data(), static_cast<unsigned int>(size));
-    IMFByteStream* stream = NULL;
-    MFCreateMFByteStreamOnStream(pstm, &stream);
+    winrt::com_ptr<IStream> pstm;
+    pstm.attach(SHCreateMemStream(bytes.data(), static_cast<UINT>(size)));
+    THROW_HR_IF(E_OUTOFMEMORY, !pstm);
+    winrt::com_ptr<IMFByteStream> stream;
+    THROW_IF_FAILED(MFCreateMFByteStreamOnStream(pstm.get(), stream.put()));
 
-    sourceResolver->CreateObjectFromByteStream(
-        stream, nullptr, sourceResolutionFlags, nullptr, &objectType,
-        reinterpret_cast<IUnknown**>(mediaSource.put_void()));
+    THROW_IF_FAILED(sourceResolver->CreateObjectFromByteStream(
+        stream.get(), nullptr, sourceResolutionFlags, nullptr, &objectType,
+        reinterpret_cast<IUnknown**>(mediaSource.put_void())));
     m_mediaEngineWrapper->SetMediaSource(mediaSource.get());
   } catch (...) {
     // Forward errors to event stream, as this is called asynchronously
@@ -232,12 +260,18 @@ void AudioPlayer::ReleaseMediaSource() {
     m_mediaEngineWrapper->Pause();
   }
   m_mediaEngineWrapper->ReleaseMediaSource();
-  _url.clear();
+  {
+    std::lock_guard<std::mutex> lock(_urlMutex);
+    _url.clear();
+  }
   _isInitialized = false;
 }
 
 void AudioPlayer::Dispose() {
-  ReleaseMediaSource();
+  if (_disposed) return;
+  if (_sourceThread.joinable()) _sourceThread.join();
+  m_mediaEngineWrapper->DetachCallbacks();
+  _disposed = true;
   m_mediaEngineWrapper->Shutdown();
   _methodChannel = nullptr;
   _eventHandler = nullptr;

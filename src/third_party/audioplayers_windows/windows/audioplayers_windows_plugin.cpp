@@ -28,12 +28,12 @@ using namespace flutter;
 template <typename T>
 T GetArgument(const std::string arg, const EncodableValue* args, T fallback) {
   T result{fallback};
-  const auto* arguments = std::get_if<EncodableMap>(args);
+  const auto* arguments = args ? std::get_if<EncodableMap>(args) : nullptr;
   if (arguments) {
     auto result_it = arguments->find(EncodableValue(arg));
     if (result_it != arguments->end()) {
-      if (!result_it->second.IsNull())
-        result = std::get<T>(result_it->second);
+      if (const auto* value = std::get_if<T>(&result_it->second))
+        result = *value;
     }
   }
   return result;
@@ -116,11 +116,16 @@ void AudioplayersWindowsPlugin::RegisterWithRegistrar(
 
 AudioplayersWindowsPlugin::AudioplayersWindowsPlugin() {}
 
-AudioplayersWindowsPlugin::~AudioplayersWindowsPlugin() {}
+AudioplayersWindowsPlugin::~AudioplayersWindowsPlugin() {
+  methods->SetMethodCallHandler(nullptr);
+  globalMethods->SetMethodCallHandler(nullptr);
+  audioPlayers.clear();
+}
 
 void AudioplayersWindowsPlugin::HandleGlobalMethodCall(
     const MethodCall<EncodableValue>& method_call,
     std::unique_ptr<MethodResult<EncodableValue>> result) {
+  try {
   auto args = method_call.arguments();
 
   if (method_call.method_name().compare("init") == 0) {
@@ -139,18 +144,21 @@ void AudioplayersWindowsPlugin::HandleGlobalMethodCall(
     if (globalEvents) {
       globalEvents->Error(code, message, nullptr);
     }
-    result->Success();
   } else {
     result->NotImplemented();
     return;
   }
 
   result->Success();
+  } catch (...) {
+    result->Error("WindowsAudioError", "Native audio operation failed.");
+  }
 }
 
 void AudioplayersWindowsPlugin::HandleMethodCall(
     const MethodCall<EncodableValue>& method_call,
     std::unique_ptr<MethodResult<EncodableValue>> result) {
+  try {
   auto args = method_call.arguments();
 
   auto playerId = GetArgument<std::string>("playerId", args, std::string());
@@ -194,7 +202,7 @@ void AudioplayersWindowsPlugin::HandleMethodCall(
       return;
     }
 
-    std::thread(&AudioPlayer::SetSourceUrl, player, url).detach();
+    player->SetSourceUrlAsync(std::move(url));
   } else if (method_call.method_name().compare("setSourceBytes") == 0) {
     auto data = GetArgument<std::vector<uint8_t>>("bytes", args,
                                                   std::vector<uint8_t>{});
@@ -205,7 +213,7 @@ void AudioplayersWindowsPlugin::HandleMethodCall(
       return;
     }
 
-    std::thread(&AudioPlayer::SetSourceBytes, player, data).detach();
+    player->SetSourceBytesAsync(std::move(data));
   } else if (method_call.method_name().compare("getDuration") == 0) {
     auto duration = player->GetDuration();
     result->Success(isnan(duration)
@@ -264,9 +272,13 @@ void AudioplayersWindowsPlugin::HandleMethodCall(
     return;
   }
   result->Success();
+  } catch (...) {
+    result->Error("WindowsAudioError", "Native audio operation failed.");
+  }
 }
 
 void AudioplayersWindowsPlugin::CreatePlayer(std::string playerId) {
+  if (GetPlayer(playerId)) return;
   auto eventChannel = std::make_unique<EventChannel<EncodableValue>>(
       binaryMessenger, "xyz.luan/audioplayers/events/" + playerId,
       &StandardMethodCodec::GetInstance());

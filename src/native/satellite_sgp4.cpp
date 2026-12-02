@@ -206,6 +206,7 @@ void dpper(const Satellite& s, double& ep, double& inclp, double& nodep,
 }
 
 int step(Satellite& s, double tsince, double* out) {
+  if (!std::isfinite(tsince)) return 99;
   constexpr double temp4 = 1.5e-12, x2o3 = 2.0 / 3.0;
   const double vkmpersec = s.radiusearthkm * s.xke / 60.0;
   s.t = tsince;

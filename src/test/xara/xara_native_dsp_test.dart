@@ -1,5 +1,6 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:math' as math;
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -21,7 +22,42 @@ Matcher _samplesCloseTo(Iterable<double> expected) =>
       'samples within 4e-15',
     );
 
+class _ReentrantSamples extends ListBase<double> {
+  final List<double> values;
+  void Function()? onRead;
+  _ReentrantSamples(this.values, this.onRead);
+  @override
+  int get length => values.length;
+  @override
+  set length(int value) => throw UnsupportedError('read only');
+  @override
+  double operator [](int index) {
+    final callback = onRead;
+    onRead = null;
+    callback?.call();
+    return values[index];
+  }
+
+  @override
+  void operator []=(int index, double value) =>
+      throw UnsupportedError('read only');
+}
+
 void main() {
+  test('resampler stages custom lists before reentrant storage growth', () {
+    final table = Float64List.fromList([0.5, 0.5, 0.5, 0.5]);
+    final plan = createNativeResampler(table, 1, 1)!;
+    final reference = createNativeResampler(table, 1, 1)!;
+    final values = [1.0, 2.0, 3.0, 4.0];
+    final samples = _ReentrantSamples(values, () {
+      plan.process(List<double>.filled(1024, 7), 0, 0, 1, 0);
+    });
+    final actual = plan.process(samples, 0, 0, 1, 0);
+    final expected = reference.process(values, 0, 0, 1, 0);
+    expect(actual.$1, expected.$1);
+    expect((actual.$2, actual.$3), (expected.$2, expected.$3));
+  }, skip: !nativeDspEnabled);
+
   test('native plans reject unsafe table dimensions and indices', () {
     expect(
       () => createNativeFft(Float64List(3), Float64List(2), Int32List(4)),
@@ -213,7 +249,7 @@ void main() {
           Float32List? previous;
           for (int j = 0; j < 50; j++) {
             if (j == 23) previous = null;
-            final scale = [0.0, 1.0, 1e-35, 1e30, 1e-300][j % 5];
+            final scale = [0.0, 1.0, 1e-35, 1e30, 1e-300, 1e300][j % 6];
             final re = Float64List.fromList(
               List.generate(width ~/ 2, (_) => rng.gauss() * scale),
             );
@@ -222,6 +258,14 @@ void main() {
             );
             if (j == 31) re[0] = double.infinity;
             if (j == 32) im[1] = double.nan;
+            if (j == 33) {
+              final maximum = Float32List.fromList([3.4028234663852886e38])[0];
+              final midpoint = maximum + math.pow(2.0, 103);
+              re[0] = maximum;
+              re[1] = maximum + math.pow(2.0, 102);
+              re[2] = midpoint;
+              re[3] = -midpoint;
+            }
             final want = Float32List(width);
             final diff = Float32List(width);
             for (int k = 0; k < width ~/ 2; k++) {

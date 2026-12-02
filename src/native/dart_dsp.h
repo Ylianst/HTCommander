@@ -51,6 +51,7 @@ HT_DART_EXPORT void ht_dart_correlate(
     double energy, int32_t start, int32_t count, double* out);
 // Normalize an unnormalized inverse FFT correlation block. n <= 2048,
 // count <= n-length+1; the sample window contains count+length-1 samples.
+// count=0 is a no-op and does not access the supplied buffers.
 HT_DART_EXPORT void ht_dart_corr_normalize(
     const double* samples, int32_t length, double energy,
     const double* correlation, int32_t n, int32_t count, double* out);

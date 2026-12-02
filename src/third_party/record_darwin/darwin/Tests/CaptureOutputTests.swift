@@ -5,6 +5,15 @@ import XCTest
 
 // Writes a tone through each file output, then reads the file back.
 final class CaptureOutputTests: XCTestCase {
+  func testInvalidPcmFormatsThrowInsteadOfTrapping() {
+    for rate in [Double.nan, Double.infinity, -1, 0] {
+      XCTAssertThrowsError(try AVAudioFormat.pcm(.pcmFormatInt16, sampleRate: rate, channels: 1, interleaved: true))
+    }
+    for channels in [-1, 0, Int(UInt32.max) + 1] {
+      XCTAssertThrowsError(try AVAudioFormat.pcm(.pcmFormatInt16, sampleRate: 48000, channels: channels, interleaved: true))
+    }
+  }
+
   private let rate = 48000.0
   private var paths: [String] = []
 

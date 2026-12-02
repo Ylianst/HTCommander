@@ -74,8 +74,13 @@ enum CoreAudioDevices {
 
     var rates = Set<Int>()
     for range in ranges {
-      rates.insert(Int(range.mMinimum))
-      if range.mMinimum != range.mMaximum { rates.insert(Int(range.mMaximum)) }
+      if range.mMinimum.isFinite, range.mMinimum > 0, range.mMinimum < Double(Int.max) {
+        rates.insert(Int(range.mMinimum))
+      }
+      if range.mMinimum != range.mMaximum, range.mMaximum.isFinite,
+         range.mMaximum > 0, range.mMaximum < Double(Int.max) {
+        rates.insert(Int(range.mMaximum))
+      }
     }
     return rates.sorted()
   }
@@ -87,7 +92,10 @@ enum CoreAudioDevices {
 
   // The most frames the device can give in one render. Nil if CoreAudio fails.
   static func maxBufferFrames(of deviceId: AudioDeviceID) -> UInt32? {
-    property(kAudioDevicePropertyBufferFrameSizeRange, of: deviceId, initial: AudioValueRange()).map { UInt32($0.mMaximum) }
+    property(kAudioDevicePropertyBufferFrameSizeRange, of: deviceId, initial: AudioValueRange()).flatMap {
+      guard $0.mMaximum.isFinite, $0.mMaximum > 0, $0.mMaximum <= Double(UInt32.max) else { return nil }
+      return UInt32($0.mMaximum)
+    }
   }
 
   // The channels the device captures. 0 if it has none, or if CoreAudio fails.
@@ -169,7 +177,8 @@ enum CoreAudioDevices {
     var size: UInt32 = 0
     guard AudioObjectGetPropertyDataSize(objectId, &addr, 0, nil, &size) == noErr, size > 0 else { return [] }
 
-    let count = Int(size) / MemoryLayout<T>.size
+    guard Int(size) % MemoryLayout<T>.stride == 0 else { return [] }
+    let count = Int(size) / MemoryLayout<T>.stride
     guard count > 0 else { return [] }
 
     var values = [T](repeating: initial, count: count)

@@ -93,6 +93,24 @@ void main() {
   });
 
   group('native numerical parity', () {
+    test('non-finite resonant times return row errors and preserve reuse', () {
+      final elements = elementsFor(satelliteCases[2]);
+      final native = NativeSatellite.create(satelliteCoefficients(elements))!;
+      try {
+        final rows = native.propagate(Float64List.fromList([
+          double.infinity,
+          double.negativeInfinity,
+          double.nan,
+          0,
+        ]));
+        expect([rows[0], rows[7], rows[14]], [99, 99, 99]);
+        expect(rows[21], 0);
+        expect(rows.sublist(22).every((v) => v.isFinite), isTrue);
+      } finally {
+        native.dispose();
+      }
+    });
+
     test('incompatible coefficient ABI is an explicit creation error', () {
       expect(() => NativeSatellite.create(Float64List(0)), throwsStateError);
     });

@@ -34,14 +34,14 @@ import MediaPlayer
     }
 
     public static func parse(args: [String: Any]) throws -> AudioContext? {
-      guard let categoryString = args["category"] as! String? else {
+      guard let categoryString = args["category"] as? String else {
         throw AudioPlayerError.error("Null value received for category")
       }
       guard let category = try parseCategory(category: categoryString) else {
         return nil
       }
 
-      guard let optionStrings = args["options"] as! [String]? else {
+      guard let optionStrings = args["options"] as? [String] else {
         throw AudioPlayerError.error("Null value received for options")
       }
       let options = try optionStrings.compactMap {

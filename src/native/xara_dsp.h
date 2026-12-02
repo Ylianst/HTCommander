@@ -60,6 +60,7 @@ HT_XARA_EXPORT void ht_xara_append_row(
 
 // Bounded leaf kernel: n <= 128. Rounds FFT output to float32 before taking
 // differential products, matching the reference STFT's storage precision.
+// Finite float32 overflow rounds to signed infinity without an unchecked cast.
 HT_XARA_EXPORT void ht_xara_append_spectrum(
     float* diff, int32_t capacity, int32_t index,
     const double* re, const double* im, const float* previous,

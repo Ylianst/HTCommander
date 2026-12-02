@@ -13,6 +13,13 @@ import AudioToolbox
 /// Handler for Bluetooth Classic operations on macOS
 /// Uses IOBluetooth framework for RFCOMM (Serial Port Profile) connections
 class BluetoothClassicHandler: NSObject, FlutterPlugin, IOBluetoothRFCOMMChannelDelegate {
+    deinit {
+        for worker in audioConnections.values { worker.shutdown() }
+        for connection in connections.values {
+            connection.channel.setDelegate(nil)
+            connection.channel.close()
+        }
+    }
     
     private var methodChannel: FlutterMethodChannel?
     private var dataChannel: FlutterEventChannel?
@@ -1441,13 +1448,11 @@ class SpeechToTextHandler: NSObject, FlutterPlugin, FlutterStreamHandler {
         recognizer = SFSpeechRecognizer(locale: locale) ?? SFSpeechRecognizer()
 
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
-            guard let self = self else {
-                DispatchQueue.main.async { result(false) }
-                return
+            DispatchQueue.main.async {
+                guard let self = self else { result(false); return }
+                self.authorized = (status == .authorized)
+                result(self.authorized && (self.recognizer != nil))
             }
-            self.authorized = (status == .authorized)
-            let available = self.authorized && (self.recognizer != nil)
-            DispatchQueue.main.async { result(available) }
         }
     }
 
@@ -1466,23 +1471,25 @@ class SpeechToTextHandler: NSObject, FlutterPlugin, FlutterStreamHandler {
         request = req
 
         task = recognizer.recognitionTask(with: req) { [weak self] result, error in
-            guard let self = self else { return }
-            if let result = result {
-                let text = result.bestTranscription.formattedString
-                self.emitResult(text: text, isFinal: result.isFinal)
-                if result.isFinal { self.finishTask() }
-            }
-            if let error = error {
-                self.emitError(error.localizedDescription)
-                self.finishTask()
+            DispatchQueue.main.async {
+                guard let self = self, self.request === req else { return }
+                if let result = result {
+                    let text = result.bestTranscription.formattedString
+                    self.emitResult(text: text, isFinal: result.isFinal)
+                    if result.isFinal { self.finishTask() }
+                }
+                if let error = error {
+                    self.emitError(error.localizedDescription)
+                    self.finishTask()
+                }
             }
         }
     }
 
     private func appendAudio(_ data: Data, sampleRate: Int) {
-        guard let request = request else { return }
+        guard let request = request, sampleRate > 0, sampleRate <= 384000 else { return }
         let sampleCount = data.count / 2
-        if sampleCount == 0 { return }
+        guard sampleCount > 0, sampleCount <= Int(UInt32.max), data.count % 2 == 0 else { return }
 
         guard let format = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32,
@@ -1496,9 +1503,9 @@ class SpeechToTextHandler: NSObject, FlutterPlugin, FlutterStreamHandler {
         buffer.frameLength = AVAudioFrameCount(sampleCount)
         if let channel = buffer.floatChannelData?[0] {
             data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-                let samples = raw.bindMemory(to: Int16.self)
                 for i in 0..<sampleCount {
-                    channel[i] = Float(Int16(littleEndian: samples[i])) / 32768.0
+                    let value = UInt16(raw[i * 2]) | (UInt16(raw[i * 2 + 1]) << 8)
+                    channel[i] = Float(Int16(bitPattern: value)) / 32768.0
                 }
             }
         }
@@ -1825,10 +1832,6 @@ class TextToSpeechHandler: NSObject, FlutterPlugin {
         let deliver: (Bool) -> Void = { [weak self] success in
             if didReturn { return }
             didReturn = true
-            if let self = self,
-               let index = self.activeSynthesizers.firstIndex(where: { $0 === synthesizer }) {
-                self.activeSynthesizers.remove(at: index)
-            }
             let payload: Any?
             if success, !monoSamples.isEmpty, sourceSampleRate > 0 {
                 let data = monoSamples.withUnsafeBufferPointer { Data(buffer: $0) }
@@ -1839,7 +1842,13 @@ class TextToSpeechHandler: NSObject, FlutterPlugin {
             } else {
                 payload = nil
             }
-            DispatchQueue.main.async { result(payload) }
+            DispatchQueue.main.async {
+                if let self = self,
+                   let index = self.activeSynthesizers.firstIndex(where: { $0 === synthesizer }) {
+                    self.activeSynthesizers.remove(at: index)
+                }
+                result(payload)
+            }
         }
 
         synthesizer.write(utterance) { (buffer: AVAudioBuffer) in
@@ -1905,6 +1914,7 @@ class TextToSpeechHandler: NSObject, FlutterPlugin {
 /// AudioQueue stops its hardware IO and does NOT resume when new buffers are
 /// enqueued, so only the first burst was audible until the app was restarted.
 class PcmPlayerHandler: NSObject, FlutterPlugin, FlutterStreamHandler {
+    deinit { release() }
 
     private var methodChannel: FlutterMethodChannel?
     private var eventChannel: FlutterEventChannel?

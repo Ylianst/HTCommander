@@ -297,7 +297,13 @@ public class AudioplayersDarwinPlugin: NSObject, FlutterPlugin {
             message: "Error calling setReleaseMode, releaseMode cannot be null", details: nil))
         return
       }
-      player.releaseMode = ReleaseMode(rawValue: String(releaseModeStr.split(separator: ".")[1]))!
+      let parts = releaseModeStr.split(separator: ".", omittingEmptySubsequences: false)
+      guard parts.count == 2, parts[0] == "ReleaseMode",
+            let mode = ReleaseMode(rawValue: String(parts[1])) else {
+        result(FlutterError(code: "DarwinAudioError", message: "Invalid releaseMode.", details: nil))
+        return
+      }
+      player.releaseMode = mode
     } else if method == "setPlayerMode" {
       // no-op for darwin; only one player mode
     } else if method == "setAudioContext" {

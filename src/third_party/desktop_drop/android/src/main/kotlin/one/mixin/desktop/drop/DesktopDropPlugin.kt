@@ -41,7 +41,7 @@ class DesktopDropPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
             }
             DragEvent.ACTION_DROP -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    handleDrop(event, channel, activity!!)
+                    activity?.let { handleDrop(event, channel, it) }
                 }
             }
         }
@@ -53,12 +53,16 @@ class DesktopDropPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         val permission = activity.requestDragAndDropPermissions(event) ?: return
 
         val result = mutableListOf<String>()
-        for (i in 0 until event.clipData.itemCount) {
-            event.clipData.getItemAt(i)?.uri?.let {
-                result.add(it.toString())
+        try {
+            val clipData = event.clipData ?: return
+            for (i in 0 until clipData.itemCount) {
+                clipData.getItemAt(i)?.uri?.let {
+                    result.add(it.toString())
+                }
             }
+        } finally {
+            permission.release()
         }
-        permission.release()
 
         channel.invokeMethod("performOperation", result)
     }
@@ -74,6 +78,8 @@ class DesktopDropPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
 
     override fun onDetachedFromEngine(@NonNull binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
+        channel = null
+        onDetachedFromActivity()
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
@@ -88,13 +94,16 @@ class DesktopDropPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     }
 
     override fun onDetachedFromActivityForConfigChanges() {
+        onDetachedFromActivity()
     }
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+        onAttachedToActivity(binding)
     }
 
     override fun onDetachedFromActivity() {
         dragView?.setOnDragListener(null)
+        dragView = null
         activity = null
     }
 }

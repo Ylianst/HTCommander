@@ -313,6 +313,7 @@ void ht_dart_corr_normalize(
   if (!samples || !correlation || !out || n < 1 || n > 2048 ||
       length < 1 || length > n || count < 0 || count > n - length + 1)
     return invalid(__func__);
+  if (count == 0) return;
   double rx_energy = 0;
   for (int i = 0; i < length; ++i) rx_energy += samples[i] * samples[i];
   for (int p = 0; p < count; ++p) {

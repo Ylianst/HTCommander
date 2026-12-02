@@ -67,7 +67,7 @@ final class CarBridge: NSObject {
 
         var subtitle: String {
             if !name.isEmpty { return frequency }
-            if channelId >= 0 { return "Channel \(channelId + 1)" }
+            if channelId >= 0 { return "Channel \(UInt64(channelId) + 1)" }
             return ""
         }
     }

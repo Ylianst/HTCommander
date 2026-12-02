@@ -178,6 +178,11 @@ PCM input reuses a conversion buffer for normal packets, avoiding about
 14.6 MiB/minute of temporary sample storage during continuous 32 kHz reception.
 Retained conversion capacity is capped at 4096 samples (32 KiB); larger inputs
 use temporary storage rather than permanently growing the pool.
+Native demodulation copies its PCM result into reusable Dart-owned storage.
+The returned samples may be overwritten by the next PCM call, but retaining
+them across native buffer growth or disposal cannot access freed memory.
+Scanline configuration lists are staged before accessing native storage, so a
+custom getter cannot dispose an in-use buffer.
 
 Completed images transfer their exactly-sized pixel buffer to the completion
 event before a fresh decoder is created. They remain independent of later

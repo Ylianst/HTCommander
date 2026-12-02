@@ -33,6 +33,12 @@ No AVX CPU requirement or fast-math reassociation is introduced. FFT plans and
 scratch storage are reused, STFT history is stored once in a bounded native
 ring, and correlation positions are batched rather than making an FFI call
 for every candidate. Native allocations are finalized with their owning plans.
+Resampler list inputs are staged before native buffer access, so reentrant
+getters cannot invalidate an in-use native view. Spectrum float32 conversion
+explicitly preserves nearest rounding at the overflow boundary, signed infinity
+and NaN without out-of-range C++ casts. Zero-result DART correlation calls do not
+read their input buffers. Focused guard-page and conversion regressions are in
+[native_dsp_crash_hardening_test.cpp](../../src/test/native_dsp_crash_hardening_test.cpp).
 
 ### Measurements and validation
 

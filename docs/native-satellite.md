@@ -54,6 +54,8 @@ to each engine/worker. Explicit disposal and a native finalizer release
 storage. Calls are non-leaf, allowing normal VM coordination.
 Pass-grid batches reject overflowing timestamp arithmetic and out-of-range
 double-to-integer rounding before changing propagation state or writing rows.
+Non-finite propagation times return per-row status 99 before entering the
+resonance integrator, preventing infinite-time inputs from hanging native code.
 Compile with strict double arithmetic, no fast-math and no FP contraction;
 the helper sets `/fp:strict` or `-ffp-contract=off -fno-fast-math`.
 SIMD/float32 reassociation is intentionally not used for this sensitive kernel.

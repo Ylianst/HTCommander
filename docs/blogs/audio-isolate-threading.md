@@ -173,6 +173,10 @@ teardown and channel unregistration. Link it with the runner's Bluetooth, native
 PCM output, playback and codec objects, the Flutter wrapper/import libraries, and
 `windowsapp.lib`, `winmm.lib`, `user32.lib`, `avrt.lib`; put
 `windows\flutter\ephemeral` on `PATH` for `flutter_windows.dll`.
+The [TTS plugin test](../../src/windows/runner/tests/tts_plugin_test.cpp)
+uses the same fake-messenger approach to exercise null arguments, numeric
+boundaries and teardown-safe synthesis replies without opening an audio device.
+Its synthesis workers are owned by the plugin and joined before destruction.
 
 ---
 

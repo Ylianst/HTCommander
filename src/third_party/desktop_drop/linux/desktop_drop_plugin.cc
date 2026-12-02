@@ -23,10 +23,13 @@ void on_drag_data_received(GtkWidget *widget, GdkDragContext *drag_context,
                            guint time, gpointer user_data) {
   auto *channel = static_cast<FlMethodChannel *>(user_data);
   auto *data = gtk_selection_data_get_data(sdata);
+  const gint length = gtk_selection_data_get_length(sdata);
+  if (!data || length <= 0) return;
+  g_autofree gchar *text = g_strndup(reinterpret_cast<const gchar*>(data), length);
   double point[] = {double(x), double(y)};
-  auto args = fl_value_new_list();
-  fl_value_append(args, fl_value_new_string((gchar *) data));
-  fl_value_append(args, fl_value_new_float_list(point, 2));
+  g_autoptr(FlValue) args = fl_value_new_list();
+  fl_value_append_take(args, fl_value_new_string(text));
+  fl_value_append_take(args, fl_value_new_float_list(point, 2));
   fl_method_channel_invoke_method(channel, "performOperation_linux", args,
                                   nullptr, nullptr, nullptr);
 }

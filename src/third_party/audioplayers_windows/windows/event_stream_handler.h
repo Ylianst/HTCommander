@@ -43,7 +43,7 @@ class EventStreamHandler : public StreamHandler<T> {
   std::unique_ptr<StreamHandlerError<T>> OnCancelInternal(
       const T* arguments) override {
     std::unique_lock<std::mutex> _ul(m_mtx);
-    m_sink.release();
+    m_sink.reset();
     return nullptr;
   }
 

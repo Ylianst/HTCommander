@@ -14,7 +14,7 @@ abstract class NativeSstvDemodulator {
   double get frequencyOffset;
   bool process(Float64List samples, int channelSelect);
 
-  /// Output is a borrowed native view, valid until the next call or disposal.
+  /// Output is Dart-owned reusable storage, overwritten by subsequent PCM calls.
   (Float64List, bool) processPcm16(Uint8List pcm, int offset, int length);
   void dispose();
 }

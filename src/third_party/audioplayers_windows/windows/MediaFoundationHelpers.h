@@ -6,7 +6,9 @@ class MFPlatformRef {
  public:
   MFPlatformRef() {}
 
-  virtual ~MFPlatformRef() { Shutdown(); }
+  virtual ~MFPlatformRef() {
+    if (m_started) MFShutdown();
+  }
 
   void Startup() {
     if (!m_started) {
@@ -120,11 +122,17 @@ inline void RunSyncInMTA(std::function<void()> callback) {
   } else {
     wil::unique_event complete;
     complete.create();
+    std::exception_ptr error;
     MFPutWorkItem([&]() {
-      callback();
+      try {
+        callback();
+      } catch (...) {
+        error = std::current_exception();
+      }
       complete.SetEvent();
     });
     complete.wait();
+    if (error) std::rethrow_exception(error);
   }
 }
 

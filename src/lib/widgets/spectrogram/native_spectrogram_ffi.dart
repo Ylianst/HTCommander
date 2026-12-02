@@ -235,6 +235,9 @@ final class _Spectrogram implements NativeSpectrogram, Finalizable {
     bool roll,
     int count,
   ) {
+    final red = colormap.r;
+    final green = colormap.g;
+    final blue = colormap.b;
     final w = width;
     RangeError.checkValueInInterval(count, 0, w, 'count');
     RangeError.checkValidRange(0, w * height * 4, rgba.length);
@@ -243,9 +246,9 @@ final class _Spectrogram implements NativeSpectrogram, Finalizable {
     _ensure(bytes + 768);
     final colors = _storage + bytes;
     final tables = colors.asTypedList(768);
-    tables.setAll(0, colormap.r);
-    tables.setAll(256, colormap.g);
-    tables.setAll(512, colormap.b);
+    tables.setAll(0, red);
+    tables.setAll(256, green);
+    tables.setAll(512, blue);
     final pixels = _storage.asTypedList(bytes);
     _check(
       _render(

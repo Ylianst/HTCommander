@@ -1,12 +1,14 @@
 import Flutter
 import UIKit
 import XCTest
+@testable import Runner
 
 class RunnerTests: XCTestCase {
 
-  func testExample() {
-    // If you add code to the Runner application, consider adding tests here.
-    // See https://developer.apple.com/documentation/xctest for more information about using XCTest.
+  func testVfoSubtitleDoesNotOverflowChannelId() {
+    let vfo = CarBridge.CarVfo(channelId: Int.max, name: "", frequency: "")
+    XCTAssertEqual(vfo.subtitle, "Channel \(UInt64(Int.max) + 1)")
+    XCTAssertEqual(CarBridge.CarVfo(channelId: 0, name: "", frequency: "").subtitle, "Channel 1")
   }
 
 }

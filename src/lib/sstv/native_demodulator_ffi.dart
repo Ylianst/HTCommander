@@ -131,7 +131,12 @@ NativeSstvDemodulator create(
     if (state == nullptr) {
       throw StateError('Unable to allocate native SSTV demodulator');
     }
-    return _Demodulator(state);
+    try {
+      return _Demodulator(state);
+    } catch (_) {
+      _destroy(state);
+      rethrow;
+    }
   } finally {
     calloc.free(coefficients);
   }
@@ -150,6 +155,7 @@ final class _Demodulator implements NativeSstvDemodulator, Finalizable {
   final Object _samplesToken = Object();
   final Object _pcmToken = Object();
   Pointer<Double> _samples = nullptr;
+  Float64List _output = Float64List(0);
   Pointer<Uint8> _pcm = nullptr;
   int _pcmCapacity = 0;
   int _capacity = 0;
@@ -228,7 +234,11 @@ final class _Demodulator implements NativeSstvDemodulator, Finalizable {
         .asTypedList(bytes)
         .setAll(0, Uint8List.sublistView(pcm, offset, offset + bytes));
     _processPcm16(_state, _pcm, bytes, _samples, _sync);
-    return (_samples.asTypedList(count), _readSync());
+    final detected = _readSync();
+    if (count > _output.length) _output = Float64List(count);
+    final output = Float64List.sublistView(_output, 0, count);
+    output.setAll(0, _samples.asTypedList(count));
+    return (output, detected);
   }
 
   bool _readSync() {
@@ -258,5 +268,6 @@ final class _Demodulator implements NativeSstvDemodulator, Finalizable {
       _bufferFinalizer.detach(_pcmToken);
       calloc.free(_pcm);
     }
+    _output = Float64List(0);
   }
 }

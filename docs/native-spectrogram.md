@@ -24,6 +24,9 @@ and incremental readback is `newColumnCount * height * 4` bytes instead of a
 full frame. The output-only staging buffer can safely reuse PCM upload storage.
 Full renders still transfer one complete frame, and Flutter image creation and
 GPU upload are unchanged.
+Custom colormap getters are resolved before accessing native staging storage,
+and the workspace lifetime is checked afterward. Reentrant disposal therefore
+throws a managed error rather than writing into a freed render buffer.
 
 ## Validation and measurement
 

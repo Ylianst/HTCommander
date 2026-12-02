@@ -618,6 +618,25 @@ void BluetoothClassicPlugin::Impl::HandleMethodCall(
     return it != args->end() ? &it->second : nullptr;
   };
 
+  const bool needs_address =
+      method == "connect" || method == "disconnect" || method == "send" ||
+      method == "connectAudio" || method == "disconnectAudio" ||
+      method == "sendAudio" || method == "blePair" || method == "bleUnpair";
+  if (needs_address) {
+    const auto* address = GetArg("address");
+    if (!address || !std::holds_alternative<std::string>(*address)) {
+      result->Error("INVALID_ARGS", "Expected string address");
+      return;
+    }
+    if (method == "send" || method == "sendAudio") {
+      const auto* data = GetArg("data");
+      if (!data || !std::holds_alternative<std::vector<uint8_t>>(*data)) {
+        result->Error("INVALID_ARGS", "Expected byte data");
+        return;
+      }
+    }
+  }
+
   if (method == "isAvailable") {
     DoIsAvailable(std::move(result));
   } else if (method == "getPairedDevices") {

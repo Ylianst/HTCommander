@@ -166,7 +166,7 @@ static FlValue* bt_radio_service_uuids(GVariant* uuids_variant) {
 static gboolean bt_write_all(int fd, const guint8* data, gsize len) {
   gsize off = 0;
   while (off < len) {
-    ssize_t w = write(fd, data + off, len - off);
+    ssize_t w = send(fd, data + off, len - off, MSG_NOSIGNAL);
     if (w <= 0) {
       if (w < 0 && errno == EINTR) continue;
       return FALSE;

@@ -127,6 +127,9 @@ once for all six families, and its DC-removed prefix sums are computed once and
 shared by the matched-filter formats. PCM and prefix capacity survive between
 runs; a new upload invalidates the cached sums, including same-sized uploads.
 Contexts are disposed with the monitor and backed by native finalizers.
+Sync header lists are staged before native chip-buffer access, with a second
+lifetime check after custom list getters, preventing reentrant disposal from
+turning a managed list copy into a native use-after-free.
 Per-call candidate and other temporary buffers are still freed after each
 call, including on failure. Native errors are surfaced rather than silently
 retried in Dart. Recording uploads and demodulation remain non-leaf FFI calls,

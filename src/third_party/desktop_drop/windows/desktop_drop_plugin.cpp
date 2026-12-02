@@ -9,6 +9,9 @@
 #include <memory>
 #include <sstream>
 #include <algorithm>
+#include <limits>
+#include <vector>
+#include "desktop_drop_windows_utils.h"
 
 namespace {
 
@@ -18,63 +21,7 @@ namespace {
     using namespace std::literals::string_literals;
 
     std::string ws2s(const std::wstring &wstr) {
-        if (wstr.empty()) {
-            return {};
-        }
-        size_t pos;
-        size_t begin = 0;
-        std::string ret;
-
-        int size;
-        pos = wstr.find(static_cast<wchar_t>(0), begin);
-        while (pos != std::wstring::npos && begin < wstr.length()) {
-            std::wstring segment = std::wstring(&wstr[begin], pos - begin);
-            size = WideCharToMultiByte(CP_UTF8,
-                                       WC_ERR_INVALID_CHARS,
-                                       &segment[0],
-                                       (int) segment.size(),
-                                       nullptr,
-                                       0,
-                                       nullptr,
-                                       nullptr);
-            std::string converted = std::string(size, 0);
-            WideCharToMultiByte(CP_UTF8,
-                                WC_ERR_INVALID_CHARS,
-                                &segment[0],
-                                (int) segment.size(),
-                                &converted[0],
-                                (int) converted.size(),
-                                nullptr,
-                                nullptr);
-            ret.append(converted);
-            ret.append({0});
-            begin = pos + 1;
-            pos = wstr.find(static_cast<wchar_t>(0), begin);
-        }
-        if (begin <= wstr.length()) {
-            std::wstring segment = std::wstring(&wstr[begin], wstr.length() - begin);
-            size =
-                    WideCharToMultiByte(CP_UTF8,
-                                        WC_ERR_INVALID_CHARS,
-                                        &segment[0],
-                                        (int) segment.size(),
-                                        nullptr,
-                                        0,
-                                        nullptr,
-                                        nullptr);
-            std::string converted = std::string(size, 0);
-            WideCharToMultiByte(CP_UTF8,
-                                WC_ERR_INVALID_CHARS,
-                                &segment[0],
-                                (int) segment.size(),
-                                &converted[0],
-                                (int) converted.size(),
-                                nullptr,
-                                nullptr);
-            ret.append(converted);
-        }
-
-        return ret;
+        return desktop_drop::Utf8(wstr);
     }
 
 
@@ -96,6 +43,14 @@ namespace {
         ULONG AddRef() override;
 
         ULONG Release() override;
+
+        void Revoke() {
+            if (window_handle_) {
+                const HWND window = window_handle_;
+                window_handle_ = nullptr;
+                RevokeDragDrop(window);
+            }
+        }
 
         virtual ~DesktopDropTarget();
 
@@ -126,6 +81,7 @@ namespace {
     }
 
     DesktopDropPlugin::~DesktopDropPlugin() {
+        target_->Revoke();
         target_->Release();
     }
 
@@ -164,11 +120,9 @@ namespace {
             std::move(channel)), window_handle_(window_handle), ref_count_(0), need_revoke_ole_initialize_(false) {
         auto ret = RegisterDragDrop(window_handle_, this);
         if (ret == E_OUTOFMEMORY) {
-            OleInitialize(nullptr);
+            const HRESULT initialized = OleInitialize(nullptr);
+            need_revoke_ole_initialize_ = SUCCEEDED(initialized);
             ret = RegisterDragDrop(window_handle_, this);
-            if (ret == 0) {
-                need_revoke_ole_initialize_ = true;
-            }
         }
 
         if (ret != 0) {
@@ -206,6 +160,7 @@ namespace {
     }
 
     HRESULT DesktopDropTarget::Drop(IDataObject *pDataObj, DWORD grfKeyState, POINTL pt, DWORD *pdwEffect) {
+        if (!pDataObj) return E_POINTER;
 
         flutter::EncodableList list = {};
 
@@ -220,11 +175,11 @@ namespace {
                 // we asked for the data as a HGLOBAL, so access it appropriately
                 PVOID data = GlobalLock(stgmed.hGlobal);
                 if (data != nullptr) {
-                    auto files = DragQueryFile(reinterpret_cast<HDROP>(data), 0xFFFFFFFF, nullptr, 0);
+                    const HDROP drop = reinterpret_cast<HDROP>(stgmed.hGlobal);
+                    auto files = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
                     for (unsigned int i = 0; i < files; ++i) {
-                        TCHAR filename[MAX_PATH];
-                        DragQueryFile(reinterpret_cast<HDROP>(data), i, filename, sizeof(TCHAR) * MAX_PATH);
-                        std::wstring wide(filename);
+                        std::wstring wide = desktop_drop::FilePath(drop, i);
+                        if (wide.empty()) continue;
                         std::string path = ws2s(wide);
                         std::cout << "done: " << path << std::endl;
                         list.push_back(flutter::EncodableValue(path));
@@ -257,7 +212,8 @@ namespace {
                 if (pDataObj->GetData(&text_fmt, &text_med) == S_OK) {
                     PVOID data = GlobalLock(text_med.hGlobal);
                     if (data != nullptr) {
-                        std::wstring wide(reinterpret_cast<wchar_t *>(data));
+                        const auto* text_data = static_cast<const wchar_t*>(data);
+                        std::wstring wide = desktop_drop::ClipboardText(text_data, GlobalSize(text_med.hGlobal));
                         std::string text = ws2s(wide);
                         if (!text.empty()) {
                             list.push_back(flutter::EncodableValue(text));
@@ -278,6 +234,7 @@ namespace {
     }
 
     HRESULT DesktopDropTarget::QueryInterface(const IID &iid, void **ppvObject) {
+        if (!ppvObject) return E_POINTER;
         if (iid == IID_IDropTarget || iid == IID_IUnknown) {
             AddRef();
             *ppvObject = this;
@@ -304,7 +261,7 @@ namespace {
     }
 
     DesktopDropTarget::~DesktopDropTarget() {
-        RevokeDragDrop(window_handle_);
+        Revoke();
         if (need_revoke_ole_initialize_) {
             OleUninitialize();
         }

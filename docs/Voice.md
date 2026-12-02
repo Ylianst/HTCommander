@@ -80,6 +80,10 @@ tab-separated, using nine significant digits. No inference weights are bundled.
 
 Text-to-speech is provided by the platform TTS service, so a typed message can
 be synthesized and transmitted on supported radio-audio platforms.
+Windows synthesis workers and pending replies are retained through completion
+and drained on teardown. Bundled TTS callbacks are lifetime-gated; malformed
+arguments and out-of-range numeric values return errors rather than throwing
+across the native method-channel boundary.
 
 ## Live Window and Stored History
 
