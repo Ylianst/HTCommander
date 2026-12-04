@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "version": "2026.11.30",
-  "sourceDate": 20261130,
+  "version": "2026.12.04",
+  "sourceDate": 20261204,
   "url": "https://github.com/Ylianst/HTCommander/releases/download/winlink-db/winlink_packet.wdb.xz",
   "compressed": true,
-  "sizeBytes": 18388,
-  "md5": "8643da4b9f8693f8582df97f40b13f01",
-  "recordCount": 1926,
-  "gatewayCount": 1751,
-  "recordsMd5": "b1c17dd5bd0379e286e9a5160c350995"
+  "sizeBytes": 18484,
+  "md5": "6aa0c7841b7a3cef31928f092a9f47b4",
+  "recordCount": 1936,
+  "gatewayCount": 1761,
+  "recordsMd5": "7fad2d41f837064d2f9ddbf4a575a974"
 }
