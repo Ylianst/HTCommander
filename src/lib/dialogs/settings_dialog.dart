@@ -3075,7 +3075,10 @@ class _SettingsDialogState extends State<SettingsDialog>
                   ),
                 ),
                 const SizedBox(height: 6),
-                SelectableText(_ttsInstructions, style: DialogStyles.bodyStyle),
+                SelectableText(
+                  _ttsInstructions,
+                  style: DialogStyles.bodyStyle.copyWith(color: Colors.black),
+                ),
               ],
             ),
           ),

@@ -542,58 +542,61 @@ class _ChatWidgetState extends State<ChatWidget> {
                 ],
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Inline image (e.g. a decoded SSTV picture).
-                  if (message.bubbleContent != null) message.bubbleContent!,
-                  if (message.imagePath != null)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: message.message.isEmpty ? 0 : 6,
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(color: Colors.black),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Inline image (e.g. a decoded SSTV picture).
+                    if (message.bubbleContent != null) message.bubbleContent!,
+                    if (message.imagePath != null)
+                      Padding(
+                        padding: EdgeInsets.only(
+                          bottom: message.message.isEmpty ? 0 : 6,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: _buildInlineImage(message.imagePath!),
+                        ),
                       ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: _buildInlineImage(message.imagePath!),
-                      ),
-                    ),
-                  // Text row (hidden for image-only bubbles with no caption).
-                  if (message.message.isNotEmpty ||
-                      message.bubbleSymbol != null ||
-                      _buildAuthIcon(message).isNotEmpty)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        if (prefix != null)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6, bottom: 1),
-                            child: prefix,
-                          ),
-                        // Mapped APRS symbol icon drawn inside the bubble.
-                        if (message.bubbleSymbol != null) ...[
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6, bottom: 1),
-                            child: message.bubbleSymbol,
-                          ),
+                    // Text row (hidden for image-only bubbles with no caption).
+                    if (message.message.isNotEmpty ||
+                        message.bubbleSymbol != null ||
+                        _buildAuthIcon(message).isNotEmpty)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (prefix != null)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6, bottom: 1),
+                              child: prefix,
+                            ),
+                          // Mapped APRS symbol icon drawn inside the bubble.
+                          if (message.bubbleSymbol != null) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6, bottom: 1),
+                              child: message.bubbleSymbol,
+                            ),
+                          ],
+                          if (message.message.trim().isNotEmpty)
+                            Flexible(
+                              child:
+                                  widget.messageBodyBuilder?.call(
+                                    context,
+                                    message,
+                                  ) ??
+                                  _MessageBody(message: message),
+                            ),
+                          // Authentication indicator (lock = verified, broken =
+                          // failed). Surfaces AX25 auth state on the bubble itself,
+                          // complementing the bubble color coding.
+                          ..._buildAuthIcon(message),
                         ],
-                        if (message.message.trim().isNotEmpty)
-                          Flexible(
-                            child:
-                                widget.messageBodyBuilder?.call(
-                                  context,
-                                  message,
-                                ) ??
-                                _MessageBody(message: message),
-                          ),
-                        // Authentication indicator (lock = verified, broken =
-                        // failed). Surfaces AX25 auth state on the bubble itself,
-                        // complementing the bubble color coding.
-                        ..._buildAuthIcon(message),
-                      ],
-                    ),
-                ],
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

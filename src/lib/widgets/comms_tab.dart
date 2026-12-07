@@ -1900,7 +1900,7 @@ class _CommsTabState extends State<CommsTab>
         child: Text(
           AppLocalizations.of(context).aprsDropShare,
           style: const TextStyle(
-            color: Colors.white,
+            color: Colors.black,
             fontWeight: FontWeight.bold,
           ),
         ),

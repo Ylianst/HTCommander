@@ -432,6 +432,122 @@ void main() {
     },
   );
 
+  for (final brightness in Brightness.values) {
+    for (final outgoingTransfer in [false, true]) {
+      testWidgets(
+        'file card contrast in ${brightness.name}, outgoing=$outgoingTransfer',
+        (tester) async {
+          final original = outgoing(Uint8List.fromList([1, 2, 3]));
+          final transfer = FileTransfer(
+            id: 'contrast',
+            link: linkA,
+            source: original.source,
+            outgoing: outgoingTransfer,
+            file: original.file,
+            created: epoch,
+            state: FileTransferState.offering,
+          );
+          for (final state in [
+            FileTransferState.offering,
+            FileTransferState.sending,
+            FileTransferState.canceled,
+            FileTransferState.paused,
+            FileTransferState.failed,
+          ]) {
+            transfer.state = state;
+            transfer.error = state == FileTransferState.failed
+                ? 'Transfer failed'
+                : null;
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: ThemeData(brightness: brightness),
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: Scaffold(
+                  body: ChatWidget(
+                    messages: [
+                      ChatMessage(
+                        id: transfer.id,
+                        route: 'Packet FILE',
+                        senderCallsign: transfer.source,
+                        message: '',
+                        time: epoch,
+                        isSender: outgoingTransfer,
+                        bubbleContent: FileTransferCard(
+                          transfer: transfer,
+                          onAction: (_) {},
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            await tester.pump();
+            final card = find.byType(FileTransferCard);
+            final bubble = tester
+                .widgetList<Container>(
+                  find.ancestor(of: card, matching: find.byType(Container)),
+                )
+                .firstWhere((w) => w.decoration is BoxDecoration);
+            final bubbleColor = (bubble.decoration! as BoxDecoration).color!;
+            for (final indicator in tester.widgetList<LinearProgressIndicator>(
+              find.descendant(
+                of: card,
+                matching: find.byType(LinearProgressIndicator),
+              ),
+            )) {
+              final track = Color.alphaBlend(
+                indicator.backgroundColor!,
+                bubbleColor,
+              );
+              final a = indicator.color!.computeLuminance();
+              final b = track.computeLuminance();
+              expect(
+                (max(a, b) + 0.05) / (min(a, b) + 0.05),
+                greaterThanOrEqualTo(3),
+              );
+            }
+            final labels = find.descendant(
+              of: card,
+              matching: find.byType(RichText),
+            );
+            expect(labels, findsWidgets);
+            for (final element in labels.evaluate()) {
+              final label = element.widget as RichText;
+              var background = bubbleColor;
+              final filledButton = find.ancestor(
+                of: find.byWidget(label),
+                matching: find.byType(FilledButton),
+              );
+              if (filledButton.evaluate().isNotEmpty) {
+                background = tester
+                    .widget<Material>(
+                      find.descendant(
+                        of: filledButton,
+                        matching: find.byType(Material),
+                      ),
+                    )
+                    .color!;
+              }
+              final foreground = Color.alphaBlend(
+                label.text.style!.color!,
+                background,
+              );
+              final a = foreground.computeLuminance();
+              final b = background.computeLuminance();
+              expect(
+                (max(a, b) + 0.05) / (min(a, b) + 0.05),
+                greaterThanOrEqualTo(4.5),
+                reason: '${state.name}: ${label.text.toPlainText()}',
+              );
+            }
+          }
+        },
+      );
+    }
+  }
+
   testWidgets(
     'Comms restores transfer cards, opens the menu dialog and updates one block',
     (tester) async {

@@ -17,6 +17,9 @@ class FileTransferCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n=AppLocalizations.of(context);
     final t=transfer;
+    const actionColor=Color(0xFF003B80);
+    final actionStyle=TextButton.styleFrom(
+      foregroundColor:actionColor,disabledForegroundColor:Colors.black54);
     final status=switch(t.state) {
       FileTransferState.queued=>l10n.fileTransferQueued,
       FileTransferState.offering=>t.outgoing ? l10n.fileTransferOutgoingOffer : l10n.fileTransferIncomingOffer,
@@ -46,19 +49,22 @@ class FileTransferCard extends StatelessWidget {
           if (t.state==FileTransferState.canceled) Text(l10n.fileTransferCancelNote),
           if (progress) ...[
             const SizedBox(height:8),
-            LinearProgressIndicator(value:t.state==FileTransferState.verifying ? null :
+            LinearProgressIndicator(color:actionColor,backgroundColor:Colors.black12,
+              value:t.state==FileTransferState.verifying ? null :
               (t.transferred/t.file.size).clamp(0,1)),
             const SizedBox(height:4),
             Text(l10n.fileTransferProgress(t.transferred,t.file.size)),
           ],
-          if (t.error!=null) Text(t.error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
+          if (t.error!=null) Text(t.error!,style:const TextStyle(color:Color(0xFF8B0000))),
           const SizedBox(height:8),
           Wrap(spacing:8,runSpacing:4,children:[
             if (!t.outgoing && t.state==FileTransferState.offering) ...[
               FilledButton(onPressed:enabled ? ()=>onAction('accept') : null,child:Text(l10n.fileTransferAccept)),
-              TextButton(onPressed:enabled ? ()=>onAction('reject') : null,child:Text(l10n.fileTransferReject)),
+              TextButton(style:actionStyle,
+                onPressed:enabled ? ()=>onAction('reject') : null,child:Text(l10n.fileTransferReject)),
             ] else if (t.canCancel)
-              TextButton(onPressed:enabled ? ()=>onAction('cancel') : null,child:Text(l10n.commonCancel)),
+              TextButton(style:actionStyle,
+                onPressed:enabled ? ()=>onAction('cancel') : null,child:Text(l10n.commonCancel)),
             if (t.canResume)
               FilledButton(onPressed:enabled ? ()=>onAction('resume') : null,child:Text(l10n.fileTransferResume)),
             if (!t.outgoing && t.state==FileTransferState.completed && onSave!=null)

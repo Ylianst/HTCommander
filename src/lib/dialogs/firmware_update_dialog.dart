@@ -576,7 +576,7 @@ class _FirmwareUpdateDialogState extends State<_FirmwareUpdateDialog> {
             ),
             child: Text(
               l10n.fwConfirmWarning,
-              style: const TextStyle(fontSize: 12),
+              style: const TextStyle(fontSize: 12, color: Colors.black),
             ),
           ),
         ]);
