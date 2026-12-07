@@ -49,7 +49,7 @@ void main() {
   }
 
   testWidgets(
-    'leading mentions are highlighted without changing text or links',
+    'multiple mentions are highlighted without changing text or links',
     (tester) async {
       const text = '@[Test station] Hello @[other] https://example.com/path.';
       final spans = await render(tester, text, highlightMentions: true);
@@ -58,15 +58,71 @@ void main() {
       expect(mention.text, '@[Test station]');
       expect(mention.style!.backgroundColor, isNotNull);
       expect(mention.style!.fontWeight, FontWeight.w600);
-      final plain = spans.singleWhere(
-        (span) => span.text!.contains('Hello @[other]'),
-      );
+      final other = spans.singleWhere((span) => span.text == '@[other]');
+      expect(other.style!.backgroundColor, mention.style!.backgroundColor);
+      final plain = spans.singleWhere((span) => span.text == ' Hello ');
       expect(plain.style, isNull);
       final link = spans.singleWhere((span) => span.recognizer != null);
       expect(link.text, 'https://example.com/path');
       (link.recognizer! as TapGestureRecognizer).onTap!();
       await tester.pumpAndSettle();
       expect(launchedUrls, ['https://example.com/path']);
+    },
+  );
+
+  testWidgets(
+    'mentions anywhere retain Unicode, adjacent mentions, and complete clickable URLs',
+    (tester) async {
+      const text =
+          'Hi @[Alice]@[Zo\u00eb], see https://example.com/@[Bob]/notes\n'
+          '@[Alice] and @[www.example.com] and @[\u674e\u56db]';
+      final spans = await render(tester, text, highlightMentions: true);
+      expect(spans.map((span) => span.text).join(), text);
+      final mentions = spans
+          .where((span) => span.style?.backgroundColor != null)
+          .toList();
+      expect(mentions.map((span) => span.text), [
+        '@[Alice]',
+        '@[Zo\u00eb]',
+        '@[Bob]',
+        '@[Alice]',
+        '@[www.example.com]',
+        '@[\u674e\u56db]',
+      ]);
+      final linkMention = mentions.singleWhere((span) => span.text == '@[Bob]');
+      expect(linkMention.style!.decoration, TextDecoration.underline);
+      (linkMention.recognizer! as TapGestureRecognizer).onTap!();
+      await tester.pumpAndSettle();
+      expect(launchedUrls, ['https://example.com/@%5BBob%5D/notes']);
+      expect(
+        mentions
+            .where((span) => span.text != '@[Bob]')
+            .every((span) => span.recognizer == null),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'channel chips coexist with mentions but do not replace mention text',
+    (tester) async {
+      const token = 'HTC:1:Calling:146.52:0:::G1*4A';
+      for (final (text, chips) in [
+        ('@[Alice] $token and @[Bob]', 1),
+        ('Hi @[$token] and @[Bob]', 0),
+      ]) {
+        final spans = await render(tester, text, highlightMentions: true);
+        final message = tester
+            .widget<ChatWidget>(find.byType(ChatWidget))
+            .messages
+            .single;
+        expect(message.message, text);
+        expect(message.bodySpans!.whereType<WidgetSpan>(), hasLength(chips));
+        expect(
+          spans.where((span) => span.style?.backgroundColor != null),
+          hasLength(2),
+        );
+      }
     },
   );
 
@@ -80,17 +136,14 @@ void main() {
     expect(body.style!.fontWeight, FontWeight.w600);
   });
 
-  testWidgets('disabled, malformed, and non-leading mentions stay plain', (
-    tester,
-  ) async {
-    final disabled = await render(tester, '@[Friend] Hello');
+  testWidgets('disabled and malformed mentions stay plain', (tester) async {
+    final disabled = await render(tester, 'Hello @[Friend] and @[Other]');
     expect(disabled.every((span) => span.style == null), isTrue);
     for (final text in [
       '@[] Hello',
       '@[   ] Hello',
       '@[unfinished',
       '@[two\nlines] Hello',
-      'Hello @[Friend]',
     ]) {
       final spans = await render(tester, text, highlightMentions: true);
       expect(spans.map((span) => span.text).join(), text);

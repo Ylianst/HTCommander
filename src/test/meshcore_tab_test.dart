@@ -321,6 +321,7 @@ void main() {
           ('@[Old] Draft body', '@[Alice] Draft body'),
           ('@[Old]  Keep spacing', '@[Alice]  Keep spacing'),
           ('@[Old]Body', '@[Alice] Body'),
+          ('Body @[Old]', '@[Alice] Body @[Old]'),
           ('@[] Literal prefix', '@[Alice] @[] Literal prefix'),
           ('x' * 200, '@[Alice] ${'x' * 200}'),
         ]) {
@@ -487,13 +488,13 @@ void main() {
     );
 
     testWidgets(
-      'sent and received MeshCore reply prefixes are highlighted at width $width',
+      'sent and received MeshCore messages highlight all mentions at width $width',
       (tester) async {
         dispatch('MeshCoreSupport', 1, deviceId: 0);
         dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
         dispatch('MeshCoreOpenConversation', 'group:public');
         await pumpTab(tester, const MeshCoreTab(), width);
-        const text = '@[Test station] Message for that station';
+        const text = 'Hello @[Test station], also @[Other station].';
         for (final outgoing in [false, true]) {
           dispatch(
             'MeshCoreMessage',
@@ -521,8 +522,13 @@ void main() {
         for (final message in messages) {
           expect(message.message, text);
           final spans = message.bodySpans!.whereType<TextSpan>().toList();
-          expect(spans.first.text, '@[Test station]');
-          expect(spans.first.style!.backgroundColor, isNotNull);
+          final mentions = spans.where(
+            (span) => span.style?.backgroundColor != null,
+          );
+          expect(mentions.map((span) => span.text), [
+            '@[Test station]',
+            '@[Other station]',
+          ]);
           expect(spans.map((span) => span.text).join(), text);
           expect(spans.last.style, isNull);
         }

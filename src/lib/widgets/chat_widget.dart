@@ -48,7 +48,7 @@ class ChatMessage {
   final String? imagePath;
   final Widget? bubbleContent;
 
-  /// Highlights a leading MeshCore `@[name]` prefix without changing the text.
+  /// Highlights all MeshCore `@[name]` mentions without changing the text.
   final bool highlightMentions;
 
   ChatMessage({
@@ -94,13 +94,24 @@ class ChatMessage {
   /// for the life of the message rather than being disposed per rebuild.
   List<InlineSpan>? bodySpans;
 
-  static final RegExp _mentionPattern = RegExp(r'^@\[([^\]\r\n]+)\]');
+  static final RegExp _mentionPattern = RegExp(r'@\[([^\]\r\n]+)\]');
+
+  static Iterable<({String name, int start, int end})> mentions(
+    String text,
+  ) sync* {
+    for (final match in _mentionPattern.allMatches(text)) {
+      final name = match.group(1)!;
+      if (name.trim().isNotEmpty) {
+        yield (name: name, start: match.start, end: match.end);
+      }
+    }
+  }
 
   static ({String name, int end})? leadingMention(String text) {
-    final match = _mentionPattern.matchAsPrefix(text);
-    if (match == null) return null;
-    final name = match.group(1)!;
-    return name.trim().isEmpty ? null : (name: name, end: match.end);
+    for (final mention in mentions(text)) {
+      return mention.start == 0 ? (name: mention.name, end: mention.end) : null;
+    }
+    return null;
   }
 }
 
@@ -746,16 +757,65 @@ class _MessageBody extends StatelessWidget {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
+  static List<TextSpan> _textSpans(
+    String text,
+    int start,
+    int end,
+    Iterable<({String name, int start, int end})> mentions, {
+    TextStyle? style,
+    TapGestureRecognizer? recognizer,
+  }) {
+    final spans = <TextSpan>[];
+    var cursor = start;
+    for (final mention in mentions) {
+      if (mention.end <= cursor) continue;
+      if (mention.start >= end) break;
+      if (mention.start > cursor) {
+        spans.add(TextSpan(
+          text: text.substring(cursor, mention.start),
+          style: style,
+          recognizer: recognizer,
+        ));
+        cursor = mention.start;
+      }
+      final mentionEnd = mention.end < end ? mention.end : end;
+      spans.add(TextSpan(
+        text: text.substring(cursor, mentionEnd),
+        style: style?.merge(_mentionStyle) ?? _mentionStyle,
+        recognizer: recognizer,
+      ));
+      cursor = mentionEnd;
+    }
+    if (cursor < end) {
+      spans.add(TextSpan(
+        text: text.substring(cursor, end),
+        style: style,
+        recognizer: recognizer,
+      ));
+    }
+    return spans;
+  }
+
   /// Splits plain [text] into spans, turning any URLs into tappable link spans.
   /// Any recognizers created are appended to [recognizers] so callers can keep
   /// them alive alongside the returned spans.
   static List<InlineSpan> _linkSpans(
     String text,
-    List<TapGestureRecognizer> recognizers,
+    List<TapGestureRecognizer> recognizers, {
+    required bool highlightMentions,
+  }
   ) {
     final spans = <InlineSpan>[];
+    final mentions = highlightMentions
+        ? ChatMessage.mentions(text).toList()
+        : <({String name, int start, int end})>[];
     int cursor = 0;
     for (final m in _urlPattern.allMatches(text)) {
+      if (mentions.any(
+        (mention) => m.start >= mention.start && m.start < mention.end,
+      )) {
+        continue;
+      }
       var url = m.group(0)!;
       var end = m.end;
       // Trim trailing punctuation that isn't part of the URL.
@@ -765,7 +825,7 @@ class _MessageBody extends StatelessWidget {
       }
       if (url.isEmpty) continue;
       if (m.start > cursor) {
-        spans.add(TextSpan(text: text.substring(cursor, m.start)));
+        spans.addAll(_textSpans(text, cursor, m.start, mentions));
       }
       final String href;
       if (url.toLowerCase().startsWith('aprsota.org/')) {
@@ -775,11 +835,18 @@ class _MessageBody extends StatelessWidget {
       }
       final recognizer = TapGestureRecognizer()..onTap = () => _launch(href);
       recognizers.add(recognizer);
-      spans.add(TextSpan(text: url, style: _linkStyle, recognizer: recognizer));
+      spans.addAll(_textSpans(
+        text,
+        m.start,
+        end,
+        mentions,
+        style: _linkStyle,
+        recognizer: recognizer,
+      ));
       cursor = end;
     }
     if (cursor < text.length) {
-      spans.add(TextSpan(text: text.substring(cursor)));
+      spans.addAll(_textSpans(text, cursor, text.length, mentions));
     }
     return spans;
   }
@@ -797,19 +864,21 @@ class _MessageBody extends StatelessWidget {
 
     final spans = <InlineSpan>[];
     int cursor = 0;
-    if (message.highlightMentions) {
-      final mention = ChatMessage.leadingMention(text);
-      if (mention != null) {
-        spans.add(
-          TextSpan(text: text.substring(0, mention.end), style: _mentionStyle),
-        );
-        cursor = mention.end;
-      }
-    }
+    final mentions = message.highlightMentions
+        ? ChatMessage.mentions(text).toList()
+        : <({String name, int start, int end})>[];
     for (final m in matches) {
-      if (m.start < cursor) continue;
+      if (m.start < cursor ||
+          mentions.any((mention) =>
+              mention.start < m.end && mention.end > m.start)) {
+        continue;
+      }
       if (m.start > cursor) {
-        spans.addAll(_linkSpans(text.substring(cursor, m.start), recognizers));
+        spans.addAll(_linkSpans(
+          text.substring(cursor, m.start),
+          recognizers,
+          highlightMentions: message.highlightMentions,
+        ));
       }
       spans.add(
         WidgetSpan(
@@ -820,7 +889,11 @@ class _MessageBody extends StatelessWidget {
       cursor = m.end;
     }
     if (cursor < text.length) {
-      spans.addAll(_linkSpans(text.substring(cursor), recognizers));
+      spans.addAll(_linkSpans(
+        text.substring(cursor),
+        recognizers,
+        highlightMentions: message.highlightMentions,
+      ));
     }
 
     message.bodySpans = spans;
