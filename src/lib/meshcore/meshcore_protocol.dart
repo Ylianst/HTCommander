@@ -28,15 +28,31 @@ abstract final class MeshCoreCmd {
   static const int getDeviceTime = 5;
   static const int setDeviceTime = 6;
   static const int sendSelfAdvert = 7;
+  static const int setAdvertName = 8;
   static const int addUpdateContact = 9;
   static const int syncNextMessage = 10;
+  static const int setRadioParams = 11;
+  static const int setRadioTxPower = 12;
   static const int resetPath = 13;
+  static const int setAdvertLatLon = 14;
   static const int removeContact = 15;
+  static const int shareContact = 16;
+  static const int importContact = 18;
+  static const int reboot = 19;
   static const int getBattAndStorage = 20;
   static const int deviceQuery = 22;
   static const int getContactByKey = 30;
   static const int getChannel = 31;
   static const int setChannel = 32;
+  static const int setOtherParams = 38;
+  static const int sendTelemetryReq = 39;
+  static const int getCustomVars = 40;
+  static const int setCustomVar = 41;
+  static const int sendControlData = 55;
+  static const int getStats = 56;
+  static const int setAutoAddConfig = 58;
+  static const int getAutoAddConfig = 59;
+  static const int setPathHashMode = 61;
 }
 
 /// Direct responses to commands (codes below 0x80).
@@ -58,6 +74,9 @@ abstract final class MeshCoreResp {
   static const int contactMsgRecvV3 = 16;
   static const int channelMsgRecvV3 = 17;
   static const int channelInfo = 18;
+  static const int customVars = 21;
+  static const int stats = 24;
+  static const int autoAddConfig = 25;
   static const int channelDataRecv = 27;
 
   static bool isMessage(int code) =>
@@ -75,6 +94,8 @@ abstract final class MeshCorePush {
   static const int msgWaiting = 0x83;
   static const int logRxData = 0x88;
   static const int newAdvert = 0x8A;
+  static const int telemetryResponse = 0x8B;
+  static const int controlData = 0x8E;
   static const int contactDeleted = 0x8F;
   static const int contactsFull = 0x90;
 
@@ -129,6 +150,7 @@ abstract final class MeshCoreConst {
 
   /// Firmware MAX_TEXT_LEN: the longest text a single LoRa packet carries.
   static const int maxTextBytes = 160;
+  static const int maxDirectTextBytes = 156;
 
   /// Path length value meaning "no known path" (send / store) or "arrived
   /// direct" (receive).
@@ -147,6 +169,32 @@ abstract final class MeshCoreConst {
   static const String bleTxCharUuid = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 
   static const String bleNamePrefix = 'MeshCore-';
+}
+
+/// Firmware support, not a promise that the corresponding UI is implemented.
+class MeshCoreCapabilities {
+  final int firmwareVersionCode;
+
+  const MeshCoreCapabilities(this.firmwareVersionCode);
+
+  bool get radioStats => firmwareVersionCode >= 8;
+  bool get autoAddConfig => firmwareVersionCode >= 8;
+  bool get nodeDiscovery => firmwareVersionCode >= 8;
+  bool get pathHashMode => firmwareVersionCode >= 10;
+  bool get channelData => firmwareVersionCode >= 11;
+  bool get defaultFloodScope => firmwareVersionCode >= 11;
+  bool get explicitUnscopedFlood => firmwareVersionCode >= 12;
+
+  Map<String, dynamic> toJson() => {
+    'firmwareVersionCode': firmwareVersionCode,
+    'radioStats': radioStats,
+    'autoAddConfig': autoAddConfig,
+    'nodeDiscovery': nodeDiscovery,
+    'pathHashMode': pathHashMode,
+    'channelData': channelData,
+    'defaultFloodScope': defaultFloodScope,
+    'explicitUnscopedFlood': explicitUnscopedFlood,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -271,9 +319,8 @@ class _Writer {
   Uint8List take() => _b.takeBytes();
 }
 
-/// Converts signed microdegrees to degrees, or null when unset / invalid.
+/// Converts signed microdegrees to degrees, or null when invalid.
 double? _coord(int micro, double limit) {
-  if (micro == 0) return null;
   final v = micro / 1e6;
   if (!v.isFinite || v.abs() > limit) return null;
   return v;
@@ -339,6 +386,9 @@ class MeshCoreSelfInfo {
   final int spreadingFactor;
   final int codingRate;
   final String name;
+  final int telemetryFlags;
+  final int advertLocationPolicy;
+  final int multiAcks;
 
   const MeshCoreSelfInfo({
     required this.advType,
@@ -353,6 +403,9 @@ class MeshCoreSelfInfo {
     required this.spreadingFactor,
     required this.codingRate,
     required this.name,
+    this.telemetryFlags = 0,
+    this.advertLocationPolicy = 0,
+    this.multiAcks = 0,
   });
 
   String get publicKeyHex => bytesToHex(publicKey);
@@ -361,7 +414,7 @@ class MeshCoreSelfInfo {
     if (d.length < 58 || d[0] != MeshCoreResp.selfInfo) return null;
     final lat = _coord(_i32(d, 36), 90);
     final lon = _coord(_i32(d, 40), 180);
-    final hasPos = lat != null && lon != null;
+    final hasPos = lat != null && lon != null && (lat != 0 || lon != 0);
     return MeshCoreSelfInfo(
       advType: d[1],
       txPowerDbm: _i8(d[2]),
@@ -369,7 +422,10 @@ class MeshCoreSelfInfo {
       publicKey: Uint8List.fromList(d.sublist(4, 36)),
       latitude: hasPos ? lat : null,
       longitude: hasPos ? lon : null,
-      manualAddContacts: d[47] != 0,
+      manualAddContacts: (d[47] & 1) != 0,
+      multiAcks: d[44],
+      advertLocationPolicy: d[45],
+      telemetryFlags: d[46],
       radioFreqMhz: _u32(d, 48) / 1000.0,
       radioBandwidthKhz: _u32(d, 52) / 1000.0,
       spreadingFactor: d[56],
@@ -386,6 +442,8 @@ class MeshCoreDeviceInfo {
   final String buildDate;
   final String model;
   final String version;
+  final int pathHashMode;
+  final bool? clientRepeat;
 
   const MeshCoreDeviceInfo({
     required this.firmwareVersionCode,
@@ -394,11 +452,14 @@ class MeshCoreDeviceInfo {
     required this.buildDate,
     required this.model,
     required this.version,
+    this.pathHashMode = 0,
+    this.clientRepeat,
   });
 
   static MeshCoreDeviceInfo? parse(Uint8List d) {
     if (d.length < 2 || d[0] != MeshCoreResp.deviceInfo) return null;
     final ver = d[1];
+    if (ver >= 10 && d.length > 81 && d[81] > 2) return null;
     if (ver < 3 || d.length < 80) {
       return MeshCoreDeviceInfo(
         firmwareVersionCode: ver,
@@ -416,6 +477,8 @@ class MeshCoreDeviceInfo {
       buildDate: _cString(d, 8, 12),
       model: _cString(d, 20, 40),
       version: _cString(d, 60, 20),
+      pathHashMode: d.length > 81 ? d[81] : 0,
+      clientRepeat: ver >= 9 && d.length > 80 ? d[80] != 0 : null,
     );
   }
 }
@@ -450,6 +513,100 @@ class MeshCoreContact {
   String get prefixHex =>
       bytesToHex(publicKey.sublist(0, MeshCoreConst.publicKeyPrefixSize));
 
+  Map<String, dynamic> toJson() => {
+    'key': publicKeyHex,
+    'prefix': prefixHex,
+    'name': name,
+    'type': type,
+    'flags': flags,
+    'pathLen': outPathLen,
+    'pathBytes': pathBytes,
+    'pathHopCount': pathHopCount,
+    'pathHashWidth': pathHashWidth,
+    'lat': latitude,
+    'lon': longitude,
+    'lastAdvert': lastAdvert,
+    'lastMod': lastModified,
+  };
+
+  static MeshCoreContact fromJson(Map<dynamic, dynamic> json) {
+    final key = normalizePublicKeyHex(json['key']?.toString() ?? '');
+    if (key == null) {
+      throw const FormatException('A full contact public key is required');
+    }
+    final path = json['pathBytes'] is List
+        ? List<int>.from(json['pathBytes'] as List)
+        : <int>[];
+    if (path.length > MeshCoreConst.maxPathSize) {
+      throw const FormatException('Invalid contact path');
+    }
+    return MeshCoreContact(
+      publicKey: hexToBytes(key),
+      type: (json['type'] as num).toInt(),
+      name: json['name'] as String,
+      flags: (json['flags'] as num?)?.toInt() ?? 0,
+      outPathLen:
+          (json['pathLen'] as num?)?.toInt() ?? MeshCoreConst.pathUnknown,
+      outPath: Uint8List(MeshCoreConst.maxPathSize)
+        ..setRange(0, path.length, path),
+      latitude: (json['lat'] as num?)?.toDouble(),
+      longitude: (json['lon'] as num?)?.toDouble(),
+      lastAdvert: (json['lastAdvert'] as num?)?.toInt() ?? 0,
+      lastModified: (json['lastMod'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  String get link => Uri(
+    scheme: 'meshcore',
+    host: 'contact',
+    path: '/add',
+    queryParameters: {
+      'public_key': publicKeyHex,
+      'name': name,
+      'type': '$type',
+    },
+  ).toString();
+
+  static MeshCoreContact fromLink(String text) {
+    final uri = Uri.tryParse(text.trim());
+    if (uri == null ||
+        uri.scheme != 'meshcore' ||
+        uri.host != 'contact' ||
+        uri.path != '/add') {
+      throw const FormatException('Invalid MeshCore contact link');
+    }
+    final key = normalizePublicKeyHex(uri.queryParameters['public_key'] ?? '');
+    final type = int.tryParse(uri.queryParameters['type'] ?? '1');
+    final name = (uri.queryParameters['name'] ?? '').trim();
+    if (key == null ||
+        type == null ||
+        type < 1 ||
+        type > 4 ||
+        utf8Length(name) > 31) {
+      throw const FormatException('Invalid MeshCore contact card');
+    }
+    return MeshCoreContact(
+      publicKey: hexToBytes(key),
+      type: type,
+      name: name.isEmpty ? key.substring(0, 8) : name,
+    );
+  }
+
+  int? get pathHopCount => hopsFromPathLen(outPathLen);
+
+  int? get pathHashWidth {
+    if (outPathLen == MeshCoreConst.pathUnknown) return null;
+    final width = (outPathLen >> 6) + 1;
+    return width <= 3 && (pathHopCount! * width) <= outPath.length
+        ? width
+        : null;
+  }
+
+  List<int>? get pathBytes {
+    final width = pathHashWidth;
+    return width == null ? null : outPath.sublist(0, pathHopCount! * width);
+  }
+
   /// Parses a [MeshCoreResp.contact] or [MeshCorePush.newAdvert] frame.
   static MeshCoreContact? parse(Uint8List d) {
     if (d.length < 1 + 32 + 3 + 64 + 32 + 4) return null;
@@ -472,7 +629,7 @@ class MeshCoreContact {
       lat = _coord(_i32(d, i), 90);
       lon = _coord(_i32(d, i + 4), 180);
       i += 8;
-      if (lat == null || lon == null) {
+      if (lat == null || lon == null || (lat == 0 && lon == 0)) {
         lat = null;
         lon = null;
       }
@@ -674,7 +831,181 @@ Uint8List? parsePushPublicKey(Uint8List d) =>
 // Command builders
 // ---------------------------------------------------------------------------
 
+class MeshCoreDiscovery {
+  final int tag;
+  final int type;
+  final Uint8List publicKey;
+  final double snr;
+  final int rssi;
+  final double remoteSnr;
+
+  const MeshCoreDiscovery(
+    this.tag,
+    this.type,
+    this.publicKey,
+    this.snr,
+    this.rssi,
+    this.remoteSnr,
+  );
+
+  static MeshCoreDiscovery? parse(Uint8List frame) {
+    if (frame.length < 18 ||
+        frame[0] != MeshCorePush.controlData ||
+        frame[4] >> 4 != 9) {
+      return null;
+    }
+    final size = frame.length >= 42 ? 32 : 8;
+    return MeshCoreDiscovery(
+      _u32(frame, 6),
+      frame[4] & 15,
+      Uint8List.fromList(frame.sublist(10, 10 + size)),
+      _i8(frame[1]) / 4,
+      _i8(frame[2]),
+      _i8(frame[5]) / 4,
+    );
+  }
+}
+
+String meshCoreChannelLink(String name, String secret) => Uri(
+  scheme: 'meshcore',
+  host: 'channel',
+  path: '/add',
+  queryParameters: {'name': name, 'secret': secret},
+).toString();
+
+({String name, String secret}) parseMeshCoreChannelLink(String text) {
+  final uri = Uri.tryParse(text.trim());
+  final name = uri?.queryParameters['name']?.trim() ?? '';
+  final secret = normalizeChannelSecretHex(
+    uri?.queryParameters['secret'] ?? '',
+  );
+  if (uri == null ||
+      uri.scheme != 'meshcore' ||
+      uri.host != 'channel' ||
+      uri.path != '/add' ||
+      name.isEmpty ||
+      utf8Length(name) > 31 ||
+      secret == null) {
+    throw const FormatException('Invalid MeshCore channel link');
+  }
+  return (name: name, secret: secret);
+}
+
 abstract final class MeshCoreCommands {
+  static Uint8List setName(String name) {
+    if (name.trim().isEmpty ||
+        utf8Length(name) > 31 ||
+        name.contains('\u0000')) {
+      throw const FormatException('Name must fit in 31 UTF-8 bytes');
+    }
+    return Uint8List.fromList([
+      MeshCoreCmd.setAdvertName,
+      ...utf8.encode(name),
+    ]);
+  }
+
+  static Uint8List radioParams(
+    double frequencyMhz,
+    double bandwidthKhz,
+    int sf,
+    int cr, {
+    bool? clientRepeat,
+  }) {
+    if (!frequencyMhz.isFinite ||
+        frequencyMhz < 150 ||
+        frequencyMhz > 2500 ||
+        !bandwidthKhz.isFinite ||
+        bandwidthKhz < 7 ||
+        bandwidthKhz > 500 ||
+        sf < 5 ||
+        sf > 12 ||
+        cr < 5 ||
+        cr > 8) {
+      throw const FormatException('Invalid frequency, bandwidth, SF or CR');
+    }
+    final writer = (_Writer()
+      ..u8(MeshCoreCmd.setRadioParams)
+      ..u32((frequencyMhz * 1000).round())
+      ..u32((bandwidthKhz * 1000).round())
+      ..u8(sf)
+      ..u8(cr));
+    if (clientRepeat != null) writer.u8(clientRepeat ? 1 : 0);
+    return writer.take();
+  }
+
+  static Uint8List setLocation(double lat, double lon) {
+    if (!lat.isFinite || !lon.isFinite || lat.abs() > 90 || lon.abs() > 180) {
+      throw const FormatException('Invalid latitude or longitude');
+    }
+    final data = Uint8List(9)..[0] = MeshCoreCmd.setAdvertLatLon;
+    ByteData.sublistView(data)
+      ..setInt32(1, (lat * 1000000).round(), Endian.little)
+      ..setInt32(5, (lon * 1000000).round(), Endian.little);
+    return data;
+  }
+
+  static Uint8List otherParams(
+    int telemetry,
+    int locationPolicy,
+    int multiAcks, {
+    bool manualAddContacts = true,
+  }) {
+    if (telemetry < 0 ||
+        telemetry > 63 ||
+        [
+          telemetry & 3,
+          (telemetry >> 2) & 3,
+          (telemetry >> 4) & 3,
+        ].contains(3) ||
+        locationPolicy < 0 ||
+        locationPolicy > 1 ||
+        multiAcks < 0 ||
+        multiAcks > 2) {
+      throw const FormatException('Invalid privacy settings');
+    }
+    return Uint8List.fromList([
+      MeshCoreCmd.setOtherParams,
+      manualAddContacts ? 1 : 0,
+      telemetry,
+      locationPolicy,
+      multiAcks,
+    ]);
+  }
+
+  static Uint8List autoAdd(int flags) {
+    if (flags < 0 || flags > 31) {
+      throw const FormatException('Invalid auto-add flags');
+    }
+    return Uint8List.fromList([MeshCoreCmd.setAutoAddConfig, flags]);
+  }
+
+  static Uint8List pathHashMode(int mode) {
+    if (mode < 0 || mode > 2) {
+      throw const FormatException('Invalid path hash mode');
+    }
+    return Uint8List.fromList([MeshCoreCmd.setPathHashMode, 0, mode]);
+  }
+
+  static Uint8List shareContact(List<int> key) {
+    if (key.length != 32) throw ArgumentError('A full public key is required');
+    return Uint8List.fromList([MeshCoreCmd.shareContact, ...key]);
+  }
+
+  static Uint8List importContact(List<int> advert) {
+    if (advert.length < 98 || advert.length > 171) {
+      throw ArgumentError('Advert must fit in 98-171 bytes');
+    }
+    return Uint8List.fromList([MeshCoreCmd.importContact, ...advert]);
+  }
+
+  static Uint8List discover(int tag) =>
+      (_Writer()
+            ..u8(MeshCoreCmd.sendControlData)
+            ..u8(0x80)
+            ..u8((1 << 2) | (1 << 3) | (1 << 4))
+            ..u32(tag)
+            ..u32(0))
+          .take();
   static Uint8List appStart(String appName) {
     final w = _Writer()
       ..u8(MeshCoreCmd.appStart)
@@ -758,6 +1089,9 @@ abstract final class MeshCoreCommands {
     if (secret.length != MeshCoreConst.channelSecretSize) {
       throw ArgumentError('Channel secret must be 16 bytes');
     }
+    if (utf8Length(name) >= MeshCoreConst.nameFieldSize) {
+      throw ArgumentError('Channel name must fit in 31 UTF-8 bytes');
+    }
     final w = _Writer()
       ..u8(MeshCoreCmd.setChannel)
       ..u8(index)
@@ -777,13 +1111,16 @@ abstract final class MeshCoreCommands {
     required int timestamp,
     int attempt = 0,
   }) {
+    if (utf8Length(text) > MeshCoreConst.maxDirectTextBytes) {
+      throw ArgumentError('Direct message must fit in 156 UTF-8 bytes');
+    }
     final w = _Writer()
       ..u8(MeshCoreCmd.sendTxtMsg)
       ..u8(MeshCoreTxtType.plain)
       ..u8(attempt)
       ..u32(timestamp)
       ..fixed(publicKey, MeshCoreConst.publicKeyPrefixSize)
-      ..bytes(utf8Truncate(text, MeshCoreConst.maxTextBytes));
+      ..bytes(utf8.encode(text));
     return w.take();
   }
 
@@ -792,20 +1129,27 @@ abstract final class MeshCoreCommands {
     String text, {
     required int timestamp,
   }) {
+    if (utf8Length(text) > MeshCoreConst.maxTextBytes) {
+      throw ArgumentError('Channel text must fit in 160 UTF-8 bytes');
+    }
     final w = _Writer()
       ..u8(MeshCoreCmd.sendChannelTxtMsg)
       ..u8(MeshCoreTxtType.plain)
       ..u8(channelIndex)
       ..u32(timestamp)
-      ..bytes(utf8Truncate(text, MeshCoreConst.maxTextBytes));
+      ..bytes(utf8.encode(text));
     return w.take();
   }
 }
 
 /// Maximum UTF-8 bytes of user text for a channel message: the firmware
 /// prepends the node name and ": " inside the same 160-byte limit.
-int maxChannelTextBytes(String nodeName) =>
-    max(0, MeshCoreConst.maxTextBytes - utf8Length(nodeName) - 2);
+int maxChannelTextBytes(String nodeName) => max<int>(
+  0,
+  MeshCoreConst.maxTextBytes -
+      (nodeName.isEmpty ? 31 : min<int>(31, utf8Length(nodeName))) -
+      2,
+);
 
 /// Splits a received channel message "Name: text" into sender and body. The
 /// sender is display-only: channel messages carry no verified identity.

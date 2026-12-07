@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:pasteboard/pasteboard.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'chat_widget.dart';
-import 'callsign_license_line.dart';
 import 'contact_avatar.dart';
 import 'ota_message_body.dart';
 import 'find_message_body.dart';
@@ -32,17 +31,7 @@ import '../handlers/software_beacon_handler.dart';
 import '../dialogs/digipeater_dialog.dart';
 import '../dialogs/add_station_dialog.dart';
 import '../dialogs/callsign_lookup_dialog.dart';
-import '../dialogs/meshcore_dialogs.dart';
 import '../l10n/app_localizations.dart';
-import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId, MeshCoreState;
-import '../meshcore/meshcore_message.dart';
-import '../meshcore/meshcore_protocol.dart'
-    show
-        MeshCoreConst,
-        hopsFromPathLen,
-        maxChannelTextBytes,
-        meshCorePeerForKey,
-        utf8Length;
 import '../services/window_service.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
@@ -142,40 +131,6 @@ class _AprsConversation {
   });
 }
 
-/// A MeshCore conversation: a direct-message user (peer = key prefix) or a
-/// group channel (peer = channel key).
-class _MeshConversation {
-  final String kind;
-  final String peer;
-  final String title;
-  final String lastMessage;
-  final DateTime? lastTime;
-  final bool lastFromMe;
-
-  const _MeshConversation({
-    required this.kind,
-    required this.peer,
-    required this.title,
-    required this.lastMessage,
-    required this.lastTime,
-    required this.lastFromMe,
-  });
-
-  String get key => '$kind:$peer';
-}
-
-/// One row of the merged conversation list: either an APRS or a MeshCore
-/// conversation.
-class _ListEntry {
-  final _AprsConversation? aprs;
-  final _MeshConversation? mesh;
-
-  const _ListEntry.aprs(_AprsConversation this.aprs) : mesh = null;
-  const _ListEntry.mesh(_MeshConversation this.mesh) : aprs = null;
-
-  DateTime? get time => aprs?.lastTime ?? mesh?.lastTime;
-}
-
 /// APRS tab - Automatic Packet Reporting System
 class AprsTab extends StatefulWidget {
   const AprsTab({super.key});
@@ -268,25 +223,6 @@ class _AprsTabState extends State<AprsTab>
   // Uppercased ids of all messenger-eligible address-book contacts (APRS + SMS),
   // shown in the conversation list even without message history.
   List<String> _addressBookIds = [];
-
-  // MeshCore (device 204) state. The "All MeshCore Messages" feed is
-  // [_viewAllMesh]; a MeshCore conversation is [_selectedMesh] ("kind:peer").
-  bool _viewAllMesh = false;
-  String? _selectedMesh;
-  final List<MeshCoreMessage> _meshMessages = [];
-  List<Map<dynamic, dynamic>> _meshContacts = const [];
-  List<Map<dynamic, dynamic>> _meshChannels = const [];
-  String _meshState = MeshCoreState.disconnected;
-  String _meshSelfName = '';
-  bool _meshConfigured = false;
-
-  /// Mirrors the 'MeshCoreSupport' feature setting; when false every MeshCore
-  /// entry point in this tab is hidden.
-  bool _meshEnabled = false;
-
-  /// Address-book MeshCore users keyed by conversation peer (key prefix).
-  Map<String, StationInfo> _meshBook = {};
-  final TextEditingController _meshController = TextEditingController();
 
   // Local station identity (from device 0).
   String _callsign = '';
@@ -484,8 +420,6 @@ class _AprsTabState extends State<AprsTab>
       },
     );
 
-    _initMeshCore();
-
     // Subscribe to settings changes from device 0.
     _broker.subscribeMultiple(
       deviceId: 0,
@@ -592,781 +526,12 @@ class _AprsTabState extends State<AprsTab>
     _broker.dispose();
     _messageController.dispose();
     _destinationController.dispose();
-    _meshController.dispose();
     _messageFocusNode.dispose();
     super.dispose();
   }
 
-  // ---------------------------------------------------------------------------
-  // MeshCore
-  // ---------------------------------------------------------------------------
-
-  void _initMeshCore() {
-    _applyMeshState(_broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreState'));
-    _applyMeshInfo(_broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreInfo'));
-    _meshContacts = _mapList(
-      _broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreContacts'),
-    );
-    _meshChannels = _mapList(
-      _broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreChannels'),
-    );
-    _meshConfigured =
-        _broker.getValueDynamic(0, 'MeshCoreLastDevice', null) is Map;
-    _meshEnabled = _broker.getValue<int>(0, 'MeshCoreSupport', 0) == 1;
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'MeshCoreSupport',
-      callback: (_, _, data) {
-        if (!mounted) return;
-        final enabled = data == 1;
-        if (enabled == _meshEnabled) return;
-        setState(() => _meshEnabled = enabled);
-        if (!enabled && _inMeshView) _closeConversation();
-      },
-    );
-    _meshController.addListener(() {
-      if (mounted) setState(() {});
-    });
-
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreState',
-      callback: (_, _, data) {
-        if (!mounted) return;
-        setState(() {
-          _applyMeshState(data);
-          if (_meshState == MeshCoreState.connected) _meshConfigured = true;
-        });
-      },
-    );
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreInfo',
-      callback: (_, _, data) {
-        if (mounted) setState(() => _applyMeshInfo(data));
-      },
-    );
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreContacts',
-      callback: (_, _, data) {
-        if (mounted) setState(() => _meshContacts = _mapList(data));
-      },
-    );
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreChannels',
-      callback: (_, _, data) {
-        if (mounted) setState(() => _meshChannels = _mapList(data));
-      },
-    );
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreMessageList',
-      callback: (_, _, data) {
-        if (!mounted || data is! List) return;
-        setState(() {
-          _meshMessages
-            ..clear()
-            ..addAll(data.whereType<Map>().map(MeshCoreMessage.fromJson));
-        });
-      },
-    );
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreMessage',
-      callback: (_, _, data) {
-        if (!mounted || data is! Map) return;
-        final msg = MeshCoreMessage.fromJson(data);
-        setState(() {
-          final i = _meshMessages.indexWhere((m) => m.id == msg.id);
-          if (i >= 0) {
-            _meshMessages[i] = msg;
-          } else {
-            _meshMessages.add(msg);
-          }
-        });
-      },
-    );
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreMessagesCleared',
-      callback: (_, _, data) {
-        if (!mounted || data is! Map) return;
-        final kind = data['kind'];
-        final peer = data['peer'];
-        setState(() {
-          if (kind == null || peer == null) {
-            _meshMessages.clear();
-          } else {
-            _meshMessages.removeWhere((m) => m.kind == kind && m.peer == peer);
-          }
-        });
-      },
-    );
-    // "Message" from a MeshCore node on the Map tab ("kind:peer").
-    _broker.subscribe(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreOpenConversation',
-      callback: (_, _, data) => _onMeshOpenRequested(data),
-    );
-    // A request made before this tab existed (notification tap or Map "Message"
-    // that also switched to this tab) is retained on the broker.
-    final pendingMesh = _broker.getValue<String>(
-      meshCoreDeviceId,
-      'MeshCoreOpenConversation',
-      '',
-    );
-    if (pendingMesh != null && pendingMesh.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _onMeshOpenRequested(pendingMesh),
-      );
-    }
-    _broker.dispatch(
-      deviceId: meshCoreDeviceId,
-      name: 'RequestMeshCoreMessages',
-      data: null,
-      store: false,
-    );
-  }
-
-  static List<Map<dynamic, dynamic>> _mapList(Object? data) =>
-      data is List ? data.whereType<Map>().toList() : const [];
-
-  /// Opens the MeshCore conversation ("kind:peer") requested by a notification
-  /// tap or the Map tab, then clears the retained request.
-  void _onMeshOpenRequested(Object? data) {
-    if (!mounted || data is! String || data.isEmpty) return;
-    _broker.dispatch(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreOpenConversation',
-      data: '',
-      store: true,
-    );
-    final sep = data.indexOf(':');
-    if (!_meshEnabled || sep <= 0 || sep == data.length - 1) return;
-    _openMeshConversation(data);
-  }
-
-  void _applyMeshState(Object? data) {
-    if (data is Map) {
-      _meshState = data['state']?.toString() ?? MeshCoreState.disconnected;
-    }
-  }
-
-  void _applyMeshInfo(Object? data) {
-    _meshSelfName = data is Map ? (data['name']?.toString() ?? '') : '';
-  }
-
-  bool get _meshConnected => _meshState == MeshCoreState.connected;
-
-  bool get _inMeshView => _viewAllMesh || _selectedMesh != null;
-
-  /// Whether a feed or conversation (rather than the list) is open.
   bool get _hasContent =>
-      _viewAllMessages || _selectedContact != null || _inMeshView || _inBulletinView;
-
-  Map<dynamic, dynamic>? _meshContactByPrefix(String prefix) =>
-      _meshContacts.where((c) => c['prefix'] == prefix).firstOrNull;
-
-  Map<dynamic, dynamic>? _meshChannelByKey(String key) =>
-      _meshChannels.where((c) => c['key'] == key).firstOrNull;
-
-  String _meshTitle(String kind, String peer) {
-    if (kind == MeshCoreKind.group) {
-      final name = _meshChannelByKey(peer)?['name']?.toString();
-      return (name == null || name.isEmpty) ? peer : name;
-    }
-    // The address-book name wins over the name the node advertises.
-    final bookName = _meshBook[peer]?.name;
-    if (bookName != null && bookName.isNotEmpty) return bookName;
-    final name = _meshContactByPrefix(peer)?['name']?.toString();
-    if (name != null && name.isNotEmpty) return name;
-    // Fall back to the name stored with an incoming message.
-    final msg = _meshMessages
-        .where((m) => m.peer == peer && !m.outgoing && m.sender.isNotEmpty)
-        .lastOrNull;
-    return msg?.sender ?? peer;
-  }
-
-  /// Avatar for a MeshCore direct-message peer, using the address-book logo or
-  /// image when the user is a contact.
-  Widget _meshUserAvatar(String peer, {double radius = 20}) {
-    final book = _meshBook[peer];
-    final key =
-        book?.callsign ??
-        _meshContactByPrefix(peer)?['key']?.toString() ??
-        peer;
-    return ContactAvatar(
-      callsign: key,
-      avatarIcon: book?.avatarIcon,
-      avatarImage: book?.avatarImage,
-      initials: nameInitials(_meshTitle(MeshCoreKind.user, peer)),
-      radius: radius,
-    );
-  }
-
-  /// Opens the contact dialog for a MeshCore user: edits the address-book
-  /// entry, or creates one prefilled from the radio's contact for [peer].
-  Future<void> _editMeshContact(String peer) async {
-    final existing = _meshBook[peer];
-    final radio = _meshContactByPrefix(peer);
-    final result = await showStationDialog(
-      context,
-      existing: existing,
-      fixedType: StationType.meshCore,
-      initialCallsign: radio?['key']?.toString(),
-      initialName: existing == null
-          ? _meshTitle(MeshCoreKind.user, peer)
-          : null,
-    );
-    if (result == null || !mounted) return;
-    _saveStation(result);
-    final newPeer = meshCorePeerForKey(result.callsign);
-    if (newPeer != peer) _openMeshConversation('${MeshCoreKind.user}:$newPeer');
-  }
-
-  /// Adds or replaces [station] (matched by ID and type) in the address book.
-  void _saveStation(StationInfo station) {
-    final raw = _broker.getValueDynamic(0, 'Stations', null);
-    final stations = <StationInfo>[
-      if (raw is List)
-        for (final item in raw)
-          if (item is Map)
-            StationInfo.fromJson(Map<String, dynamic>.from(item)),
-    ];
-    stations.removeWhere(
-      (s) =>
-          s.callsign == station.callsign &&
-          s.stationType == station.stationType,
-    );
-    stations.add(station);
-    _broker.dispatch(
-      deviceId: 0,
-      name: 'Stations',
-      data: stations.map((s) => s.toJson()).toList(),
-    );
-  }
-
-  /// MeshCore conversations: group channels on the radio, plus users who are
-  /// HTCommander contacts. Other users the radio knows (it can remember many)
-  /// get no thread; their direct messages stay in "All MeshCore Messages",
-  /// where they can be added as contacts.
-  List<_MeshConversation> _buildMeshConversations() {
-    final latest = <String, MeshCoreMessage>{};
-    for (final m in _meshMessages) {
-      if (m.kind == MeshCoreKind.user && !_meshBook.containsKey(m.peer)) {
-        continue;
-      }
-      final existing = latest[m.conversationKey];
-      if (existing == null || !m.time.isBefore(existing.time)) {
-        latest[m.conversationKey] = m;
-      }
-    }
-    final result = <_MeshConversation>[
-      for (final m in latest.values)
-        _MeshConversation(
-          kind: m.kind,
-          peer: m.peer,
-          title: _meshTitle(m.kind, m.peer),
-          lastMessage: m.kind == MeshCoreKind.group && !m.outgoing
-              ? '${m.sender}: ${m.text}'
-              : m.text,
-          lastTime: m.time,
-          lastFromMe: m.outgoing,
-        ),
-    ];
-    void addIdle(String kind, String peer) {
-      if (peer.isEmpty || latest.containsKey('$kind:$peer')) return;
-      result.add(
-        _MeshConversation(
-          kind: kind,
-          peer: peer,
-          title: _meshTitle(kind, peer),
-          lastMessage: '',
-          lastTime: null,
-          lastFromMe: false,
-        ),
-      );
-    }
-
-    for (final ch in _meshChannels) {
-      addIdle(MeshCoreKind.group, ch['key']?.toString() ?? '');
-    }
-    for (final peer in _meshBook.keys) {
-      addIdle(MeshCoreKind.user, peer);
-    }
-    return result;
-  }
-
-  void _openAllMesh() {
-    setState(() {
-      _selectedBulletin = null;
-      _viewAllMessages = false;
-      _selectedContact = null;
-      _selectedMesh = null;
-      _viewAllMesh = true;
-    });
-  }
-
-  void _openMeshConversation(String key) {
-    setState(() {
-      _selectedBulletin = null;
-      _viewAllMessages = false;
-      _selectedContact = null;
-      _viewAllMesh = false;
-      _selectedMesh = key;
-      _meshController.clear();
-    });
-  }
-
-  ({String kind, String peer})? get _selectedMeshParts {
-    final key = _selectedMesh;
-    if (key == null) return null;
-    final i = key.indexOf(':');
-    return (kind: key.substring(0, i), peer: key.substring(i + 1));
-  }
-
-  /// UTF-8 bytes the composer may still use in the selected conversation.
-  int get _meshBytesLeft {
-    final sel = _selectedMeshParts;
-    if (sel == null) return 0;
-    final max = sel.kind == MeshCoreKind.group
-        ? maxChannelTextBytes(_meshSelfName)
-        : MeshCoreConst.maxTextBytes;
-    return max - utf8Length(_meshController.text.trim());
-  }
-
-  bool get _canSendMesh {
-    final sel = _selectedMeshParts;
-    if (sel == null || !_meshConnected) return false;
-    if (_meshController.text.trim().isEmpty || _meshBytesLeft < 0) {
-      return false;
-    }
-    if (sel.kind == MeshCoreKind.group) {
-      return _meshChannelByKey(sel.peer) != null;
-    }
-    return true;
-  }
-
-  void _sendMesh() {
-    final sel = _selectedMeshParts;
-    if (sel == null || !_canSendMesh) return;
-    _broker.dispatch(
-      deviceId: meshCoreDeviceId,
-      name: sel.kind == MeshCoreKind.group
-          ? 'MeshCoreSendGroup'
-          : 'MeshCoreSendDirect',
-      data: {'peer': sel.peer, 'text': _meshController.text.trim()},
-      store: false,
-    );
-    _meshController.clear();
-  }
-
-  Future<void> _addMeshConversation(bool group) async {
-    if (!group) {
-      // Users are address-book contacts; the manager adds them to the radio.
-      final station = await showStationDialog(
-        context,
-        fixedType: StationType.meshCore,
-      );
-      if (station == null || !mounted) return;
-      _saveStation(station);
-      _openMeshConversation(
-        '${MeshCoreKind.user}:${meshCorePeerForKey(station.callsign)}',
-      );
-      return;
-    }
-    if (!_meshConnected) {
-      await showMeshCoreConnectionDialog(context);
-      if (!mounted || !_meshConnected) return;
-    }
-    final peer = await showMeshCoreAddGroupDialog(context);
-    if (peer == null || !mounted) return;
-    _openMeshConversation('${MeshCoreKind.group}:$peer');
-  }
-
-  ChatMessage _meshToChat(MeshCoreMessage m, AppLocalizations l10n) {
-    final parts = <String>[];
-    if (_viewAllMesh) parts.add(_meshTitle(m.kind, m.peer));
-    if (m.outgoing) {
-      parts.add(_meshSelfName.isEmpty ? m.sender : _meshSelfName);
-    } else {
-      if (m.kind == MeshCoreKind.group && m.sender.isNotEmpty) {
-        parts.add(m.sender);
-      }
-      final hops = m.pathLen == null ? null : hopsFromPathLen(m.pathLen!);
-      parts.add(hops == null ? l10n.meshDirect : l10n.meshHops(hops));
-      if (m.snr != null) parts.add('SNR ${m.snr!.toStringAsFixed(1)} dB');
-    }
-    final (IconData? icon, Color? color) = switch (m.state) {
-      MeshCoreDelivery.pending => (Icons.schedule, null),
-      MeshCoreDelivery.sent => (Icons.done, null),
-      MeshCoreDelivery.delivered => (Icons.done_all, Colors.green),
-      MeshCoreDelivery.failed => (Icons.error_outline, Colors.red),
-      _ => (null, null),
-    };
-    return ChatMessage(
-      id: 'mc-${m.id}',
-      route: parts.where((p) => p.isNotEmpty).join(' · '),
-      senderCallsign: m.sender,
-      message: m.text.isEmpty ? ' ' : m.text,
-      time: m.time,
-      isSender: m.outgoing,
-      icon: icon,
-      iconColor: color,
-      tag: m,
-    );
-  }
-
-  /// The direct-message peer (key prefix) who sent [m], or null when unknown.
-  /// Group messages carry only the sender's display name, so the sender is
-  /// resolved only when exactly one companion user the radio knows has that
-  /// name.
-  String? _meshSenderPeer(MeshCoreMessage m) {
-    if (m.outgoing) return null;
-    if (m.kind == MeshCoreKind.user) return m.peer;
-    if (m.sender.isEmpty || m.sender == _meshSelfName) return null;
-    final matches = _meshContacts
-        .where((c) => c['type'] == 1 && c['name']?.toString() == m.sender)
-        .toList();
-    return matches.length == 1 ? matches.first['prefix']?.toString() : null;
-  }
-
-  /// Full public key for a direct-message peer, when the address book or the
-  /// radio knows it.
-  String? _meshKeyForPeer(String peer) =>
-      _meshBook[peer]?.callsign ??
-      _meshContactByPrefix(peer)?['key']?.toString();
-
-  /// The callsign the sender's name starts with (e.g. "KK7VZT-Base"). The
-  /// name the node advertises is tried before the address-book name.
-  String? _meshCallsignFor(MeshCoreMessage m) {
-    if (m.outgoing) return null;
-    final names = <String>[
-      m.sender,
-      if (m.kind == MeshCoreKind.user) ...[
-        _meshContactByPrefix(m.peer)?['name']?.toString() ?? '',
-        _meshBook[m.peer]?.name ?? '',
-      ],
-    ];
-    for (final n in names) {
-      final cs = callsignFromName(n);
-      if (cs != null) return cs;
-    }
-    return null;
-  }
-
-  Future<void> _showMeshDetails(MeshCoreMessage m) async {
-    final callsign = _meshCallsignFor(m);
-    final license = callsign == null
-        ? null
-        : await lookupCallsignRecord(callsign);
-    if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    final group = m.kind == MeshCoreKind.group;
-    final senderPeer = _meshSenderPeer(m);
-    final senderKey = senderPeer == null ? null : _meshKeyForPeer(senderPeer);
-    String fmt(DateTime t) =>
-        '${t.year}-${t.month.toString().padLeft(2, '0')}-'
-        '${t.day.toString().padLeft(2, '0')} '
-        '${t.hour.toString().padLeft(2, '0')}:'
-        '${t.minute.toString().padLeft(2, '0')}:'
-        '${t.second.toString().padLeft(2, '0')}';
-    final hops = m.pathLen == null ? null : hopsFromPathLen(m.pathLen!);
-    final state = switch (m.state) {
-      MeshCoreDelivery.pending => l10n.meshDeliveryPending,
-      MeshCoreDelivery.sent => l10n.meshDeliverySent,
-      MeshCoreDelivery.delivered => l10n.meshDeliveryDelivered,
-      MeshCoreDelivery.failed => l10n.meshDeliveryFailed,
-      _ => l10n.meshDeliveryReceived,
-    };
-    final self = _meshSelfName.isEmpty ? m.sender : _meshSelfName;
-    final from = m.outgoing
-        ? self
-        : group
-        ? '${m.sender.isEmpty ? '?' : m.sender} (${l10n.meshUnverified})'
-        : _meshTitle(MeshCoreKind.user, m.peer);
-    AprsDetailsDialog.show(
-      context,
-      title: l10n.meshDetailsTitle,
-      items: [
-        AprsDetailItem(
-          l10n.meshDetailType,
-          group ? l10n.meshGroupMessage : l10n.meshDirectMessage,
-        ),
-        AprsDetailItem(l10n.meshDetailConversation, _meshTitle(m.kind, m.peer)),
-        AprsDetailItem(l10n.meshDetailFrom, from),
-        if (callsign != null) ...[
-          AprsDetailItem(l10n.cslFieldCallsign, callsign),
-          if (licenseGradeText(license) != null)
-            AprsDetailItem(l10n.cslFieldClass, licenseGradeText(license)!),
-          if (license != null && license.name.isNotEmpty)
-            AprsDetailItem(l10n.cslFieldName, license.name),
-          if (license != null && license.location.isNotEmpty)
-            AprsDetailItem(l10n.cslFieldLocation, license.location),
-        ],
-        if (m.outgoing && !group)
-          AprsDetailItem(
-            l10n.meshDetailTo,
-            _meshTitle(MeshCoreKind.user, m.peer),
-          ),
-        if (senderKey != null)
-          AprsDetailItem(l10n.meshPublicKey, senderKey)
-        else if (!m.outgoing && !group)
-          AprsDetailItem(l10n.meshDetailKeyPrefix, m.peer),
-        AprsDetailItem(l10n.meshDetailTime, fmt(m.time)),
-        if (m.senderTime > 0)
-          AprsDetailItem(
-            l10n.meshDetailSenderTime,
-            fmt(DateTime.fromMillisecondsSinceEpoch(m.senderTime * 1000)),
-          ),
-        if (!m.outgoing)
-          AprsDetailItem(
-            l10n.meshDetailRoute,
-            hops == null ? l10n.meshDirect : l10n.meshHops(hops),
-          ),
-        if (m.snr != null)
-          AprsDetailItem('SNR', '${m.snr!.toStringAsFixed(2)} dB'),
-        AprsDetailItem(l10n.meshDetailDelivery, state),
-        AprsDetailItem(
-          l10n.meshDetailLength,
-          l10n.meshDetailBytes(utf8Length(m.text)),
-        ),
-        AprsDetailItem(l10n.meshDetailMessage, m.text),
-      ],
-    );
-  }
-
-  Future<void> _onMeshContextMenu(ChatMessage message, Offset position) async {
-    final m = message.tag;
-    if (m is! MeshCoreMessage) return;
-    final l10n = AppLocalizations.of(context);
-    final canResend =
-        m.outgoing && m.state == MeshCoreDelivery.failed && _meshConnected;
-    // Offer to add the sender only when they are not a contact yet and their
-    // key can be found (always for direct messages).
-    final senderPeer = _meshSenderPeer(m);
-    final canAddContact =
-        senderPeer != null &&
-        !_meshBook.containsKey(senderPeer) &&
-        (m.kind == MeshCoreKind.user || _meshKeyForPeer(senderPeer) != null);
-    final value = await showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        position.dx,
-        position.dy,
-        position.dx,
-        position.dy,
-      ),
-      items: [
-        PopupMenuItem(value: 'details', child: Text(l10n.aprsDetails)),
-        PopupMenuItem(value: 'copy', child: Text(l10n.aprsCopyMessage)),
-        if (canResend)
-          PopupMenuItem(value: 'resend', child: Text(l10n.meshResend)),
-        if (_viewAllMesh)
-          PopupMenuItem(value: 'open', child: Text(_meshTitle(m.kind, m.peer))),
-        if (canAddContact)
-          PopupMenuItem(value: 'addContact', child: Text(l10n.aprsAddContact)),
-        if (_meshCallsignFor(m) != null)
-          PopupMenuItem(value: 'lookup', child: Text(l10n.callsignLookup)),
-      ],
-    );
-    if (!mounted) return;
-    switch (value) {
-      case 'details':
-        _showMeshDetails(m);
-      case 'lookup':
-        CallsignLookupDialog.show(
-          context,
-          initialCallsign: _meshCallsignFor(m),
-        );
-      case 'copy':
-        await Clipboard.setData(ClipboardData(text: m.text));
-      case 'resend':
-        _broker.dispatch(
-          deviceId: meshCoreDeviceId,
-          name: 'MeshCoreResend',
-          data: {'id': m.id},
-          store: false,
-        );
-      case 'open':
-        _openMeshConversation(m.conversationKey);
-      case 'addContact':
-        await _editMeshContact(senderPeer!);
-    }
-  }
-
-  Widget _buildMeshContent(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final sel = _selectedMeshParts;
-    final messages = [
-      for (final m in _meshMessages)
-        if (sel == null || (m.kind == sel.kind && m.peer == sel.peer))
-          _meshToChat(m, l10n),
-    ];
-    return Column(
-      children: [
-        if (!_meshConnected)
-          MaterialBanner(
-            content: Text(l10n.meshNotConnected),
-            actions: [
-              TextButton(
-                onPressed: () => showMeshCoreConnectionDialog(context),
-                child: Text(l10n.meshConnectionMenu),
-              ),
-            ],
-          ),
-        Expanded(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: ChatWidget(
-                  messages: messages,
-                  onMessageContextMenu: _onMeshContextMenu,
-                  onMessageDoubleTap: (msg) {
-                    final m = msg.tag;
-                    if (m is! MeshCoreMessage) return;
-                    // In the combined feed, double-click opens the thread;
-                    // inside a thread it shows the message details.
-                    if (_viewAllMesh) {
-                      _openMeshConversation(m.conversationKey);
-                    } else {
-                      _showMeshDetails(m);
-                    }
-                  },
-                ),
-              ),
-              if (sel != null && sel.kind == MeshCoreKind.user)
-                _buildMeshAvatarOverlay(sel.peer),
-            ],
-          ),
-        ),
-        if (sel != null) _buildMeshInputPanel(l10n),
-      ],
-    );
-  }
-
-  /// Corner avatar for a MeshCore user conversation (same look as the APRS
-  /// one). Tapping it edits the contact, or adds it to the address book.
-  Widget _buildMeshAvatarOverlay(String peer) {
-    final scheme = Theme.of(context).colorScheme;
-    const double corner = 104;
-    return Positioned(
-      top: 0,
-      right: 0,
-      child: SizedBox(
-        width: corner,
-        height: corner,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _CornerTrianglePainter(scheme.surfaceContainerHigh),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 8,
-              right: 8,
-              child: Tooltip(
-                message: _meshTitle(MeshCoreKind.user, peer),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => _editMeshContact(peer),
-                  child: _meshUserAvatar(peer, radius: 32),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMeshInputPanel(AppLocalizations l10n) {
-    final scheme = Theme.of(context).colorScheme;
-    final left = _meshBytesLeft;
-    return Container(
-      height: 50,
-      decoration: BoxDecoration(color: scheme.surfaceContainerHigh),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Container(
-              height: 34,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                border: Border.all(color: scheme.onSurfaceVariant),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: TextField(
-                controller: _meshController,
-                enabled: _meshConnected,
-                style: const TextStyle(fontSize: 14),
-                decoration: InputDecoration(
-                  hintText: _meshConnected
-                      ? l10n.meshTypeMessage
-                      : l10n.meshNotConnected,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  border: InputBorder.none,
-                  isCollapsed: true,
-                ),
-                onSubmitted: (_) => _sendMesh(),
-              ),
-            ),
-          ),
-          if (left < 40) ...[
-            const SizedBox(width: 8),
-            Text(
-              l10n.meshBytesLeft(left),
-              style: TextStyle(
-                fontSize: 12,
-                color: left < 0 ? scheme.error : scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(width: 8),
-          SizedBox(
-            height: 34,
-            child: ElevatedButton(
-              onPressed: _canSendMesh ? _sendMesh : null,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-              ),
-              child: const Icon(Icons.send, size: 18),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMeshStatusIcon() {
-    final l10n = AppLocalizations.of(context);
-    final (Color color, String tip) = switch (_meshState) {
-      MeshCoreState.connected => (Colors.green, l10n.meshStatusConnected),
-      MeshCoreState.error => (Colors.red, l10n.meshStatusError),
-      MeshCoreState.disconnected => (
-        Theme.of(context).colorScheme.outline,
-        l10n.meshStatusDisconnected,
-      ),
-      _ => (Colors.orange, l10n.meshStatusConnecting),
-    };
-    return Tooltip(
-      message: 'MeshCore: $tip',
-      child: InkWell(
-        onTap: () => showMeshCoreConnectionDialog(context),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Icon(Icons.hub, size: 20, color: color),
-        ),
-      ),
-    );
-  }
+      _viewAllMessages || _selectedContact != null || _inBulletinView;
 
   // ---------------------------------------------------------------------------
   // Settings / routes / destinations
@@ -1394,7 +559,6 @@ class _AprsTabState extends State<AprsTab>
     final routes = <String, String>{};
     final smsContacts = <String>{};
     final addressBookIds = <String>[];
-    final meshBook = <String, StationInfo>{};
     final raw = _broker.getValueDynamic(0, 'Stations', null);
     if (raw is List) {
       for (final item in raw) {
@@ -1408,15 +572,6 @@ class _AprsTabState extends State<AprsTab>
         final typeIndex = typeRaw is int ? typeRaw : int.tryParse(typeStr);
         final isAprs = typeIndex == 1 || typeStr == 'aprs';
         final isSms = typeIndex == 7 || typeStr == 'sms';
-
-        // MeshCore users are keyed by their 6-byte key prefix, which is how
-        // the companion identifies direct-message senders.
-        if (typeIndex == StationType.meshCore.index ||
-            typeStr == StationType.meshCore.name.toLowerCase()) {
-          final station = StationInfo.fromJson(item);
-          meshBook[meshCorePeerForKey(station.callsign)] = station;
-          continue;
-        }
 
         if (isAprs && !dests.contains(id)) dests.add(id);
         // Only APRS and SMS contacts take part in Messenger conversations.
@@ -1453,7 +608,6 @@ class _AprsTabState extends State<AprsTab>
     _contactRoutes = routes;
     _smsContacts = smsContacts;
     _addressBookIds = addressBookIds;
-    _meshBook = meshBook;
     _mergeCloudAvatars();
   }
 
@@ -1757,18 +911,17 @@ class _AprsTabState extends State<AprsTab>
   bool get _aprsIsTransmitAvailable =>
       _aprsIsEnabled && _allowTransmit && _callsign.trim().isNotEmpty;
 
-  bool get _inOtaConversation => !_inMeshView && isOtaPeer(_selectedContact);
+  bool get _inOtaConversation => isOtaPeer(_selectedContact);
 
   bool get _inWinlinkConversation =>
-      !_inMeshView && _selectedContact == 'WLNK';
+      _selectedContact == 'WLNK';
 
   bool get _inWeatherConversation =>
-      !_inMeshView &&
       _selectedContact != null &&
       aprsPeerKey(_selectedContact!) == 'WXBOT';
 
   bool get _inJokeConversation =>
-      !_inMeshView && _selectedContact == 'JOKE';
+      _selectedContact == 'JOKE';
 
   AprsLinkPolicy get _effectiveMessageLinkPolicy =>
       _inOtaConversation && otaCommandRequiresRf(_messageController.text)
@@ -3033,8 +2186,6 @@ class _AprsTabState extends State<AprsTab>
       _selectedBulletin = null;
       _viewAllMessages = true;
       _selectedContact = null;
-      _viewAllMesh = false;
-      _selectedMesh = null;
     });
     _rebuildMessages();
     _startHistory();
@@ -3048,8 +2199,6 @@ class _AprsTabState extends State<AprsTab>
       _selectedBulletin = null;
       _viewAllMessages = false;
       _selectedContact = _peerKey(callsign);
-      _viewAllMesh = false;
-      _selectedMesh = null;
     });
     _rebuildMessages();
     _startHistory();
@@ -3062,33 +2211,12 @@ class _AprsTabState extends State<AprsTab>
       _selectedBulletin = null;
       _selectedContact = null;
       _viewAllMessages = false;
-      _viewAllMesh = false;
-      _selectedMesh = null;
     });
     _rebuildMessages();
   }
 
   Future<void> _clearMessages() async {
     final l10n = AppLocalizations.of(context);
-    if (_inMeshView) {
-      final sel = _selectedMeshParts;
-      final confirmed = await DialogHelper.showConfirmDialog(
-        context,
-        title: l10n.meshAllMessages,
-        message: sel != null
-            ? l10n.aprsClearContactPrompt
-            : l10n.meshClearPrompt,
-        okText: l10n.tabClear,
-      );
-      if (!confirmed || !mounted) return;
-      _broker.dispatch(
-        deviceId: meshCoreDeviceId,
-        name: 'MeshCoreClearMessages',
-        data: {'kind': sel?.kind, 'peer': sel?.peer},
-        store: false,
-      );
-      return;
-    }
     final inConversation = _selectedContact != null || _inBulletinView;
     final confirmed = await DialogHelper.showConfirmDialog(
       context,
@@ -3180,7 +2308,7 @@ class _AprsTabState extends State<AprsTab>
   }
 
   void _startHistory() {
-    if (!_historyStarted && _hasContent && !_inMeshView && _historyAvailable) {
+    if (!_historyStarted && _hasContent && _historyAvailable) {
       _historyStarted = true;
       _continueHistory();
     }
@@ -3486,30 +2614,6 @@ class _AprsTabState extends State<AprsTab>
             ],
           ),
         ),
-        if (_meshEnabled) ...[
-          const PopupMenuDivider(height: 8),
-          PopupMenuItem<String>(
-            value: 'meshConnection',
-            height: menuItemHeight,
-            padding: menuItemPadding,
-            child: Row(
-              children: [
-                const SizedBox(width: 20),
-                Text(l10n.meshConnectionMenu),
-              ],
-            ),
-          ),
-        ],
-        if (_meshEnabled && _selectedMeshParts?.kind == MeshCoreKind.group)
-          PopupMenuItem<String>(
-            value: 'meshRemoveGroup',
-            height: menuItemHeight,
-            padding: menuItemPadding,
-            enabled: _meshConnected,
-            child: Row(
-              children: [const SizedBox(width: 20), Text(l10n.meshRemoveGroup)],
-            ),
-          ),
         const PopupMenuDivider(height: 8),
         PopupMenuItem<String>(
           value: 'exportCsv',
@@ -3587,12 +2691,6 @@ class _AprsTabState extends State<AprsTab>
         case 'clear':
           _clearMessages();
           break;
-        case 'meshConnection':
-          if (context.mounted) showMeshCoreConnectionDialog(context);
-          break;
-        case 'meshRemoveGroup':
-          _removeMeshGroup();
-          break;
         case 'detach':
           _detachWindow();
           break;
@@ -3604,20 +2702,10 @@ class _AprsTabState extends State<AprsTab>
     await windowService.createWindow('aprs');
   }
 
-  /// Saves the messages currently shown in the open APRS or MeshCore view.
+  /// Saves the messages currently shown in the open APRS view.
   Future<void> _exportVisibleMessages(CommsExportFormat format) async {
     if (!_hasContent) return;
-    final List<ChatMessage> messages;
-    if (_inMeshView) {
-      final sel = _selectedMeshParts;
-      messages = [
-        for (final m in _meshMessages)
-          if (sel == null || (m.kind == sel.kind && m.peer == sel.peer))
-            _meshExportMessage(m),
-      ];
-    } else {
-      messages = [for (final m in _messages) _aprsExportMessage(m)];
-    }
+    final messages = [for (final m in _messages) _aprsExportMessage(m)];
     if (messages.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -3650,24 +2738,6 @@ class _AprsTabState extends State<AprsTab>
     );
   }
 
-  ChatMessage _meshExportMessage(MeshCoreMessage m) {
-    final title = _meshTitle(m.kind, m.peer);
-    final group = m.kind == MeshCoreKind.group;
-    final self = _meshSelfName.isEmpty ? null : _meshSelfName;
-    return _withDetails(
-      _meshToChat(m, AppLocalizations.of(context)),
-      CommsMessageDetails(
-        encoding: 'MeshCore',
-        time: m.time,
-        channel: group ? title : 'Direct',
-        isReceived: !m.outgoing,
-        source: m.outgoing ? (self ?? m.sender) : (group ? m.sender : title),
-        destination: m.outgoing ? title : (group ? title : self),
-        text: m.text,
-      ),
-    );
-  }
-
   ChatMessage _withDetails(ChatMessage m, CommsMessageDetails details) =>
       ChatMessage(
         id: m.id,
@@ -3681,26 +2751,6 @@ class _AprsTabState extends State<AprsTab>
         longitude: m.longitude,
         tag: details,
       );
-
-  Future<void> _removeMeshGroup() async {
-    final sel = _selectedMeshParts;
-    if (sel == null || sel.kind != MeshCoreKind.group) return;
-    final l10n = AppLocalizations.of(context);
-    final confirmed = await DialogHelper.showConfirmDialog(
-      context,
-      title: l10n.meshRemoveGroup,
-      message: l10n.meshRemoveGroupPrompt(_meshTitle(sel.kind, sel.peer)),
-      okText: l10n.commonRemove,
-    );
-    if (!confirmed || !mounted) return;
-    _broker.dispatch(
-      deviceId: meshCoreDeviceId,
-      name: 'MeshCoreRemoveChannel',
-      data: {'peer': sel.peer},
-      store: false,
-    );
-    _closeConversation();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -3772,7 +2822,6 @@ class _AprsTabState extends State<AprsTab>
   /// The selected content (all messages / a conversation): the chat feed with
   /// its optional missing-route banner, avatar overlay and input panel.
   Widget _buildConversationContent(BuildContext context) {
-    if (_inMeshView) return _buildMeshContent(context);
     return Column(
       children: [
         if (_selectedContactRouteMissing) _buildMissingRouteBanner(),
@@ -3829,8 +2878,6 @@ class _AprsTabState extends State<AprsTab>
       _selectedBulletin = key;
       _selectedContact = null;
       _viewAllMessages = false;
-      _selectedMesh = null;
-      _viewAllMesh = false;
     });
     _rebuildMessages();
     _startHistory();
@@ -4348,7 +3395,7 @@ class _AprsTabState extends State<AprsTab>
               top: 0, right: 0, width: corner, height: corner,
               child: IgnorePointer(
                 child: CustomPaint(
-                  painter: _CornerTrianglePainter(scheme.surfaceContainerHigh),
+                  painter: ContactCornerTrianglePainter(scheme.surfaceContainerHigh),
                 ),
               ),
             ),
@@ -4464,15 +3511,6 @@ class _AprsTabState extends State<AprsTab>
   /// Whether [callsign] is the APRS SMS gateway (SMS / SMSGTE, any SSID).
   bool _senderIsSmsGateway(String callsign) => isAprsSmsGateway(callsign);
 
-  /// Short relative time such as "5m", "3h" or "5d".
-  String _relativeTimeShort(DateTime time) {
-    final diff = DateTime.now().difference(time);
-    if (diff.inSeconds < 60) return 'now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m';
-    if (diff.inHours < 24) return '${diff.inHours}h';
-    if (diff.inDays < 365) return '${diff.inDays}d';
-    return '${diff.inDays ~/ 365}y';
-  }
 
   bool _hasBulletinContact(String publisher) {
     final key = aprsPeerKey(publisher);
@@ -4549,32 +3587,10 @@ class _AprsTabState extends State<AprsTab>
   Widget _buildMessengerList() {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final aprs = _buildConversations();
-    final mesh = _meshEnabled
-        ? _buildMeshConversations()
-        : const <_MeshConversation>[];
-    // Conversations with activity from both networks are interleaved by time;
-    // idle address-book entries follow (APRS first, then MeshCore by name).
-    final active = <_ListEntry>[
-      for (final c in aprs)
-        if (c.lastTime != null) _ListEntry.aprs(c),
-      for (final c in mesh)
-        if (c.lastTime != null) _ListEntry.mesh(c),
-    ]..sort((a, b) => b.time!.compareTo(a.time!));
-    final idleMesh = [
-      for (final c in mesh)
-        if (c.lastTime == null) c,
-    ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
-    final conversations = <_ListEntry>[
-      ...active,
-      for (final c in aprs)
-        if (c.lastTime == null) _ListEntry.aprs(c),
-      for (final c in idleMesh) _ListEntry.mesh(c),
-    ];
+    final conversations = _buildConversations();
     final feeds = <Widget>[
       _buildAllMessagesTile(),
       if (_aprsIsBulletins) _buildBulletinTile(),
-      if (_meshEnabled) _buildAllMeshTile(),
     ];
 
     return Column(
@@ -4588,10 +3604,7 @@ class _AprsTabState extends State<AprsTab>
                 Divider(height: 1, color: scheme.outlineVariant),
             itemBuilder: (context, index) {
               if (index < feeds.length) return feeds[index];
-              final entry = conversations[index - feeds.length];
-              return entry.aprs != null
-                  ? _buildConversationTile(entry.aprs!)
-                  : _buildMeshConversationTile(entry.mesh!);
+              return _buildConversationTile(conversations[index - feeds.length]);
             },
           ),
         ),
@@ -4613,10 +3626,6 @@ class _AprsTabState extends State<AprsTab>
                         _openAddContact(StationType.aprs);
                       case 'sms':
                         _openAddContact(StationType.sms);
-                      case 'meshUser':
-                        _addMeshConversation(false);
-                      case 'meshGroup':
-                        _addMeshConversation(true);
                     }
                   },
                   tooltip: '',
@@ -4629,17 +3638,6 @@ class _AprsTabState extends State<AprsTab>
                       value: 'sms',
                       child: Text(l10n.stationTitleSms),
                     ),
-                    if (_meshEnabled) ...[
-                      const PopupMenuDivider(),
-                      PopupMenuItem(
-                        value: 'meshUser',
-                        child: Text(l10n.meshUser),
-                      ),
-                      PopupMenuItem(
-                        value: 'meshGroup',
-                        child: Text(l10n.meshGroup),
-                      ),
-                    ],
                   ],
                   child: ElevatedButton(
                     onPressed: null,
@@ -4701,82 +3699,10 @@ class _AprsTabState extends State<AprsTab>
       subtitle: conversation == null ? null : Text(conversation.lastMessage,
           maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: conversation?.lastTime == null ? null : Text(
-        _relativeTimeShort(conversation!.lastTime!),
+        conversationRelativeTimeShort(conversation!.lastTime!),
         style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
       ),
       onTap: () => _openBulletins(key),
-    );
-  }
-
-  /// The list entry that opens the combined MeshCore feed.
-  Widget _buildAllMeshTile() {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    return ListTile(
-      selected: _viewAllMesh,
-      selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.4),
-      leading: CircleAvatar(
-        backgroundColor: scheme.tertiaryContainer,
-        child: Icon(Icons.hub, color: scheme.onTertiaryContainer),
-      ),
-      title: Text(
-        l10n.meshAllMessages,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w500),
-      ),
-      subtitle: _meshConnected || !_meshConfigured
-          ? null
-          : Text(
-              l10n.meshStatusDisconnected,
-              maxLines: 1,
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-            ),
-      onTap: _openAllMesh,
-    );
-  }
-
-  Widget _buildMeshConversationTile(_MeshConversation c) {
-    final scheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    final group = c.kind == MeshCoreKind.group;
-    final preview = c.lastMessage.isEmpty
-        ? ''
-        : (c.lastFromMe ? '→ ${c.lastMessage}' : c.lastMessage);
-    return ListTile(
-      selected: _selectedMesh == c.key,
-      selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.4),
-      leading: group
-          ? CircleAvatar(
-              backgroundColor: scheme.tertiaryContainer,
-              child: Icon(Icons.groups, color: scheme.onTertiaryContainer),
-            )
-          : _meshUserAvatar(c.peer),
-      title: Text(
-        c.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w500),
-      ),
-      subtitle: preview.isEmpty
-          ? null
-          : Text(preview, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (c.lastTime != null)
-            Text(
-              _relativeTimeShort(c.lastTime!),
-              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-            ),
-          Text(
-            group ? l10n.meshGroup : l10n.meshUser,
-            style: TextStyle(fontSize: 10, color: scheme.tertiary),
-          ),
-        ],
-      ),
-      onTap: () => _openMeshConversation(c.key),
     );
   }
 
@@ -4790,7 +3716,7 @@ class _AprsTabState extends State<AprsTab>
     final avatar = _avatarDataFor(c.callsign);
     return ListTile(
       selected:
-          !_viewAllMessages && !_inMeshView && _selectedContact == c.callsign,
+          !_viewAllMessages && _selectedContact == c.callsign,
       selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.4),
       leading: ContactAvatar(
         callsign: c.callsign,
@@ -4809,7 +3735,7 @@ class _AprsTabState extends State<AprsTab>
       trailing: c.lastTime == null
           ? null
           : Text(
-              _relativeTimeShort(c.lastTime!),
+              conversationRelativeTimeShort(c.lastTime!),
               style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
             ),
       onTap: () => _openConversation(c.callsign),
@@ -5128,26 +4054,13 @@ class _AprsTabState extends State<AprsTab>
           // visible, so no back button is needed.
           final inContent = !wide && _hasContent;
           final l10n = AppLocalizations.of(context);
-          final meshSel = _selectedMeshParts;
           final String? subtitle = _inBulletinView
               ? _selectedBulletin == AprsBulletinAddress.allThreadKey
                   ? l10n.aprsBulletins : _bulletinTitle(_selectedBulletin!)
               : inConversation
               ? _contactDisplayName(_selectedContact!)
-              : meshSel != null
-              ? _meshTitle(meshSel.kind, meshSel.peer)
               : null;
-          // Feeds and conversations are labelled with their network name.
-          final network = (_viewAllMesh || meshSel != null)
-              ? 'MeshCore'
-              : (_viewAllMessages || inConversation || _inBulletinView)
-              ? l10n.tabAprs
-              : null;
-          final title = network == null
-              ? l10n.tabMessaging
-              : subtitle == null
-              ? network
-              : '$network - $subtitle';
+          final title = subtitle == null ? l10n.tabAprs : '${l10n.tabAprs} - $subtitle';
           return Row(
             children: [
               // The back arrow and the title share one wide hit box on the left
@@ -5195,9 +4108,6 @@ class _AprsTabState extends State<AprsTab>
                   ),
                 ),
               const SizedBox(width: 8),
-              if (_meshEnabled &&
-                  (_meshConfigured || _meshState != MeshCoreState.disconnected))
-                _buildMeshStatusIcon(),
               // Beacon active indicator - opens beacon settings on tap.
               IconButton(tooltip: l10n.aprsOutbox, icon: const Icon(Icons.outbox_outlined, size: 20),
                 onPressed: () => showAprsOutboxDialog(context)),
@@ -5471,27 +4381,4 @@ class _AprsTabState extends State<AprsTab>
     }
     _rebuildMessages();
   }
-}
-
-/// Fills the top-right corner with a triangle whose points are the top-right
-/// corner, a point down the right edge, and a point left along the top edge.
-class _CornerTrianglePainter extends CustomPainter {
-  final Color color;
-  _CornerTrianglePainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final path = Path()
-      ..moveTo(size.width, 0) // top-right corner
-      ..lineTo(size.width, size.height) // down the right edge
-      ..lineTo(0, 0) // left along the top edge
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_CornerTrianglePainter old) => old.color != color;
 }

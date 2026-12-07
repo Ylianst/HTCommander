@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/meshcore/meshcore_client.dart';
 import 'package:htcommander/meshcore/meshcore_protocol.dart';
+import 'package:htcommander/meshcore/meshcore_tools.dart';
 import 'package:htcommander/meshcore/meshcore_stream_transport.dart';
 import 'package:htcommander/models/station_info.dart';
 import 'package:htcommander/widgets/callsign_license_line.dart';
@@ -86,6 +87,188 @@ class _FakeTransport implements MeshCoreTransport {
 }
 
 void main() {
+  test(
+    'group echo payload matches AES/HMAC vectors and exact block padding',
+    () {
+      expect(
+        bytesToHex(
+          meshCoreGroupPayload(publicChannelSecret(), 'Test radio', 'echo', 7),
+        ),
+        '115e457bb2f8235667ca121f1c8f97ff55d51f2f86c1ef6bf1cb1d3a6cd5b2556dbbf9',
+      );
+      expect(
+        bytesToHex(
+          meshCoreGroupPayload(publicChannelSecret(), 'Test', 'hello', 7),
+        ),
+        '11c250885316b292e5e49a8173cc2eadcfc9fd',
+      );
+      final payload = meshCoreGroupPayload(
+        publicChannelSecret(),
+        'Test',
+        'hello',
+        7,
+      );
+      final flood = MeshCorePacket.parse(
+        Uint8List.fromList([0x88, 40, 0xb0, 0x15, 1, 0x42, ...payload]),
+      );
+      final scoped = MeshCorePacket.parse(
+        Uint8List.fromList([
+          0x88,
+          20,
+          0xc0,
+          0x14,
+          1,
+          2,
+          3,
+          4,
+          0x42,
+          0xaa,
+          0xbb,
+          0xcc,
+          0xdd,
+          ...payload,
+        ]),
+      );
+      expect(scoped.fingerprint, flood.fingerprint);
+      expect(scoped.hops, 2);
+      expect(scoped.width, 2);
+      expect(
+        () => meshCoreGroupPayload(Uint8List(15), 'Test', 'hello', 7),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'radio settings frames use firmware units and reject invalid input without truncation',
+    () {
+      expect(MeshCoreCommands.radioParams(915.25, 62.5, 8, 6), [
+        11,
+        ..._u32(915250),
+        ..._u32(62500),
+        8,
+        6,
+      ]);
+      expect(MeshCoreCommands.setLocation(-12.5, 0), [
+        14,
+        ..._i32(-12500000),
+        ..._i32(0),
+      ]);
+      expect(MeshCoreCommands.pathHashMode(2), [61, 0, 2]);
+      final reservedMode = Uint8List(82)
+        ..[0] = MeshCoreResp.deviceInfo
+        ..[1] = 12
+        ..[81] = 3;
+      expect(MeshCoreDeviceInfo.parse(reservedMode), isNull);
+      expect(MeshCoreCommands.otherParams(21, 1, 2, manualAddContacts: false), [
+        38,
+        0,
+        21,
+        1,
+        2,
+      ]);
+      expect(() => MeshCoreCommands.pathHashMode(3), throwsFormatException);
+      expect(
+        () => MeshCoreCommands.radioParams(double.nan, 125, 7, 5),
+        throwsFormatException,
+      );
+      expect(
+        () => MeshCoreCommands.radioParams(915, 125, 4, 5),
+        throwsFormatException,
+      );
+      expect(() => MeshCoreCommands.setLocation(91, 0), throwsFormatException);
+      expect(() => MeshCoreCommands.setName('é' * 16), throwsFormatException);
+      expect(
+        () => MeshCoreCommands.otherParams(3, 0, 0),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'manual paths enforce complete packed hops and raw packet diagnostics honor transport headers',
+    () {
+      expect(
+        MeshCoreRoute.fromJson({
+          'mode': 'manual',
+          'width': 2,
+          'path': 'aa' * 64,
+        }).packedLength,
+        0x60,
+      );
+      expect(
+        () => MeshCoreRoute.fromJson({
+          'mode': 'manual',
+          'width': 1,
+          'path': 'aa' * 64,
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => MeshCoreRoute.fromJson({
+          'mode': 'manual',
+          'width': 3,
+          'path': 'aabb',
+        }),
+        throwsFormatException,
+      );
+      expect(
+        () => MeshCoreRoute.fromJson({'mode': 'direct', 'path': 'aa'}),
+        throwsFormatException,
+      );
+      final packet = decodeMeshCorePacket(
+        Uint8List.fromList([
+          0x88,
+          0xf8,
+          0xb4,
+          0x14,
+          1,
+          2,
+          3,
+          4,
+          0x42,
+          0xaa,
+          0xbb,
+          0xcc,
+          0xdd,
+          0xff,
+        ]),
+      );
+      expect(packet['path'], 'aabbccdd');
+      expect(packet['width'], 2);
+      expect(packet['hops'], 2);
+      expect(packet['snrDb'], -2);
+      expect(
+        () => decodeMeshCorePacket(
+          Uint8List.fromList([0x88, 0, 0, 0x15, 0x42, 0xaa]),
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'telemetry is big-endian, typed and rejects truncated or unknown fields explicitly',
+    () {
+      final readings = parseMeshCoreTelemetry(
+        Uint8List.fromList([1, 103, 0xff, 0x85, 2, 116, 1, 144]),
+      );
+      expect(readings.first['value'], -12.3);
+      expect(readings.last['value'], 4.0);
+      expect(
+        () => parseMeshCoreTelemetry(Uint8List.fromList([1, 116, 0])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMeshCoreTelemetry(Uint8List.fromList([1, 255, 0])),
+        throwsFormatException,
+      );
+      expect(
+        () => parseMeshCoreStats(Uint8List.fromList([24, 1, 0]), 1),
+        throwsFormatException,
+      );
+    },
+  );
   group('MeshCore stream framing', () {
     Uint8List fromRadio(List<int> payload) => Uint8List.fromList([
       0x3E,
@@ -102,7 +285,10 @@ void main() {
 
     test('reassembles frames split across chunks', () {
       final d = MeshCoreStreamDecoder();
-      final bytes = [...fromRadio([5, 6, 7]), ...fromRadio([9])];
+      final bytes = [
+        ...fromRadio([5, 6, 7]),
+        ...fromRadio([9]),
+      ];
       final out = <Uint8List>[];
       for (final b in bytes) {
         out.addAll(d.add([b]));
@@ -258,15 +444,46 @@ void main() {
       expect(utf8.decode(f.sublist(13)), 'Hi');
     });
 
-    test('sendText never exceeds the 160-byte text limit', () {
-      final f = MeshCoreCommands.sendText(
-        _key(1),
-        'é' * 200,
-        timestamp: 0,
-      );
-      expect(f.length - 13, lessThanOrEqualTo(160));
-      expect(() => utf8.decode(f.sublist(13)), returnsNormally);
-    });
+    test(
+      'sendText accepts the UTF-8 boundary and rejects without truncating',
+      () {
+        final f = MeshCoreCommands.sendText(_key(1), 'é' * 78, timestamp: 0);
+        expect(f.length - 13, 156);
+        expect(utf8.decode(f.sublist(13)), 'é' * 78);
+        expect(
+          () =>
+              MeshCoreCommands.sendText(_key(1), '${'é' * 78}x', timestamp: 0),
+          throwsArgumentError,
+        );
+        expect(
+          () => MeshCoreCommands.sendText(_key(1), 'é' * 200, timestamp: 0),
+          throwsArgumentError,
+        );
+      },
+    );
+
+    test(
+      'channel names and text use byte limits, including hashtag prefix',
+      () {
+        expect(
+          () => MeshCoreCommands.setChannel(0, '#${'é' * 15}', Uint8List(16)),
+          returnsNormally,
+        );
+        expect(
+          () => MeshCoreCommands.setChannel(0, '#${'é' * 16}', Uint8List(16)),
+          throwsArgumentError,
+        );
+        final f = MeshCoreCommands.sendChannelText(0, 'é' * 80, timestamp: 0);
+        expect(utf8.decode(f.sublist(7)), 'é' * 80);
+        expect(
+          () =>
+              MeshCoreCommands.sendChannelText(0, '${'é' * 80}x', timestamp: 0),
+          throwsArgumentError,
+        );
+        expect(maxChannelTextBytes(''), 127);
+        expect(maxChannelTextBytes('é' * 30), 127);
+      },
+    );
 
     test('setChannel is 50 bytes with a padded name', () {
       final secret = hashtagChannelSecret('#test');
@@ -392,6 +609,41 @@ void main() {
       expect(c.longitude, isNull);
     });
 
+    test(
+      'packed paths preserve per-path width and reject invalid metadata',
+      () {
+        MeshCoreContact contact(int packed) => MeshCoreContact(
+          publicKey: _key(1),
+          type: MeshCoreAdvType.chat,
+          name: 'A',
+          outPathLen: packed,
+          outPath: Uint8List.fromList(List.generate(64, (i) => i)),
+        );
+        final c = contact(0x42);
+        expect(c.pathHopCount, 2);
+        expect(c.pathHashWidth, 2);
+        expect(c.pathBytes, [0, 1, 2, 3]);
+        expect(contact(0xff).pathBytes, isNull);
+        expect(contact(0xc1).pathBytes, isNull);
+        expect(contact(0xbf).pathBytes, isNull);
+        expect(contact(0).pathBytes, isEmpty);
+      },
+    );
+
+    test('firmware capability gates remain conservative for older radios', () {
+      expect(
+        MeshCoreCapabilities(0).toJson().values.whereType<bool>(),
+        everyElement(false),
+      );
+      expect(const MeshCoreCapabilities(8).radioStats, isTrue);
+      expect(const MeshCoreCapabilities(9).pathHashMode, isFalse);
+      expect(const MeshCoreCapabilities(10).pathHashMode, isTrue);
+      expect(const MeshCoreCapabilities(10).channelData, isFalse);
+      expect(const MeshCoreCapabilities(11).channelData, isTrue);
+      expect(const MeshCoreCapabilities(11).explicitUnscopedFlood, isFalse);
+      expect(const MeshCoreCapabilities(12).explicitUnscopedFlood, isTrue);
+    });
+
     test('V3 direct message with negative SNR', () {
       final f = _frame([
         [MeshCoreResp.contactMsgRecvV3, 0xF6, 0, 0],
@@ -462,11 +714,99 @@ void main() {
       expect(ack.roundTripMs, 1234);
     });
 
+    test(
+      'nearby discovery frames preserve signed signal data and full keys',
+      () {
+        final frame = _frame([
+          [MeshCorePush.controlData, 0xf8, 0xa6, 0, 0x92, 0xfc],
+          _u32(0x12345678),
+          _key(4),
+        ]);
+        final response = MeshCoreDiscovery.parse(frame)!;
+        expect(response.tag, 0x12345678);
+        expect(response.type, MeshCoreAdvType.repeater);
+        expect(response.snr, -2);
+        expect(response.rssi, -90);
+        expect(response.remoteSnr, -1);
+        expect(response.publicKey, _key(4));
+        expect(MeshCoreDiscovery.parse(frame.sublist(0, 12)), isNull);
+        expect(
+          MeshCoreDiscovery.parse(Uint8List.fromList([...frame]..[4] = 0x82)),
+          isNull,
+        );
+        expect(MeshCoreCommands.discover(0x12345678), [
+          MeshCoreCmd.sendControlData,
+          0x80,
+          28,
+          0x78,
+          0x56,
+          0x34,
+          0x12,
+          0,
+          0,
+          0,
+          0,
+        ]);
+      },
+    );
+
+    test(
+      'contact and channel links round-trip names, keys and UTF-8 boundaries',
+      () {
+        final contact = MeshCoreContact(
+          publicKey: _key(1),
+          type: MeshCoreAdvType.room,
+          name: 'Name & # room',
+        );
+        final imported = MeshCoreContact.fromLink(contact.link);
+        expect(imported.publicKey, contact.publicKey);
+        expect(imported.name, contact.name);
+        expect(imported.type, contact.type);
+        expect(
+          () =>
+              MeshCoreContact.fromLink('meshcore://contact/add?public_key=123'),
+          throwsFormatException,
+        );
+        expect(
+          () => MeshCoreContact.fromJson({...contact.toJson(), 'key': '123'}),
+          throwsFormatException,
+        );
+        final link = meshCoreChannelLink(
+          '#a & b',
+          MeshCoreConst.publicChannelSecretHex,
+        );
+        final channel = parseMeshCoreChannelLink(link);
+        expect(channel.name, '#a & b');
+        expect(channel.secret, MeshCoreConst.publicChannelSecretHex);
+        expect(
+          () => parseMeshCoreChannelLink(
+            meshCoreChannelLink('é' * 16, channel.secret),
+          ),
+          throwsFormatException,
+        );
+        expect(MeshCoreCommands.importContact(Uint8List(98)), hasLength(99));
+        expect(
+          () => MeshCoreCommands.importContact(Uint8List(172)),
+          throwsArgumentError,
+        );
+        expect(MeshCoreCommands.shareContact(_key(1)), [
+          MeshCoreCmd.shareContact,
+          ..._key(1),
+        ]);
+        expect(
+          () => MeshCoreCommands.shareContact(Uint8List(6)),
+          throwsArgumentError,
+        );
+      },
+    );
+
     test('key and text helpers', () {
       final hex = bytesToHex(_key(3));
       expect(normalizePublicKeyHex(hex.toUpperCase()), hex);
-      expect(normalizePublicKeyHex('${hex.substring(0, 8)} ${hex.substring(8)}'),
-          hex);
+      expect(
+        normalizePublicKeyHex('${hex.substring(0, 8)} ${hex.substring(8)}'),
+        hex,
+      );
       expect(normalizePublicKeyHex(hex.substring(2)), isNull);
       expect(normalizePublicKeyHex('00' * 32), isNull);
       expect(normalizeChannelSecretHex('zz' * 16), isNull);
@@ -527,14 +867,12 @@ void main() {
               _u32(2),
             ]),
           );
-          transport.receive(
-            _contactFrame(MeshCoreResp.contact, _key(1), 'A'),
-          );
+          transport.receive(_contactFrame(MeshCoreResp.contact, _key(1), 'A'));
           // A push in the middle of the sequence must not disturb it.
-          transport.receive(_contactFrame(MeshCorePush.newAdvert, _key(3), 'N'));
           transport.receive(
-            _contactFrame(MeshCoreResp.contact, _key(2), 'B'),
+            _contactFrame(MeshCorePush.newAdvert, _key(3), 'N'),
           );
+          transport.receive(_contactFrame(MeshCoreResp.contact, _key(2), 'B'));
           transport.receive(
             _frame([
               [MeshCoreResp.endOfContacts],
@@ -642,6 +980,57 @@ void main() {
       final channels = await client.getChannels();
       expect(channels.length, 2);
       expect(channels[1].isEmpty, isTrue);
+    });
+
+    test(
+      'raw and channel-data frames are exposed without retaining mutable buffers',
+      () async {
+        final events = <MeshCoreEvent>[];
+        client.events.listen(events.add);
+        final raw = Uint8List.fromList([MeshCorePush.logRxData, 1, 2]);
+        transport.receive(raw);
+        raw[1] = 99;
+        transport.receive(
+          Uint8List.fromList([MeshCoreResp.channelDataRecv, 7, 8]),
+        );
+        var remaining = 1;
+        transport.onSend = (f) {
+          if (f[0] == MeshCoreCmd.syncNextMessage) {
+            scheduleMicrotask(
+              () => transport.receive(
+                Uint8List.fromList(
+                  remaining-- > 0
+                      ? [MeshCoreResp.channelDataRecv, 1, 4]
+                      : [MeshCoreResp.noMoreMessages],
+                ),
+              ),
+            );
+          }
+        };
+        await client.drainMessages();
+        await Future<void>.delayed(Duration.zero);
+        expect(events.whereType<MeshCoreFrameEvent>().map((e) => e.frame), [
+          [MeshCorePush.logRxData, 1, 2],
+          [MeshCoreResp.channelDataRecv, 7, 8],
+          [MeshCoreResp.channelDataRecv, 1, 4],
+        ]);
+      },
+    );
+
+    test('message-waiting drain failures emit an explicit error', () async {
+      final events = <MeshCoreEvent>[];
+      client.events.listen(events.add);
+      transport.onSend = (f) => scheduleMicrotask(
+        () => transport.receive(
+          Uint8List.fromList([MeshCoreResp.err, MeshCoreErr.notFound]),
+        ),
+      );
+      transport.receive(Uint8List.fromList([MeshCorePush.msgWaiting]));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(
+        events.whereType<MeshCoreErrorEvent>().single.error,
+        contains('Unable to sync messages'),
+      );
     });
 
     test('a dropped link fails pending commands', () async {

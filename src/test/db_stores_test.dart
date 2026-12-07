@@ -54,6 +54,20 @@ void main() {
           await db.db.execute(
             'ALTER TABLE comms_events DROP COLUMN sstv_signal_report_json',
           );
+          await db.db.execute('DROP INDEX idx_meshcore_radio_time');
+          for (final column in [
+            'radio_key',
+            'retry_count',
+            'round_trip_ms',
+            'error',
+            'path_bytes',
+            'path_hash_width',
+            'repeat_count',
+          ]) {
+            await db.db.execute(
+              'ALTER TABLE meshcore_messages DROP COLUMN $column',
+            );
+          }
           await db.db.execute('PRAGMA user_version = 8');
           await AppDatabase.close();
           db = await AppDatabase.openFileForTesting(path);

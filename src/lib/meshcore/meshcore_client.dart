@@ -13,9 +13,11 @@ http://www.apache.org/licenses/LICENSE-2.0
 //
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'meshcore_protocol.dart';
+import 'meshcore_tools.dart';
 
 /// A frame-oriented link to a companion radio (BLE, serial or TCP).
 abstract class MeshCoreTransport {
@@ -28,6 +30,17 @@ abstract class MeshCoreTransport {
   Future<void> sendFrame(Uint8List frame);
 
   Future<void> close();
+}
+
+/// Preserves binary channel data and observed RX packets for broker consumers.
+class MeshCoreFrameEvent extends MeshCoreEvent {
+  final Uint8List frame;
+  MeshCoreFrameEvent(Uint8List frame) : frame = Uint8List.fromList(frame);
+}
+
+class MeshCoreErrorEvent extends MeshCoreEvent {
+  final String error;
+  const MeshCoreErrorEvent(this.error);
 }
 
 class MeshCoreException implements Exception {
@@ -77,6 +90,11 @@ class MeshCoreContactsFullEvent extends MeshCoreEvent {
 class MeshCoreSendConfirmedEvent extends MeshCoreEvent {
   final MeshCoreSendConfirmed confirmation;
   const MeshCoreSendConfirmedEvent(this.confirmation);
+}
+
+class MeshCoreDiscoveryEvent extends MeshCoreEvent {
+  final MeshCoreDiscovery response;
+  const MeshCoreDiscoveryEvent(this.response);
 }
 
 class MeshCoreDisconnectedEvent extends MeshCoreEvent {
@@ -198,6 +216,131 @@ class MeshCoreClient {
 
   Future<void> removeContact(List<int> publicKey) =>
       _single(MeshCoreCommands.removeContact(publicKey), {MeshCoreResp.ok});
+
+  Future<void> shareContact(List<int> publicKey) =>
+      _single(MeshCoreCommands.shareContact(publicKey), {MeshCoreResp.ok});
+
+  Future<void> importContact(List<int> advert) =>
+      _single(MeshCoreCommands.importContact(advert), {MeshCoreResp.ok});
+
+  Future<void> discover(int tag) =>
+      _single(MeshCoreCommands.discover(tag), {MeshCoreResp.ok});
+
+  Future<void> setName(String name) =>
+      _single(MeshCoreCommands.setName(name), {MeshCoreResp.ok});
+  Future<void> setRadioParams(double freq, double bw, int sf, int cr) =>
+      _single(
+        MeshCoreCommands.radioParams(
+          freq,
+          bw,
+          sf,
+          cr,
+          clientRepeat: deviceInfo?.clientRepeat,
+        ),
+        {MeshCoreResp.ok},
+      );
+  Future<void> setTxPower(int power) {
+    if (power < -9 || power > (selfInfo?.maxTxPowerDbm ?? 0)) {
+      throw const FormatException('Invalid TX power');
+    }
+    return _single(Uint8List.fromList([MeshCoreCmd.setRadioTxPower, power]), {
+      MeshCoreResp.ok,
+    });
+  }
+
+  Future<void> setLocation(double lat, double lon) =>
+      _single(MeshCoreCommands.setLocation(lat, lon), {MeshCoreResp.ok});
+  Future<void> setOtherParams(
+    int telemetry,
+    int location,
+    int multiAcks, {
+    bool? manualAddContacts,
+  }) => _single(
+    MeshCoreCommands.otherParams(
+      telemetry,
+      location,
+      multiAcks,
+      manualAddContacts:
+          manualAddContacts ?? selfInfo?.manualAddContacts ?? true,
+    ),
+    {MeshCoreResp.ok},
+  );
+  Future<void> setPathHashMode(int mode) =>
+      _single(MeshCoreCommands.pathHashMode(mode), {MeshCoreResp.ok});
+  Future<int> getAutoAdd() async {
+    final frame = await _single(
+      Uint8List.fromList([MeshCoreCmd.getAutoAddConfig]),
+      {MeshCoreResp.autoAddConfig},
+    );
+    if (frame.length < 2) {
+      throw const MeshCoreException('Invalid auto-add response');
+    }
+    return frame[1];
+  }
+
+  Future<void> setAutoAdd(int flags) =>
+      _single(MeshCoreCommands.autoAdd(flags), {MeshCoreResp.ok});
+  Future<Map<String, num>> getStats(int type) async {
+    final frame = await _single(
+      Uint8List.fromList([MeshCoreCmd.getStats, type]),
+      {MeshCoreResp.stats},
+    );
+    return parseMeshCoreStats(frame, type);
+  }
+
+  Future<List<Map<String, dynamic>>> selfTelemetry() async {
+    final frame = await _single(
+      Uint8List.fromList([MeshCoreCmd.sendTelemetryReq, 0, 0, 0]),
+      {MeshCorePush.telemetryResponse},
+    );
+    if (frame.length < 8 ||
+        selfInfo == null ||
+        bytesToHex(frame.sublist(2, 8)) !=
+            bytesToHex(selfInfo!.publicKey.sublist(0, 6))) {
+      throw const MeshCoreException('Invalid companion telemetry identity');
+    }
+    return parseMeshCoreTelemetry(Uint8List.sublistView(frame, 8));
+  }
+
+  Future<void> reboot() async {
+    await _request(
+      Uint8List.fromList([MeshCoreCmd.reboot, ...'reboot'.codeUnits]),
+      {MeshCoreResp.ok},
+    );
+  }
+
+  Future<bool?> getGpsEnabled() async {
+    Uint8List frame;
+    try {
+      frame = await _single(Uint8List.fromList([MeshCoreCmd.getCustomVars]), {
+        MeshCoreResp.customVars,
+      });
+    } on MeshCoreException catch (e) {
+      if (e.errorCode == MeshCoreErr.unsupportedCmd) return null;
+      rethrow;
+    }
+    final end = frame.indexOf(0, 1);
+    final text = utf8.decode(frame.sublist(1, end < 0 ? frame.length : end));
+    for (final pair in text.split(',')) {
+      final fields = pair.trim().split(':');
+      if (fields.first == 'gps') {
+        if (fields.length != 2 || !['0', '1'].contains(fields[1])) {
+          throw const FormatException('Invalid GPS variable');
+        }
+        return fields[1] == '1';
+      }
+    }
+    return null;
+  }
+
+  Future<void> setGpsEnabled(bool enabled) => _single(
+    Uint8List.fromList([
+      MeshCoreCmd.setCustomVar,
+      ...'gps=${enabled ? 1 : 0}'.codeUnits,
+      0,
+    ]),
+    {MeshCoreResp.ok},
+  );
 
   /// Clears the stored route so the next direct message is flooded.
   Future<void> resetPath(List<int> publicKey) =>
@@ -393,7 +536,14 @@ class MeshCoreClient {
   void _onFrame(Uint8List f) {
     if (f.isEmpty || _closed) return;
     final code = f[0];
-    if (MeshCorePush.isPush(code)) {
+    final telemetryReply =
+        code == MeshCorePush.telemetryResponse &&
+        _current?.frame[0] == MeshCoreCmd.sendTelemetryReq &&
+        (f.length < 8 ||
+            (selfInfo != null &&
+                bytesToHex(f.sublist(2, 8)) ==
+                    bytesToHex(selfInfo!.publicKey.sublist(0, 6))));
+    if (MeshCorePush.isPush(code) && !telemetryReply) {
       _handlePush(f);
       return;
     }
@@ -430,18 +580,33 @@ class MeshCoreClient {
 
     // An unsolicited message frame (e.g. from an older firmware pushing
     // directly) is still delivered rather than dropped.
-    if (MeshCoreResp.isMessage(code)) _emitMessage(f);
+    if (MeshCoreResp.isMessage(code) || code == MeshCoreResp.channelDataRecv) {
+      _emitMessage(f);
+    }
   }
 
   void _emitMessage(Uint8List f) {
+    if (f.isNotEmpty && f[0] == MeshCoreResp.channelDataRecv) {
+      _add(MeshCoreFrameEvent(f));
+      return;
+    }
     final msg = MeshCoreIncomingMessage.parse(f);
     if (msg != null) _add(MeshCoreMessageEvent(msg));
   }
 
   void _handlePush(Uint8List f) {
     switch (f[0]) {
+      case MeshCorePush.controlData:
+        final response = MeshCoreDiscovery.parse(f);
+        if (response != null) _add(MeshCoreDiscoveryEvent(response));
       case MeshCorePush.msgWaiting:
-        unawaited(drainMessages().catchError((_) {}));
+        unawaited(
+          drainMessages().catchError((Object e) {
+            _add(MeshCoreErrorEvent('Unable to sync messages: $e'));
+          }),
+        );
+      case MeshCorePush.logRxData:
+        _add(MeshCoreFrameEvent(f));
       case MeshCorePush.newAdvert:
         final c = MeshCoreContact.parse(f);
         if (c != null) _add(MeshCoreContactEvent(c, true));
@@ -471,6 +636,12 @@ class MeshCoreClient {
 
   void _onDisconnected() {
     if (_closed) return;
+    final command = _current;
+    if (command != null && command.frame[0] == MeshCoreCmd.reboot) {
+      _current = null;
+      command.timer?.cancel();
+      command.completer.complete([]);
+    }
     _failAll(const MeshCoreException('Disconnected'));
     _add(const MeshCoreDisconnectedEvent());
   }

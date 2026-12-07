@@ -6,6 +6,8 @@ import 'package:htcommander/main.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/widgets/compact_tab_bar.dart';
+import 'package:htcommander/widgets/meshcore_tab.dart';
+import 'package:htcommander/widgets/radio_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -54,6 +56,97 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'View Radio visibility persists through broker and app restarts',
+    (tester) async {
+      Future<void> desktop() async {
+        await pumpMain(tester);
+        tester.view.physicalSize = const Size(1000, 800);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> restart() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        broker.dispose();
+        DataBroker.reset();
+        await DataBroker.initialize();
+        broker = DataBrokerClient();
+        await desktop();
+      }
+
+      await desktop();
+      expect(find.byType(RadioPanelControl), findsOneWidget);
+      await openView(tester);
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Radio'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RadioPanelControl), findsNothing);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('databroker_ShowRadio'), 0);
+
+      await restart();
+      expect(find.byType(RadioPanelControl), findsNothing);
+      await openView(tester);
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Radio'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RadioPanelControl), findsOneWidget);
+      expect(prefs.getInt('databroker_ShowRadio'), 1);
+
+      await restart();
+      expect(find.byType(RadioPanelControl), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('MeshCore is a separate opt-in tab with independent selection', (
+    tester,
+  ) async {
+    await pumpMain(tester);
+    List<String> labels() => tester
+        .widget<CompactTabBar>(find.byType(CompactTabBar))
+        .destinations
+        .map((tab) => tab.label)
+        .toList();
+    expect(labels(), contains('APRS'));
+    expect(labels(), isNot(contains('Messaging')));
+    expect(labels(), isNot(contains('MeshCore')));
+
+    broker.dispatch(deviceId: 0, name: 'MeshCoreSupport', data: 1);
+    await tester.pumpAndSettle();
+    expect(labels(), containsAllInOrder(['APRS', 'MeshCore']));
+    broker.dispatch(
+      deviceId: 0,
+      name: 'RequestSelectTab',
+      data: 'MeshCore',
+      store: false,
+    );
+    await tester.pumpAndSettle();
+    final tabs = tester.widget<CompactTabBar>(find.byType(CompactTabBar));
+    expect(tabs.destinations[tabs.selectedIndex].label, 'MeshCore');
+    expect(find.byType(MeshCoreTab), findsOneWidget);
+    expect(find.text('All MeshCore Messages'), findsNothing);
+    expect(find.text('All APRS Messages'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(PopupMenuItem<int>),
+        matching: find.byIcon(Icons.hub),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('MeshCore').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    broker.dispatch(deviceId: 0, name: 'MeshCoreSupport', data: 0);
+    await tester.pumpAndSettle();
+    expect(labels(), isNot(contains('MeshCore')));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('compact View override persists and desktop stays on right', (
     tester,
   ) async {
@@ -78,6 +171,17 @@ void main() {
     tester.view.physicalSize = const Size(800, 800);
     await tester.pumpAndSettle();
     expect(find.byType(CompactTabBar), findsNothing);
+    broker.dispatch(deviceId: 0, name: 'MeshCoreSupport', data: 1);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(InkWell, 'MeshCore'),
+        matching: find.byIcon(Icons.hub),
+      ),
+      findsOneWidget,
+    );
+    broker.dispatch(deviceId: 0, name: 'MeshCoreSupport', data: 0);
+    await tester.pumpAndSettle();
     await openView(tester);
     expect(find.text('Tabs on Right'), findsNothing);
     await tester.tap(find.widgetWithText(SubmenuButton, 'View'));

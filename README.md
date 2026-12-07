@@ -48,6 +48,137 @@ tabs hide while the on-screen keyboard is open. **View > Tabs on Right** is
 available only in compact mode and saves an override to restore the right-side
 tabs; desktop layouts keep tabs on the right. **View > Tabs** still toggles
 compact tab navigation, and **View > Tab Names** controls icon labels.
+Desktop **View > Radio** saves the radio panel's visibility across app restarts.
+The Radio tab remains available in compact layouts.
+
+**APRS** and **MeshCore** have separate tabs and conversation lists. Enable
+**MeshCore support** in Application settings to show the MeshCore tab, with its
+connection controls, direct messages, and group channels. Map messaging actions
+and message notifications open the matching network's tab. MeshCore messages
+appear only in individual contact or channel conversations, not a combined feed.
+Messages from peers outside the address book remain accessible in their own
+conversations.
+
+Right-click a MeshCore conversation (or long-press on touch screens) to **Hide
+chat**. Contacts and message history are kept. Hidden chats return when a new
+incoming message arrives, or when reopened through **Contacts and channels**.
+Channel menus also offer **Remove Group from Radio**, which removes the channel
+from the companion and hides its chat without deleting history. Adding the same
+channel again restores the chat. Hidden-chat state is scoped to each radio and
+saved with native radio snapshots; without native storage it lasts for the
+current session only.
+
+MeshCore message history is isolated by the companion's full public key, even
+when switching between Bluetooth, USB serial, and TCP connections. After
+upgrading, existing unassigned history is assigned to the first MeshCore radio
+connected. Clearing messages affects only the selected radio.
+
+Direct messages queue in order per contact, with at most four awaiting delivery
+globally. They retry up to three times, with the final attempt using flood
+routing. Message details include retry attempts, acknowledgment round-trip time,
+available outgoing route bytes, and delivery errors. Firmware capabilities are
+reported through the broker; this does not mean all corresponding tools are
+implemented yet.
+
+Outgoing direct-message bubbles show **Retries**, excluding the initial send.
+Outgoing channel bubbles show **Heard repeats**: matching relayed copies received
+by this companion, not distinct repeaters or delivery acknowledgments. These
+counts update live and are saved with native message history. Counting works
+without opening Radio tools or enabling packet capture; it matches the exact
+encrypted payload of sends made during the current connection, retaining up to
+2,000 packet fingerprints. Zero-hop copies, unrelated packets, and ambiguous
+identical sends are not counted. Channel manual resends also show their retry
+count; the existing transmission and automatic retry policies are unchanged.
+
+Leading `@[name]` reply/mention prefixes are highlighted in sent and received
+MeshCore message bubbles. The original text and clickable links are preserved.
+Right-click an incoming channel message and choose **Replay** to prepare `@[sender] ` in
+the composer. An existing leading mention is replaced; the rest of the draft is
+kept. The composer is focused with the cursor at the end, ready for typing.
+This does not send a message.
+
+**Contacts and channels → Blocked** manages a persistent block list shared by all
+MeshCore radios. Use **Block station** on an incoming message or in a contact's
+menu; unblock from the Blocked section, even offline. Incoming messages from
+blocked stations are hidden from chats, previews, and history searches, and do
+not contribute unread counts or notifications. History is kept and becomes
+visible again after unblocking; your outgoing messages remain visible. Direct
+stations are identified by the protocol's six-byte public-key prefix. Channel
+blocking matches the exact sender name across all channels; these names are
+unverified, so it also affects other stations using the same name.
+
+The composer retains drafts until the host accepts them and reports rejections
+without silently truncating text. Direct messages are limited to 156 UTF-8 bytes;
+group messages reserve space for the radio's name within the 160-byte text
+budget. Group names, including an automatically added `#`, must fit in 31
+UTF-8 bytes.
+
+**Contacts and channels** in the MeshCore menu manages radio contacts, discovered
+nodes, and groups. Contacts can be added, renamed, saved from discovery, imported
+from MeshCore links, or broadcast over the radio. Removing a contact affects
+only the current companion: the shared address book and message history remain,
+and automatic address-book synchronization will not re-add it on that radio.
+Explicitly saving or importing the contact restores it.
+
+Groups can be edited and shared using MeshCore-compatible channel links. Private
+channel links contain the encryption secret; share them privately. Secrets are
+not included in public broker channel lists or offline snapshots.
+
+**Scan nearby** performs a 12-second discovery scan on supported firmware
+(firmware code 8 or newer). It requests repeater, room, and sensor responses;
+only full-public-key responses are retained. Results depend on nearby firmware
+and radio conditions, and not all node types currently respond.
+
+Unread counts appear as red numbered badges on MeshCore contact and channel
+avatars, hidden when the count is zero. Counts are scoped to each radio and
+conversation. Existing history starts
+as read after upgrading; new incoming messages are marked read when their
+conversation is open in the visible, foreground tab.
+Notifications retain the radio identity and will not open another radio's chat.
+**Search history** searches message text and sender names, with **Load older**
+paging through locally stored history beyond the live-message cache. Searching
+does not mark messages read.
+
+On desktop, the last radio's public information, contacts, groups, discoveries,
+history, and read state remain available after restarting without a connection.
+Radio mutations and transmission still require a connection. Without native
+storage, only public radio snapshots survive radio switches within the current
+session; message history and read state are not persisted.
+
+**Radio tools** in the MeshCore menu edits the companion's name, frequency,
+bandwidth, SF/CR, TX power, manual position, telemetry permissions, and advertised
+location policy. Auto-add filters require firmware code 8+; path-hash width
+requires code 10+. GPS enable/disable appears only when the companion reports
+its `gps` variable. GPS-enabled radios supply their own position instead of
+applying the manual coordinates. Existing client-repeat settings are preserved.
+Changes are validated before writing and verified by reading back the radio.
+Firmware settings are not atomic: a failed command can leave earlier changes
+applied. Refresh before retrying, and use only locally permitted frequencies
+and transmit powers. Pending transmissions block settings and routing changes.
+Clock synchronization only advances a clock that is behind; reboot requests
+accept the firmware's expected disconnect rather than requiring an absent ACK.
+
+The **Statistics** tab refreshes battery voltage, storage, uptime, noise,
+RSSI/SNR, airtime, and packet counters on demand. Statistics require firmware
+code 8+. **Telemetry** reads the local companion's Cayenne LPP sensor values,
+including voltage, temperature, and GPS when present; unsupported or malformed
+fields report an error. Battery is reported as voltage only; chemistry-specific
+percentages and low-battery alerts remain later work.
+
+In a direct conversation, **Routing** offers Auto, Flood, Direct (zero hops),
+and Manual. Explicit overrides apply to every retry, even if the radio learns
+a different path between attempts. Auto keeps the existing learned-route/final
+flood behavior; returning to Auto restores the route saved before the override.
+Manual paths accept complete 1-3 byte hop hashes within the 64-byte path limit.
+Overrides and up to 20 recent learned, selected, or attempted paths per contact
+are radio-scoped and stored in desktop snapshots. Prefixes are not verified
+repeater identities. Route rotation and live tracing remain later work.
+
+The **Packets** tab optionally keeps the latest 100 received packets, with raw
+hex, signal metrics, header types, and decoded hop metadata. It does not decrypt
+payloads or capture outgoing configuration commands. Captures can contain public
+names and locations; they remain in memory, stop when the dialog closes or the
+radio disconnects, and clear when switching radios.
 
 The **Tips** dialog opens on startup and is also available from **Help > Tips**.
 It starts with license setup on a fresh install and advances through helpful

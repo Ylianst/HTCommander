@@ -9,6 +9,191 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get meshBlocked => 'ブロック済み';
+
+  @override
+  String get meshBlockStation => '局をブロック';
+
+  @override
+  String get meshUnblockStation => '局のブロックを解除';
+
+  @override
+  String get meshNoBlockedStations => 'ブロックした局はありません';
+
+  @override
+  String get meshUserShort => 'ユーザー';
+
+  @override
+  String get meshReply => '返信';
+
+  @override
+  String get meshReplyConversationChanged =>
+      'チャットが変更されました。返信するには、現在のチャットでメッセージのメニューを開いてください。';
+
+  @override
+  String get meshHideChat => 'チャットを非表示';
+
+  @override
+  String get meshHideChatPrompt =>
+      'このチャットを一覧から非表示にしますか？連絡先とメッセージ履歴は保持されます。新しいメッセージを受信すると再表示されます。';
+
+  @override
+  String get meshRetries => '再試行';
+
+  @override
+  String get meshHeardRepeats => '受信した再送';
+
+  @override
+  String get meshInvalidValue => '有効な値を入力してください。';
+
+  @override
+  String get meshRadioTools => '無線機ツール';
+
+  @override
+  String get meshRouting => 'ルーティング';
+
+  @override
+  String get meshAutoRoute => '自動（学習した経路、その後フラッド）';
+
+  @override
+  String get meshFloodRoute => 'フラッド';
+
+  @override
+  String get meshDirectRoute => '直接（ホップなし）';
+
+  @override
+  String get meshManualRoute => '手動経路';
+
+  @override
+  String get meshPathHex => 'ホップのハッシュ（16進数）';
+
+  @override
+  String get meshHashWidth => 'ホップごとのバイト数';
+
+  @override
+  String get meshRouteHistory => '最近の経路';
+
+  @override
+  String get meshStats => '統計';
+
+  @override
+  String get meshTelemetry => 'テレメトリー';
+
+  @override
+  String get meshPackets => 'パケット';
+
+  @override
+  String get meshPacketCapture => '受信パケットを記録';
+
+  @override
+  String get meshPacketCaptureHelp =>
+      'このダイアログが開いている間、受信パケットを最大100件保持します。データには名前や位置が含まれる場合があります。ディスクへの保存や復号は行いません。';
+
+  @override
+  String get meshRadioChangeWarning =>
+      '変更はすぐに適用され、他のノードとの接続が切れる場合があります。地域で許可された周波数と送信出力を使用してください。コマンドが失敗しても以前の変更は適用済みの場合があります。再試行前に更新してください。';
+
+  @override
+  String get meshRadioReboot => '無線機を再起動';
+
+  @override
+  String get meshSyncClock => '時刻を同期';
+
+  @override
+  String get meshAllowNone => '誰にも許可しない';
+
+  @override
+  String get meshAllowContacts => '連絡先ごとの権限';
+
+  @override
+  String get meshAllowAll => '全員';
+
+  @override
+  String get meshLocationAdvert => '広告に位置を含める';
+
+  @override
+  String get meshAutoAdd => '検出したノードを自動追加';
+
+  @override
+  String get meshOverwrite => '満杯のとき最古の項目を上書き';
+
+  @override
+  String get meshPathToolsHelp =>
+      '自動は学習した経路と最後のフラッド再試行を維持します。明示的な設定はすべての再試行に適用されます。手動経路はホップごとに完全な1～3バイトのハッシュを使用します。曖昧な接頭辞はノードの確認済み識別情報ではありません。';
+
+  @override
+  String get meshNoiseFloor => 'ノイズフロア（dBm）';
+
+  @override
+  String get meshTxAirtime => '送信時間（s）';
+
+  @override
+  String get meshRxAirtime => '受信時間（s）';
+
+  @override
+  String get meshUptime => '稼働時間（s）';
+
+  @override
+  String get meshBase => '基本';
+
+  @override
+  String get meshEnvironment => '環境';
+
+  @override
+  String get meshStorage => 'ストレージ';
+
+  @override
+  String get meshManage => '連絡先とチャンネル';
+
+  @override
+  String get meshDiscovery => '検出';
+
+  @override
+  String get meshScanNearby => '周辺をスキャン';
+
+  @override
+  String get meshSavedContacts => '無線機の連絡先';
+
+  @override
+  String get meshSaveToRadio => '無線機に保存';
+
+  @override
+  String get meshCopyLink => 'リンクをコピー';
+
+  @override
+  String get meshBroadcastContact => '連絡先をブロードキャスト';
+
+  @override
+  String get meshImportLink => 'リンクをインポート';
+
+  @override
+  String get meshLink => 'MeshCoreリンク';
+
+  @override
+  String get meshHistorySearch => '履歴を検索';
+
+  @override
+  String get meshLoadOlder => '以前のメッセージを読み込む';
+
+  @override
+  String get meshSearchHint => 'メッセージ本文または送信者を検索';
+
+  @override
+  String get meshNoResults => '一致するメッセージはありません';
+
+  @override
+  String get meshWrongRadio => 'このメッセージは別のコンパニオン無線機のものです。';
+
+  @override
+  String get meshRemoveRadioContactPrompt =>
+      'この連絡先を現在の無線機から削除しますか？共有アドレス帳とメッセージ履歴は保持されます。この無線機は連絡先を自動的に再追加しません。';
+
+  @override
+  String meshUnreadCount(int count) {
+    return '未読 $count 件';
+  }
+
+  @override
   String get sstvReportTitle => 'SSTV信号レポート';
 
   @override
@@ -5172,7 +5357,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get meshUser => 'MeshCore ユーザー';
 
   @override
-  String get meshGroup => 'MeshCore グループ';
+  String get meshGroup => 'グループ';
 
   @override
   String get meshAddGroupTitle => 'MeshCore グループを追加';

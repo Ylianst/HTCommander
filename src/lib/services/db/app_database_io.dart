@@ -70,7 +70,7 @@ class AppDatabase {
 
   /// Current schema version. Bump and add an [onUpgrade] branch when the schema
   /// changes.
-  static const int _schemaVersion = 9;
+  static const int _schemaVersion = 12;
 
   static const String _dbFileName = 'htcommander.db';
 
@@ -136,6 +136,13 @@ class AppDatabase {
           if (oldVersion < 7) await _createAprsOutbox(db);
           if (oldVersion < 8) await _createAprsObservations(db);
           if (oldVersion < 9) await CommsDao.addSstvSignalReportColumn(db);
+          if (oldVersion >= 2 && oldVersion < 10) {
+            await MeshCoreDao.addRadioIdentity(db);
+          }
+          if (oldVersion < 11) await MeshCoreDao.addClientState(db);
+          if (oldVersion >= 2 && oldVersion < 12) {
+            await MeshCoreDao.addRepeatCount(db);
+          }
         },
       ),
     );

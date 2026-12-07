@@ -12,6 +12,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 //
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,16 +26,29 @@ import '../services/data_broker_client.dart';
 
 /// Sends a request to the MeshCore manager and waits for its `MeshCoreResult`
 /// with the matching [op].
-Future<Map<dynamic, dynamic>> _request(
+Future<Map<dynamic, dynamic>> requestMeshCore(
   String op,
   String name,
   Map<String, dynamic> data,
 ) {
   final broker = DataBrokerClient();
   final done = Completer<Map<dynamic, dynamic>>();
+  final requestId =
+      '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0xFFFFFFFF)}';
   broker.subscribe(
     deviceId: meshCoreDeviceId,
-    name: 'MeshCoreResult',
+    name: 'MeshCoreState',
+    callback: (_, _, state) {
+      if (state is Map &&
+          state['radioKey'] != data['radioKey'] &&
+          !done.isCompleted) {
+        done.complete({'ok': false, 'error': 'The selected radio changed'});
+      }
+    },
+  );
+  broker.subscribe(
+    deviceId: meshCoreDeviceId,
+    name: 'MeshCoreReply:$requestId',
     callback: (_, _, result) {
       if (result is Map && result['op'] == op && !done.isCompleted) {
         done.complete(result);
@@ -44,7 +58,7 @@ Future<Map<dynamic, dynamic>> _request(
   broker.dispatch(
     deviceId: meshCoreDeviceId,
     name: name,
-    data: data,
+    data: {...data, 'requestId': requestId},
     store: false,
   );
   return done.future
@@ -757,14 +771,61 @@ Future<String?> showMeshCoreAddGroupDialog(BuildContext context) =>
       builder: (_) => const _AddGroupDialog(),
     );
 
+Future<String?> showMeshCoreImportGroupDialog(
+  BuildContext context,
+  String link,
+) {
+  final channel = parseMeshCoreChannelLink(link);
+  return showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _AddGroupDialog(
+      initial: {'name': channel.name, 'secret': channel.secret},
+    ),
+  );
+}
+
+Future<String?> showMeshCoreEditGroupDialog(
+  BuildContext context,
+  int index,
+  String radioKey,
+) async {
+  final result = await requestMeshCore(
+    'channelDetails',
+    'MeshCoreChannelDetails',
+    {'index': index, 'radioKey': radioKey},
+  );
+  if (!context.mounted) return null;
+  if (result['ok'] != true) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(context).meshActionFailed('${result['error']}'),
+        ),
+      ),
+    );
+    return null;
+  }
+  return showDialog<String>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _AddGroupDialog(
+      initial: Map<String, dynamic>.from(result['data'] as Map),
+    ),
+  );
+}
+
 class _AddGroupDialog extends StatefulWidget {
-  const _AddGroupDialog();
+  const _AddGroupDialog({this.initial});
+  final Map<String, dynamic>? initial;
 
   @override
   State<_AddGroupDialog> createState() => _AddGroupDialogState();
 }
 
 class _AddGroupDialogState extends State<_AddGroupDialog> {
+  final _broker = DataBrokerClient();
+  String _radioKey = '';
   MeshCoreChannelKind _kind = MeshCoreChannelKind.hashtag;
   final _name = TextEditingController();
   final _secret = TextEditingController();
@@ -773,8 +834,39 @@ class _AddGroupDialogState extends State<_AddGroupDialog> {
   String? _error;
   bool _busy = false;
 
+  String get _channelName {
+    final name = _name.text.trim();
+    return _kind == MeshCoreChannelKind.hashtag &&
+            name.isNotEmpty &&
+            !name.startsWith('#')
+        ? '#$name'
+        : name;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final state = _broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreState');
+    if (state is Map) _radioKey = '${state['radioKey'] ?? ''}';
+    final initial = widget.initial;
+    if (initial != null) {
+      _name.text = initial['name'] as String;
+      _secret.text = initial['secret'] as String;
+      _kind = _secret.text == MeshCoreConst.publicChannelSecretHex
+          ? MeshCoreChannelKind.public
+          : _name.text.startsWith('#') &&
+                bytesToHex(hashtagChannelSecret(_name.text)) == _secret.text
+          ? MeshCoreChannelKind.hashtag
+          : MeshCoreChannelKind.private;
+    }
+    _name.addListener(() {
+      if (mounted) setState(() => _nameError = null);
+    });
+  }
+
   @override
   void dispose() {
+    _broker.dispose();
     _name.dispose();
     _secret.dispose();
     super.dispose();
@@ -796,10 +888,7 @@ class _AddGroupDialogState extends State<_AddGroupDialog> {
 
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
-    var name = _name.text.trim();
-    if (_kind == MeshCoreChannelKind.hashtag && name.isNotEmpty) {
-      name = name.startsWith('#') ? name : '#$name';
-    }
+    final name = _channelName;
     String? secret;
     switch (_kind) {
       case MeshCoreChannelKind.public:
@@ -812,7 +901,9 @@ class _AddGroupDialogState extends State<_AddGroupDialog> {
         secret = normalizeChannelSecretHex(_secret.text);
     }
     setState(() {
-      _nameError = name.isEmpty || name == '#' ? l10n.meshInvalidName : null;
+      _nameError = name.isEmpty || name == '#' || utf8Length(name) > 31
+          ? l10n.meshInvalidName
+          : null;
       _secretError = _kind == MeshCoreChannelKind.private && secret == null
           ? l10n.meshInvalidSecret
           : null;
@@ -820,10 +911,17 @@ class _AddGroupDialogState extends State<_AddGroupDialog> {
     });
     if (_nameError != null || _secretError != null || secret == null) return;
     setState(() => _busy = true);
-    final result = await _request('addChannel', 'MeshCoreAddChannel', {
-      'name': name,
-      'secret': secret,
-    });
+    final editing = widget.initial?['index'] != null;
+    final result = await requestMeshCore(
+      editing ? 'updateChannel' : 'addChannel',
+      editing ? 'MeshCoreUpdateChannel' : 'MeshCoreAddChannel',
+      {
+        'name': name,
+        'secret': secret,
+        'radioKey': _radioKey,
+        if (editing) 'index': widget.initial!['index'],
+      },
+    );
     if (!mounted) return;
     if (result['ok'] == true) {
       Navigator.of(context).pop(result['peer']?.toString());
@@ -878,11 +976,11 @@ class _AddGroupDialogState extends State<_AddGroupDialog> {
               controller: _name,
               autofocus: true,
               enabled: !_busy,
-              inputFormatters: [LengthLimitingTextInputFormatter(31)],
               decoration: InputDecoration(
                 labelText: l10n.meshName,
                 hintText: _kind == MeshCoreChannelKind.hashtag ? '#name' : null,
                 errorText: _nameError,
+                helperText: '${utf8Length(_channelName)}/31 B',
                 border: const OutlineInputBorder(),
               ),
             ),

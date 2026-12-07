@@ -2268,12 +2268,12 @@ class _MapTabState extends State<MapTab>
     }
   }
 
-  /// Switches to the Messaging tab and opens the conversation with [s].
+  /// Switches to the MeshCore tab and opens the conversation with [s].
   void _messageMesh(_MeshStation s) {
     _broker.dispatch(
       deviceId: 0,
       name: 'RequestSelectTab',
-      data: 'APRS',
+      data: 'MeshCore',
       store: false,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {

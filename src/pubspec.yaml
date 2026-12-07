@@ -47,6 +47,7 @@ dependencies:
   permission_handler: ^13.0.1
   path_provider: ^2.1.4
   crypto: ^3.0.0
+  pointycastle: ^4.0.0
   # OS-native encrypted storage for secrets (RepeaterBook token): Keychain
   # (iOS/macOS), Keystore/EncryptedSharedPreferences (Android), DPAPI (Windows),
   # libsecret (Linux). Mirrors the C# ISecretStore approach.

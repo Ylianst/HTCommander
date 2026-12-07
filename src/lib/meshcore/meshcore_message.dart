@@ -4,6 +4,8 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import 'dart:convert';
+
 /// Conversation kinds for MeshCore messages.
 abstract final class MeshCoreKind {
   /// Direct message; the peer is the 12-hex-digit public-key prefix.
@@ -32,6 +34,7 @@ bool isDirectMessageToUs(MeshCoreMessage msg) =>
 class MeshCoreMessage {
   int id;
   final DateTime time;
+  final String radioKey;
 
   /// Sender clock (seconds since the epoch), used for de-duplication. A manual
   /// resend gives an outgoing message a fresh value.
@@ -50,9 +53,16 @@ class MeshCoreMessage {
   final double? snr;
   String state;
   int? ackTag;
+  int retryCount;
+  int repeatCount;
+  int? roundTripMs;
+  String? error;
+  List<int>? pathBytes;
+  int? pathHashWidth;
 
   MeshCoreMessage({
     this.id = 0,
+    this.radioKey = '',
     required this.time,
     required this.senderTime,
     required this.kind,
@@ -64,12 +74,19 @@ class MeshCoreMessage {
     this.snr,
     required this.state,
     this.ackTag,
+    this.retryCount = 0,
+    this.repeatCount = 0,
+    this.roundTripMs,
+    this.error,
+    this.pathBytes,
+    this.pathHashWidth,
   });
 
   String get conversationKey => '$kind:$peer';
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'radioKey': radioKey,
     'time': time.millisecondsSinceEpoch,
     'senderTime': senderTime,
     'kind': kind,
@@ -81,10 +98,17 @@ class MeshCoreMessage {
     'snr': snr,
     'state': state,
     'ack': ackTag,
+    'retryCount': retryCount,
+    'repeatCount': repeatCount,
+    'roundTripMs': roundTripMs,
+    'error': error,
+    'pathBytes': pathBytes,
+    'pathHashWidth': pathHashWidth,
   };
 
   static MeshCoreMessage fromJson(Map<dynamic, dynamic> j) => MeshCoreMessage(
     id: (j['id'] as num?)?.toInt() ?? 0,
+    radioKey: j['radioKey']?.toString() ?? '',
     time: DateTime.fromMillisecondsSinceEpoch(
       (j['time'] as num?)?.toInt() ?? 0,
     ),
@@ -98,10 +122,19 @@ class MeshCoreMessage {
     snr: (j['snr'] as num?)?.toDouble(),
     state: j['state']?.toString() ?? MeshCoreDelivery.received,
     ackTag: (j['ack'] as num?)?.toInt(),
+    retryCount: (j['retryCount'] as num?)?.toInt() ?? 0,
+    repeatCount: (j['repeatCount'] as num?)?.toInt() ?? 0,
+    roundTripMs: (j['roundTripMs'] as num?)?.toInt(),
+    error: j['error'] as String?,
+    pathBytes: j['pathBytes'] is List
+        ? List<int>.from(j['pathBytes'] as List)
+        : null,
+    pathHashWidth: (j['pathHashWidth'] as num?)?.toInt(),
   );
 
   Map<String, Object?> toRow() => {
     'time_ms': time.millisecondsSinceEpoch,
+    'radio_key': radioKey,
     'sender_time': senderTime,
     'kind': kind,
     'peer': peer,
@@ -112,10 +145,17 @@ class MeshCoreMessage {
     'snr': snr,
     'state': state,
     'ack_tag': ackTag,
+    'retry_count': retryCount,
+    'repeat_count': repeatCount,
+    'round_trip_ms': roundTripMs,
+    'error': error,
+    'path_bytes': pathBytes == null ? null : jsonEncode(pathBytes),
+    'path_hash_width': pathHashWidth,
   };
 
   static MeshCoreMessage fromRow(Map<String, Object?> r) => MeshCoreMessage(
     id: r['id'] as int? ?? 0,
+    radioKey: r['radio_key'] as String? ?? '',
     time: DateTime.fromMillisecondsSinceEpoch(r['time_ms'] as int? ?? 0),
     senderTime: r['sender_time'] as int? ?? 0,
     kind: r['kind'] as String? ?? MeshCoreKind.user,
@@ -127,5 +167,13 @@ class MeshCoreMessage {
     snr: (r['snr'] as num?)?.toDouble(),
     state: r['state'] as String? ?? MeshCoreDelivery.received,
     ackTag: r['ack_tag'] as int?,
+    retryCount: r['retry_count'] as int? ?? 0,
+    repeatCount: r['repeat_count'] as int? ?? 0,
+    roundTripMs: r['round_trip_ms'] as int?,
+    error: r['error'] as String?,
+    pathBytes: r['path_bytes'] == null
+        ? null
+        : List<int>.from(jsonDecode(r['path_bytes'] as String) as List),
+    pathHashWidth: r['path_hash_width'] as int?,
   );
 }

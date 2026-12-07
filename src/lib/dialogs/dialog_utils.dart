@@ -136,8 +136,9 @@ class HTDialog extends StatelessWidget {
               Flexible(child: content),
               if (actions != null && actions!.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  runSpacing: 8,
                   children: actions!
                       .map(
                         (action) => Padding(

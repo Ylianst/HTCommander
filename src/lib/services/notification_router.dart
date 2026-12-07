@@ -6,7 +6,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 //
 // notification_router.dart - Turns a tapped notification's payload into the
-// Messaging-tab conversation it belongs to.
+// APRS or MeshCore conversation it belongs to.
 //
 // Payload formats:
 //   aprs:<peer>                  APRS conversation (callsign, or SMS digits)
@@ -28,8 +28,10 @@ const int _meshCoreDeviceId = 204;
 
 String aprsNotificationPayload(String peer) => '$_aprsPrefix$peer';
 
-String meshCoreNotificationPayload(String conversationKey) =>
-    '$_meshCorePrefix$conversationKey';
+String meshCoreNotificationPayload(
+  String conversationKey, {
+  String? radioKey,
+}) => '$_meshCorePrefix${radioKey == null ? '' : '$radioKey:'}$conversationKey';
 
 /// Where a notification tap should lead: a tab, plus an optional retained
 /// open-conversation signal for that tab.
@@ -38,12 +40,14 @@ class NotificationRoute {
   final int? deviceId;
   final String? signal;
   final String? conversation;
+  final String? radioKey;
 
   const NotificationRoute(
     this.tab, {
     this.deviceId,
     this.signal,
     this.conversation,
+    this.radioKey,
   });
 }
 
@@ -62,16 +66,26 @@ NotificationRoute? parseNotificationPayload(String? payload) {
     );
   }
   if (payload.startsWith(_meshCorePrefix)) {
-    final key = payload.substring(_meshCorePrefix.length).trim();
+    var key = payload.substring(_meshCorePrefix.length).trim();
+    String? radioKey;
+    final parts = key.split(':');
+    if (parts.length == 3 && RegExp(r'^[0-9a-f]{64}$').hasMatch(parts.first)) {
+      radioKey = parts.first;
+      key = '${parts[1]}:${parts[2]}';
+    }
     final sep = key.indexOf(':');
-    if (sep <= 0 || sep == key.length - 1) {
-      return const NotificationRoute('APRS');
+    if (sep <= 0 ||
+        sep == key.length - 1 ||
+        key.split(':').length != 2 ||
+        !['user', 'group'].contains(key.substring(0, sep))) {
+      return const NotificationRoute('MeshCore');
     }
     return NotificationRoute(
-      'APRS',
+      'MeshCore',
       deviceId: _meshCoreDeviceId,
       signal: 'MeshCoreOpenConversation',
       conversation: key,
+      radioKey: radioKey,
     );
   }
   // Legacy payload without a peer.
@@ -79,7 +93,7 @@ NotificationRoute? parseNotificationPayload(String? payload) {
   return null;
 }
 
-/// Switches to the Messaging tab and asks it to open the conversation. The
+/// Switches to the matching tab and asks it to open the conversation. The
 /// request is retained (store: true) so a tab that is only being built because
 /// of the switch still picks it up; the tab clears it once consumed.
 void routeNotificationTap(String? payload) {
@@ -97,7 +111,9 @@ void routeNotificationTap(String? payload) {
     DataBroker.dispatch(
       deviceId: route.deviceId!,
       name: signal,
-      data: route.conversation,
+      data: route.radioKey == null
+          ? route.conversation
+          : {'radioKey': route.radioKey, 'conversation': route.conversation},
       store: true,
     );
   });

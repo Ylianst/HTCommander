@@ -63,8 +63,7 @@ String contactCallsignBase(String callsign) {
 /// first three digits so SMS contacts render consistently everywhere.
 String contactInitials(String callsign) {
   if (callsign.contains('@')) {
-    final letters =
-        callsign.toUpperCase().replaceAll(RegExp(r'[^A-Z]'), '');
+    final letters = callsign.toUpperCase().replaceAll(RegExp(r'[^A-Z]'), '');
     if (letters.isEmpty) return '?';
     return letters.length <= 3 ? letters : letters.substring(0, 3);
   }
@@ -181,4 +180,37 @@ class ContactAvatar extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Short relative time such as "5m", "3h" or "5d".
+String conversationRelativeTimeShort(DateTime time) {
+  final diff = DateTime.now().difference(time);
+  if (diff.inSeconds < 60) return 'now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m';
+  if (diff.inHours < 24) return '${diff.inHours}h';
+  if (diff.inDays < 365) return '${diff.inDays}d';
+  return '${diff.inDays ~/ 365}y';
+}
+
+/// Fills the top-right corner with a triangle whose points are the top-right
+/// corner, a point down the right edge, and a point left along the top edge.
+class ContactCornerTrianglePainter extends CustomPainter {
+  final Color color;
+  ContactCornerTrianglePainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final path = Path()
+      ..moveTo(size.width, 0) // top-right corner
+      ..lineTo(size.width, size.height) // down the right edge
+      ..lineTo(0, 0) // left along the top edge
+      ..close();
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(ContactCornerTrianglePainter old) => old.color != color;
 }

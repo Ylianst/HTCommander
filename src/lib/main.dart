@@ -121,6 +121,7 @@ import 'widgets/comms_tab.dart';
 import 'widgets/compact_tab_bar.dart';
 import 'widgets/audio_tab.dart';
 import 'widgets/aprs_tab.dart';
+import 'widgets/meshcore_tab.dart';
 import 'widgets/tab_visibility.dart';
 import 'widgets/map_tab.dart';
 import 'widgets/satellite_tab.dart';
@@ -554,7 +555,7 @@ Future<void> _startApp(List<String> args) async {
 
   // Register the MeshCore manager so a MeshCore companion radio (device 204)
   // can be connected over Bluetooth LE and its direct and group messages shown
-  // in the Messaging tab. Skipped on the hosted web build: the desktop host
+  // in the MeshCore tab. Skipped on the hosted web build: the desktop host
   // owns the companion connection.
   if (!HostBridge.isHosted) {
     final meshCoreManager = MeshCoreManager();
@@ -893,8 +894,11 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
         tabTitle = 'Audio';
         tabContent = const AudioTab();
       case 'aprs':
-        tabTitle = 'Messaging';
+        tabTitle = 'APRS';
         tabContent = const AprsTab();
+      case 'meshcore':
+        tabTitle = 'MeshCore';
+        tabContent = const MeshCoreTab();
       case 'map':
         tabTitle = 'Map';
         tabContent = const MapTab();
@@ -1168,6 +1172,7 @@ class _MainFormState extends State<MainForm>
   bool _showAllTabs = false;
   // When false, the Satellite tab is hidden and satellite tracking is off.
   bool _satelliteSupport = false;
+  bool _meshCoreSupport = false;
   bool _isCompactMode = false;
   // A saved tab label that wasn't available at startup (e.g. "Radio", which
   // only exists in compact mode). Selected once the tab set is rebuilt.
@@ -1293,6 +1298,7 @@ class _MainFormState extends State<MainForm>
     _TabInfo('Comms', 'assets/images/tabs/voice.png', Icons.mic),
     _TabInfo('Audio', 'assets/images/tabs/audio.png', Icons.volume_up),
     _TabInfo('APRS', 'assets/images/tabs/aprs.png', Icons.people),
+    _TabInfo('MeshCore', null, Icons.hub),
     _TabInfo('Map', 'assets/images/tabs/map.png', Icons.public),
     _TabInfo(
       'Satellite',
@@ -1330,6 +1336,7 @@ class _MainFormState extends State<MainForm>
     bool allowTransmit,
     bool winlinkPasswordSet,
     bool satelliteSupport,
+    bool meshCoreSupport,
   ) {
     // The web build talks to the radio over the BLE control channel only; there
     // is no audio channel. The Audio tab is still shown (restricted to the
@@ -1346,6 +1353,7 @@ class _MainFormState extends State<MainForm>
       if (!winlinkPasswordSet && t.label == 'Mail') return false;
       // The Satellite tab is opt-in via the Application settings.
       if (!satelliteSupport && t.label == 'Satellite') return false;
+      if (!meshCoreSupport && t.label == 'MeshCore') return false;
       return true;
     }).toList();
     return isCompact ? [_radioTab, ...base] : base;
@@ -1359,6 +1367,7 @@ class _MainFormState extends State<MainForm>
       _allowTransmit,
       _winlinkPasswordSet,
       _satelliteSupport,
+      _meshCoreSupport,
     );
     if (_showAllTabs || _hiddenTabs.isEmpty) return all;
     final visible = all.where((t) => !_hiddenTabs.contains(t.label)).toList();
@@ -1386,8 +1395,10 @@ class _MainFormState extends State<MainForm>
         'ShowAllChannels',
         'ShowChannelFrequency',
         'ShowStatusBar',
+        'ShowRadio',
         'CompactTabsOnRight',
         'SatelliteSupport',
+        'MeshCoreSupport',
       ],
       callback: _onSettingsChanged,
     );
@@ -1480,7 +1491,7 @@ class _MainFormState extends State<MainForm>
       callback: _onRequestSelectTab,
     );
 
-    // Tapping a message notification opens its conversation in Messaging.
+    // Tapping a message notification opens its APRS or MeshCore conversation.
     // Registered after RequestSelectTab so a tap that launched the app (held
     // by the service until now) is handled by this window.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1682,7 +1693,10 @@ class _MainFormState extends State<MainForm>
     );
     _satelliteSupport =
         (DataBroker.getValue<int>(0, 'SatelliteSupport', 0) ?? 0) == 1;
+    _meshCoreSupport =
+        (DataBroker.getValue<int>(0, 'MeshCoreSupport', 0) ?? 0) == 1;
     _showTabNames = (DataBroker.getValue<int>(0, 'ShowTabNames', 1) ?? 1) == 1;
+    _radioVisible = (DataBroker.getValue<int>(0, 'ShowRadio', 1) ?? 1) == 1;
     _compactTabsOnRight =
         (DataBroker.getValue<int>(0, 'CompactTabsOnRight', 0) ?? 0) == 1;
     _showAllChannels =
@@ -1811,6 +1825,9 @@ class _MainFormState extends State<MainForm>
         case 'ShowStatusBar':
           _showStatusBar = (data as int?) == 1;
           break;
+        case 'ShowRadio':
+          _radioVisible = (data as int?) == 1;
+          break;
         case 'CompactTabsOnRight':
           _compactTabsOnRight = (data as int?) == 1;
           break;
@@ -1819,6 +1836,10 @@ class _MainFormState extends State<MainForm>
           break;
         case 'SatelliteSupport':
           _satelliteSupport = (data as int?) == 1;
+          _rebuildTabsForTransmit();
+          break;
+        case 'MeshCoreSupport':
+          _meshCoreSupport = (data as int?) == 1;
           _rebuildTabsForTransmit();
           break;
       }
@@ -3889,11 +3910,11 @@ class _MainFormState extends State<MainForm>
           if (!_isCompactMode)
             AppMenuAction(
               label: l10n.menuRadio,
-              onPressed: () {
-                setState(() {
-                  _radioVisible = !_radioVisible;
-                });
-              },
+              onPressed: () => _broker.dispatch(
+                deviceId: 0,
+                name: 'ShowRadio',
+                data: _radioVisible ? 0 : 1,
+              ),
               checked: _radioVisible,
             ),
           // Only show Tabs toggle when in compact mode
@@ -4467,13 +4488,7 @@ class _MainFormState extends State<MainForm>
               destinations: [
                 for (final tab in _currentTabs)
                   NavigationDestination(
-                    icon: Image.asset(
-                      tab.assetPath,
-                      width: 32,
-                      height: 32,
-                      errorBuilder: (context, error, stackTrace) =>
-                          Icon(tab.fallbackIcon, size: 32),
-                    ),
+                    icon: tab.buildIcon(),
                     label: _tabDisplayName(tab.label),
                   ),
               ],
@@ -4496,6 +4511,14 @@ class _MainFormState extends State<MainForm>
       _broker.dispatch(
         deviceId: 1,
         name: 'AprsShowContactList',
+        data: null,
+        store: false,
+      );
+    }
+    if (_tabController.index == index && tab.label == 'MeshCore') {
+      _broker.dispatch(
+        deviceId: meshCoreDeviceId,
+        name: 'MeshCoreShowContactList',
         data: null,
         store: false,
       );
@@ -4582,20 +4605,10 @@ class _MainFormState extends State<MainForm>
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Image.asset(
-                                      tab.assetPath,
-                                      width: 32,
-                                      height: 32,
-                                      errorBuilder:
-                                          (context, error, stackTrace) {
-                                            return Icon(
-                                              tab.fallbackIcon,
-                                              size: 32,
-                                              color: isSelected
-                                                  ? colorScheme.primary
-                                                  : Colors.grey,
-                                            );
-                                          },
+                                    tab.buildIcon(
+                                      color: isSelected
+                                          ? colorScheme.primary
+                                          : Colors.grey,
                                     ),
                                     if (_showTabNames) ...[
                                       const SizedBox(height: 4),
@@ -4734,9 +4747,7 @@ class _MainFormState extends State<MainForm>
       case 'Audio':
         return l10n.tabAudio;
       case 'APRS':
-        // The internal id stays 'APRS' so saved tab order, hidden tabs and
-        // detached windows keep working; only the visible name changed.
-        return l10n.tabMessaging;
+        return l10n.tabAprs;
       case 'Map':
         return l10n.tabMap;
       case 'Mail':
@@ -4774,6 +4785,8 @@ class _MainFormState extends State<MainForm>
         return const AudioTab();
       case 'APRS':
         return const AprsTab();
+      case 'MeshCore':
+        return const MeshCoreTab();
       case 'Map':
         return const MapTab();
       case 'Satellite':
@@ -5207,8 +5220,20 @@ class _MainFormState extends State<MainForm>
 
 class _TabInfo {
   final String label;
-  final String assetPath;
+  final String? assetPath;
   final IconData fallbackIcon;
 
   const _TabInfo(this.label, this.assetPath, this.fallbackIcon);
+
+  Widget buildIcon({Color? color}) {
+    final path = assetPath;
+    if (path == null) return Icon(fallbackIcon, size: 32, color: color);
+    return Image.asset(
+      path,
+      width: 32,
+      height: 32,
+      errorBuilder: (context, error, stackTrace) =>
+          Icon(fallbackIcon, size: 32, color: color),
+    );
+  }
 }

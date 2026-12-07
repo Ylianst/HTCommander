@@ -352,6 +352,26 @@ class DataBroker {
   /// Checks if the broker has been initialized.
   static bool get isInitialized => _instance._initialized;
 
+  /// Saves a host-owned string setting before publishing it to other windows.
+  /// Callers can acknowledge durable changes only after this future completes.
+  static Future<void> persistStringSetting(String name, String value) async {
+    final broker = _instance;
+    if (isClient || device0RemoteMode) {
+      throw StateError('Only the settings host can persist this setting');
+    }
+    await initialize();
+    final prefs = broker._prefs;
+    if (prefs == null) {
+      throw StateError('Persistent settings are unavailable');
+    }
+    if (!await prefs.setString('databroker_$name', value)) {
+      throw StateError('Unable to persist setting $name');
+    }
+    broker._applyLocal(0, name, value, true, persist: false);
+    if (isHost) broker._forwardToChildren(0, name, value, true);
+    unawaited(broker._maybeBackupPreferences());
+  }
+
   /// Dispatches data to the broker, optionally storing it and notifying subscribers.
   ///
   /// [deviceId] - The device ID (use 0 for values that should persist).
@@ -407,6 +427,7 @@ class DataBroker {
     Object? data,
     bool store, {
     bool allowEmpty = false,
+    bool persist = true,
   }) {
     if (store) {
       final key = _DataKey(deviceId, name);
@@ -415,7 +436,8 @@ class DataBroker {
       // Persist to SharedPreferences if device 0. Only the host (or a
       // standalone window) owns persistence; clients rely on the host, and a
       // hosted web client proxies device 0 to the desktop host.
-      if (deviceId == 0 &&
+      if (persist &&
+          deviceId == 0 &&
           _role != DataBrokerRole.client &&
           (!_device0RemoteMode || HostBridge.isLocalOnlySetting(name))) {
         if (_secretKeys.contains(name) && SecretStore.isSupported) {

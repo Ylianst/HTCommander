@@ -9,6 +9,189 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get meshBlocked => '已屏蔽';
+
+  @override
+  String get meshBlockStation => '屏蔽电台';
+
+  @override
+  String get meshUnblockStation => '取消屏蔽电台';
+
+  @override
+  String get meshNoBlockedStations => '没有已屏蔽的电台';
+
+  @override
+  String get meshUserShort => '用户';
+
+  @override
+  String get meshReply => '回复';
+
+  @override
+  String get meshReplyConversationChanged => '聊天已切换。请在当前聊天中打开消息菜单以回复。';
+
+  @override
+  String get meshHideChat => '隐藏聊天';
+
+  @override
+  String get meshHideChatPrompt => '从列表中隐藏此聊天？联系人和消息历史将保留。收到新消息时会再次显示。';
+
+  @override
+  String get meshRetries => '重试次数';
+
+  @override
+  String get meshHeardRepeats => '收到的转发次数';
+
+  @override
+  String get meshInvalidValue => '请输入有效值。';
+
+  @override
+  String get meshRadioTools => '电台工具';
+
+  @override
+  String get meshRouting => '路由';
+
+  @override
+  String get meshAutoRoute => '自动（已学习路由，然后泛洪）';
+
+  @override
+  String get meshFloodRoute => '泛洪';
+
+  @override
+  String get meshDirectRoute => '直连（零跳）';
+
+  @override
+  String get meshManualRoute => '手动路径';
+
+  @override
+  String get meshPathHex => '跳点哈希（十六进制）';
+
+  @override
+  String get meshHashWidth => '每跳字节数';
+
+  @override
+  String get meshRouteHistory => '最近路径';
+
+  @override
+  String get meshStats => '统计';
+
+  @override
+  String get meshTelemetry => '遥测';
+
+  @override
+  String get meshPackets => '数据包';
+
+  @override
+  String get meshPacketCapture => '捕获接收数据包';
+
+  @override
+  String get meshPacketCaptureHelp =>
+      '此对话框打开时最多保留100个接收数据包。数据可能包含名称或位置，不会保存到磁盘或被解密。';
+
+  @override
+  String get meshRadioChangeWarning =>
+      '更改立即生效，可能使其他节点断开连接。请使用当地允许的频率和发射功率。如果某个命令失败，之前的更改可能已经生效；重试前请刷新。';
+
+  @override
+  String get meshRadioReboot => '重启电台';
+
+  @override
+  String get meshSyncClock => '同步时钟';
+
+  @override
+  String get meshAllowNone => '无人';
+
+  @override
+  String get meshAllowContacts => '按联系人权限';
+
+  @override
+  String get meshAllowAll => '所有人';
+
+  @override
+  String get meshLocationAdvert => '在广播公告中包含位置';
+
+  @override
+  String get meshAutoAdd => '自动添加发现的节点';
+
+  @override
+  String get meshOverwrite => '已满时覆盖最旧节点';
+
+  @override
+  String get meshPathToolsHelp =>
+      '自动模式保留已学习的路由和最后一次泛洪重试。明确指定的模式适用于每次重试。手动路径每跳使用完整的1–3字节哈希；有歧义的前缀并非已验证的节点身份。';
+
+  @override
+  String get meshNoiseFloor => '本底噪声（dBm）';
+
+  @override
+  String get meshTxAirtime => '发射空中时间（s）';
+
+  @override
+  String get meshRxAirtime => '接收空中时间（s）';
+
+  @override
+  String get meshUptime => '运行时间（s）';
+
+  @override
+  String get meshBase => '基础';
+
+  @override
+  String get meshEnvironment => '环境';
+
+  @override
+  String get meshStorage => '存储';
+
+  @override
+  String get meshManage => '联系人和频道';
+
+  @override
+  String get meshDiscovery => '发现';
+
+  @override
+  String get meshScanNearby => '扫描附近节点';
+
+  @override
+  String get meshSavedContacts => '电台联系人';
+
+  @override
+  String get meshSaveToRadio => '保存到电台';
+
+  @override
+  String get meshCopyLink => '复制链接';
+
+  @override
+  String get meshBroadcastContact => '广播联系人';
+
+  @override
+  String get meshImportLink => '导入链接';
+
+  @override
+  String get meshLink => 'MeshCore 链接';
+
+  @override
+  String get meshHistorySearch => '搜索历史记录';
+
+  @override
+  String get meshLoadOlder => '加载更早的消息';
+
+  @override
+  String get meshSearchHint => '搜索消息内容或发送者';
+
+  @override
+  String get meshNoResults => '没有匹配的消息';
+
+  @override
+  String get meshWrongRadio => '此消息属于另一台伴随电台。';
+
+  @override
+  String get meshRemoveRadioContactPrompt =>
+      '从当前电台删除此联系人？共享通讯录和消息历史将保留。此电台不会自动重新添加该联系人。';
+
+  @override
+  String meshUnreadCount(int count) {
+    return '$count 条未读';
+  }
+
+  @override
   String get sstvReportTitle => 'SSTV 信号报告';
 
   @override
@@ -5112,7 +5295,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meshUser => 'MeshCore 用户';
 
   @override
-  String get meshGroup => 'MeshCore 群组';
+  String get meshGroup => '群组';
 
   @override
   String get meshAddGroupTitle => '添加 MeshCore 群组';

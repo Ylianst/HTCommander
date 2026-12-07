@@ -48,6 +48,9 @@ class ChatMessage {
   final String? imagePath;
   final Widget? bubbleContent;
 
+  /// Highlights a leading MeshCore `@[name]` prefix without changing the text.
+  final bool highlightMentions;
+
   ChatMessage({
     required this.id,
     required this.route,
@@ -66,6 +69,7 @@ class ChatMessage {
     this.filename,
     this.imagePath,
     this.bubbleContent,
+    this.highlightMentions = false,
   });
 
   bool get hasLocation => latitude != null && longitude != null;
@@ -89,6 +93,15 @@ class ChatMessage {
   /// the spans and therefore kept alive alongside them; they intentionally live
   /// for the life of the message rather than being disposed per rebuild.
   List<InlineSpan>? bodySpans;
+
+  static final RegExp _mentionPattern = RegExp(r'^@\[([^\]\r\n]+)\]');
+
+  static ({String name, int end})? leadingMention(String text) {
+    final match = _mentionPattern.matchAsPrefix(text);
+    if (match == null) return null;
+    final name = match.group(1)!;
+    return name.trim().isEmpty ? null : (name: name, end: match.end);
+  }
 }
 
 /// Reusable chat widget for displaying message conversations
@@ -721,6 +734,12 @@ class _MessageBody extends StatelessWidget {
     decorationColor: Color(0xFF0B57D0),
   );
 
+  static const TextStyle _mentionStyle = TextStyle(
+    fontWeight: FontWeight.w600,
+    color: Color(0xFF4A148C),
+    backgroundColor: Color(0xFFEDE7F6),
+  );
+
   static Future<void> _launch(String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return;
@@ -778,7 +797,17 @@ class _MessageBody extends StatelessWidget {
 
     final spans = <InlineSpan>[];
     int cursor = 0;
+    if (message.highlightMentions) {
+      final mention = ChatMessage.leadingMention(text);
+      if (mention != null) {
+        spans.add(
+          TextSpan(text: text.substring(0, mention.end), style: _mentionStyle),
+        );
+        cursor = mention.end;
+      }
+    }
     for (final m in matches) {
+      if (m.start < cursor) continue;
       if (m.start > cursor) {
         spans.addAll(_linkSpans(text.substring(cursor, m.start), recognizers));
       }
@@ -806,7 +835,10 @@ class _MessageBody extends StatelessWidget {
     if (spans.length == 1 && spans.first is TextSpan) {
       final only = spans.first as TextSpan;
       if (only.recognizer == null && only.children == null) {
-        return Text(only.text ?? message.message, style: _textStyle);
+        return Text(
+          only.text ?? message.message,
+          style: _textStyle.merge(only.style),
+        );
       }
     }
 

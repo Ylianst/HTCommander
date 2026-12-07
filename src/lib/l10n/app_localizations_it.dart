@@ -9,6 +9,192 @@ class AppLocalizationsIt extends AppLocalizations {
   AppLocalizationsIt([String locale = 'it']) : super(locale);
 
   @override
+  String get meshBlocked => 'Bloccati';
+
+  @override
+  String get meshBlockStation => 'Blocca stazione';
+
+  @override
+  String get meshUnblockStation => 'Sblocca stazione';
+
+  @override
+  String get meshNoBlockedStations => 'Nessuna stazione bloccata';
+
+  @override
+  String get meshUserShort => 'Utente';
+
+  @override
+  String get meshReply => 'Rispondi';
+
+  @override
+  String get meshReplyConversationChanged =>
+      'La chat è cambiata. Apri il menu del messaggio nella chat corrente per rispondere.';
+
+  @override
+  String get meshHideChat => 'Nascondi chat';
+
+  @override
+  String get meshHideChatPrompt =>
+      'Nascondere questa chat dall\'elenco? Il contatto e la cronologia dei messaggi vengono conservati. I nuovi messaggi ricevuti la mostreranno di nuovo.';
+
+  @override
+  String get meshRetries => 'Tentativi ripetuti';
+
+  @override
+  String get meshHeardRepeats => 'Ritrasmissioni ricevute';
+
+  @override
+  String get meshInvalidValue => 'Inserisci un valore valido.';
+
+  @override
+  String get meshRadioTools => 'Strumenti radio';
+
+  @override
+  String get meshRouting => 'Instradamento';
+
+  @override
+  String get meshAutoRoute => 'Automatico (percorso appreso, poi flood)';
+
+  @override
+  String get meshFloodRoute => 'Flood';
+
+  @override
+  String get meshDirectRoute => 'Diretto (zero salti)';
+
+  @override
+  String get meshManualRoute => 'Percorso manuale';
+
+  @override
+  String get meshPathHex => 'Hash dei salti (hex)';
+
+  @override
+  String get meshHashWidth => 'Byte per salto';
+
+  @override
+  String get meshRouteHistory => 'Percorsi recenti';
+
+  @override
+  String get meshStats => 'Statistiche';
+
+  @override
+  String get meshTelemetry => 'Telemetria';
+
+  @override
+  String get meshPackets => 'Pacchetti';
+
+  @override
+  String get meshPacketCapture => 'Acquisisci pacchetti ricevuti';
+
+  @override
+  String get meshPacketCaptureHelp =>
+      'Conserva fino a 100 pacchetti ricevuti mentre questa finestra è aperta. I dati possono contenere nomi o posizioni. Non vengono salvati su disco né decifrati.';
+
+  @override
+  String get meshRadioChangeWarning =>
+      'Le modifiche si applicano subito e possono disconnettere altri nodi. Usa frequenze e potenza consentite nella tua regione. Se un comando fallisce, le modifiche precedenti potrebbero essere già applicate; aggiorna prima di riprovare.';
+
+  @override
+  String get meshRadioReboot => 'Riavvia radio';
+
+  @override
+  String get meshSyncClock => 'Sincronizza orologio';
+
+  @override
+  String get meshAllowNone => 'Nessuno';
+
+  @override
+  String get meshAllowContacts => 'Permessi per contatto';
+
+  @override
+  String get meshAllowAll => 'Tutti';
+
+  @override
+  String get meshLocationAdvert => 'Includi la posizione negli annunci';
+
+  @override
+  String get meshAutoAdd => 'Aggiungi automaticamente i nodi scoperti';
+
+  @override
+  String get meshOverwrite => 'Sovrascrivi il più vecchio quando pieno';
+
+  @override
+  String get meshPathToolsHelp =>
+      'Automatico conserva i percorsi appresi e l\'ultimo tentativo in flood. Le scelte esplicite valgono per ogni tentativo. I percorsi manuali usano hash completi di 1–3 byte per salto; i prefissi ambigui non verificano le identità dei nodi.';
+
+  @override
+  String get meshNoiseFloor => 'Rumore di fondo (dBm)';
+
+  @override
+  String get meshTxAirtime => 'Tempo di trasmissione (s)';
+
+  @override
+  String get meshRxAirtime => 'Tempo di ricezione (s)';
+
+  @override
+  String get meshUptime => 'Tempo di attività (s)';
+
+  @override
+  String get meshBase => 'Base';
+
+  @override
+  String get meshEnvironment => 'Ambiente';
+
+  @override
+  String get meshStorage => 'Memoria';
+
+  @override
+  String get meshManage => 'Contatti e canali';
+
+  @override
+  String get meshDiscovery => 'Scoperta';
+
+  @override
+  String get meshScanNearby => 'Cerca nelle vicinanze';
+
+  @override
+  String get meshSavedContacts => 'Contatti della radio';
+
+  @override
+  String get meshSaveToRadio => 'Salva sulla radio';
+
+  @override
+  String get meshCopyLink => 'Copia link';
+
+  @override
+  String get meshBroadcastContact => 'Trasmetti contatto';
+
+  @override
+  String get meshImportLink => 'Importa link';
+
+  @override
+  String get meshLink => 'Link MeshCore';
+
+  @override
+  String get meshHistorySearch => 'Cerca nella cronologia';
+
+  @override
+  String get meshLoadOlder => 'Carica precedenti';
+
+  @override
+  String get meshSearchHint => 'Cerca testo del messaggio o mittente';
+
+  @override
+  String get meshNoResults => 'Nessun messaggio corrispondente';
+
+  @override
+  String get meshWrongRadio =>
+      'Questo messaggio appartiene a un\'altra radio companion.';
+
+  @override
+  String get meshRemoveRadioContactPrompt =>
+      'Rimuovere questo contatto dalla radio attuale? La rubrica condivisa e la cronologia dei messaggi vengono conservate. Questa radio non aggiungerà di nuovo il contatto automaticamente.';
+
+  @override
+  String meshUnreadCount(int count) {
+    return '$count non letti';
+  }
+
+  @override
   String get sstvReportTitle => 'Rapporto del segnale SSTV';
 
   @override
@@ -5309,7 +5495,7 @@ class AppLocalizationsIt extends AppLocalizations {
   String get meshUser => 'Utente MeshCore';
 
   @override
-  String get meshGroup => 'Gruppo MeshCore';
+  String get meshGroup => 'Gruppo';
 
   @override
   String get meshAddGroupTitle => 'Aggiungi gruppo MeshCore';

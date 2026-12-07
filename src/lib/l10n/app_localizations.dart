@@ -112,6 +112,360 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @meshBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get meshBlocked;
+
+  /// No description provided for @meshBlockStation.
+  ///
+  /// In en, this message translates to:
+  /// **'Block station'**
+  String get meshBlockStation;
+
+  /// No description provided for @meshUnblockStation.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock station'**
+  String get meshUnblockStation;
+
+  /// No description provided for @meshNoBlockedStations.
+  ///
+  /// In en, this message translates to:
+  /// **'No blocked stations'**
+  String get meshNoBlockedStations;
+
+  /// No description provided for @meshUserShort.
+  ///
+  /// In en, this message translates to:
+  /// **'User'**
+  String get meshUserShort;
+
+  /// Prepares a reply mention in the composer without sending or resending a message.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay'**
+  String get meshReply;
+
+  /// No description provided for @meshReplyConversationChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The chat changed. Open the message menu in the current chat to reply.'**
+  String get meshReplyConversationChanged;
+
+  /// No description provided for @meshHideChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide chat'**
+  String get meshHideChat;
+
+  /// No description provided for @meshHideChatPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide this chat from the list? Its contact and message history are kept. New incoming messages will show it again.'**
+  String get meshHideChatPrompt;
+
+  /// No description provided for @meshRetries.
+  ///
+  /// In en, this message translates to:
+  /// **'Retries'**
+  String get meshRetries;
+
+  /// No description provided for @meshHeardRepeats.
+  ///
+  /// In en, this message translates to:
+  /// **'Heard repeats'**
+  String get meshHeardRepeats;
+
+  /// No description provided for @meshInvalidValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid value.'**
+  String get meshInvalidValue;
+
+  /// No description provided for @meshRadioTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio tools'**
+  String get meshRadioTools;
+
+  /// No description provided for @meshRouting.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing'**
+  String get meshRouting;
+
+  /// No description provided for @meshAutoRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (learned route, then flood)'**
+  String get meshAutoRoute;
+
+  /// No description provided for @meshFloodRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Flood'**
+  String get meshFloodRoute;
+
+  /// No description provided for @meshDirectRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct (zero hops)'**
+  String get meshDirectRoute;
+
+  /// No description provided for @meshManualRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual path'**
+  String get meshManualRoute;
+
+  /// No description provided for @meshPathHex.
+  ///
+  /// In en, this message translates to:
+  /// **'Hop hashes (hex)'**
+  String get meshPathHex;
+
+  /// No description provided for @meshHashWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Bytes per hop'**
+  String get meshHashWidth;
+
+  /// No description provided for @meshRouteHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent paths'**
+  String get meshRouteHistory;
+
+  /// No description provided for @meshStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Statistics'**
+  String get meshStats;
+
+  /// No description provided for @meshTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Telemetry'**
+  String get meshTelemetry;
+
+  /// No description provided for @meshPackets.
+  ///
+  /// In en, this message translates to:
+  /// **'Packets'**
+  String get meshPackets;
+
+  /// No description provided for @meshPacketCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture received packets'**
+  String get meshPacketCapture;
+
+  /// No description provided for @meshPacketCaptureHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps up to 100 received packets while this dialog is open. Packet data may contain names or locations. It is not saved to disk or decrypted.'**
+  String get meshPacketCaptureHelp;
+
+  /// No description provided for @meshRadioChangeWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply immediately and can disconnect peers. Use frequencies and TX power permitted in your region. If a command fails, earlier changes may already have applied; refresh before retrying.'**
+  String get meshRadioChangeWarning;
+
+  /// No description provided for @meshRadioReboot.
+  ///
+  /// In en, this message translates to:
+  /// **'Reboot radio'**
+  String get meshRadioReboot;
+
+  /// No description provided for @meshSyncClock.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync clock'**
+  String get meshSyncClock;
+
+  /// No description provided for @meshAllowNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody'**
+  String get meshAllowNone;
+
+  /// No description provided for @meshAllowContacts.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-contact permissions'**
+  String get meshAllowContacts;
+
+  /// No description provided for @meshAllowAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone'**
+  String get meshAllowAll;
+
+  /// No description provided for @meshLocationAdvert.
+  ///
+  /// In en, this message translates to:
+  /// **'Include location in advertisements'**
+  String get meshLocationAdvert;
+
+  /// No description provided for @meshAutoAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatically add discovered nodes'**
+  String get meshAutoAdd;
+
+  /// No description provided for @meshOverwrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite oldest when full'**
+  String get meshOverwrite;
+
+  /// No description provided for @meshPathToolsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto preserves learned routing and the final flood retry. Explicit overrides apply to every retry. Manual paths use complete 1-3 byte hop hashes; ambiguous prefixes are not verified node identities.'**
+  String get meshPathToolsHelp;
+
+  /// No description provided for @meshNoiseFloor.
+  ///
+  /// In en, this message translates to:
+  /// **'Noise floor (dBm)'**
+  String get meshNoiseFloor;
+
+  /// No description provided for @meshTxAirtime.
+  ///
+  /// In en, this message translates to:
+  /// **'TX airtime (s)'**
+  String get meshTxAirtime;
+
+  /// No description provided for @meshRxAirtime.
+  ///
+  /// In en, this message translates to:
+  /// **'RX airtime (s)'**
+  String get meshRxAirtime;
+
+  /// No description provided for @meshUptime.
+  ///
+  /// In en, this message translates to:
+  /// **'Uptime (s)'**
+  String get meshUptime;
+
+  /// No description provided for @meshBase.
+  ///
+  /// In en, this message translates to:
+  /// **'Base'**
+  String get meshBase;
+
+  /// No description provided for @meshEnvironment.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get meshEnvironment;
+
+  /// No description provided for @meshStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get meshStorage;
+
+  /// No description provided for @meshManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Contacts and channels'**
+  String get meshManage;
+
+  /// No description provided for @meshDiscovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Discovery'**
+  String get meshDiscovery;
+
+  /// No description provided for @meshScanNearby.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan nearby'**
+  String get meshScanNearby;
+
+  /// No description provided for @meshSavedContacts.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio contacts'**
+  String get meshSavedContacts;
+
+  /// No description provided for @meshSaveToRadio.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to radio'**
+  String get meshSaveToRadio;
+
+  /// No description provided for @meshCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get meshCopyLink;
+
+  /// No description provided for @meshBroadcastContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Broadcast contact'**
+  String get meshBroadcastContact;
+
+  /// No description provided for @meshImportLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Import link'**
+  String get meshImportLink;
+
+  /// No description provided for @meshLink.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore link'**
+  String get meshLink;
+
+  /// No description provided for @meshHistorySearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search history'**
+  String get meshHistorySearch;
+
+  /// No description provided for @meshLoadOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older'**
+  String get meshLoadOlder;
+
+  /// No description provided for @meshSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search message text or sender'**
+  String get meshSearchHint;
+
+  /// No description provided for @meshNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching messages'**
+  String get meshNoResults;
+
+  /// No description provided for @meshWrongRadio.
+  ///
+  /// In en, this message translates to:
+  /// **'This message belongs to a different companion radio.'**
+  String get meshWrongRadio;
+
+  /// No description provided for @meshRemoveRadioContactPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this contact from the current radio? The shared address book and message history are kept. This radio will not automatically re-add the contact.'**
+  String get meshRemoveRadioContactPrompt;
+
+  /// No description provided for @meshUnreadCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread'**
+  String meshUnreadCount(int count);
+
   /// No description provided for @sstvReportTitle.
   ///
   /// In en, this message translates to:
@@ -9445,7 +9799,7 @@ abstract class AppLocalizations {
   /// No description provided for @meshGroup.
   ///
   /// In en, this message translates to:
-  /// **'MeshCore Group'**
+  /// **'Group'**
   String get meshGroup;
 
   /// No description provided for @meshAddGroupTitle.

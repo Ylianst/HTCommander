@@ -14,7 +14,7 @@ void main() {
     final user = parseNotificationPayload(
       meshCoreNotificationPayload('user:0a1b2c3d4e5f'),
     )!;
-    expect(user.tab, 'APRS');
+    expect(user.tab, 'MeshCore');
     expect(user.deviceId, 204);
     expect(user.signal, 'MeshCoreOpenConversation');
     expect(user.conversation, 'user:0a1b2c3d4e5f');
@@ -27,9 +27,26 @@ void main() {
   test('payloads without a peer only switch tabs', () {
     for (final p in ['aprs', 'aprs:', 'meshcore:', 'meshcore:user:']) {
       final route = parseNotificationPayload(p)!;
-      expect(route.tab, 'APRS', reason: p);
+      expect(
+        route.tab,
+        p.startsWith('meshcore:') ? 'MeshCore' : 'APRS',
+        reason: p,
+      );
       expect(route.signal, isNull, reason: p);
     }
+  });
+
+  test('MeshCore notifications retain the full companion identity', () {
+    final key = '01' * 32;
+    final route = parseNotificationPayload(
+      meshCoreNotificationPayload('user:abcdefabcdef', radioKey: key),
+    )!;
+    expect(route.radioKey, key);
+    expect(route.conversation, 'user:abcdefabcdef');
+    expect(
+      parseNotificationPayload('meshcore:invalid-radio:user:abc')!.signal,
+      isNull,
+    );
   });
 
   test('other payloads are not routed', () {

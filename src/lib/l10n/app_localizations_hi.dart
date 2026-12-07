@@ -9,6 +9,191 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get meshBlocked => 'अवरुद्ध';
+
+  @override
+  String get meshBlockStation => 'स्टेशन को ब्लॉक करें';
+
+  @override
+  String get meshUnblockStation => 'स्टेशन को अनब्लॉक करें';
+
+  @override
+  String get meshNoBlockedStations => 'कोई अवरुद्ध स्टेशन नहीं';
+
+  @override
+  String get meshUserShort => 'उपयोगकर्ता';
+
+  @override
+  String get meshReply => 'जवाब दें';
+
+  @override
+  String get meshReplyConversationChanged =>
+      'चैट बदल गई है। जवाब देने के लिए वर्तमान चैट में संदेश का मेनू खोलें।';
+
+  @override
+  String get meshHideChat => 'चैट छिपाएँ';
+
+  @override
+  String get meshHideChatPrompt =>
+      'इस चैट को सूची से छिपाएँ? संपर्क और संदेश इतिहास सुरक्षित रहेंगे। नए संदेश आने पर यह फिर दिखाई देगी।';
+
+  @override
+  String get meshRetries => 'पुनः प्रयास';
+
+  @override
+  String get meshHeardRepeats => 'सुने गए पुनर्प्रसारण';
+
+  @override
+  String get meshInvalidValue => 'मान्य मान दर्ज करें।';
+
+  @override
+  String get meshRadioTools => 'रेडियो उपकरण';
+
+  @override
+  String get meshRouting => 'रूटिंग';
+
+  @override
+  String get meshAutoRoute => 'स्वचालित (सीखा मार्ग, फिर फ्लड)';
+
+  @override
+  String get meshFloodRoute => 'फ्लड';
+
+  @override
+  String get meshDirectRoute => 'सीधा (शून्य हॉप)';
+
+  @override
+  String get meshManualRoute => 'मैनुअल मार्ग';
+
+  @override
+  String get meshPathHex => 'हॉप हैश (हेक्स)';
+
+  @override
+  String get meshHashWidth => 'प्रति हॉप बाइट';
+
+  @override
+  String get meshRouteHistory => 'हाल के मार्ग';
+
+  @override
+  String get meshStats => 'आंकड़े';
+
+  @override
+  String get meshTelemetry => 'टेलीमेट्री';
+
+  @override
+  String get meshPackets => 'पैकेट';
+
+  @override
+  String get meshPacketCapture => 'प्राप्त पैकेट कैप्चर करें';
+
+  @override
+  String get meshPacketCaptureHelp =>
+      'यह संवाद खुला रहने पर अधिकतम 100 प्राप्त पैकेट रखता है। डेटा में नाम या स्थान हो सकते हैं। इसे डिस्क पर सहेजा या डिक्रिप्ट नहीं किया जाता।';
+
+  @override
+  String get meshRadioChangeWarning =>
+      'बदलाव तुरंत लागू होते हैं और अन्य नोड डिस्कनेक्ट हो सकते हैं। अपने क्षेत्र में अनुमत आवृत्तियों और प्रसारण शक्ति का उपयोग करें। कोई कमांड विफल होने पर पहले के बदलाव लागू हो सकते हैं; पुनः प्रयास से पहले रीफ्रेश करें।';
+
+  @override
+  String get meshRadioReboot => 'रेडियो पुनः शुरू करें';
+
+  @override
+  String get meshSyncClock => 'घड़ी सिंक करें';
+
+  @override
+  String get meshAllowNone => 'कोई नहीं';
+
+  @override
+  String get meshAllowContacts => 'प्रति-संपर्क अनुमतियां';
+
+  @override
+  String get meshAllowAll => 'सभी';
+
+  @override
+  String get meshLocationAdvert => 'विज्ञापनों में स्थान शामिल करें';
+
+  @override
+  String get meshAutoAdd => 'खोजे गए नोड स्वचालित रूप से जोड़ें';
+
+  @override
+  String get meshOverwrite => 'भर जाने पर सबसे पुराने को बदलें';
+
+  @override
+  String get meshPathToolsHelp =>
+      'स्वचालित मोड सीखे गए मार्ग और अंतिम फ्लड प्रयास को बनाए रखता है। स्पष्ट विकल्प हर पुनः प्रयास पर लागू होते हैं। मैनुअल मार्ग प्रति हॉप पूरे 1–3 बाइट हैश उपयोग करते हैं; अस्पष्ट प्रीफिक्स नोड की पहचान सत्यापित नहीं करते।';
+
+  @override
+  String get meshNoiseFloor => 'शोर स्तर (dBm)';
+
+  @override
+  String get meshTxAirtime => 'प्रसारण समय (s)';
+
+  @override
+  String get meshRxAirtime => 'प्राप्ति समय (s)';
+
+  @override
+  String get meshUptime => 'चालू रहने का समय (s)';
+
+  @override
+  String get meshBase => 'मूल';
+
+  @override
+  String get meshEnvironment => 'पर्यावरण';
+
+  @override
+  String get meshStorage => 'संग्रहण';
+
+  @override
+  String get meshManage => 'संपर्क और चैनल';
+
+  @override
+  String get meshDiscovery => 'खोज';
+
+  @override
+  String get meshScanNearby => 'आस-पास स्कैन करें';
+
+  @override
+  String get meshSavedContacts => 'रेडियो के संपर्क';
+
+  @override
+  String get meshSaveToRadio => 'रेडियो में सहेजें';
+
+  @override
+  String get meshCopyLink => 'लिंक कॉपी करें';
+
+  @override
+  String get meshBroadcastContact => 'संपर्क प्रसारित करें';
+
+  @override
+  String get meshImportLink => 'लिंक आयात करें';
+
+  @override
+  String get meshLink => 'MeshCore लिंक';
+
+  @override
+  String get meshHistorySearch => 'इतिहास में खोजें';
+
+  @override
+  String get meshLoadOlder => 'पुराने संदेश लोड करें';
+
+  @override
+  String get meshSearchHint => 'संदेश के पाठ या प्रेषक को खोजें';
+
+  @override
+  String get meshNoResults => 'कोई मेल खाने वाला संदेश नहीं';
+
+  @override
+  String get meshWrongRadio => 'यह संदेश किसी दूसरे कंपैनियन रेडियो का है।';
+
+  @override
+  String get meshRemoveRadioContactPrompt =>
+      'इस संपर्क को वर्तमान रेडियो से हटाएं? साझा पता पुस्तिका और संदेश इतिहास बने रहेंगे। यह रेडियो संपर्क को स्वचालित रूप से दोबारा नहीं जोड़ेगा।';
+
+  @override
+  String meshUnreadCount(int count) {
+    return '$count अपठित';
+  }
+
+  @override
   String get sstvReportTitle => 'SSTV सिग्नल रिपोर्ट';
 
   @override
@@ -5271,7 +5456,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get meshUser => 'MeshCore उपयोगकर्ता';
 
   @override
-  String get meshGroup => 'MeshCore समूह';
+  String get meshGroup => 'समूह';
 
   @override
   String get meshAddGroupTitle => 'MeshCore समूह जोड़ें';

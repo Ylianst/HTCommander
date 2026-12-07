@@ -25,7 +25,11 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  Future<List<TextSpan>> render(WidgetTester tester, String text) async {
+  Future<List<TextSpan>> render(
+    WidgetTester tester,
+    String text, {
+    bool highlightMentions = false,
+  }) async {
     final message = ChatMessage(
       id: '1',
       route: 'APRS',
@@ -33,6 +37,7 @@ void main() {
       message: text,
       time: DateTime(2026),
       isSender: false,
+      highlightMentions: highlightMentions,
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -42,6 +47,56 @@ void main() {
     await tester.pumpAndSettle();
     return message.bodySpans!.whereType<TextSpan>().toList();
   }
+
+  testWidgets(
+    'leading mentions are highlighted without changing text or links',
+    (tester) async {
+      const text = '@[Test station] Hello @[other] https://example.com/path.';
+      final spans = await render(tester, text, highlightMentions: true);
+      expect(spans.map((span) => span.text).join(), text);
+      final mention = spans.first;
+      expect(mention.text, '@[Test station]');
+      expect(mention.style!.backgroundColor, isNotNull);
+      expect(mention.style!.fontWeight, FontWeight.w600);
+      final plain = spans.singleWhere(
+        (span) => span.text!.contains('Hello @[other]'),
+      );
+      expect(plain.style, isNull);
+      final link = spans.singleWhere((span) => span.recognizer != null);
+      expect(link.text, 'https://example.com/path');
+      (link.recognizer! as TapGestureRecognizer).onTap!();
+      await tester.pumpAndSettle();
+      expect(launchedUrls, ['https://example.com/path']);
+    },
+  );
+
+  testWidgets('mention-only messages retain their highlight in plain Text', (
+    tester,
+  ) async {
+    const text = '@[Friend]';
+    await render(tester, text, highlightMentions: true);
+    final body = tester.widget<Text>(find.text(text));
+    expect(body.style!.backgroundColor, isNotNull);
+    expect(body.style!.fontWeight, FontWeight.w600);
+  });
+
+  testWidgets('disabled, malformed, and non-leading mentions stay plain', (
+    tester,
+  ) async {
+    final disabled = await render(tester, '@[Friend] Hello');
+    expect(disabled.every((span) => span.style == null), isTrue);
+    for (final text in [
+      '@[] Hello',
+      '@[   ] Hello',
+      '@[unfinished',
+      '@[two\nlines] Hello',
+      'Hello @[Friend]',
+    ]) {
+      final spans = await render(tester, text, highlightMentions: true);
+      expect(spans.map((span) => span.text).join(), text);
+      expect(spans.every((span) => span.style == null), isTrue);
+    }
+  });
 
   testWidgets('First PING address opens HTTPS without changing message text', (
     tester,
