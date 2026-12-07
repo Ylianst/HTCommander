@@ -17,11 +17,13 @@
     <!-- Show pop-up notifications for incoming messages (Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Android Auto temporarily disabled for store review. Restore both blocks to re-enable.
     <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
     <uses-feature
         android:name="android.software.car.templates_host"
         android:required="false" />
+    -->
 
     <application
         android:label="HTCommander"
@@ -56,6 +58,7 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
+        <!-- Android Auto temporarily disabled for store review.
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"
             android:value="7" />
@@ -72,6 +75,7 @@
                 <category android:name="androidx.car.app.category.IOT" />
             </intent-filter>
         </service>
+        -->
 
         <!-- Enables androidx.appcompat locale persistence so the per-app language
              picker works on Android 12 and below (API < 33). -->

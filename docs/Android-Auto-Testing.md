@@ -5,10 +5,17 @@ Android for Cars App Library. Use Google's Desktop Head Unit (DHU) to preview
 and test it on a development computer. The DHU behaves like a vehicle display,
 while an Android phone runs Android Auto and the HTCommander app.
 
+Android Auto is temporarily disabled for store review. Its permissions, host
+feature, metadata, and car service are commented out in
+[`AndroidManifest.xml`](../src/android/app/src/main/AndroidManifest.xml).
+The implementation is retained, but HTCommander will not appear in Android Auto.
+Restore both marked XML blocks and rebuild before following the tests below.
+
 ## What the car interface provides
 
-Builds declare POI and IoT/device-control categories. Starting with 0.2.2+104,
-signed release builds include Android Auto for Google Play closed-testing review.
+When enabled, builds declare POI and IoT/device-control categories. Starting with
+0.2.2+104, signed release builds included Android Auto for Google Play
+closed-testing review; it is currently disabled as noted above.
 This does not mean Google has approved the combined experience for production.
 Release builds validate host signatures using the AndroidX host allowlist;
 debug builds allow development hosts.
