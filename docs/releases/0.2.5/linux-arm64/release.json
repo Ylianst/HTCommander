@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 3,
+  "packageId": "com.htcommander.app",
+  "appName": "htcommander",
+  "version": "0.2.5",
+  "buildNumber": 107,
+  "platform": "linux",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/Ylianst/HTCommander/releases/download/v0.2.5/htcommander-0.2.5-linux-arm64.zip",
+    "sha256": "f76c0fabdfa2229f405af5f2845aa73b9111aec41c4899ae386a29c96860a249",
+    "length": 57226342
+  },
+  "install": {
+    "strategy": "wholeDirectoryReplace"
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-07T21:55:15.529715Z"
+}
