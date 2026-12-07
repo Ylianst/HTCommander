@@ -474,6 +474,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapWeatherRadar => '天气雷达（美国）';
 
   @override
+  String get mapLayers => '图层';
+
+  @override
   String get mapWeatherRadarLoading => '正在加载雷达...';
 
   @override

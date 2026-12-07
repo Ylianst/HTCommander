@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "कतार की पुष्टि नहीं मिली। दोबारा प्रसारित करने से पहले चैट जाँचें।",
   "fileTransferSelectedFile": "{name} ({size} बाइट)",
   "mapWeatherRadar": "मौसम रडार (अमेरिका)",
+  "mapLayers": "परतें",
   "mapWeatherRadarLoading": "रडार लोड हो रहा है...",
   "mapWeatherRadarOffline": "ऑफ़लाइन मोड में रडार छिपा है",
   "mapWeatherRadarPaused": "रडार रुका हुआ है",

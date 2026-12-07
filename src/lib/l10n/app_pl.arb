@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "Brak potwierdzenia dodania do kolejki. Sprawdź czat przed ponownym nadawaniem.",
   "fileTransferSelectedFile": "{name} ({size} bajtów)",
   "mapWeatherRadar": "Radar pogodowy (USA)",
+  "mapLayers": "Warstwy",
   "mapWeatherRadarLoading": "Ładowanie radaru...",
   "mapWeatherRadarOffline": "Radar ukryty w trybie offline",
   "mapWeatherRadarPaused": "Radar wstrzymany",

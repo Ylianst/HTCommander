@@ -231,6 +231,74 @@ void main() {
     );
   });
 
+  testWidgets('radar controls dock and reopen without changing the layer', (
+    tester,
+  ) async {
+    var metadataRequests = 0;
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(_app());
+        await tester.pumpAndSettle();
+        final provider = tester
+            .widget<TileLayer>(find.byType(TileLayer))
+            .tileProvider;
+        await tester.drag(find.byType(Slider), const Offset(40, 0));
+        await tester.pumpAndSettle();
+        final opacity = tester.widget<Slider>(find.byType(Slider)).value;
+        expect(opacity, greaterThan(0.6));
+        expect(find.byIcon(Icons.chevron_left), findsNothing);
+
+        final legend = find.byType(Image);
+        expect(legend, findsOneWidget);
+        await tester.tap(legend);
+        await tester.pumpAndSettle();
+        expect(find.byType(Slider), findsNothing);
+        expect(legend, findsNothing);
+        final dock = find.widgetWithIcon(IconButton, Icons.chevron_left);
+        expect(dock, findsOneWidget);
+        final dockBounds = tester.getRect(dock);
+        final mapBounds = tester.getRect(find.byType(FlutterMap));
+        expect(dockBounds.width, lessThanOrEqualTo(48));
+        expect(dockBounds.right, mapBounds.right);
+        expect(
+          tester.widget<TileLayer>(find.byType(TileLayer)).tileProvider,
+          same(provider),
+        );
+        expect(
+          tester
+              .widget<Opacity>(
+                find
+                    .ancestor(
+                      of: find.byType(TileLayer),
+                      matching: find.byType(Opacity),
+                    )
+                    .first,
+              )
+              .opacity,
+          opacity,
+        );
+
+        await tester.tap(dock);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Slider>(find.byType(Slider)).value, opacity);
+        expect(legend, findsOneWidget);
+        await tester.tap(find.byIcon(Icons.chevron_right));
+        await tester.pumpAndSettle();
+        expect(dock, findsOneWidget);
+        expect(metadataRequests, 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      () => MockClient((request) async {
+        if (request.url.path == '/json/tms.json') {
+          metadataRequests++;
+          return http.Response(_metadata(DateTime.now().toUtc()), 200);
+        }
+        return http.Response.bytes(TileProvider.transparentImage, 200);
+      }),
+    );
+  });
+
   testWidgets('late metadata after disabling radar cannot restore tiles', (
     tester,
   ) async {

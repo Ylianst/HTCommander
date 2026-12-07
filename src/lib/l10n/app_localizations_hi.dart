@@ -483,6 +483,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get mapWeatherRadar => 'मौसम रडार (अमेरिका)';
 
   @override
+  String get mapLayers => 'परतें';
+
+  @override
   String get mapWeatherRadarLoading => 'रडार लोड हो रहा है...';
 
   @override

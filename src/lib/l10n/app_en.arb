@@ -159,6 +159,7 @@
   "otaCooldown": "OTA query/command cooldown: wait approximately {seconds} seconds. Other clients may also use your bot budget.",
   "@otaCooldown": {"placeholders": {"seconds": {"type": "int"}}},
   "mapWeatherRadar": "Weather radar (US)",
+  "mapLayers": "Layers",
   "mapWeatherRadarLoading": "Loading radar...",
   "mapWeatherRadarOffline": "Radar hidden in offline mode",
   "mapWeatherRadarPaused": "Radar paused",

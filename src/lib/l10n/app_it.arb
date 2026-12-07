@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "Nessuna conferma di accodamento. Controlla la chat prima di trasmettere di nuovo.",
   "fileTransferSelectedFile": "{name} ({size} byte)",
   "mapWeatherRadar": "Radar meteo (USA)",
+  "mapLayers": "Livelli",
   "mapWeatherRadarLoading": "Caricamento radar...",
   "mapWeatherRadarOffline": "Radar nascosto in modalità offline",
   "mapWeatherRadarPaused": "Radar in pausa",

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/radio/pcm_player.dart';
 import 'package:htcommander/radio/radio.dart';
 import 'package:htcommander/radio/radio_audio.dart';
+import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/sbc/radio_audio_codec.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
@@ -63,7 +64,10 @@ void main() {
           return true;
         },
       );
-      final radio = _ListeningRadio();
+      final radio = _ListeningRadio()
+        ..channels = [
+          RadioChannelInfo(channelId: 0, name: 'Simplex', rxFreq: 146520000),
+        ];
       final broker = DataBrokerClient();
       broker.dispatch(
         deviceId: 1,
@@ -86,6 +90,12 @@ void main() {
       final mirrored = Completer<void>();
       var mirrorSamples = 0;
       var consumerBytes = 0;
+      final audioStarts = <Map>[];
+      broker.subscribe(
+        deviceId: radio.deviceId,
+        name: 'AudioDataStart',
+        callback: (_, _, data) => audioStarts.add(data as Map),
+      );
       PcmPlayer.playbackTap = (pcm, rate, channels) {
         expect(rate, 32000);
         expect(channels, 1);
@@ -96,7 +106,10 @@ void main() {
         deviceId: radio.deviceId,
         name: 'AudioDataAvailable',
         callback: (_, _, data) {
-          consumerBytes += (data as Map)['length'] as int;
+          final frame = data as Map;
+          consumerBytes += frame['length'] as int;
+          expect(frame['channelName'], 'Simplex');
+          expect(frame['frequencyHz'], 146520000);
         },
       );
       await audio.start();
@@ -120,6 +133,8 @@ void main() {
       await pumpEventQueue();
       expect(mirrorSamples, 3072);
       expect(consumerBytes, 6144);
+      expect(audioStarts.single['channelName'], 'Simplex');
+      expect(audioStarts.single['frequencyHz'], 146520000);
       expect(speakerFeeds, 0);
 
       broker.dispatch(deviceId: radio.deviceId, name: 'SetMute', data: true);

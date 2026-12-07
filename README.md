@@ -235,9 +235,18 @@ Handi-Talky Commander has a lot of features. There are the features available on
   of the host, use browser-managed caching only, and require a CORS-enabled tile
   server (HTTPS tiles on HTTPS pages). URLs containing API keys are not shared
   with connected browsers or agents.
+  The **Layers** tool below the distance measuring tool opens quick toggles for
+  tracks, weather radar, internet traffic, APRS symbols, Winlink gateways, and
+  aircraft, satellites and MeshCore stations when those features are configured.
+  The panel stays open while toggling multiple layers and uses the same saved
+  settings as the Map menu. Tap the Layers button again or outside to close it.
+
   The Map menu also offers **Weather radar (US)**, off by default. It overlays
   NWS NEXRAD base reflectivity from the Iowa Environmental Mesonet, with an
-  opacity slider, color legend and UTC observation time. It covers the
+  opacity slider, color legend and UTC observation time. Tap the legend panel
+  or its right chevron to dock it as a small button on the right edge; tap that
+  button to reopen the controls. Docking keeps radar and its opacity unchanged.
+  It covers the
   contiguous US, uses internet data, and refreshes every five minutes only while
   the map and app are visible. Offline mode hides radar and stops requests;
   imagery at least 15 minutes old is marked stale and hidden. Radar is separate

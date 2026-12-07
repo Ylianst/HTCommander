@@ -485,6 +485,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapWeatherRadar => 'Weather radar (US)';
 
   @override
+  String get mapLayers => 'Layers';
+
+  @override
   String get mapWeatherRadarLoading => 'Loading radar...';
 
   @override

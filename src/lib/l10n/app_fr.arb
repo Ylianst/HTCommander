@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "Aucune confirmation de mise en file. Vérifiez le chat avant d'émettre à nouveau.",
   "fileTransferSelectedFile": "{name} ({size} octets)",
   "mapWeatherRadar": "Radar météo (États-Unis)",
+  "mapLayers": "Calques",
   "mapWeatherRadarLoading": "Chargement du radar...",
   "mapWeatherRadarOffline": "Radar masqué en mode hors ligne",
   "mapWeatherRadarPaused": "Radar en pause",

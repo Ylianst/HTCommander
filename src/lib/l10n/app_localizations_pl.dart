@@ -484,6 +484,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get mapWeatherRadar => 'Radar pogodowy (USA)';
 
   @override
+  String get mapLayers => 'Warstwy';
+
+  @override
   String get mapWeatherRadarLoading => 'Ładowanie radaru...';
 
   @override

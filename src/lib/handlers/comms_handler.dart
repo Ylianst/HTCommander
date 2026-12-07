@@ -341,6 +341,7 @@ class CommsHandler {
   int _recordingDeviceId = -1;
   DateTime _recordingStartTime = DateTime.now();
   String _recordingChannel = '';
+  int _recordingFrequencyHz = 0;
   String _recordingFilename = '';
   bool _recordingIsTransmit = false;
 
@@ -1411,6 +1412,9 @@ class CommsHandler {
           _currentChannelName = frameChannel;
           if (_recordingChannel.isEmpty) _recordingChannel = frameChannel;
         }
+        if (_recordingFrequencyHz <= 0) {
+          _recordingFrequencyHz = _readInt(data['frequencyHz']) ?? 0;
+        }
         final bytes = data['data'] ?? data['Data'];
         if (bytes is Uint8List) {
           final offset = _readInt(data['offset'] ?? data['Offset']) ?? 0;
@@ -1583,14 +1587,11 @@ class CommsHandler {
     if ((data['transmit'] ?? data['Transmit']) as bool? ?? false) return;
     // Don't record audio coming in on a muted channel.
     if (_rxMuted(data)) return;
-    var channel = _rxChannelName(
+    final channel = _rxChannelName(
       deviceId,
       usage,
       (data['channelName'] ?? data['ChannelName']) as String? ?? '',
     );
-    // Fall back to the last known channel name if this event didn't carry one
-    // (e.g. channel info had not finished loading when the audio run started).
-    if (channel.isEmpty) channel = _currentChannelName;
     if (channel.isNotEmpty) _currentChannelName = channel;
     // Don't record the APRS channel.
     if (channel == 'APRS') return;
@@ -1599,7 +1600,13 @@ class CommsHandler {
     final startTime = startMs != null
         ? DateTime.fromMillisecondsSinceEpoch(startMs)
         : DateTime.now();
-    _startNewRecording(deviceId, startTime, channel, transmit);
+    _startNewRecording(
+      deviceId,
+      startTime,
+      channel,
+      transmit,
+      frequencyHz: _readInt(data['frequencyHz']) ?? 0,
+    );
   }
 
   /// Captures outgoing voice (PTT / spoken text / Morse / DTMF) into a
@@ -1664,8 +1671,9 @@ class CommsHandler {
     int deviceId,
     DateTime startTime,
     String channel,
-    bool transmit,
-  ) {
+    bool transmit, {
+    int frequencyHz = 0,
+  }) {
     // Finalize any previous recording first.
     if (_recorder != null) _finalizeRecording();
 
@@ -1676,8 +1684,7 @@ class CommsHandler {
       return;
     }
 
-    final filename =
-        'Recording_${_formatTimestamp(startTime)}_${_sanitizeChannel(channel)}.wav';
+    final filename = _recordingName(startTime, channel, frequencyHz);
     final fullPath = '${dir.path}${Platform.pathSeparator}$filename';
     final recorder = _recordingWriter.open(fullPath, _recordingSampleRate);
 
@@ -1685,6 +1692,7 @@ class CommsHandler {
     _recordingDeviceId = deviceId;
     _recordingStartTime = startTime;
     _recordingChannel = channel;
+    _recordingFrequencyHz = frequencyHz;
     _recordingFilename = filename;
     _recordingIsTransmit = transmit;
   }
@@ -1697,6 +1705,7 @@ class CommsHandler {
     _recorder = null;
     final filename = _recordingFilename;
     final channel = _recordingChannel;
+    final frequencyHz = _recordingFrequencyHz;
     final startTime = _recordingStartTime;
     final isReceived = !_recordingIsTransmit;
     final deviceId = _recordingDeviceId;
@@ -1705,12 +1714,14 @@ class CommsHandler {
     _recordingDeviceId = -1;
     _recordingFilename = '';
     _recordingChannel = '';
+    _recordingFrequencyHz = 0;
 
     late final Future<void> completion;
     completion = _completeRecording(
       recorder,
       filename,
       channel,
+      frequencyHz,
       startTime,
       isReceived,
       deviceId,
@@ -1724,6 +1735,7 @@ class CommsHandler {
     WavClipRecorder recorder,
     String filename,
     String channel,
+    int frequencyHz,
     DateTime startTime,
     bool isReceived,
     int deviceId,
@@ -1731,9 +1743,7 @@ class CommsHandler {
   ) async {
     // 32000 Hz * 2 bytes/sample (16-bit mono) = 64000 bytes per second.
     final durationSeconds = recorder.dataBytes / 64000.0;
-    final desired = channel.isEmpty
-        ? filename
-        : 'Recording_${_formatTimestamp(startTime)}_${_sanitizeChannel(channel)}.wav';
+    final desired = _recordingName(startTime, channel, frequencyHz);
     final savedPath = await recorder.close(
       discard: durationSeconds < 0.5,
       renameTo: dir == null
@@ -1801,6 +1811,17 @@ class CommsHandler {
       },
       store: false,
     );
+  }
+
+  String _recordingName(DateTime time, String channel, int frequencyHz) {
+    final frequency = frequencyHz > 0
+        ? '${(frequencyHz / 1000000).toStringAsFixed(6)}MHz'
+        : '';
+    final label = [
+      if (channel.isNotEmpty || frequency.isEmpty) _sanitizeChannel(channel),
+      if (frequency.isNotEmpty) frequency,
+    ].join('_');
+    return 'Recording_${_formatTimestamp(time)}_$label.wav';
   }
 
   String _sanitizeChannel(String channel) {

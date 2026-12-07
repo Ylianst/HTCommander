@@ -51,6 +51,7 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
   bool _loading = false;
   bool _refreshFailed = false;
   bool _tilesFailed = false;
+  bool _controlsDocked = false;
   int _generation = 0;
   double _opacity = 0.6;
 
@@ -240,82 +241,127 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
           Align(
             alignment: Alignment.topRight,
             child: LayoutBuilder(
-              builder: (context, constraints) => SizedBox(
-                width: math.min(240, math.max(0, constraints.maxWidth - 60)),
-                child: Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.mapWeatherRadar,
-                          style: Theme.of(context).textTheme.titleSmall,
+              builder: (context, constraints) => _controlsDocked
+                  ? Card(
+                      margin: const EdgeInsets.only(top: 4),
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.horizontal(
+                          left: Radius.circular(12),
                         ),
-                        Text(status, style: const TextStyle(fontSize: 11)),
-                        if (frame != null &&
-                            (stale || _refreshFailed || _tilesFailed))
-                          Text(
-                            l10n.mapWeatherRadarTime(
-                              DateFormat(
-                                'yyyy-MM-dd HH:mm',
-                              ).format(frame.observedAt),
-                            ),
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                        Row(
-                          children: [
-                            Text(
-                              l10n.mapWeatherRadarOpacity,
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            Expanded(
-                              child: Slider(
-                                value: _opacity,
-                                min: 0.1,
-                                max: 1,
-                                divisions: 9,
-                                label: '${(_opacity * 100).round()}%',
-                                onChanged: (value) =>
-                                    setState(() => _opacity = value),
-                                onChangeEnd: (value) => DataBroker.dispatch(
-                                  deviceId: 0,
-                                  name: weatherRadarOpacityKey,
-                                  data: (value * 100).round(),
+                      ),
+                      child: IconButton(
+                        tooltip:
+                            '${l10n.mapWeatherRadar}: '
+                            '${MaterialLocalizations.of(context).collapsedIconTapHint}',
+                        onPressed: () =>
+                            setState(() => _controlsDocked = false),
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                    )
+                  : SizedBox(
+                      width: math.min(
+                        240,
+                        math.max(0, constraints.maxWidth - 60),
+                      ),
+                      child: Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => setState(() => _controlsDocked = true),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        l10n.mapWeatherRadar,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleSmall,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: MaterialLocalizations.of(
+                                        context,
+                                      ).expandedIconTapHint,
+                                      onPressed: () => setState(
+                                        () => _controlsDocked = true,
+                                      ),
+                                      icon: const Icon(Icons.chevron_right),
+                                    ),
+                                  ],
                                 ),
-                              ),
+                                Text(
+                                  status,
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                if (frame != null &&
+                                    (stale || _refreshFailed || _tilesFailed))
+                                  Text(
+                                    l10n.mapWeatherRadarTime(
+                                      DateFormat(
+                                        'yyyy-MM-dd HH:mm',
+                                      ).format(frame.observedAt),
+                                    ),
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                Row(
+                                  children: [
+                                    Text(
+                                      l10n.mapWeatherRadarOpacity,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    Expanded(
+                                      child: Slider(
+                                        value: _opacity,
+                                        min: 0.1,
+                                        max: 1,
+                                        divisions: 9,
+                                        label: '${(_opacity * 100).round()}%',
+                                        onChanged: (value) =>
+                                            setState(() => _opacity = value),
+                                        onChangeEnd: (value) =>
+                                            DataBroker.dispatch(
+                                              deviceId: 0,
+                                              name: weatherRadarOpacityKey,
+                                              data: (value * 100).round(),
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                RotatedBox(
+                                  quarterTurns: 3,
+                                  child: Image.asset(
+                                    'assets/images/weather_radar_legend.png',
+                                    semanticLabel: l10n.mapWeatherRadarLegend,
+                                  ),
+                                ),
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: const Size(0, 28),
+                                    textStyle: const TextStyle(fontSize: 11),
+                                  ),
+                                  onPressed: () => launchUrl(
+                                    Uri.parse(
+                                      'https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/',
+                                    ),
+                                    mode: LaunchMode.externalApplication,
+                                  ),
+                                  child: const Text(
+                                    'Radar: NWS / Iowa Environmental Mesonet',
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        RotatedBox(
-                          quarterTurns: 3,
-                          child: Image.asset(
-                            'assets/images/weather_radar_legend.png',
-                            semanticLabel: l10n.mapWeatherRadarLegend,
                           ),
                         ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 28),
-                            textStyle: const TextStyle(fontSize: 11),
-                          ),
-                          onPressed: () => launchUrl(
-                            Uri.parse(
-                              'https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/',
-                            ),
-                            mode: LaunchMode.externalApplication,
-                          ),
-                          child: const Text(
-                            'Radar: NWS / Iowa Environmental Mesonet',
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
       ],

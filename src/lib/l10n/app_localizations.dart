@@ -958,6 +958,12 @@ abstract class AppLocalizations {
   /// **'Weather radar (US)'**
   String get mapWeatherRadar;
 
+  /// No description provided for @mapLayers.
+  ///
+  /// In en, this message translates to:
+  /// **'Layers'**
+  String get mapLayers;
+
   /// No description provided for @mapWeatherRadarLoading.
   ///
   /// In en, this message translates to:

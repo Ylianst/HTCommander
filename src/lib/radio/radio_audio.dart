@@ -150,6 +150,15 @@ class RadioAudio {
       name: 'HtStatus',
       callback: _onHtStatus,
     );
+    for (final name in ['Channels', 'FreqModeFreq']) {
+      _broker.subscribe(
+        deviceId: deviceId,
+        name: name,
+        callback: (_, _, _) {
+          if (_enginePortReady) _pushRadioState();
+        },
+      );
+    }
     // Track which radio is selected in the main form so only its audio reaches
     // the shared output device (device 1 is the main-form control channel).
     _broker.subscribe(
@@ -275,6 +284,7 @@ class RadioAudio {
           (message['startMs'] as int?) ?? 0,
           (message['channelName'] as String?) ?? '',
           (message['muted'] as bool?) ?? false,
+          (message['frequencyHz'] as int?) ?? 0,
         );
         break;
       case 'audioEnd':
@@ -314,9 +324,14 @@ class RadioAudio {
   /// Push the current radio channel / mute state to the engine so it can tag
   /// audio events correctly. Called on start and on every HtStatus change.
   void _pushRadioState() {
+    final vfoFrequency =
+        _broker.getValue<int>(deviceId, 'FreqModeFreq', 0) ?? 0;
     _sendToEngine(<String, Object?>{
       'cmd': 'radioState',
       'channelName': radio.currentChannelName,
+      'frequencyHz': vfoFrequency > 0
+          ? vfoFrequency
+          : radio.channelById(radio.currentChannelId)?.rxFreq ?? 0,
       'muteChannel': radio.isOnMuteChannel(),
       'receiving': radio.htStatus?.isInRx ?? false,
     });
@@ -840,6 +855,7 @@ class RadioAudio {
     int startMs,
     String channelName,
     bool muted,
+    int frequencyHz,
   ) {
     _broker.dispatch(
       deviceId: deviceId,
@@ -847,6 +863,7 @@ class RadioAudio {
       data: <String, Object?>{
         'startTime': startMs,
         'channelName': channelName,
+        'frequencyHz': frequencyHz,
         'transmit': transmit,
         'muted': muted,
         'usage': radio.lockUsage,
@@ -872,6 +889,7 @@ class RadioAudio {
         'offset': 0,
         'length': (message['length'] as int?) ?? data.length,
         'channelName': (message['channelName'] as String?) ?? '',
+        'frequencyHz': (message['frequencyHz'] as int?) ?? 0,
         'transmit': (message['transmit'] as bool?) ?? false,
         'muted': (message['muted'] as bool?) ?? false,
         'audioRunStartTime': (message['startMs'] as int?) ?? 0,

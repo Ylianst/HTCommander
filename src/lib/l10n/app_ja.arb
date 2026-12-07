@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "キュー登録の確認がありません。再送信する前にチャットを確認してください。",
   "fileTransferSelectedFile": "{name}（{size}バイト）",
   "mapWeatherRadar": "気象レーダー（米国）",
+  "mapLayers": "レイヤー",
   "mapWeatherRadarLoading": "レーダーを読み込み中...",
   "mapWeatherRadarOffline": "オフラインモードではレーダーを非表示",
   "mapWeatherRadarPaused": "レーダーは一時停止中",

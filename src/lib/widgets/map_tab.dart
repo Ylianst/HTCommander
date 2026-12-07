@@ -1717,99 +1717,20 @@ class _MapTabState extends State<MapTab>
           );
           break;
         case 'tracks':
-          setState(() {
-            _showTracks = !_showTracks;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'MapShowTracks',
-            data: _showTracks ? 1 : 0,
-          );
-          break;
         case 'weatherRadar':
-          _broker.dispatch(
-            deviceId: 0,
-            name: weatherRadarEnabledKey,
-            data: _showWeatherRadar ? 0 : 1,
-          );
+        case 'airplanes':
+        case 'satellites':
+        case 'largeMarkers':
+        case 'showAprsIs':
+        case 'aprsSymbols':
+        case 'winlinkGateways':
+        case 'meshCore':
+          _toggleLayer(value);
           break;
         case 'markers':
           // Open the cascading time-filter submenu, anchored at the same
           // position as the main menu (mirrors the C# "Show Markers" submenu).
           if (context.mounted) _showMarkerFilterMenu(context, position);
-          break;
-        case 'airplanes':
-          setState(() {
-            _showAirplanes = !_showAirplanes;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'ShowAirplanesOnMap',
-            data: _showAirplanes ? 1 : 0,
-          );
-          break;
-        case 'satellites':
-          setState(() {
-            _showSatellites = !_showSatellites;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'ShowSatellitesOnMap',
-            data: _showSatellites ? 1 : 0,
-          );
-          break;
-        case 'largeMarkers':
-          setState(() {
-            _largeMarkers = !_largeMarkers;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'MapLargeMarkers',
-            data: _largeMarkers ? 1 : 0,
-          );
-          break;
-        case 'showAprsIs':
-          setState(() {
-            _showAprsIs = !_showAprsIs;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'AprsShowAprsIs',
-            data: _showAprsIs ? 1 : 0,
-          );
-          break;
-        case 'aprsSymbols':
-          setState(() {
-            _showAprsSymbols = !_showAprsSymbols;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'MapShowAprsSymbols',
-            data: _showAprsSymbols ? 1 : 0,
-          );
-          break;
-        case 'winlinkGateways':
-          setState(() {
-            _showWinlinkGateways = !_showWinlinkGateways;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'MapShowWinlinkGateways',
-            data: _showWinlinkGateways ? 1 : 0,
-            store: true,
-          );
-          break;
-        case 'meshCore':
-          if (!_meshCoreEnabled) break;
-          setState(() {
-            _showMeshCore = !_showMeshCore;
-            if (!_showMeshCore) _selectedMeshKey = null;
-          });
-          _broker.dispatch(
-            deviceId: 0,
-            name: 'MapShowMeshCore',
-            data: _showMeshCore ? 1 : 0,
-          );
           break;
         case 'centerGps':
           _centerToGps();
@@ -1826,6 +1747,86 @@ class _MapTabState extends State<MapTab>
           break;
       }
     });
+  }
+
+  void _toggleLayer(String value) {
+    switch (value) {
+      case 'tracks':
+        setState(() => _showTracks = !_showTracks);
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'MapShowTracks',
+          data: _showTracks ? 1 : 0,
+        );
+        break;
+      case 'weatherRadar':
+        _broker.dispatch(
+          deviceId: 0,
+          name: weatherRadarEnabledKey,
+          data: _showWeatherRadar ? 0 : 1,
+        );
+        break;
+      case 'airplanes':
+        setState(() => _showAirplanes = !_showAirplanes);
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'ShowAirplanesOnMap',
+          data: _showAirplanes ? 1 : 0,
+        );
+        break;
+      case 'satellites':
+        setState(() => _showSatellites = !_showSatellites);
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'ShowSatellitesOnMap',
+          data: _showSatellites ? 1 : 0,
+        );
+        break;
+      case 'largeMarkers':
+        setState(() => _largeMarkers = !_largeMarkers);
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'MapLargeMarkers',
+          data: _largeMarkers ? 1 : 0,
+        );
+        break;
+      case 'showAprsIs':
+        setState(() => _showAprsIs = !_showAprsIs);
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'AprsShowAprsIs',
+          data: _showAprsIs ? 1 : 0,
+        );
+        break;
+      case 'aprsSymbols':
+        setState(() => _showAprsSymbols = !_showAprsSymbols);
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'MapShowAprsSymbols',
+          data: _showAprsSymbols ? 1 : 0,
+        );
+        break;
+      case 'winlinkGateways':
+        setState(() => _showWinlinkGateways = !_showWinlinkGateways);
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'MapShowWinlinkGateways',
+          data: _showWinlinkGateways ? 1 : 0,
+        );
+        break;
+      case 'meshCore':
+        if (!_meshCoreEnabled) break;
+        setState(() {
+          _showMeshCore = !_showMeshCore;
+          if (!_showMeshCore) _selectedMeshKey = null;
+        });
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'MapShowMeshCore',
+          data: _showMeshCore ? 1 : 0,
+        );
+        break;
+    }
   }
 
   /// Time-filter options shown under "Show Markers", mirroring the C#
@@ -4495,6 +4496,8 @@ class _MapTabState extends State<MapTab>
                     _buildZoomButton('−', _zoomOut),
                     const SizedBox(height: 8),
                     _buildMeasureButton(),
+                    const SizedBox(height: 8),
+                    _buildLayersButton(),
                   ],
                 ),
               ),
@@ -4708,6 +4711,70 @@ class _MapTabState extends State<MapTab>
             ),
           ),
           child: const Icon(Icons.straighten, size: 18),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLayersButton() {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final airplaneServer =
+        DataBroker.getValue<String>(0, 'AirplaneServer', '') ?? '';
+
+    Widget layer(String value, String label, bool enabled) =>
+        CheckboxMenuButton(
+          value: enabled,
+          closeOnActivate: false,
+          onChanged: (_) => _toggleLayer(value),
+          child: Text(label),
+        );
+
+    return MenuAnchor(
+      alignmentOffset: const Offset(40, -32),
+      style: const MenuStyle(
+        maximumSize: WidgetStatePropertyAll(Size(320, 400)),
+      ),
+      menuChildren: [
+        layer('tracks', l10n.mapShowTracks, _showTracks),
+        layer('weatherRadar', l10n.mapWeatherRadar, _showWeatherRadar),
+        if (airplaneServer.isNotEmpty)
+          layer('airplanes', l10n.mapShowAirplanes, _showAirplanes),
+        if (_satelliteSupport)
+          layer('satellites', 'Show Satellites', _showSatellites),
+        layer('showAprsIs', l10n.aprsShowAprsIs, _showAprsIs),
+        layer('aprsSymbols', l10n.mapShowAprsSymbols, _showAprsSymbols),
+        layer(
+          'winlinkGateways',
+          l10n.mapShowWinlinkGateways,
+          _showWinlinkGateways,
+        ),
+        if (_meshCoreEnabled)
+          layer('meshCore', l10n.mapShowMeshCore, _showMeshCore),
+      ],
+      builder: (context, controller, child) => SizedBox(
+        width: 32,
+        height: 32,
+        child: Tooltip(
+          message: l10n.mapLayers,
+          child: ElevatedButton(
+            onPressed: () {
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                controller.open();
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              padding: EdgeInsets.zero,
+              backgroundColor: scheme.surface,
+              foregroundColor: scheme.onSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            child: const Icon(Icons.layers_outlined, size: 18),
+          ),
         ),
       ),
     );

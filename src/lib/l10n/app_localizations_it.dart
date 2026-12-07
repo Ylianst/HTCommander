@@ -488,6 +488,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get mapWeatherRadar => 'Radar meteo (USA)';
 
   @override
+  String get mapLayers => 'Livelli';
+
+  @override
   String get mapWeatherRadarLoading => 'Caricamento radar...';
 
   @override

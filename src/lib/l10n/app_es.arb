@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "Sin confirmación de cola. Compruebe el chat antes de volver a transmitir.",
   "fileTransferSelectedFile": "{name} ({size} bytes)",
   "mapWeatherRadar": "Radar meteorológico (EE. UU.)",
+  "mapLayers": "Capas",
   "mapWeatherRadarLoading": "Cargando radar...",
   "mapWeatherRadarOffline": "Radar oculto en modo sin conexión",
   "mapWeatherRadarPaused": "Radar en pausa",

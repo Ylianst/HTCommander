@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "未收到队列确认。再次发射前请检查聊天记录。",
   "fileTransferSelectedFile": "{name}（{size}字节）",
   "mapWeatherRadar": "天气雷达（美国）",
+  "mapLayers": "图层",
   "mapWeatherRadarLoading": "正在加载雷达...",
   "mapWeatherRadarOffline": "离线模式下隐藏雷达",
   "mapWeatherRadarPaused": "雷达已暂停",

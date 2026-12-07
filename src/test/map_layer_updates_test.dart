@@ -98,6 +98,130 @@ void main() {
   });
 
   testWidgets(
+    'layers tool toggles live layers and shares saved menu settings',
+    (tester) async {
+      _send(0, 'MapOfflineMode', 1);
+      _send(0, 'AirplaneServer', 'https://example.invalid');
+      await tester.pumpWidget(_app(smallText: true));
+      await tester.pump();
+      final layersButton = find.byTooltip('Layers');
+      expect(
+        tester.getTopLeft(layersButton).dy,
+        greaterThan(
+          tester.getBottomLeft(find.byTooltip('Measure distance')).dy,
+        ),
+      );
+      await tester.tap(layersButton);
+      await tester.pumpAndSettle();
+
+      Finder toggle(String label) =>
+          find.widgetWithText(CheckboxMenuButton, label);
+      for (final (label, setting, initial) in [
+        ('Show Tracks', 'MapShowTracks', true),
+        ('Weather radar (US)', weatherRadarEnabledKey, false),
+        ('Show Airplanes', 'ShowAirplanesOnMap', true),
+        ('Show Satellites', 'ShowSatellitesOnMap', true),
+        ('Show Internet Traffic', 'AprsShowAprsIs', true),
+        ('Show APRS Symbols', 'MapShowAprsSymbols', true),
+        ('Show Winlink Gateways', 'MapShowWinlinkGateways', false),
+        ('Show MeshCore Stations', 'MapShowMeshCore', true),
+      ]) {
+        await tester.ensureVisible(toggle(label));
+        expect(tester.widget<CheckboxMenuButton>(toggle(label)).value, initial);
+        await tester.tap(toggle(label));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<CheckboxMenuButton>(toggle(label)).value,
+          !initial,
+        );
+        expect(DataBroker.getValue<int>(0, setting), initial ? 0 : 1);
+      }
+      expect(find.byKey(const ValueKey('mapStationTracks')), findsNothing);
+      expect(find.byKey(const ValueKey('mapAirplaneMarkers')), findsNothing);
+      expect(find.byKey(const ValueKey('mapSatelliteMarkers')), findsNothing);
+      expect(
+        tester
+            .widget<WeatherRadarLayer>(find.byType(WeatherRadarLayer))
+            .enabled,
+        isTrue,
+      );
+      expect(find.text('Radar hidden in offline mode'), findsOneWidget);
+
+      await tester.tap(layersButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(CheckboxMenuButton), findsNothing);
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/images/MenuIcon.png',
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show Tracks'));
+      await tester.pumpAndSettle();
+      expect(DataBroker.getValue<int>(0, 'MapShowTracks'), 1);
+      expect(find.byKey(const ValueKey('mapStationTracks')), findsOneWidget);
+      await tester.tap(layersButton);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckboxMenuButton>(toggle('Show Tracks')).value,
+        isTrue,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      await tester.tap(layersButton);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<CheckboxMenuButton>(toggle('Weather radar (US)')).value,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<CheckboxMenuButton>(toggle('Show MeshCore Stations'))
+            .value,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('compact layers panel hides unconfigured optional layers', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 360));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    _send(0, 'AirplaneServer', '');
+    _send(0, 'SatelliteSupport', 0);
+    _send(0, 'MeshCoreSupport', 0);
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Layers'));
+    await tester.pumpAndSettle();
+    expect(find.text('Show Airplanes'), findsNothing);
+    expect(find.text('Show Satellites'), findsNothing);
+    expect(find.text('Show MeshCore Stations'), findsNothing);
+    final gateways = find.widgetWithText(
+      CheckboxMenuButton,
+      'Show Winlink Gateways',
+    );
+    await tester.ensureVisible(gateways);
+    await tester.tap(gateways);
+    await tester.pumpAndSettle();
+    expect(DataBroker.getValue<int>(0, 'MapShowWinlinkGateways'), 1);
+    await tester.tapAt(const Offset(10, 20));
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxMenuButton), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
     'map menu enables and persists weather radar without online tiles',
     (tester) async {
       _send(0, 'MapOfflineMode', 1);

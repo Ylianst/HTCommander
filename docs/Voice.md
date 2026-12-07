@@ -13,6 +13,13 @@ Cantonese), Whisper Tiny/Base English, or streaming Zipformer English. Zipformer
 shows live partial text; batch models update after speech pauses. Audio is
 processed in memory, independently of the optional WAV recording feature.
 
+WAV recordings are saved in the application-support `recordings` folder as
+`Recording_<timestamp>_<channel>_<frequency>MHz.wav`. The channel name is made
+filename-safe; unnamed channels use just the frequency. Each received clip keeps
+the channel and receive frequency captured with its audio, including while
+scanning. Metadata that is unavailable is omitted (or `Unknown` if neither is
+known). Transmitted recordings retain their channel-name filenames.
+
 ### Speech detection and transmission boundaries
 
 Desktop model downloads include a shared Silero VAD model (about 629 KiB). If an

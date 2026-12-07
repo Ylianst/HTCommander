@@ -169,6 +169,7 @@
   "fileTransferUnconfirmed": "Keine Warteschlangenbestätigung. Prüfen Sie den Chat, bevor Sie erneut senden.",
   "fileTransferSelectedFile": "{name} ({size} Bytes)",
   "mapWeatherRadar": "Wetterradar (USA)",
+  "mapLayers": "Ebenen",
   "mapWeatherRadarLoading": "Radar wird geladen...",
   "mapWeatherRadarOffline": "Radar im Offline-Modus ausgeblendet",
   "mapWeatherRadarPaused": "Radar pausiert",

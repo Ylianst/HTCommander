@@ -481,6 +481,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mapWeatherRadar => '気象レーダー（米国）';
 
   @override
+  String get mapLayers => 'レイヤー';
+
+  @override
   String get mapWeatherRadarLoading => 'レーダーを読み込み中...';
 
   @override

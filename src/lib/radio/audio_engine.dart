@@ -203,6 +203,7 @@ class AudioEngine {
 
   // Radio state pushed from the host (updated on HtStatus changes).
   String _channelName = '';
+  int _frequencyHz = 0;
   bool _muteChannel = false;
 
   // Optional WAV recording of received audio.
@@ -311,6 +312,7 @@ class AudioEngine {
         break;
       case 'radioState':
         _channelName = (msg['channelName'] as String?) ?? _channelName;
+        _frequencyHz = (msg['frequencyHz'] as int?) ?? 0;
         _muteChannel = (msg['muteChannel'] as bool?) ?? _muteChannel;
         _radioReceiving = (msg['receiving'] as bool?) ?? _radioReceiving;
         _signalNewData();
@@ -1140,6 +1142,7 @@ class AudioEngine {
       'transmit': transmit,
       'startMs': _audioRunStartMs,
       'channelName': _channelName,
+      'frequencyHz': _frequencyHz,
       'muted': _muteChannel,
     });
   }
@@ -1157,6 +1160,7 @@ class AudioEngine {
       'transmit': transmit,
       'muted': muted,
       'channelName': _channelName,
+      'frequencyHz': _frequencyHz,
       'startMs': _audioRunStartMs,
     });
   }
