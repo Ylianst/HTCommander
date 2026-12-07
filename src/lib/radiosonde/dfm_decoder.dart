@@ -432,11 +432,11 @@ class DfmDecoder {
         _sek = _bits2val(dat, 32, 16) / 1000.0;
       }
       if (frId == 2) {
-        _lat = _bits2val(dat, 0, 32) / 1e7;
+        _lat = _bits2val(dat, 0, 32).toSigned(32) / 1e7;
         _horiV = _toShort(_bits2val(dat, 32, 16)) / 1e2;
       }
       if (frId == 3) {
-        _lon = _bits2val(dat, 0, 32) / 1e7;
+        _lon = _bits2val(dat, 0, 32).toSigned(32) / 1e7;
         _dir = (_bits2val(dat, 32, 16) & 0xFFFF) / 1e2;
       }
       if (frId == 4) {
@@ -449,11 +449,11 @@ class DfmDecoder {
         _horiV = _toShort(_bits2val(dat, 32, 16)) / 1e2;
       }
       if (frId == 1) {
-        _lat = _bits2val(dat, 0, 32) / 1e7;
+        _lat = _bits2val(dat, 0, 32).toSigned(32) / 1e7;
         _dir = (_bits2val(dat, 32, 16) & 0xFFFF) / 1e2;
       }
       if (frId == 2) {
-        _lon = _bits2val(dat, 0, 32) / 1e7;
+        _lon = _bits2val(dat, 0, 32).toSigned(32) / 1e7;
         _vertV = _toShort(_bits2val(dat, 32, 16)) / 1e2;
       }
       if (frId == 3) {

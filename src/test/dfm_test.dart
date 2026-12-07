@@ -48,7 +48,66 @@ import 'package:htcommander/radiosonde/lms6_demodulator.dart';
 const String _fixture = 'test/radiosonde_samples/DFM09.wav';
 const String _fixture32k = 'test/radiosonde_samples/DFM09_32k.wav';
 
+List<int> _dfmData(int id, int value, {int tail = 0}) {
+  final payload = ((value & 0xFFFFFFFF) << 20) | (tail << 4) | id;
+  return List<int>.generate(52, (i) => (payload >> (51 - i)) & 1);
+}
+
+List<int> _dfmFrame(List<int> first, List<int> second) {
+  List<int> encodeBlock(List<int> data) {
+    final count = data.length ~/ 4;
+    final encoded = List<int>.filled(count * 8, 0);
+    for (int i = 0; i < count; i++) {
+      final a = data[4 * i];
+      final b = data[4 * i + 1];
+      final c = data[4 * i + 2];
+      final d = data[4 * i + 3];
+      final codeword = [a, b, c, d, b ^ c ^ d, a ^ c ^ d, a ^ b ^ d, a ^ b ^ c];
+      for (int j = 0; j < 8; j++) {
+        encoded[count * j + i] = codeword[j];
+      }
+    }
+    return encoded;
+  }
+
+  return [
+    ...List<int>.generate(16, (i) => (DfmDecoder.header >> (15 - i)) & 1),
+    ...encodeBlock(List<int>.filled(28, 0)),
+    ...encodeBlock(first),
+    ...encodeBlock(second),
+  ];
+}
+
 void main() {
+  for (final mode in [2, 3, 4]) {
+    for (final (latitude, longitude) in [
+      (40.6437208, -111.8797070),
+      (-40.6437208, 111.8797070),
+      (-40.6437208, -111.8797070),
+    ]) {
+      test('DFM mode $mode decodes coordinates $latitude, $longitude', () {
+        final decoder = DfmDecoder();
+        final lat = (latitude * 1e7).round();
+        final lon = (longitude * 1e7).round();
+        final packets = [
+          _dfmData(0, (mode << 8) | 1),
+          _dfmData(1, mode == 2 ? 0 : lat),
+          _dfmData(2, mode == 2 ? lat : lon),
+          _dfmData(3, mode == 2 ? lon : 1567000),
+          _dfmData(4, mode == 2 ? 1567000 : 0),
+          _dfmData(8, (2026 << 20) | (12 << 16) | (2 << 11), tail: 8 << 8),
+        ];
+        expect(decoder.decodeFrame(_dfmFrame(packets[0], packets[1])), isNull);
+        expect(decoder.decodeFrame(_dfmFrame(packets[2], packets[3])), isNull);
+        final fix = decoder.decodeFrame(_dfmFrame(packets[4], packets[5]));
+        expect(fix, isNotNull);
+        expect(fix!.latitude, closeTo(latitude, 1e-7));
+        expect(fix.longitude, closeTo(longitude, 1e-7));
+        expect(fix.altitude, 15670);
+      });
+    }
+  }
+
   test('shared upload matches all formats across recording reuse', () {
     final recording = createNativeTelemetryRecording();
     if (recording == null) return;

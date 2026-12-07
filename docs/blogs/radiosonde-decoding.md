@@ -93,6 +93,11 @@ telemetry frames carrying a **GPS position**. That's what we extract — latitud
 longitude, altitude, velocity, satellites, time, and (where available) the sonde
 serial number.
 
+DFM latitude and longitude are signed 32-bit values in units of 0.0000001
+degrees. Preserving their sign is essential for balloons west of Greenwich or
+south of the equator; interpreting them as unsigned produces out-of-range
+coordinates that the map rejects.
+
 **Not supported: RS92.** Vaisala's older RS92 doesn't transmit a computed
 position — it sends *raw GPS pseudoranges*, and you need live broadcast
 **ephemeris** (the satellites' orbital parameters, fetched from the internet) to
