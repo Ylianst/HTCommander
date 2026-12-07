@@ -90,7 +90,7 @@ encrypted payload of sends made during the current connection, retaining up to
 identical sends are not counted. Channel manual resends also show their retry
 count; the existing transmission and automatic retry policies are unchanged.
 
-Leading `@[name]` reply/mention prefixes are highlighted in sent and received
+All valid `@[name]` mentions are highlighted anywhere in sent and received
 MeshCore message bubbles. The original text and clickable links are preserved.
 Right-click an incoming channel message and choose **Replay** to prepare `@[sender] ` in
 the composer. An existing leading mention is replaced; the rest of the draft is
