@@ -3974,7 +3974,7 @@ class _CommsTabState extends State<CommsTab>
   Widget _buildInputPanel() {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      height: 50,
+      constraints: const BoxConstraints(minHeight: 50),
       color: scheme.surfaceContainerHigh,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
@@ -4001,25 +4001,28 @@ class _CommsTabState extends State<CommsTab>
               behavior: HitTestBehavior.opaque,
               onTap: _canSend ? null : _showSendDisabledHint,
               child: Container(
-                height: 34,
+                constraints: const BoxConstraints(minHeight: 34),
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerLow,
                   border: Border.all(color: scheme.onSurfaceVariant),
                   borderRadius: BorderRadius.circular(4),
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 6),
                 child: TextField(
                   controller: _messageController,
                   focusNode: _messageFocusNode,
                   enabled: _canSend,
                   style: const TextStyle(fontSize: 14),
+                  textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
                     hintText: _currentMode == VoiceTransmitMode.dtmf
                         ? AppLocalizations.of(context).commsDtmfHint
                         : AppLocalizations.of(context).aprsTypeMessage,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 8,
+                    ),
                     border: InputBorder.none,
-                    isCollapsed: true,
+                    isDense: true,
                   ),
                   keyboardType: _currentMode == VoiceTransmitMode.dtmf
                       ? TextInputType.phone

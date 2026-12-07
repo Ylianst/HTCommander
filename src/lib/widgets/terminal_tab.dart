@@ -1009,14 +1009,14 @@ class _TerminalTabState extends State<TerminalTab>
     // The engine reports when text can be sent (connected, no transfer).
     final enabled = _isConnected && _state['canSend'] == true;
     return Container(
-      height: 50,
+      constraints: const BoxConstraints(minHeight: 50),
       color: scheme.surfaceContainerHigh,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
         children: [
           Expanded(
             child: Container(
-              height: 34,
+              constraints: const BoxConstraints(minHeight: 34),
               decoration: BoxDecoration(
                 color: enabled
                     ? scheme.surface
@@ -1024,16 +1024,19 @@ class _TerminalTabState extends State<TerminalTab>
                 border: Border.all(color: scheme.outline),
                 borderRadius: BorderRadius.circular(4),
               ),
-              padding: const EdgeInsets.symmetric(vertical: 6),
               child: TextField(
                 controller: _inputController,
                 focusNode: _inputFocus,
                 enabled: enabled,
                 style: const TextStyle(fontSize: 14),
+                textAlignVertical: TextAlignVertical.center,
                 decoration: const InputDecoration(
-                  contentPadding: EdgeInsets.symmetric(horizontal: 8),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
                   border: InputBorder.none,
-                  isCollapsed: true,
+                  isDense: true,
                 ),
                 onSubmitted: (_) => _onSend(),
               ),

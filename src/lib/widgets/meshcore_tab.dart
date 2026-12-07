@@ -1274,32 +1274,35 @@ class _MeshCoreTabState extends State<MeshCoreTab>
     final scheme = Theme.of(context).colorScheme;
     final left = _meshBytesLeft;
     return Container(
-      height: 50,
+      constraints: const BoxConstraints(minHeight: 50),
       decoration: BoxDecoration(color: scheme.surfaceContainerHigh),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
         children: [
           Expanded(
             child: Container(
-              height: 34,
+              constraints: const BoxConstraints(minHeight: 34),
               decoration: BoxDecoration(
                 color: scheme.surfaceContainerLow,
                 border: Border.all(color: scheme.onSurfaceVariant),
                 borderRadius: BorderRadius.circular(4),
               ),
-              padding: const EdgeInsets.symmetric(vertical: 6),
               child: TextField(
                 controller: _meshController,
                 focusNode: _meshFocusNode,
                 enabled: _meshConnected,
                 style: const TextStyle(fontSize: 14),
+                textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(
                   hintText: _meshConnected
                       ? l10n.meshTypeMessage
                       : l10n.meshNotConnected,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
                   border: InputBorder.none,
-                  isCollapsed: true,
+                  isDense: true,
                 ),
                 onSubmitted: (_) => _sendMesh(),
               ),
