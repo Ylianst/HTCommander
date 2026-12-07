@@ -124,6 +124,7 @@ class AgentApi {
   static const Set<String> lockModems = <String>{
     'Hardware',
     'AFSK1200',
+    'AFSK1200Dart',
     'PSK2400',
     'DART',
     'XARA',

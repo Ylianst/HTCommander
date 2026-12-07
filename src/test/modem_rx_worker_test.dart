@@ -43,11 +43,17 @@ void main() {
     expect(event.context, 101);
   });
 
-  for (final modulation in PacketModulation.values) {
+  for (final (modulation, rxMode) in [
+    (PacketModulation.afsk1200, ModemRxMode.afsk1200),
+    (PacketModulation.afsk1200, ModemRxMode.afsk1200Dart),
+    (PacketModulation.afsk1200Dart, ModemRxMode.afsk1200),
+    (PacketModulation.afsk1200Dart, ModemRxMode.afsk1200Dart),
+    (PacketModulation.psk2400, ModemRxMode.psk2400),
+  ]) {
     for (final rate in [32000, 48000]) {
       for (final fec in [false, true]) {
         test(
-          '$modulation $rate Hz FEC=$fec receives ordered frames without an end marker',
+          '$modulation -> $rxMode $rate Hz FEC=$fec receives ordered frames without an end marker',
           () async {
             final encoder = ModemTxEncoder();
             addTearDown(encoder.dispose);
@@ -70,9 +76,7 @@ void main() {
             final events = <ModemRxEvent>[];
             final errors = <Object>[];
             final receiver = ModemRxWorker(
-              mode: modulation == PacketModulation.afsk1200
-                  ? ModemRxMode.afsk1200
-                  : ModemRxMode.psk2400,
+              mode: rxMode,
               sampleRate: rate,
               onEvent: events.add,
               onError: (error, _) => errors.add(error),

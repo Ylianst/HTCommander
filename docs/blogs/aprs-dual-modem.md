@@ -83,8 +83,14 @@ duplicates.
 
 ## Native AFSK/PSK DSP
 
-On Windows, Linux, macOS and Android, the live AFSK/PSK software modem uses a
-[native C++ DSP kernel](../../src/native/packet_modem.cpp). Receive filtering,
+On Windows, Linux, macOS and Android, **AFSK1200-Fast (Native)** and the PSK
+software modem use a
+[native C++ DSP kernel](../../src/native/packet_modem.cpp). **AFSK1200 (Dart)**
+instead selects the reference Dart AFSK receiver and transmit tone generator.
+Both choices appear independently in the Software Modem and APRS Modem menus;
+existing AFSK settings retain the fast implementation. Packet framing, FX.25,
+and deduplication are shared, so the Dart choice does not disable native
+Reed-Solomon processing. Receive filtering,
 AGC, phase detection, symbol timing and carrier detection run in blocks of up
 to 256 samples. Bounded leaf FFI calls borrow pinned PCM and event typed lists
 directly, eliminating the receive copy and the previous 2 KB PCM staging buffer
@@ -175,9 +181,10 @@ Two settings enable the feature. Both live under the **Audio** menu:
    is enough; the channel does *not* have to be un-muted. Even when the channel
    is marked muted, HTCommander still receives the audio data (it just doesn't
    play it out your speakers), which is exactly what the modem needs.
-2. **APRS Modem → AFSK 1200** — this switches on the software APRS demodulator.
-   Leave **FX.25 FEC** enabled too, so the software modem can use forward error
-   correction on packets that carry it.
+2. **APRS Modem → AFSK1200-Fast (Native)** or **AFSK1200 (Dart)** — either
+   switches on the software APRS demodulator. Use Dart to compare behavior if
+   native AFSK reception crashes. Leave **FX.25 FEC** enabled too, so the
+   software modem can use forward error correction on packets that carry it.
 
 ![Enabling the software APRS modem from the Audio menu](images/htcommand-aprs-dual-modem-setup.png)
 

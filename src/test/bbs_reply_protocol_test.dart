@@ -220,13 +220,15 @@ void main() {
     expect(software, isEmpty);
   });
 
-  test(
-    'software AFSK reply uses the AFSK pipeline, not general XARA',
-    () async {
+  for (final mode in [
+    SoftwareModemMode.afsk1200,
+    SoftwareModemMode.afsk1200Dart,
+  ]) {
+    test('$mode reply uses the AFSK pipeline, not general XARA', () async {
       final modem = SoftwareModem()..init();
       addTearDown(modem.dispose);
       modem.setMode(SoftwareModemMode.xara, persist: false);
-      modem.setAprsMode(SoftwareModemMode.afsk1200, persist: false);
+      modem.setAprsMode(mode, persist: false);
       modem.registerExternalSource(
         sourceId: 410,
         mode: SoftwareModemMode.afsk1200,
@@ -279,6 +281,6 @@ void main() {
         ),
       );
       expect(decoded.first.encoding, FragmentEncodingType.softwareAfsk1200);
-    },
-  );
+    });
+  }
 }

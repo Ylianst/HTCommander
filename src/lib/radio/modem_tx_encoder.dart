@@ -39,7 +39,7 @@ class DartTxFrame {
 }
 
 /// Which packet modulation the isolate should reconstruct for an AFSK/PSK build.
-enum PacketModulation { afsk1200, psk2400 }
+enum PacketModulation { afsk1200, psk2400, afsk1200Dart }
 
 /// The result of an off-isolate encode: the finished little-endian 16-bit mono
 /// PCM (null/empty when nothing was produced) plus any log lines the encoder
@@ -277,6 +277,7 @@ Uint8List? _buildPacketPcm(Map message, List<String> logs) {
   audioConfig.channels[0].numSubchan = 1;
   switch (modulation) {
     case PacketModulation.afsk1200:
+    case PacketModulation.afsk1200Dart:
       audioConfig.channels[0].modemType = ModemType.afsk;
       audioConfig.channels[0].markFreq = 1200;
       audioConfig.channels[0].spaceFreq = 2200;
@@ -292,7 +293,8 @@ Uint8List? _buildPacketPcm(Map message, List<String> logs) {
   audioConfig.channels[0].txtail = txtail;
 
   final AudioBuffer buffer = AudioBuffer(AudioConfig.maxAudioDevices);
-  final _PacketBitCollector? nativeTone = nativePacketModemEnabled
+  final _PacketBitCollector? nativeTone =
+      nativePacketModemEnabled && modulation != PacketModulation.afsk1200Dart
       ? _PacketBitCollector()
       : null;
   final ToneBitSink genTone =

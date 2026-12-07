@@ -793,6 +793,7 @@ void main() {
     for (final modem in {
       'None': FragmentEncodingType.hardwareAfsk1200,
       'AFSK1200': FragmentEncodingType.softwareAfsk1200,
+      'AFSK1200Dart': FragmentEncodingType.softwareAfsk1200,
       'PSK2400': FragmentEncodingType.softwarePsk2400,
       'DART': FragmentEncodingType.softwareDart,
       'XARA': FragmentEncodingType.softwareXara,

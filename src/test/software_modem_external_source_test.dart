@@ -99,6 +99,83 @@ Uint8List _pcmToBytes(Int16List pcm) {
 }
 
 void main() {
+  test('AFSK implementation choices persist and route general and APRS audio',
+      () async {
+    const deviceId = 111;
+    final client = DataBrokerClient();
+    addTearDown(client.dispose);
+    client.dispatch(
+      deviceId: deviceId,
+      name: 'Channels',
+      data: [
+        RadioChannelInfo(channelId: 14, name: 'Data').toJson(),
+        RadioChannelInfo(channelId: 29, name: 'APRS').toJson(),
+      ],
+    );
+    client.dispatch(
+      deviceId: deviceId,
+      name: 'HtStatus',
+      data: {'currChId': 14, 'currRegion': 0},
+    );
+    final frames = <TncDataFragment>[];
+    client.subscribe(
+      deviceId: DataBroker.allDevices,
+      name: 'DataFrame',
+      callback: (_, _, data) {
+        if (data is TncDataFragment && data.radioDeviceId == deviceId) {
+          frames.add(data);
+        }
+      },
+    );
+    final frame = Uint8List.fromList(List.generate(20, (i) => i * 7 & 255));
+    final pcm = _encodeAfsk1200(frame);
+    for (final (setting, expected) in [
+      ('AFSK1200', SoftwareModemMode.afsk1200),
+      ('AFSK1200Dart', SoftwareModemMode.afsk1200Dart),
+    ]) {
+      var modem = SoftwareModem()..init();
+      try {
+        for (final command in [
+          'SetSoftwareModemMode',
+          'SetAprsSoftwareModemMode',
+        ]) {
+          client.dispatch(
+            deviceId: 0,
+            name: command,
+            data: setting,
+            store: false,
+          );
+        }
+        expect(modem.currentMode, expected);
+        expect(
+          client.getValue<String>(0, 'AprsSoftwareModemMode'),
+          expected.name,
+        );
+        modem.dispose();
+        modem = SoftwareModem()..init();
+        expect(modem.currentMode, expected);
+        frames.clear();
+        for (final channel in ['Data', 'APRS']) {
+          client.dispatch(
+            deviceId: deviceId,
+            name: 'AudioDataAvailable',
+            data: {'data': pcm, 'channelName': channel, 'transmit': false},
+            store: false,
+          );
+          await modem.receiveIdle;
+        }
+        expect(frames, hasLength(2));
+        expect(frames.map((f) => f.channelName), ['Data', 'APRS']);
+        for (final received in frames) {
+          expect(received.data, frame);
+          expect(received.encoding, FragmentEncodingType.softwareAfsk1200);
+        }
+      } finally {
+        modem.dispose();
+      }
+    }
+  });
+
   for (final scenario
       in <({String name, String channel, int statusId, bool aprs})>[
         (

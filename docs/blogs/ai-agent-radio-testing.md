@@ -460,7 +460,7 @@ carry `ok`, plus `error` when `ok` is false.
 
 | `command` | `args` | Effect |
 |---|---|---|
-| `radio.lock` | `radio`; optional `usage` (`Agent` default, or `Terminal`), `channel` (id or name), `region` (index or name), `modem` (`Hardware`, `AFSK1200`, `PSK2400`, `DART`, `XARA`), `xaraWide` | Locks the radio, as the terminal does. Refused if the radio is already locked. |
+| `radio.lock` | `radio`; optional `usage` (`Agent` default, or `Terminal`), `channel` (id or name), `region` (index or name), `modem` (`Hardware`, `AFSK1200` for native/fast, `AFSK1200Dart`, `PSK2400`, `DART`, `XARA`), `xaraWide` | Locks the radio, as the terminal does. Refused if the radio is already locked. |
 | `radio.unlock` | `radio` | Aborts XARA and releases an agent lock |
 | `bbs.start` | `radio`; optional `channel` (id or name in the current region; default the current channel A) | Starts the BBS (which locks the radio) |
 | `bbs.stop` | `radio` | Stops a BBS an agent started |

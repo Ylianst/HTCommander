@@ -165,7 +165,7 @@ class FileTransferHandler {
         (_broker.getValue<String>(0, 'SoftwareModemMode', 'None') ?? 'None')
             .toUpperCase();
     final encoding = frame?.encoding ?? switch (mode) {
-      'AFSK1200' => FragmentEncodingType.softwareAfsk1200,
+      'AFSK1200' || 'AFSK1200DART' => FragmentEncodingType.softwareAfsk1200,
       'PSK2400' => FragmentEncodingType.softwarePsk2400,
       'DART' => FragmentEncodingType.softwareDart,
       'XARA' => FragmentEncodingType.softwareXara,

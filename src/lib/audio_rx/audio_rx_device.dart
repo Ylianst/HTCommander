@@ -40,10 +40,9 @@ const int audioRxSampleRate = 48000;
 ///   inheriting that channel's id and name at the moment each frame decodes.
 enum AudioRxUsage { aprs, comms, paired }
 
-/// Which software demodulator an audio receive device runs. APRS always uses
-/// AFSK 1200; the choice applies to [AudioRxUsage.comms] and
-/// [AudioRxUsage.paired] devices.
-enum AudioRxModem { afsk1200, psk2400, dart }
+/// Which software demodulator an audio receive device runs. APRS uses one of
+/// the AFSK 1200 implementations; paired devices use their radio's settings.
+enum AudioRxModem { afsk1200, psk2400, dart, afsk1200Dart }
 
 /// How a stereo capture is collapsed to the mono stream the decoder and
 /// spectrograph use. Stereo TNC/audio interfaces often carry the radio's
@@ -69,7 +68,7 @@ class AudioRxDevice {
 
   final AudioRxUsage usage;
 
-  /// Demodulator for Comms usage. Ignored for APRS (always AFSK 1200).
+  /// Demodulator for Comms or APRS usage. Ignored for paired devices.
   final AudioRxModem modem;
 
   /// When true, FX.25 forward error correction is honored on received frames.
@@ -201,11 +200,15 @@ class AudioRxDevice {
         return 'dart';
       case AudioRxModem.afsk1200:
         return 'afsk1200';
+      case AudioRxModem.afsk1200Dart:
+        return 'afsk1200dart';
     }
   }
 
   static AudioRxModem _modemFromString(String s) {
     switch (s.toLowerCase()) {
+      case 'afsk1200dart':
+        return AudioRxModem.afsk1200Dart;
       case 'psk2400':
         return AudioRxModem.psk2400;
       case 'dart':

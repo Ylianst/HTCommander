@@ -155,7 +155,8 @@ class _ModemOption {
 
 const List<_ModemOption> _modemOptions = [
   _ModemOption('Hardware', 'Hardware AFSK 1200 (radio modem)'),
-  _ModemOption('AFSK1200', 'Software AFSK 1200'),
+  _ModemOption('AFSK1200Dart', 'AFSK1200 (Dart)'),
+  _ModemOption('AFSK1200', 'AFSK1200-Fast (Native)'),
   _ModemOption('PSK2400', 'Software PSK 2400'),
   _ModemOption('DART', 'Software DART'),
 ];

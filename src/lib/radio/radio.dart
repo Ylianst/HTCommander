@@ -2795,7 +2795,7 @@ class Radio implements FirmwareRadio {
           aprsId >= 0 && settings != null && settings!.channelA == aprsId;
       if (!vfoAIsAprs) return '';
       // The APRS modem only supports AFSK 1200.
-      return 'AFSK1200';
+      return aprsMode;
     }
 
     final String mode =
@@ -2819,6 +2819,7 @@ class Radio implements FirmwareRadio {
   FragmentEncodingType _softwareEncodingFor(String mode) {
     switch (mode.toUpperCase()) {
       case 'AFSK1200':
+      case 'AFSK1200DART':
         return FragmentEncodingType.softwareAfsk1200;
       case 'PSK2400':
         return FragmentEncodingType.softwarePsk2400;

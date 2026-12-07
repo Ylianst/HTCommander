@@ -23,10 +23,10 @@ Uint8List _reference(
   config.devices[0].numChannels = 1;
   config.channelMedium[0] = Medium.radio;
   final channel = config.channels[0];
-  channel.modemType = mode == PacketModulation.afsk1200
+  channel.modemType = mode != PacketModulation.psk2400
       ? ModemType.afsk
       : ModemType.qpsk;
-  channel.baud = mode == PacketModulation.afsk1200 ? 1200 : 2400;
+  channel.baud = mode != PacketModulation.psk2400 ? 1200 : 2400;
   channel.v26Alt = V26Alternative.b;
   final buffer = AudioBuffer(1);
   final tone = GenTone(buffer)..init(config, 50);

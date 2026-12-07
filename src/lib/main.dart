@@ -1192,7 +1192,7 @@ class _MainFormState extends State<MainForm>
   bool _hostAudioEnabled = false; // Hosted web: play the host's mirrored audio
   String _dartTxLevel = '0'; // DART transmit level ('0'..'5' or 'F')
   bool _xaraWide = false; // XARA FM bandwidth: wide (true) or narrow
-  String _aprsModemMode = 'none'; // APRS modem mode ('none' or 'afsk1200')
+  String _aprsModemMode = 'none'; // APRS modem mode (off, native or Dart AFSK)
   bool _aprsModemFec = true; // FX.25 FEC on transmit (APRS modem)
   int _regionCount =
       0; // Number of regions offered by the currently displayed radio
@@ -2459,7 +2459,7 @@ class _MainFormState extends State<MainForm>
     );
   }
 
-  /// Set the independent APRS modem mode ('None' or 'AFSK1200') via the
+  /// Set the independent APRS modem mode (off, native or Dart AFSK) via the
   /// DataBroker.
   void _setAprsModemMode(String mode) {
     _dispatchModemControl(
@@ -3782,7 +3782,12 @@ class _MainFormState extends State<MainForm>
                   checked: _softwareModemMode == 'none',
                 ),
                 AppMenuAction(
-                  label: 'AFSK 1200',
+                  label: 'AFSK1200 (Dart)',
+                  onPressed: () => _setSoftwareModemMode('AFSK1200Dart'),
+                  checked: _softwareModemMode == 'afsk1200dart',
+                ),
+                AppMenuAction(
+                  label: 'AFSK1200-Fast (Native)',
                   onPressed: () => _setSoftwareModemMode('AFSK1200'),
                   checked: _softwareModemMode == 'afsk1200',
                 ),
@@ -3882,7 +3887,12 @@ class _MainFormState extends State<MainForm>
                   checked: _aprsModemMode == 'none',
                 ),
                 AppMenuAction(
-                  label: 'AFSK 1200',
+                  label: 'AFSK1200 (Dart)',
+                  onPressed: () => _setAprsModemMode('AFSK1200Dart'),
+                  checked: _aprsModemMode == 'afsk1200dart',
+                ),
+                AppMenuAction(
+                  label: 'AFSK1200-Fast (Native)',
                   onPressed: () => _setAprsModemMode('AFSK1200'),
                   checked: _aprsModemMode == 'afsk1200',
                 ),

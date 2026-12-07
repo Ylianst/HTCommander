@@ -87,8 +87,9 @@ For each device you choose:
 - **Input gain** — a clean digital boost (0 to +24 dB) for a quiet line-in that
   has no analog gain of its own.
 - **Mode** — **APRS**, **Comms**, or **Paired**.
-- **Modem** (Comms only) — AFSK 1200, PSK 2400, or DART, with FX.25 forward
-  error correction on by default.
+- **Modem** — APRS offers **AFSK1200 (Dart)** and **AFSK1200-Fast (Native)**;
+  Comms also offers PSK 2400 and DART. Existing AFSK configurations retain the
+  fast implementation. FX.25 forward error correction is on by default.
 - **Channel name** (Comms only) — see below.
 - **Paired radio** (Paired only) — which connected radio to attach to.
 

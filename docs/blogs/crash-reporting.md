@@ -90,7 +90,7 @@ snapshot for every line. This limit does not change the independent crash log.
 
 Some failures happen before there's any UI to click — a bad audio driver, a
 missing system library, a crash during startup. For those, HTCommander writes
-uncaught errors to a plain-text **crash log file on disk**, independently of the
+uncaught Dart errors to a plain-text **crash log file on disk**, independently of the
 Debug tab. Even if the window never appears, this file is written as early as the
 app can resolve a place to put it.
 
@@ -134,10 +134,11 @@ happening at launch. Two things help here.
 
 ### Read the crash log from the failed launch
 
-Even a launch that never draws a window usually gets far enough to write to
-`htcommander_crash.log`. Check the location for your platform in the table above —
-the last entries will describe what went wrong. This is the whole point of the
-on-disk log: it survives a UI that never appeared.
+Even a launch that never draws a window may get far enough to write to
+`htcommander_crash.log`. Check the location for your platform in the table above.
+Uncaught Dart errors include a stack trace, but a native crash can bypass this
+logger entirely, leaving only startup banners or no new entry. In that case,
+collect the OS crash details and, on Windows, a crash dump as described below.
 
 ### Run it from a terminal to capture live output
 
@@ -179,6 +180,48 @@ system often logs it separately:
   it is enough.
 - **macOS:** the **Console** app under **Crash Reports** (or *Reports*) will have a
   matching entry you can copy out.
+
+### Windows: capture a native crash dump
+
+If HTCommander disappears with an access violation (`0xc0000005`) and the crash
+log contains no stack trace, use Microsoft's
+[ProcDump](https://learn.microsoft.com/en-us/sysinternals/downloads/procdump)
+to capture the actual failing thread and its memory. An Event Viewer entry with
+an "unknown" faulting module and an address alone is not enough to identify the
+cause.
+
+1. Close HTCommander, download ProcDump from Microsoft, and extract the ZIP.
+2. Open PowerShell in the extracted folder and run:
+
+   ```powershell
+   $dumpFolder = Join-Path $env:LOCALAPPDATA 'HTCommanderDumps'
+   New-Item -ItemType Directory -Force -Path $dumpFolder -ErrorAction Stop | Out-Null
+   .\procdump64.exe -ma -e -n 1 -w htcommander.exe $dumpFolder
+   ```
+
+3. Accept Microsoft's license prompt, then launch HTCommander normally. Leave
+   PowerShell open and reproduce the crash. For the APRS reception crash in
+   [issue #144](https://github.com/Ylianst/HTCommander/issues/144), connect the
+   affected radio, enable **APRS Modem -> AFSK1200-Fast (Native)**, and wait for an
+   APRS signal. Report whether **AFSK1200 (Dart)** reproduces the same crash.
+4. Wait for ProcDump to report that it finished writing a `.dmp` file in
+   `%LOCALAPPDATA%\HTCommanderDumps`. If no crash occurs, press **Ctrl+C** in
+   PowerShell to stop monitoring. No persistent crash-handler installation or
+   registry change is made by this command.
+
+`-ma` captures full process memory; `-e` captures an **unhandled** exception,
+and `-n 1` stops after one dump. Do not add `1` after `-e` for the initial
+capture: handled, first-chance exceptions can otherwise produce an unrelated
+dump before the actual crash. If attaching fails with access denied, run
+PowerShell at the same elevation as HTCommander.
+
+**Treat the dump as private.** It can be large and can contain credentials,
+messages, locations, and other in-memory data. Do **not** attach it to a public
+GitHub issue. Arrange a private transfer with the maintainer instead. Include
+the exact HTCommander version, crash time, Event Viewer details, radio model,
+and the settings needed to reproduce it. Keep the matching installed app
+folder before updating; analysis may require its `data\app.so`, native DLLs,
+and matching build symbols.
 
 ---
 

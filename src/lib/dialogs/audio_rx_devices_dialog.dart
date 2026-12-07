@@ -150,7 +150,9 @@ class _AudioRxDevicesDialogState extends State<_AudioRxDevicesDialog> {
   String _subtitle(AudioRxDevice d) {
     final String usage = _usageLabel(d.usage);
     final String modem = d.usage == AudioRxUsage.aprs
-        ? 'AFSK 1200'
+        ? _modemLabel(d.modem == AudioRxModem.afsk1200Dart
+            ? AudioRxModem.afsk1200Dart
+            : AudioRxModem.afsk1200)
         : d.usage == AudioRxUsage.paired
             ? 'voice + data'
             : _modemLabel(d.modem);
@@ -245,7 +247,9 @@ String _modemLabel(AudioRxModem m) {
     case AudioRxModem.dart:
       return 'DART';
     case AudioRxModem.afsk1200:
-      return 'AFSK 1200';
+      return 'AFSK1200-Fast (Native)';
+    case AudioRxModem.afsk1200Dart:
+      return 'AFSK1200 (Dart)';
   }
 }
 
@@ -638,8 +642,13 @@ class _AudioRxDeviceEditorState extends State<_AudioRxDeviceEditor> {
                   ),
                 ],
                 selected: <AudioRxUsage>{_usage},
-                onSelectionChanged: (Set<AudioRxUsage> s) =>
-                    setState(() => _usage = s.first),
+                onSelectionChanged: (Set<AudioRxUsage> s) => setState(() {
+                  _usage = s.first;
+                  if (_usage == AudioRxUsage.aprs &&
+                      _modem != AudioRxModem.afsk1200Dart) {
+                    _modem = AudioRxModem.afsk1200;
+                  }
+                }),
               ),
               const SizedBox(height: 6),
               Align(
@@ -649,24 +658,34 @@ class _AudioRxDeviceEditorState extends State<_AudioRxDeviceEditor> {
                   style: const TextStyle(fontSize: 12),
                 ),
               ),
-              if (_usage == AudioRxUsage.comms) ...<Widget>[
+              if (_usage != AudioRxUsage.paired) ...<Widget>[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<AudioRxModem>(
-                  initialValue: _modem,
+                  key: ValueKey(_usage),
+                  initialValue: _usage == AudioRxUsage.aprs &&
+                          _modem != AudioRxModem.afsk1200Dart
+                      ? AudioRxModem.afsk1200
+                      : _modem,
                   decoration: const InputDecoration(labelText: 'Modem'),
-                  items: const <DropdownMenuItem<AudioRxModem>>[
-                    DropdownMenuItem<AudioRxModem>(
+                  items: <DropdownMenuItem<AudioRxModem>>[
+                    const DropdownMenuItem<AudioRxModem>(
+                      value: AudioRxModem.afsk1200Dart,
+                      child: Text('AFSK1200 (Dart)'),
+                    ),
+                    const DropdownMenuItem<AudioRxModem>(
                       value: AudioRxModem.afsk1200,
-                      child: Text('AFSK 1200'),
+                      child: Text('AFSK1200-Fast (Native)'),
                     ),
-                    DropdownMenuItem<AudioRxModem>(
-                      value: AudioRxModem.psk2400,
-                      child: Text('PSK 2400'),
-                    ),
-                    DropdownMenuItem<AudioRxModem>(
-                      value: AudioRxModem.dart,
-                      child: Text('DART'),
-                    ),
+                    if (_usage == AudioRxUsage.comms) ...[
+                      const DropdownMenuItem<AudioRxModem>(
+                        value: AudioRxModem.psk2400,
+                        child: Text('PSK 2400'),
+                      ),
+                      const DropdownMenuItem<AudioRxModem>(
+                        value: AudioRxModem.dart,
+                        child: Text('DART'),
+                      ),
+                    ],
                   ],
                   onChanged: (AudioRxModem? v) =>
                       setState(() => _modem = v ?? AudioRxModem.afsk1200),

@@ -15,7 +15,7 @@ import '../hamlib/multi_modem.dart';
 import '../hamlib/native_packet_modem.dart';
 import '../services/decoder_worker.dart';
 
-enum ModemRxMode { afsk1200, psk2400, dart }
+enum ModemRxMode { afsk1200, psk2400, dart, afsk1200Dart }
 
 class ModemRxEvent {
   ModemRxEvent({
@@ -78,6 +78,8 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
       return;
     }
     Fx25.init(0);
+    final isAfsk =
+        mode == ModemRxMode.afsk1200 || mode == ModemRxMode.afsk1200Dart;
     final config = AudioConfig();
     config.devices[0].defined = true;
     config.devices[0].samplesPerSec = rate;
@@ -85,10 +87,8 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
     config.devices[0].numChannels = 1;
     config.channelMedium[0] = Medium.radio;
     config.channels[0].numSubchan = 1;
-    config.channels[0].modemType = mode == ModemRxMode.afsk1200
-        ? ModemType.afsk
-        : ModemType.qpsk;
-    config.channels[0].baud = mode == ModemRxMode.afsk1200 ? 1200 : 2400;
+    config.channels[0].modemType = isAfsk ? ModemType.afsk : ModemType.qpsk;
+    config.channels[0].baud = isAfsk ? 1200 : 2400;
     _hdlc = HdlcRec2()..init(config);
     _fx25 = Fx25Rec(_Fx25Delivery(_onFx25)..init(config));
     _hdlc!.addFrameReceived((event) {
@@ -115,7 +115,7 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
       }
     });
     final DemodulatorState state;
-    if (mode == ModemRxMode.afsk1200) {
+    if (isAfsk) {
       _afsk = DemodAfsk(this);
       state = DemodulatorState();
       _afsk!.init(rate, 1200, 1200, 2200, 'A', state);
@@ -125,7 +125,7 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
       _psk!.init(ModemType.qpsk, V26Alternative.b, rate, 2400, 'B', pskState);
       state = pskState;
     }
-    if (nativePacketModemEnabled) {
+    if (nativePacketModemEnabled && mode != ModemRxMode.afsk1200Dart) {
       _native = NativePacketDemodulator(state, this);
     }
     _state = state;

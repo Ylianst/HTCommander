@@ -148,7 +148,12 @@ void main() {
     );
   });
 
-  for (final String mode in <String>['AFSK1200', 'DART', 'XARA']) {
+  for (final String mode in <String>[
+    'AFSK1200',
+    'AFSK1200Dart',
+    'DART',
+    'XARA',
+  ]) {
     test('$mode does not transmit while the radio is receiving audio', () async {
       final DataBrokerClient client = DataBrokerClient();
       client.dispatch(deviceId: 0, name: 'CallSign', data: 'N0CALL', store: true);
