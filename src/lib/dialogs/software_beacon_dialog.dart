@@ -15,6 +15,7 @@ import '../aprs/aprs_symbols.dart';
 import '../handlers/software_beacon_config.dart';
 import '../services/data_broker_client.dart';
 import '../l10n/app_localizations.dart';
+import 'app_settings.dart';
 import 'aprs_symbol_picker_dialog.dart';
 import 'dialog_utils.dart';
 
@@ -62,6 +63,8 @@ class _SoftwareBeaconDialogState extends State<SoftwareBeaconDialog> {
   int _selectedRadioId = -1; // -1 = Internet only.
   List<int> _radioIdsList = [];
   Map<int, String> _radioNames = {};
+  String _route = 'APRS';
+  final Map<String, String> _routes = {};
 
   int _intervalIndex = 0;
   bool _includeLocation = true;
@@ -77,11 +80,18 @@ class _SoftwareBeaconDialogState extends State<SoftwareBeaconDialog> {
       name: 'ConnectedRadios',
       callback: _onConnectedRadiosChanged,
     );
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'AprsRoutes',
+      callback: _onRoutesChanged,
+    );
 
     _callsign = _broker.getValue<String>(0, 'CallSign', '') ?? '';
     _loadRadios();
 
     final config = _loadConfig();
+    _route = config.route;
+    _loadRoutes();
     _includeLocation = config.includeLocation;
     _smartBeacon = config.smartBeacon;
     _symbolTable = config.symbolTable;
@@ -140,6 +150,29 @@ class _SoftwareBeaconDialogState extends State<SoftwareBeaconDialog> {
     setState(_loadRadios);
   }
 
+  void _onRoutesChanged(int deviceId, String name, Object? data) {
+    if (!mounted) return;
+    setState(_loadRoutes);
+  }
+
+  void _loadRoutes() {
+    final routes = AppSettings.parseAprsRoutes(
+      _broker.getValue<String>(0, 'AprsRoutes', '') ?? '',
+    );
+    final noneRoute = routes.firstWhere(
+      (route) => route.name == 'None',
+      orElse: () =>
+          AprsRoute(name: 'None', path: AppSettings.protectedRoutes['None']!),
+    );
+    _routes.clear();
+    for (final route in routes) {
+      _routes.putIfAbsent(route.path, () => '${route.name} (${route.path})');
+    }
+    _routes[noneRoute.path] = '${noneRoute.name} (${noneRoute.path})';
+    if (_route == 'APRS') _route = noneRoute.path;
+    _routes.putIfAbsent(_route, () => _route);
+  }
+
   void _loadRadios() {
     final raw = _broker.getValueDynamic(1, 'ConnectedRadios');
     final ids = <int>[];
@@ -162,7 +195,10 @@ class _SoftwareBeaconDialogState extends State<SoftwareBeaconDialog> {
 
   bool get _hasCallsign => _callsign.isNotEmpty;
 
-  bool get _canSave => _hasCallsign;
+  bool get _routeValid =>
+      SoftwareBeaconConfig(route: _route).routeAddresses != null;
+
+  bool get _canSave => _hasCallsign && (_selectedRadioId <= 0 || _routeValid);
 
   Future<void> _pickSymbol() async {
     final chosen = await showAprsSymbolPicker(
@@ -188,6 +224,7 @@ class _SoftwareBeaconDialogState extends State<SoftwareBeaconDialog> {
       message: _messageController.text.trim(),
       includeLocation: _includeLocation,
       radioDeviceId: _selectedRadioId,
+      route: _route,
       smartBeacon: _includeLocation && _smartBeacon,
     );
 
@@ -278,6 +315,8 @@ class _SoftwareBeaconDialogState extends State<SoftwareBeaconDialog> {
           const SizedBox(height: 16),
           _buildRadioDropdown(),
           const SizedBox(height: 16),
+          _buildRouteDropdown(),
+          const SizedBox(height: 16),
           _buildSymbolField(),
           const SizedBox(height: 16),
           _buildMessageField(),
@@ -364,6 +403,31 @@ class _SoftwareBeaconDialogState extends State<SoftwareBeaconDialog> {
         ],
         onChanged: (value) {
           if (value != null) setState(() => _selectedRadioId = value);
+        },
+      ),
+    );
+  }
+
+  Widget _buildRouteDropdown() {
+    final l10n = AppLocalizations.of(context);
+    final useRadio = _selectedRadioId > 0;
+    return _labeled(
+      l10n.beaconAprsPath,
+      DropdownButtonFormField<String>(
+        isExpanded: true,
+        initialValue: _route,
+        decoration: _inputDecoration().copyWith(
+          errorText: useRadio && !_routeValid ? l10n.aprsInvalidAddress : null,
+        ),
+        items: [
+          for (final entry in _routes.entries)
+            DropdownMenuItem(
+              value: entry.key,
+              child: Text(entry.value, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (value) {
+          if (value != null) setState(() => _route = value);
         },
       ),
     );

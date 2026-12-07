@@ -187,6 +187,21 @@ settings. The standalone Beacon Settings dialog saves the same setting.
 This setting controls the radio's built-in beaconing. App-generated APRS
 messages and software beacons still use the channel named **APRS**.
 
+In the **Software Beacon** dialog, select a radio and an **APRS Route** to
+set the software beacon's RF destination and digipeater path. The dropdown
+uses the routes configured in **Settings > APRS** and shows their paths.
+You can select and save the path even with no radio connected or while
+**Internet only** is selected. The list updates if configured routes change
+while the dialog is open.
+The selection is saved independently of the radio's built-in beacon settings
+and the APRS chat's route. Editing or deleting a named route does not change
+an already saved beacon path; select the updated route in Software Beacon
+to apply it. The previous `APRS` default is shown as the configured **None**
+route. If that route is missing, the dropdown provides **None (APN000)**
+for direct transmission without digipeaters.
+The path applies to manual, periodic, and SmartBeacon transmissions over RF;
+it is ignored for **Internet only** beacons.
+
 When APRS-IS is connected with a verified login, outgoing APRS messages are
 also sent directly to APRS-IS, even when a radio is used. The internet copy
 uses `TCPIP*`; the radio copy keeps the selected RF route. Without a radio,

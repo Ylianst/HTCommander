@@ -179,7 +179,7 @@ class AppSettings {
   /// "ISS" route is seeded only once so users can delete it permanently.
   static void ensureDefaultRoutes() {
     final routesStr = DataBroker.getValue<String>(0, 'AprsRoutes', '') ?? '';
-    final routes = _withProtectedRoutes(_parseAprsRoutes(routesStr));
+    final routes = _withProtectedRoutes(parseAprsRoutes(routesStr));
 
     final issSeeded =
         (DataBroker.getValue<int>(0, 'AprsIssSeeded', 0) ?? 0) == 1;
@@ -427,7 +427,7 @@ class AppSettings {
   /// Load settings from DataBroker (device 0).
   static AppSettings loadFromDataBroker() {
     final aprsRoutesStr = DataBroker.getValue<String>(0, 'AprsRoutes', '');
-    final aprsRoutes = _parseAprsRoutes(aprsRoutesStr ?? '');
+    final aprsRoutes = parseAprsRoutes(aprsRoutesStr ?? '');
 
     return AppSettings(
       callSign: DataBroker.getValue<String>(0, 'CallSign', '') ?? '',
@@ -880,7 +880,7 @@ class AppSettings {
   }
 
   /// Parse APRS routes from pipe-separated string format.
-  static List<AprsRoute> _parseAprsRoutes(String routesStr) {
+  static List<AprsRoute> parseAprsRoutes(String routesStr) {
     if (routesStr.isEmpty) return [];
 
     final parts = routesStr.split('|');

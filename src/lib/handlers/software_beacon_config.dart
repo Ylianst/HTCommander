@@ -4,6 +4,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import '../radio/ax25_address.dart';
 import '../utils/num_parsing.dart';
 
 /// Configuration for the app's own periodic APRS beacon
@@ -36,6 +37,11 @@ class SoftwareBeaconConfig {
   /// APRS channel is used as a fallback).
   final int radioDeviceId;
 
+  /// RF destination followed by optional comma-separated digipeaters.
+  /// Stored by value so editing or deleting a named APRS route cannot
+  /// silently change the beacon's path. Internet-only beacons ignore this.
+  final String route;
+
   /// When true (and [includeLocation] is set), the beacon also fires early
   /// between interval ticks when the station moves significantly — faster when
   /// moving quickly and on sharp turns. The configured [intervalSeconds] acts
@@ -54,8 +60,19 @@ class SoftwareBeaconConfig {
     this.message = '',
     this.includeLocation = true,
     this.radioDeviceId = -1,
+    this.route = 'APRS',
     this.smartBeacon = false,
   });
+
+  List<AX25Address>? get routeAddresses {
+    final parts = route.split(',');
+    final destination = AX25Address.parse(parts.first.trim());
+    if (destination == null || parts.any((part) => part.trim().isEmpty)) {
+      return null;
+    }
+    final hops = AX25Address.parsePath(parts.skip(1).join(','));
+    return hops == null ? null : [destination, ...hops];
+  }
 
   /// True when the periodic beacon is running.
   bool get enabled => intervalSeconds > 0;
@@ -71,6 +88,7 @@ class SoftwareBeaconConfig {
     String? message,
     bool? includeLocation,
     int? radioDeviceId,
+    String? route,
     bool? smartBeacon,
   }) {
     return SoftwareBeaconConfig(
@@ -81,6 +99,7 @@ class SoftwareBeaconConfig {
       message: message ?? this.message,
       includeLocation: includeLocation ?? this.includeLocation,
       radioDeviceId: radioDeviceId ?? this.radioDeviceId,
+      route: route ?? this.route,
       smartBeacon: smartBeacon ?? this.smartBeacon,
     );
   }
@@ -93,6 +112,7 @@ class SoftwareBeaconConfig {
     'message': message,
     'includeLocation': includeLocation,
     'radioDeviceId': radioDeviceId,
+    'route': route,
     'smartBeacon': smartBeacon,
   };
 
@@ -117,6 +137,7 @@ class SoftwareBeaconConfig {
       message: (json['message'] as String?) ?? '',
       includeLocation: asBool(json['includeLocation'], true),
       radioDeviceId: asInt(json['radioDeviceId'], -1),
+      route: json['route'] as String? ?? 'APRS',
       smartBeacon: asBool(json['smartBeacon'], false),
     );
   }

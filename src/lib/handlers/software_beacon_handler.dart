@@ -168,9 +168,17 @@ class SoftwareBeaconHandler {
     final stationId = _broker.getValue<int>(0, 'StationId', 0) ?? 0;
     final srcCallsign = stationId > 0 ? '$callsign-$stationId' : callsign;
 
-    final destAddr = AX25Address.parse('APRS');
     final srcAddr = AX25Address.parse(srcCallsign);
-    if (destAddr == null || srcAddr == null) return failNotConfigured;
+    if (srcAddr == null) return failNotConfigured;
+
+    final txRadioId = _resolveTxRadio();
+    final route = txRadioId > 0
+        ? _config.routeAddresses
+        : [AX25Address.parse('APRS')!];
+    if (route == null) {
+      _broker.logError('[SoftwareBeacon] Invalid RF destination or path');
+      return failNotConfigured;
+    }
 
     final info = _buildInformationField();
     if (info == null) {
@@ -179,7 +187,7 @@ class SoftwareBeaconHandler {
 
     final now = DateTime.now();
     final packet = AX25Packet(
-      addresses: [destAddr, srcAddr],
+      addresses: [route.first, srcAddr, ...route.skip(1)],
       dataStr: info,
       type: FrameType.uFrameUi,
       command: true,
@@ -194,7 +202,6 @@ class SoftwareBeaconHandler {
     // Resolve the radio to transmit over: the configured preferred radio when
     // it is connected and has an APRS channel, otherwise the first connected
     // radio that does. When none qualifies the beacon is Internet-only.
-    final txRadioId = _resolveTxRadio();
     if (txRadioId > 0) {
       final channelId = _getAprsChannelId(txRadioId);
       if (channelId >= 0) {
