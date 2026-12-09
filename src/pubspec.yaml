@@ -40,7 +40,7 @@ dependencies:
   flutter_map: ^8.3.1
   latlong2: ^0.10.1
   desktop_multi_window: ^0.3.0
-  window_manager: ^0.5.2
+  window_manager: ^0.7.2
   file_picker: ^11.0.2
   shared_preferences: ^2.2.3
   flutter_blue_plus: ^2.3.14
@@ -70,7 +70,7 @@ dependencies:
   record: ^7.1.1
   sherpa_onnx: ^1.13.3
   archive: ^4.0.9
-  pasteboard: ^0.5.0
+  pasteboard: ^0.6.2
   desktop_updater: ^2.7.0
   package_info_plus: ^9.0.1
   grpc: ^5.1.0
