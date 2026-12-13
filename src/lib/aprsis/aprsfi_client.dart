@@ -140,16 +140,16 @@ class AprsFiClient {
     try {
       decoded = jsonDecode(body);
     } catch (_) {
-      return AprsFiResult.failure('Invalid response');
+      return AprsFiResult.failure('APRS.fi 响应格式无效');
     }
-    if (decoded is! Map) return AprsFiResult.failure('Invalid response');
+    if (decoded is! Map) return AprsFiResult.failure('APRS.fi 响应格式无效');
 
     final result = decoded['result']?.toString();
     if (result != 'ok') {
       // aprs.fi reports errors in the "description" field.
       final desc = decoded['description']?.toString();
       return AprsFiResult.failure(
-        desc != null && desc.isNotEmpty ? desc : 'aprs.fi request failed',
+        desc != null && desc.isNotEmpty ? desc : 'APRS.fi 请求失败',
       );
     }
 

@@ -42,6 +42,20 @@ void main() {
       expect(result.messages.single.message, 'hello');
     });
 
+    test('reports malformed responses in Chinese', () async {
+      final client = MockClient((_) async => http.Response('not JSON', 200));
+      addTearDown(client.close);
+
+      final result = await AprsFiClient.fetchMessages(
+        apiKey: 'secret-token',
+        dstCallsign: 'K7VZT',
+        client: client,
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.error, 'APRS.fi 响应格式无效');
+    });
+
     test('rejects oversized responses without exposing the API key', () async {
       final client = MockClient(
         (_) async => http.Response('x' * (1024 * 1024 + 1), 200),

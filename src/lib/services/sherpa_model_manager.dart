@@ -299,7 +299,7 @@ class SherpaModelManager {
       final dir = await _modelDir(modelById(modelId));
       if (await dir.exists()) await dir.delete(recursive: true);
     } catch (e) {
-      debugPrint('[SherpaModelManager] delete failed: $e');
+      debugPrint('[SherpaModelManager] 删除语音模型失败：$e');
     }
     n.value = const SttModelStatus(SttModelState.notInstalled);
   }
@@ -369,7 +369,7 @@ class SherpaModelManager {
       );
       return _resolve(model, dir);
     } catch (e) {
-      debugPrint('[SherpaModelManager] Failed to prepare ${model.id}: $e');
+      debugPrint('[SherpaModelManager] 准备语音模型 ${model.id} 失败：$e');
       n.value = SttModelStatus(SttModelState.error, message: '$e');
       return null;
     }

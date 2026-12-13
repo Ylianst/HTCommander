@@ -149,16 +149,16 @@ class FirmwareService {
 
       final info = _decodeResult(respBytes);
       if (info == null) {
-        log?.call('Firmware check parsed: no firmware information');
+        log?.call('固件检查结果：未找到固件信息');
         return null;
       }
       log?.call(
-        'Firmware check parsed: version=${info.version} '
-        'patch=${info.patchUrl} base=${info.baseUrl}',
+        '固件检查结果：版本=${info.version}，'
+        '补丁地址和基础固件地址已获取',
       );
       return info;
     } catch (e) {
-      log?.call('Firmware check failed: $e');
+      log?.call('固件检查失败（${e.runtimeType}）：$e');
       rethrow;
     } finally {
       await channel.shutdown();
@@ -183,13 +183,13 @@ class FirmwareService {
       }
     }
     if (binFile == null) {
-      throw const FormatException('No .bin file found inside base zip');
+      throw const FormatException('基础固件压缩包中没有 .bin 文件');
     }
     final baseBytes = Uint8List.fromList(binFile.content as List<int>);
 
     if (!BsPatch.isBsdiff40(patchBytes)) {
       throw const FormatException(
-        'Unexpected patch format (expected BSDIFF40)',
+        '固件补丁格式无效（需要 BSDIFF40）',
       );
     }
 
@@ -202,7 +202,7 @@ class FirmwareService {
     // authoritative end-to-end check: it confirms the patch + base downloaded
     // and reassembled into exactly the vendor's firmware image (and it is the
     // same digest whose last 4 bytes the radio validates while flashing).
-    _verifyMd5(firmware, info.firmwareMd5, 'assembled firmware image');
+    _verifyMd5(firmware, info.firmwareMd5, '合成后的固件');
 
     return FirmwareBundle(firmware, updateInfo: info);
   }
@@ -211,7 +211,7 @@ class FirmwareService {
   static Uint8List assembleFromBytes(Uint8List baseBin, Uint8List patchBin) {
     if (!BsPatch.isBsdiff40(patchBin)) {
       throw const FormatException(
-        'Unexpected patch format (expected BSDIFF40)',
+        '固件补丁格式无效（需要 BSDIFF40）',
       );
     }
     return BsPatch.apply(baseBin, patchBin);
@@ -225,8 +225,7 @@ class FirmwareService {
     final actual = md5.convert(bytes).toString();
     if (actual != expected) {
       throw FormatException(
-        'Downloaded $label failed MD5 verification '
-        '(expected $expected, got $actual).',
+        '下载的$label MD5 校验失败（预期 $expected，实际 $actual）',
       );
     }
   }
@@ -273,9 +272,25 @@ class FirmwareService {
       final total = response.contentLength ?? 0;
       progress?.call(stage, response.bodyBytes.length, total);
       return response.bodyBytes;
-    } catch (_) {
+    } on TimeoutException {
+      if (!abort.isCompleted) abort.complete();
+      throw TimeoutException('固件文件下载超时：$stage');
+    } on HttpResponseTooLargeException {
       if (!abort.isCompleted) abort.complete();
       rethrow;
+    } on http.ClientException catch (error) {
+      if (!abort.isCompleted) abort.complete();
+      // ClientException messages may contain the full vendor URL, including
+      // temporary credentials in its query string. Preserve the error class
+      // for diagnostics without copying the URL into logs or UI.
+      throw http.ClientException(
+        '固件文件下载失败（$stage，${error.runtimeType}）',
+      );
+    } catch (error) {
+      if (!abort.isCompleted) abort.complete();
+      throw http.ClientException(
+        '固件文件下载失败（$stage）：${error.runtimeType}',
+      );
     } finally {
       client.close();
     }

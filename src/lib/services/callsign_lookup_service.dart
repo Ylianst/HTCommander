@@ -572,10 +572,10 @@ class CallsignLookupService {
     CallsignDownloadProgress? progress,
   }) async {
     if (!isSupported) {
-      throw StateError('Callsign lookup is not supported on this platform');
+      throw StateError('此平台不支持呼号数据库查询');
     }
     if (manifest.url.isEmpty) {
-      throw const FormatException('Manifest has no download URL');
+      throw const FormatException('呼号数据库清单缺少下载地址');
     }
 
     // A promotion (or a first install) means the baseline itself moved; pull it
