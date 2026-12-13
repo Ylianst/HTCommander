@@ -26,6 +26,7 @@ import '../handlers/speech_to_text_engine.dart';
 import '../radio/repeaterbook_client.dart';
 import '../services/serial/serial_port.dart';
 import '../services/data_broker_client.dart';
+import '../services/bounded_http.dart';
 import '../services/history_limiter.dart';
 import '../services/locale_controller.dart';
 import '../services/mqtt/mqtt_client_facade.dart';
@@ -707,10 +708,21 @@ class _SettingsDialogState extends State<SettingsDialog>
     // Holds the full exception text when the test fails so it can be shown in
     // a pop-up dialog instead of overflowing the settings dialog.
     String? errorDetail;
+    final client = http.Client();
+    final abort = Completer<void>();
     try {
-      final response = await http
-          .get(Uri.parse(url))
-          .timeout(const Duration(seconds: 10));
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(url),
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: const Duration(seconds: 10),
+        maxResponseBytes: 2 * 1024 * 1024,
+      );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         result = l10n.settingsTestFailedHttp(response.statusCode);
       } else {
@@ -733,6 +745,8 @@ class _SettingsDialogState extends State<SettingsDialog>
       // exception text in a pop-up dialog instead.
       result = l10n.settingsTestFailed;
       errorDetail = e.toString();
+    } finally {
+      client.close();
     }
 
     if (!mounted) return;
