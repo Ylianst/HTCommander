@@ -1635,7 +1635,8 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 720;
         final scheme = Theme.of(context).colorScheme;
-        return Column(
+        final handlesBack = isTabVisible && !wide && _hasContent;
+        final content = Column(
           children: [
             _buildHeader(wide: wide),
             Expanded(
@@ -1666,6 +1667,13 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                   : _buildMessengerList(),
             ),
           ],
+        );
+        return PopScope(
+          canPop: !handlesBack,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && handlesBack) _closeConversation();
+          },
+          child: content,
         );
       },
     );

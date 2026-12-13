@@ -30,6 +30,7 @@ import '../utils/format_utils.dart';
 import 'antenna_pointer_page.dart';
 import 'satellite_aim_indicators.dart';
 import 'satellite_globe.dart';
+import 'tab_visibility.dart';
 import '../services/data_broker_client.dart';
 import '../services/window_service.dart';
 
@@ -915,7 +916,9 @@ class _SatelliteTabState extends State<SatelliteTab> {
         // satellite has been selected; the header shows a back button.
         final narrowDetail = !wide && _narrowShowDetail && _selectedId != null;
         final fullGlobe = _globeFullTab && _catalog.isNotEmpty;
-        return Column(
+        final handlesBack =
+            TabVisibility.of(context) && narrowDetail && !fullGlobe;
+        final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeader(context, showBack: narrowDetail && !fullGlobe),
@@ -940,6 +943,15 @@ class _SatelliteTabState extends State<SatelliteTab> {
                         : _buildListWithGlobe(context)),
             ),
           ],
+        );
+        return PopScope(
+          canPop: !handlesBack,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && handlesBack) {
+              setState(() => _narrowShowDetail = false);
+            }
+          },
+          child: content,
         );
       },
     );

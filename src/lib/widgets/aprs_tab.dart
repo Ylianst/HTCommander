@@ -2760,7 +2760,14 @@ class _AprsTabState extends State<AprsTab>
         // Match the Satellite tab: side-by-side (list + content) when very
         // wide, single-view switch otherwise, using the same 720px trigger.
         final wide = constraints.maxWidth >= 720;
-        return wide ? _buildWideLayout(context) : _buildNarrowLayout(context);
+        final handlesBack = isTabVisible && !wide && _hasContent;
+        return PopScope(
+          canPop: !handlesBack,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && handlesBack) _closeConversation();
+          },
+          child: wide ? _buildWideLayout(context) : _buildNarrowLayout(context),
+        );
       },
     );
   }

@@ -50,6 +50,9 @@ tabs; desktop layouts keep tabs on the right. **View > Tabs** still toggles
 compact tab navigation, and **View > Tab Names** controls icon labels.
 Desktop **View > Radio** saves the radio panel's visibility across app restarts.
 The Radio tab remains available in compact layouts.
+In single-column layouts, Android's system Back button or back gesture returns
+from an APRS or MeshCore conversation, or a satellite's details, to its list
+instead of leaving the app. Back from the list keeps the normal system behavior.
 
 **APRS** and **MeshCore** have separate tabs and conversation lists. Enable
 **MeshCore support** in Application settings to show the MeshCore tab, with its
