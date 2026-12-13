@@ -102,6 +102,10 @@ class SttModelStatus {
 class SherpaModelManager {
   SherpaModelManager._();
 
+  // The largest catalog entry is about 1 GB. Leave room for future models,
+  // while preventing an unexpected response from consuming unbounded disk.
+  static const int _maxModelArchiveBytes = 2 * 1024 * 1024 * 1024;
+
   static const String _releaseBase =
       'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/';
   static Future<void>? _vadDownload;
@@ -491,36 +495,50 @@ class SherpaModelManager {
     client.connectionTimeout = const Duration(seconds: 30);
     try {
       final request = await client.getUrl(Uri.parse(url));
-      final response = await request.close().timeout(
-        const Duration(seconds: 30),
-      );
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException(
-          'Download failed (HTTP ${response.statusCode})',
-          uri: Uri.parse(url),
-        );
-      }
-
-      final total = response.contentLength;
-      var received = 0;
-      final sink = dest.openWrite();
+      final overallDeadline = Timer(const Duration(hours: 2), () {
+        request.abort(TimeoutException('模型下载超过 2 小时'));
+      });
       try {
-        await for (final chunk in response.timeout(
-          const Duration(seconds: 60),
-          onTimeout: (sink) {
-            sink.addError(
-              TimeoutException('Speech model download stalled for 60 seconds'),
-            );
-            sink.close();
-          },
-        )) {
-          sink.add(chunk);
-          received += chunk.length;
-          onProgress(received, total);
+        final response = await request.close().timeout(
+          const Duration(seconds: 30),
+        );
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException('语音模型下载失败（HTTP ${response.statusCode}）');
         }
-        await sink.flush();
+
+        final total = response.contentLength;
+        if (total > _maxModelArchiveBytes) {
+          request.abort(StateError('语音模型文件超过 2 GiB 上限'));
+          throw StateError('语音模型文件超过 2 GiB 上限');
+        }
+        var received = 0;
+        final sink = dest.openWrite();
+        try {
+          await for (final chunk in response.timeout(
+            const Duration(seconds: 60),
+            onTimeout: (sink) {
+              sink.addError(
+                TimeoutException(
+                  'Speech model download stalled for 60 seconds',
+                ),
+              );
+              sink.close();
+            },
+          )) {
+            received += chunk.length;
+            if (received > _maxModelArchiveBytes) {
+              request.abort(StateError('语音模型文件超过 2 GiB 上限'));
+              throw StateError('语音模型文件超过 2 GiB 上限');
+            }
+            sink.add(chunk);
+            onProgress(received, total);
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
       } finally {
-        await sink.close();
+        overallDeadline.cancel();
       }
     } finally {
       client.close(force: true);
