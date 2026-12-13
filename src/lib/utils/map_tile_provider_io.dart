@@ -139,7 +139,7 @@ class CachedMapTileProvider extends TileProvider {
         timeout: requestTimeout,
       );
       if (bytes.isEmpty) {
-        _logger.onNetworkError('empty tile response');
+        _logger.onNetworkError('地图瓦片响应为空');
         return null;
       }
       _logger.onSuccess();
@@ -185,7 +185,7 @@ class CachedMapTileProvider extends TileProvider {
         timeout: requestTimeout,
       );
       if (bytes.isEmpty) {
-        _logger.onNetworkError('empty tile response');
+        _logger.onNetworkError('地图瓦片响应为空');
         return null;
       }
       _logger.onFallbackSuccess();
