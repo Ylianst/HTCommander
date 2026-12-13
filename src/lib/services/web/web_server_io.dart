@@ -489,7 +489,7 @@ class WebServer {
   Future<void> _handleWebSocket(HttpRequest request) async {
     if (request.uri.path != _webSocketPath) {
       request.response.statusCode = HttpStatus.notFound;
-      request.response.write('404 - Not Found');
+      request.response.write('404 - 页面不存在');
       await request.response.close();
       return;
     }

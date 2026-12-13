@@ -16,6 +16,7 @@ This plan is based on a fresh checkout of the upstream tree. It covers network p
 
 ### Latest continuation (2026-12-14)
 
+- Continued the web-facing localization audit: the hosted BBS browser page now uses Chinese labels, connection/upload status, confirmation prompts, and fixed HTTP/WebSocket errors. The radio BBS protocol banner is intentionally unchanged. Added page-content assertions for the Chinese browser UI; the hosted main web app's missing-page response now says `404 - 页面不存在`.
 - Continued the network-facing Chinese diagnostics pass through Winlink's TCP/X.25 mail session, SMTP relay, and MeshCore connection/message paths. Machine protocol tokens and server-provided response text remain intact; only explanatory labels were translated.
 - APRS.fi backfill success, failure, and the related manager log are now Chinese. Focused Dart analysis of the touched APRS-IS, MeshCore, Winlink, and IAX2 files reports no errors; the local Dart 3.9 SDK emits seven existing `RegExp` deprecation infos in Winlink files.
 - Rechecked official upstream `main`; it remains at `7a3863bfc453985a4e8eccf36d3451444de6241f`.
