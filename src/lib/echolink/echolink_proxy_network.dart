@@ -38,7 +38,7 @@ enum _ProxyState { disconnected, waitingForDigest, connected }
 /// Tracks one in-flight directory-server request tunnelled through the proxy.
 class _DirOp {
   final Uint8List request;
-  final int? maxBytes;
+  final int maxBytes;
   final BytesBuilder collected = BytesBuilder();
   final Completer<Uint8List> completer = Completer<Uint8List>();
   bool tcpOpened = false;
@@ -152,11 +152,14 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
       throw StateError('EchoLink 代理尚未连接');
     }
     Object? lastError = _fatalError;
+    final responseLimit = (maxBytes ?? 512 * 1024)
+        .clamp(1, 1024 * 1024)
+        .toInt();
     for (final String server in servers) {
       _DirOp? op;
       try {
         final String ip = await _resolveIpv4(server);
-        op = _DirOp(request, maxBytes);
+        op = _DirOp(request, responseLimit);
         _dirOp = op;
         _sendMessage(
           encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.tcpOpen, ip: ip),
@@ -300,14 +303,18 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
 
   void _onTcpData(Uint8List data) {
     final _DirOp? op = _dirOp;
-    if (op == null) return;
-    op.collected.add(data);
-    final int? max = op.maxBytes;
-    if (max != null &&
-        op.collected.length >= max &&
-        !op.completer.isCompleted) {
+    if (op == null || op.completer.isCompleted) return;
+    final remaining = op.maxBytes - op.collected.length;
+    if (remaining <= 0) {
       op.completer.complete(op.collected.toBytes());
+      return;
     }
+    if (data.length >= remaining) {
+      op.collected.add(data.sublist(0, remaining));
+      op.completer.complete(op.collected.toBytes());
+      return;
+    }
+    op.collected.add(data);
   }
 
   void _onTcpClose() {
@@ -321,10 +328,10 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
   void _onSystem(Uint8List data) {
     final int code = data.isNotEmpty ? data[0] : 0;
     final String reason = code == echoLinkProxySystemBadPassword
-        ? 'Proxy rejected the password'
+        ? 'EchoLink 代理拒绝了密码'
         : code == echoLinkProxySystemAccessDenied
-        ? 'Proxy denied access to this callsign'
-        : 'Proxy reported an error ($code)';
+        ? 'EchoLink 代理拒绝了此呼号的访问'
+        : 'EchoLink 代理返回错误（代码 $code）';
     _onSocketDown(StateError(reason));
   }
 
