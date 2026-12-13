@@ -97,23 +97,32 @@ void main() {
       final popPort = find.widgetWithText(TextField, '8110');
       expect(tester.widget<TextField>(smtpPort).enabled, isFalse);
       expect(tester.widget<TextField>(popPort).enabled, isFalse);
+      await tester.ensureVisible(find.text('Enable local SMTP server'));
       await tester.tap(find.text('Enable local SMTP server'));
       await tester.pumpAndSettle();
       final password = find.widgetWithText(TextField, 'Mail bridge password');
+      await tester.ensureVisible(password);
       expect(
         tester.widget<TextField>(password).controller!.text.length,
         greaterThanOrEqualTo(12),
       );
+      await tester.ensureVisible(smtpPort);
       await tester.enterText(smtpPort, '0');
+      await tester.ensureVisible(find.text('OK'));
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsDialog), findsOneWidget);
       expect(find.textContaining('ports between 1 and 65535'), findsOneWidget);
       expect(DataBroker.hasValue(0, 'smtpServerEnabled'), isFalse);
-      await tester.enterText(find.widgetWithText(TextField, '0'), '18025');
+      final invalidPort = find.widgetWithText(TextField, '0');
+      await tester.ensureVisible(invalidPort);
+      await tester.enterText(invalidPort, '18025');
+      await tester.ensureVisible(find.text('Enable local POP3 server'));
       await tester.tap(find.text('Enable local POP3 server'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(popPort);
       await tester.enterText(popPort, '18110');
+      await tester.ensureVisible(find.text('OK'));
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsDialog), findsNothing);
@@ -136,67 +145,70 @@ void main() {
     tester.view.physicalSize = const Size(1400, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    addTearDown(() {
-      debugDefaultTargetPlatformOverride = null;
-      DataBroker.reset();
-    });
-    DataBroker.dispatch(
-      deviceId: 0,
-      name: 'webServerPassword',
-      data: 'test-access-password-12',
-    );
+    try {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'webServerPassword',
+        data: 'test-access-password-12',
+      );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) =>
-                    const SettingsDialog(initialTabName: 'Servers'),
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) =>
+                      const SettingsDialog(initialTabName: 'Servers'),
+                ),
+                child: const Text('Open'),
               ),
-              child: const Text('Open'),
             ),
           ),
         ),
-      ),
-    );
-    Future<void> open() async {
-      await tester.tap(find.text('Open'));
+      );
+      Future<void> open() async {
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      const label = 'Listen on this PC only';
+      final localOnlyLabel = find.text(label);
+      final localOnlyRow = find.ancestor(
+        of: localOnlyLabel,
+        matching: find.byType(Row),
+      ).first;
+      final localOnlyCheckbox = find.descendant(
+        of: localOnlyRow,
+        matching: find.byType(Checkbox),
+      );
+      expect(tester.widget<Checkbox>(localOnlyCheckbox).value, isFalse);
+      expect(tester.widget<Checkbox>(localOnlyCheckbox).onChanged, isNull);
+      await tester.ensureVisible(find.text('Enable Web Server'));
+      await tester.tap(find.text('Enable Web Server'));
       await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(localOnlyCheckbox).onChanged, isNotNull);
+      await tester.ensureVisible(localOnlyLabel);
+      await tester.tap(localOnlyLabel);
+      await tester.ensureVisible(find.text('OK'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(DataBroker.getValue<int>(0, 'webServerLocalOnly', 0), 1);
+      expect(DataBroker.getValue<int>(0, 'webServerEnabled', 0), 1);
+
+      await open();
+      await tester.ensureVisible(localOnlyLabel);
+      expect(tester.widget<Checkbox>(localOnlyCheckbox).value, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      DataBroker.reset();
     }
-
-    await open();
-    const label = 'Listen on this PC only';
-    final localOnlyLabel = find.text(label);
-    final localOnlyRow = find.ancestor(
-      of: localOnlyLabel,
-      matching: find.byType(Row),
-    ).first;
-    final localOnlyCheckbox = find.descendant(
-      of: localOnlyRow,
-      matching: find.byType(Checkbox),
-    );
-    expect(tester.widget<Checkbox>(localOnlyCheckbox).value, isFalse);
-    expect(tester.widget<Checkbox>(localOnlyCheckbox).onChanged, isNull);
-    await tester.tap(find.text('Enable Web Server'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Checkbox>(localOnlyCheckbox).onChanged, isNotNull);
-    await tester.tap(localOnlyLabel);
-    await tester.ensureVisible(find.text('OK'));
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
-    expect(DataBroker.getValue<int>(0, 'webServerLocalOnly', 0), 1);
-    expect(DataBroker.getValue<int>(0, 'webServerEnabled', 0), 1);
-
-    await open();
-    await tester.ensureVisible(localOnlyLabel);
-    expect(tester.widget<Checkbox>(localOnlyCheckbox).value, isTrue);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
   });
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
