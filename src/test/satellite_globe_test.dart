@@ -754,6 +754,17 @@ void main() {
     await tester.pump();
     expect(list, findsOneWidget);
     expect(tester.getSize(globe), dockedSize);
+
+    await tester.tap(button);
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(list, findsOneWidget);
+    expect(tester.getSize(globe), dockedSize);
+    expect(
+      await Navigator.of(tester.element(find.byType(SatelliteTab))).maybePop(),
+      isFalse,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(Duration.zero);
   });

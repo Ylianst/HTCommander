@@ -917,7 +917,7 @@ class _SatelliteTabState extends State<SatelliteTab> {
         final narrowDetail = !wide && _narrowShowDetail && _selectedId != null;
         final fullGlobe = _globeFullTab && _catalog.isNotEmpty;
         final handlesBack =
-            TabVisibility.of(context) && narrowDetail && !fullGlobe;
+            TabVisibility.of(context) && (narrowDetail || fullGlobe);
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -948,7 +948,13 @@ class _SatelliteTabState extends State<SatelliteTab> {
           canPop: !handlesBack,
           onPopInvokedWithResult: (didPop, result) {
             if (!didPop && handlesBack) {
-              setState(() => _narrowShowDetail = false);
+              setState(() {
+                if (fullGlobe) {
+                  _globeFullTab = false;
+                } else {
+                  _narrowShowDetail = false;
+                }
+              });
             }
           },
           child: content,

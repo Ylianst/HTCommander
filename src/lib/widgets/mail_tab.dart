@@ -780,6 +780,10 @@ class _MailTabState extends State<MailTab>
   /// Returns the tab to the mailbox list. When composing, the editor is asked
   /// to save a draft first (mirrors the back-arrow behaviour).
   void _onShowListRequested(int deviceId, String name, Object? data) {
+    _returnToList();
+  }
+
+  void _returnToList() {
     if (!mounted) return;
     if (_view == _MailView.compose) {
       // Delegates to the editor so any in-progress message is kept as a draft.
@@ -1623,11 +1627,18 @@ class _MailTabState extends State<MailTab>
     return LayoutBuilder(
       builder: (context, constraints) {
         _isCompact = constraints.maxWidth < _compactWidthThreshold;
-        return Column(
-          children: [
-            Expanded(child: _buildContent()),
-            _buildStatusPanel(),
-          ],
+        final handlesBack = isTabVisible && _view != _MailView.list;
+        return PopScope(
+          canPop: !handlesBack,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && handlesBack) _returnToList();
+          },
+          child: Column(
+            children: [
+              Expanded(child: _buildContent()),
+              _buildStatusPanel(),
+            ],
+          ),
         );
       },
     );

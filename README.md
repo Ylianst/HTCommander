@@ -53,6 +53,10 @@ The Radio tab remains available in compact layouts.
 In single-column layouts, Android's system Back button or back gesture returns
 from an APRS or MeshCore conversation, or a satellite's details, to its list
 instead of leaving the app. Back from the list keeps the normal system behavior.
+Back also returns from the Mail reader or composer to the mailbox, saving
+changed compositions as drafts, and exits the full-tab satellite globe. On the
+Map, Back cancels offline-area selection first, then distance measurement, then
+closes an open station or gateway card before leaving the app.
 
 **APRS** and **MeshCore** have separate tabs and conversation lists. Enable
 **MeshCore support** in Application settings to show the MeshCore tab, with its

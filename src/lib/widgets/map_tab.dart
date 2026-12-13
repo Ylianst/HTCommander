@@ -4195,7 +4195,14 @@ class _MapTabState extends State<MapTab>
       locale,
     ), _buildMeshCoreMarkers);
     final selectedMesh = _selectedMeshStation;
-    return Column(
+    final handlesBack =
+        isTabVisible &&
+        (_isSelectingCacheArea ||
+            _isMeasuring ||
+            _selectedStation != null ||
+            _selectedWinlinkGateway != null ||
+            selectedMesh != null);
+    final content = Column(
       children: [
         // Header bar matching C# UI
         _buildHeader(),
@@ -4602,6 +4609,24 @@ class _MapTabState extends State<MapTab>
           ),
         ),
       ],
+    );
+    return PopScope(
+      canPop: !handlesBack,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || !handlesBack) return;
+        if (_isSelectingCacheArea) {
+          setState(() => _isSelectingCacheArea = false);
+        } else if (_isMeasuring) {
+          _toggleMeasuring();
+        } else {
+          setState(() {
+            _selectedStationCallsign = null;
+            _selectedWinlinkCallsign = null;
+            _selectedMeshKey = null;
+          });
+        }
+      },
+      child: content,
     );
   }
 

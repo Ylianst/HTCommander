@@ -84,6 +84,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
 
+      if (tab.key == 'Satellite') {
+        await tester.tap(find.byTooltip('Full-tab globe'));
+        await tester.pump();
+        expect(find.byTooltip('Exit full-tab globe'), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_back), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byTooltip('Full-tab globe'), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+      }
+
       final dialog = showDialog<void>(
         context: context,
         builder: (_) => const AlertDialog(content: Text('Detail dialog')),

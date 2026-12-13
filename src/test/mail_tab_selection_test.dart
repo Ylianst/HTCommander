@@ -6,6 +6,8 @@ import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/widgets/mail_tab.dart';
+import 'package:htcommander/widgets/mail_compose_view.dart';
+import 'package:htcommander/widgets/mail_viewer_view.dart';
 import 'package:htcommander/winlink/winlink_mail.dart';
 
 void main() {
@@ -86,6 +88,77 @@ void main() {
     DataBroker.clearDevice(0);
     DataBroker.clearDevice(1);
   });
+
+  for (final width in [470.0, 1000.0]) {
+    testWidgets('Back leaves mail views and saves drafts at width $width', (
+      tester,
+    ) async {
+      final saved = <WinLinkMail>[];
+      probe.subscribe(
+        deviceId: 0,
+        name: 'MailAdd',
+        callback: (_, _, data) => saved.add(data as WinLinkMail),
+      );
+      await pumpTab(tester, [mail(1, 'Inbox')]);
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(MailTab));
+      final navigator = Navigator.of(context);
+      expect(await navigator.maybePop(), isFalse);
+
+      await tester.tap(row('Subject 1'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(row('Subject 1'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MailViewerView), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(MailViewerView), findsNothing);
+      expect(await navigator.maybePop(), isFalse);
+
+      final l10n = AppLocalizations.of(context);
+      final newMail = find.widgetWithText(
+        ElevatedButton,
+        width < 480 ? l10n.mailNew : l10n.mailNewMail,
+      );
+      await tester.tap(newMail);
+      await tester.pumpAndSettle();
+      expect(find.byType(MailComposeView), findsOneWidget);
+      await tester.enterText(find.byType(TextField).at(0), 'W1AW');
+      await tester.enterText(find.byType(TextField).at(1), 'Saved subject');
+      await tester.enterText(find.byType(TextField).at(2), 'Saved body');
+
+      final dialog = showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(content: Text('Compose dialog')),
+      );
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await dialog;
+      expect(find.byType(MailComposeView), findsOneWidget);
+      expect(saved, isEmpty);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(MailComposeView), findsNothing);
+      expect(saved, hasLength(1));
+      expect(saved.single.mailbox, 'Draft');
+      expect(saved.single.to, 'W1AW');
+      expect(saved.single.subject, 'Saved subject');
+      expect(saved.single.body, 'Saved body');
+      expect(await navigator.maybePop(), isFalse);
+
+      await tester.tap(newMail);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(MailComposeView), findsNothing);
+      expect(saved, hasLength(1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('Ctrl and Shift click select several mails', (tester) async {
     await pumpTab(tester, [for (var i = 1; i <= 5; i++) mail(i, 'Inbox')]);

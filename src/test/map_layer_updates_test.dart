@@ -97,6 +97,65 @@ void main() {
     }
   });
 
+  testWidgets('Back cancels map tools before dismissing the info card', (
+    tester,
+  ) async {
+    _send(0, 'MapLatitude', '40');
+    _send(0, 'MapLongitude', '-98');
+    _send(0, 'MapZoom', 7);
+    await tester.pumpWidget(_app(smallText: true));
+    await tester.pumpAndSettle();
+    final navigator = Navigator.of(tester.element(find.byType(MapTab)));
+    expect(await navigator.maybePop(), isFalse);
+
+    final marker = _markers(tester, 'mapStationMarkers').first;
+    await tester.tap(find.byWidget(marker.child));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.close), findsOneWidget);
+    final markerLayers = find.byType(MarkerLayer).evaluate().length;
+    await tester.tap(find.byTooltip('Measure distance'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MarkerLayer), findsNWidgets(markerLayers + 1));
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName == 'assets/images/MenuIcon.png',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cache Area...'));
+    await tester.pumpAndSettle();
+    expect(find.text('Drag to select area to cache'), findsOneWidget);
+
+    await tester.pumpWidget(_app(visible: false, smallText: true));
+    await tester.pumpAndSettle();
+    expect(await navigator.maybePop(), isFalse);
+    await tester.pumpWidget(_app(smallText: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Drag to select area to cache'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Drag to select area to cache'), findsNothing);
+    expect(find.byType(MarkerLayer), findsNWidgets(markerLayers + 1));
+    expect(find.byIcon(Icons.close), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(MarkerLayer), findsNWidgets(markerLayers));
+    expect(find.byIcon(Icons.close), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.close), findsNothing);
+    expect(await navigator.maybePop(), isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'layers tool toggles live layers and shares saved menu settings',
     (tester) async {
