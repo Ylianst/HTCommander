@@ -1737,7 +1737,7 @@ class _MainFormState extends State<MainForm>
     try {
       await BluetoothService().connectToHostRadio();
     } catch (e) {
-      _broker.logError('Host radio connect failed: $e');
+      _broker.logError('连接主机电台失败：$e');
     }
   }
 
@@ -1766,7 +1766,7 @@ class _MainFormState extends State<MainForm>
         timeout: const Duration(seconds: 5),
       );
     } catch (e) {
-      _broker.logError('Auto-reconnect scan failed: $e');
+      _broker.logError('自动重连扫描失败：$e');
       return;
     }
     if (allDevices.isEmpty) return;
@@ -1787,11 +1787,11 @@ class _MainFormState extends State<MainForm>
     // Reuse the stored friendly names so reconnected radios keep their labels.
     final compatibleDevices = _applyStoredFriendlyNames(devicesToReconnect);
     for (final device in compatibleDevices) {
-      _broker.logInfo('Auto-reconnecting to ${device.name}...');
+      _broker.logInfo('正在自动重连 ${device.name}…');
       try {
         await bluetoothService.connectToRadio(device.mac, device.name);
       } catch (e) {
-        _broker.logError('Auto-reconnect to ${device.name} failed: $e');
+        _broker.logError('自动重连 ${device.name} 失败：$e');
       }
     }
   }
@@ -4959,7 +4959,7 @@ class _MainFormState extends State<MainForm>
       _broker.logInfo('Found ${devices.length} compatible device(s)');
       return RadioScanOutcome.completed;
     } catch (e) {
-      _broker.logError('Error scanning for radios: $e');
+      _broker.logError('扫描电台时出错：$e');
       rethrow;
     }
   }

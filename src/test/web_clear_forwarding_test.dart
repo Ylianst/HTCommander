@@ -398,6 +398,9 @@ void main() {
       );
       aprs.init();
       await aprs.ready;
+      // This test explicitly exercises the host-authorized RF route. The fake
+      // WebSocket and DataBroker keep it isolated from any physical radio.
+      listener.dispatch(deviceId: 0, name: 'AllowTransmit', data: 1);
       socket.add(
         'aprsop:${jsonEncode({
           'op': 'SendAprsMessage',

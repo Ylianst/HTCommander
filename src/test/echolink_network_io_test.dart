@@ -8,6 +8,7 @@ import 'package:htcommander/echolink/echolink_network_io.dart';
 void main() {
   test('releases the audio socket when control socket binding fails', () async {
     RawDatagramSocket? firstSocket;
+    int? firstSocketPort;
     var bindCount = 0;
     final network = DartIoEchoLinkNetwork(
       bindDatagram: (address, port) async {
@@ -17,6 +18,7 @@ void main() {
             InternetAddress.loopbackIPv4,
             0,
           );
+          firstSocketPort = firstSocket!.port;
           return firstSocket!;
         }
         throw const SocketException('simulated control port conflict');
@@ -24,7 +26,7 @@ void main() {
     );
 
     await expectLater(network.open(), throwsA(isA<SocketException>()));
-    final releasedPort = firstSocket!.port;
+    final releasedPort = firstSocketPort!;
     firstSocket = null;
 
     final replacement = await RawDatagramSocket.bind(

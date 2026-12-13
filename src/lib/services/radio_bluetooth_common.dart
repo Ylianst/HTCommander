@@ -196,7 +196,7 @@ Future<List<DiscoveredDevice>> _findCompatibleDevicesBle(
       }
     }
   } catch (e) {
-    service._broker.logError('[BLE] Scan error: $e');
+    service._broker.logError('[BLE] 扫描出错：$e');
   } finally {
     await FlutterBluePlus.stopScan();
   }

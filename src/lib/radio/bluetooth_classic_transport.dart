@@ -124,18 +124,18 @@ class BluetoothClassicTransport implements RadioTransport {
                 _dataController.add(data);
               },
               onError: (error) {
-                _logError('RX stream error for ${device.id}: $error');
+                _logError('蓝牙经典连接 ${device.id} 接收流错误：$error');
               },
             );
 
         return true;
       } else {
-        _logError('Native Classic connect failed for ${device.id}');
+        _logError('蓝牙经典连接 ${device.id} 连接失败');
         _updateState(TransportState.disconnected);
         return false;
       }
     } catch (e) {
-      _logError('Classic connect threw for ${device.id}: $e');
+      _logError('蓝牙经典连接 ${device.id} 时发生异常：$e');
       _updateState(TransportState.disconnected);
       return false;
     }
@@ -165,7 +165,7 @@ class BluetoothClassicTransport implements RadioTransport {
   Future<bool> send(Uint8List data) async {
     if (_state != TransportState.connected || _connectedDevice == null) {
       _logError(
-        'Send rejected: state=${_state.name}, device=${_connectedDevice?.id ?? 'none'}, '
+        '蓝牙发送被拒绝：状态=${_state.name}，设备=${_connectedDevice?.id ?? '无'}，'
         'len=${data.length}',
       );
       return false;

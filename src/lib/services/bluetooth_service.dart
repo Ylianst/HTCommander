@@ -402,7 +402,7 @@ class BluetoothService {
         store: false,
       );
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host radio list: $e');
+      _broker.logError('[BT] 解析主机电台列表失败：$e');
     }
   }
 
@@ -469,7 +469,7 @@ class BluetoothService {
         );
       }
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host history: $e');
+      _broker.logError('[BT] 解析主机历史记录失败：$e');
     }
   }
 
@@ -484,7 +484,7 @@ class BluetoothService {
         }
       });
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host settings: $e');
+      _broker.logError('[BT] 解析主机设置失败：$e');
     }
   }
 
@@ -497,7 +497,7 @@ class BluetoothService {
       if (name is! String || !HostBridge.isSyncedSetting(name)) return;
       DataBroker.applyHostDevice0(name, _normalizeSetting(data['value']));
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host setting: $e');
+      _broker.logError('[BT] 解析主机设置变更失败：$e');
     }
   }
 
@@ -527,7 +527,7 @@ class BluetoothService {
             ? <String, Object?>{'op': name, 'message': data.toJson()}
             : <String, Object?>{'op': name, 'id': data};
         if (_hostTransport?.sendAprs(op) != true) {
-          _broker.logError('[BT] Host disconnected during APRS request');
+          _broker.logError('[BT] 请求 APRS 时主机连接已断开');
           final observation = name == 'RequestAprsObservations';
           _broker.dispatch(
             deviceId: 1,
@@ -543,14 +543,14 @@ class BluetoothService {
       name: 'RequestStoredChatHistory',
       callback: (_, _, data) {
         if (data is! Map) {
-          _broker.logError('[BT] Invalid stored history request');
+          _broker.logError('[BT] 已存储历史记录请求无效');
           return;
         }
         if (_hostTransport?.sendStoredHistory(
               Map<String, Object?>.from(data),
             ) !=
             true) {
-          _broker.logError('[BT] Host disconnected during history request');
+          _broker.logError('[BT] 请求历史记录时主机连接已断开');
           _broker.dispatch(
             deviceId: 1,
             name: 'StoredChatHistoryPage',
@@ -598,7 +598,7 @@ class BluetoothService {
         store: false,
       );
     } catch (error) {
-      _broker.logError('[BT] Failed to parse stored history: $error');
+      _broker.logError('[BT] 解析已存储历史记录失败：$error');
     }
   }
 
@@ -615,7 +615,7 @@ class BluetoothService {
             event == 'AprsObservationError',
       );
     } catch (error) {
-      _broker.logError('[BT] Invalid host APRS response: $error');
+      _broker.logError('[BT] 主机 APRS 响应无效：$error');
       final observation =
           event == 'AprsObservations' || event == 'AprsObservationError';
       _broker.dispatch(
@@ -646,7 +646,7 @@ class BluetoothService {
         store: false,
       );
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host mail: $e');
+      _broker.logError('[BT] 解析主机邮件失败：$e');
     }
   }
 
@@ -689,7 +689,7 @@ class BluetoothService {
         store: false,
       );
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host airplanes: $e');
+      _broker.logError('[BT] 解析主机飞机数据失败：$e');
     }
   }
 
@@ -1461,7 +1461,7 @@ class BleRadioTransport implements RadioTransport {
       });
 
       // Connect to the device
-      _logInfo('Opening GATT connection (timeout 15s)...');
+      _logInfo('正在建立 GATT 连接（超时 15 秒）…');
       await _bleDevice!.connect(
         license: License.nonprofit,
         timeout: const Duration(seconds: 15),
