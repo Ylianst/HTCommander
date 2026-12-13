@@ -255,7 +255,7 @@ void main() {
         data: {'RadioId': radio.id, 'Station': gateway()},
       );
       expect(await waitFor(() => states.contains('CONNECTED')), true);
-      expect(radio.statuses.map((s) => s.text), contains('Connected to N1RMS-10'));
+      expect(radio.statuses.map((s) => s.text), contains('已连接到 N1RMS-10'));
       expect(radio.statuses.every((s) => s.lockId == radio.id), true);
       expect(other.statuses, isEmpty);
       radio.event('disconnected');
@@ -283,7 +283,7 @@ void main() {
         isTrue,
         reason: '$states',
       );
-      expect(errors.single, contains('No answer from N1RMS-10'));
+      expect(errors.single, contains('XARA 未收到 N1RMS-10 的应答'));
       expect(radio.commands.last, 'SetUnlock');
     } finally {
       client.dispose();

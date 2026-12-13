@@ -166,7 +166,7 @@ class Iax2Call {
         Timer.periodic(const Duration(milliseconds: _retransmitMs), (_) => _onRetransmit());
     _connectTimer = Timer(const Duration(milliseconds: _connectTimeoutMs), () {
       if (_state == Iax2CallState.connecting) {
-        _diag('Connect timed out (no ACCEPT/ANSWER)');
+        _diag('呼叫连接超时（未收到 ACCEPT/ANSWER 响应）');
         _teardown(Iax2CallState.hungUp);
       }
     });

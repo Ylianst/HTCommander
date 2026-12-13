@@ -293,7 +293,7 @@ class EchoLinkManager {
         // Already enabled; reopen only if the transport config changed.
         if (networkKey == _appliedNetworkKey) return;
         await _closeClient();
-        _broker.logInfo('[EchoLink] Reopening for transport change');
+        _broker.logInfo('[EchoLink] 连接方式已更改，正在重新连接');
       }
 
       final String location =
@@ -337,11 +337,11 @@ class EchoLinkManager {
         _appliedNetworkKey = networkKey;
         _publishAvailable(true);
         _broker.logInfo(
-          '[EchoLink] Client opened for $callsign'
+          '[EchoLink] 呼号 $callsign 的网络客户端已启动'
           '${useAutoProxy
-              ? ' via automatic public proxy'
+              ? '（自动公共代理）'
               : useManualProxy
-              ? ' via proxy $proxyHost:$proxyPort'
+              ? '（代理 $proxyHost:$proxyPort）'
               : ''}',
         );
         // Restore the previous session: go online (and reconnect the QSO
@@ -351,7 +351,7 @@ class EchoLinkManager {
         _client = null;
         _appliedNetworkKey = null;
         _publishAvailable(false);
-        _broker.logError('[EchoLink] Failed to open client: $e');
+        _broker.logError('[EchoLink] 启动网络客户端失败：$e');
       }
     } finally {
       _reconciling = false;
@@ -477,7 +477,7 @@ class EchoLinkManager {
       );
       client.connectTo(connectTarget);
     } catch (e) {
-      _broker.logError('[EchoLink] Auto-reconnect failed: $e');
+      _broker.logError('[EchoLink] 自动重连失败：$e');
     }
   }
 
@@ -511,7 +511,7 @@ class EchoLinkManager {
         await client.goOnline();
         await client.refreshStations();
       } catch (e) {
-        _broker.logError('[EchoLink] Go online failed: $e');
+        _broker.logError('[EchoLink] 上线失败：$e');
       }
     }());
   }
@@ -539,7 +539,7 @@ class EchoLinkManager {
         client.disconnect();
         await client.goOnline(status: DirectoryStatus.offline);
       } catch (e) {
-        _broker.logError('[EchoLink] Go offline failed: $e');
+        _broker.logError('[EchoLink] 下线失败：$e');
       }
     }());
   }
@@ -551,7 +551,7 @@ class EchoLinkManager {
       try {
         await client.refreshStations();
       } catch (e) {
-        _broker.logError('[EchoLink] Refresh stations failed: $e');
+        _broker.logError('[EchoLink] 刷新电台目录失败：$e');
       }
     }());
   }

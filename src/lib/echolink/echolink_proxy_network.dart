@@ -100,7 +100,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     _sub = sock.listen(
       _onData,
       onError: (Object e) => _onSocketDown(e),
-      onDone: () => _onSocketDown(const SocketException('Proxy closed')),
+      onDone: () => _onSocketDown(const SocketException('EchoLink 代理连接已关闭')),
       cancelOnError: true,
     );
     // Writes via sock.add() are buffered; a failing write (e.g. the socket was
@@ -114,8 +114,8 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     await opened.future.timeout(
       connectTimeout,
       onTimeout: () {
-        _onSocketDown(TimeoutException('Proxy handshake timed out'));
-        throw _fatalError ?? TimeoutException('Proxy handshake timed out');
+        _onSocketDown(TimeoutException('EchoLink 代理握手超时'));
+        throw _fatalError ?? TimeoutException('EchoLink 代理握手超时');
       },
     );
   }
@@ -192,7 +192,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     _sub = null;
     _sock?.destroy();
     _sock = null;
-    _failPending(const SocketException('Proxy closed'));
+    _failPending(const SocketException('EchoLink 代理连接已关闭'));
     if (!_audioIn.isClosed) await _audioIn.close();
     if (!_controlIn.isClosed) await _controlIn.close();
   }
@@ -292,7 +292,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     if (!ok) {
       if (!op.completer.isCompleted) {
         op.completer.completeError(
-          StateError('Proxy could not reach the directory server'),
+        StateError('EchoLink 代理无法连接目录服务器'),
         );
       }
       return;
