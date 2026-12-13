@@ -60,6 +60,7 @@ void main() {
   final requests = <Uri>[];
   var status = 200;
   var stallResponses = false;
+  var oversizedResponse = false;
   late Uint8List red;
   late Uint8List blue;
 
@@ -85,7 +86,13 @@ void main() {
       if (stallResponses) return;
       request.response.statusCode = status;
       request.response.headers.contentType = ContentType('image', 'png');
-      request.response.add(request.uri.path.startsWith('/second') ? blue : red);
+      if (oversizedResponse) {
+        request.response.add(Uint8List(kMaxMapTileResponseBytes + 1));
+      } else {
+        request.response.add(
+          request.uri.path.startsWith('/second') ? blue : red,
+        );
+      }
       await request.response.close();
     });
     first = MapTileSource.custom(
@@ -108,6 +115,7 @@ void main() {
   setUp(() {
     status = 200;
     stallResponses = false;
+    oversizedResponse = false;
     requests.clear();
     DataBroker.reset();
   });
@@ -211,6 +219,31 @@ void main() {
       expect(log, isNot(contains('key=test')));
     },
   );
+
+  test('rejects oversized native map tile responses', () async {
+    oversizedResponse = true;
+    final provider = CachedMapTileProvider(offline: false, source: first);
+    final broker = DataBrokerClient();
+    final errors = <String>[];
+    broker.subscribe(
+      deviceId: 1,
+      name: 'LogError',
+      callback: (_, _, data) => errors.add(data! as String),
+    );
+
+    try {
+      final bytes = await provider.fetchTile(
+        first.tileUrl(0, 0, 0),
+        const {'User-Agent': kOsmTileUserAgent},
+      );
+      expect(bytes, isNull);
+      expect(errors, hasLength(1));
+      expect(errors.single, contains('超过 4 MiB 大小限制'));
+    } finally {
+      provider.dispose();
+      broker.dispose();
+    }
+  });
 
   test('a stalled tile server is cancelled at the request timeout', () async {
     final logs = <String>[];

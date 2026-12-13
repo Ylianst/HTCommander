@@ -6,6 +6,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -44,6 +45,13 @@ TileProvider createMapTileProvider({
 /// default (e.g. "flutter_map (...)") is explicitly not permitted.
 const String kOsmTileUserAgent =
     'HTCommander/1.0 (+https://github.com/Ylianst/HTCommander)';
+
+/// Maximum response body accepted for one map tile download.
+const int kMaxMapTileResponseBytes = 4 * 1024 * 1024;
+
+class _TileResponseTooLargeException implements Exception {
+  const _TileResponseTooLargeException();
+}
 
 /// See [createMapTileProvider].
 class CachedMapTileProvider extends TileProvider {
@@ -144,6 +152,9 @@ class CachedMapTileProvider extends TileProvider {
     } on TimeoutException {
       _logger.onNetworkError('瓦片请求超时（${requestTimeout.inSeconds} 秒）');
       return null;
+    } on _TileResponseTooLargeException {
+      _logger.onNetworkError('地图瓦片响应超过 4 MiB 大小限制');
+      return null;
     } on HandshakeException catch (e) {
       return _fetchViaFallback(url, headers, e);
     } catch (e) {
@@ -185,6 +196,9 @@ class CachedMapTileProvider extends TileProvider {
     } on TimeoutException {
       _logger.onNetworkError('瓦片请求超时（${requestTimeout.inSeconds} 秒）');
       return null;
+    } on _TileResponseTooLargeException {
+      _logger.onNetworkError('地图瓦片响应超过 4 MiB 大小限制');
+      return null;
     } catch (e) {
       _logger.onTlsFailure(_safeError(e), bundledRootsAvailable: true);
       return null;
@@ -217,17 +231,32 @@ class CachedMapTileProvider extends TileProvider {
       if (response.statusCode != 200) {
         throw _TileHttpException(response.statusCode);
       }
+      if (response.contentLength != null &&
+          response.contentLength! > kMaxMapTileResponseBytes) {
+        throw const _TileResponseTooLargeException();
+      }
       final remaining = timeout - stopwatch.elapsed;
       if (remaining <= Duration.zero) {
         throw TimeoutException('Map tile request timed out', timeout);
       }
-      return await response.stream.toBytes().timeout(
-        remaining,
-        onTimeout: () {
-          if (!abort.isCompleted) abort.complete();
-          throw TimeoutException('Map tile request timed out', timeout);
-        },
-      );
+      final builder = BytesBuilder(copy: false);
+      var received = 0;
+      await response.stream
+          .forEach((chunk) {
+            received += chunk.length;
+            if (received > kMaxMapTileResponseBytes) {
+              throw const _TileResponseTooLargeException();
+            }
+            builder.add(chunk);
+          })
+          .timeout(
+            remaining,
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              throw TimeoutException('Map tile request timed out', timeout);
+            },
+          );
+      return builder.takeBytes();
     } catch (_) {
       if (!abort.isCompleted) abort.complete();
       rethrow;
