@@ -61,7 +61,7 @@ class MeshCoreSerialTransport implements MeshCoreTransport {
 
   static Future<MeshCoreSerialTransport> open(String portName) async {
     if (!meshCoreSerialSupported) {
-      throw const MeshCoreException('USB serial is not supported here.');
+      throw const MeshCoreException('当前平台不支持 MeshCore USB 串口连接。');
     }
     final port = SerialPort(portName);
     if (!port.openReadWrite()) {

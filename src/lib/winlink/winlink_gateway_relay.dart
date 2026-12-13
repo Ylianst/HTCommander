@@ -105,7 +105,7 @@ class WinlinkGatewayRelay {
             onError: (Object _, StackTrace __) {},
           ),
         );
-        throw TimeoutException('Winlink TCP/TLS connection setup timed out');
+        throw TimeoutException('Winlink TCP/TLS 连接初始化超时');
       }
       _connectionTask = task;
       if (_disposed) task.cancel();
