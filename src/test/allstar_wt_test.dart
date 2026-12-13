@@ -83,22 +83,26 @@ void main() {
     test('returns the token on a successful auth response', () async {
       final MockClient client = MockClient((http.Request req) async {
         expect(req.method, 'POST');
-        final Map<String, dynamic> body = jsonDecode(req.body) as Map<String, dynamic>;
+        final Map<String, dynamic> body =
+            jsonDecode(req.body) as Map<String, dynamic>;
         expect(body['username'], 'W1AW');
         expect(body['password'], 'pw');
         return http.Response(
-            jsonEncode(<String, Object?>{
-              'status': 'OK',
-              'auth': 1,
-              'token': 'abc123',
-              'msg': '',
-            }),
-            200,
-            headers: <String, String>{'content-type': 'application/json'});
+          jsonEncode(<String, Object?>{
+            'status': 'OK',
+            'auth': 1,
+            'token': 'abc123',
+            'msg': '',
+          }),
+          200,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
       });
       final AllStarPortalService service = AllStarPortalService(client: client);
-      final AllStarWtAuthResult r =
-          await service.fetchToken(username: 'W1AW', password: 'pw');
+      final AllStarWtAuthResult r = await service.fetchToken(
+        username: 'W1AW',
+        password: 'pw',
+      );
       expect(r.success, isTrue);
       expect(r.token, 'abc123');
     });
@@ -106,21 +110,38 @@ void main() {
     test('reports failure on a login-failed response', () async {
       final MockClient client = MockClient((http.Request req) async {
         return http.Response(
-            jsonEncode(<String, Object?>{
-              'status': 'ERR',
-              'auth': 0,
-              'token': '',
-              'msg': 'login failed',
-            }),
-            401,
-            headers: <String, String>{'content-type': 'application/json'});
+          jsonEncode(<String, Object?>{
+            'status': 'ERR',
+            'auth': 0,
+            'token': '',
+            'msg': 'login failed',
+          }),
+          401,
+          headers: <String, String>{'content-type': 'application/json'},
+        );
       });
       final AllStarPortalService service = AllStarPortalService(client: client);
-      final AllStarWtAuthResult r =
-          await service.fetchToken(username: 'W1AW', password: 'bad');
+      final AllStarWtAuthResult r = await service.fetchToken(
+        username: 'W1AW',
+        password: 'bad',
+      );
       expect(r.success, isFalse);
       expect(r.token, isEmpty);
       expect(r.message, 'login failed');
+    });
+
+    test('rejects an oversized portal response', () async {
+      final MockClient client = MockClient(
+        (http.Request req) async => http.Response('x' * (64 * 1024 + 1), 200),
+      );
+      final AllStarPortalService service = AllStarPortalService(client: client);
+      final AllStarWtAuthResult r = await service.fetchToken(
+        username: 'W1AW',
+        password: 'pw',
+      );
+      expect(r.success, isFalse);
+      expect(r.token, isEmpty);
+      expect(r.message, contains('网络请求失败'));
     });
   });
 
@@ -140,9 +161,11 @@ void main() {
         onStateChanged: (_) {},
       );
       call.connect(srcCallNumber: 1);
-      final Iax2FullFrame newFrame = sent.lastWhere((Iax2FullFrame f) =>
-          f.frameType == Iax2FrameType.iax &&
-          f.subclass == Iax2Subclass.newCall);
+      final Iax2FullFrame newFrame = sent.lastWhere(
+        (Iax2FullFrame f) =>
+            f.frameType == Iax2FrameType.iax &&
+            f.subclass == Iax2Subclass.newCall,
+      );
       final Iax2IeSet ies = newFrame.parseIes();
       expect(ies.getString(Iax2Ie.username), 'allstar-public');
       expect(ies.getString(Iax2Ie.callingNumber), '50000');
