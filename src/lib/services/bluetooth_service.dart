@@ -1688,6 +1688,10 @@ class BleRadioTransport implements RadioTransport {
 
   @override
   Future<bool> send(Uint8List data) async {
+    if (_state != TransportState.connected || _txCharacteristic == null) {
+      _logError('蓝牙未连接，已拒绝发送新帧。');
+      return false;
+    }
     final frame = Uint8List.fromList(data);
     try {
       return await _txWriteQueue.enqueue(
