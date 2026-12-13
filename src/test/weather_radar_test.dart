@@ -134,6 +134,50 @@ void main() {
     },
   );
 
+  test('metadata request parses a successful streamed response', () async {
+    final now = DateTime.now().toUtc();
+    final client = MockClient((_) async => http.Response(_metadata(now), 200));
+    addTearDown(client.close);
+    final frame = await fetchWeatherRadarFrame(client, now: now);
+    expect(frame.layerName, contains('ridge::USCOMP-N0Q-'));
+  });
+
+  test(
+    'metadata download aborts a stalled body and rejects oversized data',
+    () async {
+      final stalledBody = StreamController<List<int>>();
+      final stalledClient = MockClient.streaming((_, _) async {
+        return http.StreamedResponse(stalledBody.stream, 200);
+      });
+      addTearDown(() async {
+        await stalledBody.close();
+        stalledClient.close();
+      });
+
+      await expectLater(
+        fetchWeatherRadarFrame(
+          stalledClient,
+          now: DateTime.now(),
+          requestTimeout: const Duration(milliseconds: 30),
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
+
+      final oversizedClient = MockClient(
+        (_) async => http.Response('x' * 65, 200),
+      );
+      addTearDown(oversizedClient.close);
+      await expectLater(
+        fetchWeatherRadarFrame(
+          oversizedClient,
+          now: DateTime.now(),
+          maxResponseBytes: 64,
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
   test('radar preferences stay local to the host or browser', () {
     for (final key in [weatherRadarEnabledKey, weatherRadarOpacityKey]) {
       expect(HostBridge.isLocalOnlySetting(key), isTrue);

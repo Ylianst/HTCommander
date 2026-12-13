@@ -4,6 +4,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -66,12 +67,17 @@ class WeatherRadarHttpException implements Exception {
 Future<WeatherRadarFrame> fetchWeatherRadarFrame(
   http.Client client, {
   required DateTime now,
+  Duration requestTimeout = const Duration(seconds: 20),
+  int maxResponseBytes = 1024 * 1024,
 }) async {
   final response = await client
       .get(Uri.parse('https://mesonet.agron.iastate.edu/json/tms.json'))
-      .timeout(const Duration(seconds: 20));
+      .timeout(requestTimeout);
   if (response.statusCode != 200) {
     throw WeatherRadarHttpException(response.statusCode);
   }
-  return WeatherRadarFrame.parse(response.body, now: now);
+  if (response.bodyBytes.length > maxResponseBytes) {
+    throw const FormatException('Radar metadata response is too large.');
+  }
+  return WeatherRadarFrame.parse(utf8.decode(response.bodyBytes), now: now);
 }

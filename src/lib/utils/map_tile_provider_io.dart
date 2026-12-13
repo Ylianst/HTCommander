@@ -30,7 +30,12 @@ import 'map_tile_source.dart';
 TileProvider createMapTileProvider({
   required bool offline,
   MapTileSource source = const MapTileSource.openStreetMap(),
-}) => CachedMapTileProvider(offline: offline, source: source);
+  Duration requestTimeout = const Duration(seconds: 12),
+}) => CachedMapTileProvider(
+  offline: offline,
+  source: source,
+  requestTimeout: requestTimeout,
+);
 
 /// User-Agent sent on every OpenStreetMap tile request.
 ///

@@ -25,4 +25,9 @@ import 'map_tile_provider_stub.dart'
 TileProvider mapTileProvider({
   required bool offline,
   MapTileSource source = const MapTileSource.openStreetMap(),
-}) => createMapTileProvider(offline: offline, source: source);
+  Duration requestTimeout = const Duration(seconds: 12),
+}) => createMapTileProvider(
+  offline: offline,
+  source: source,
+  requestTimeout: requestTimeout,
+);
