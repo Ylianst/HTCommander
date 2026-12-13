@@ -1308,7 +1308,6 @@ void BluetoothClassicPlugin::Impl::DoSend(
                      L"RFCOMM control write timed out");
       res->Success(flutter::EncodableValue(true));
     } catch (...) {
-      conn->running.store(false);
       try { conn->socket.Close(); } catch (...) {}
       res->Success(flutter::EncodableValue(false));
     }
@@ -1471,7 +1470,6 @@ void BluetoothClassicPlugin::Impl::DoSendAudio(
       res->Success(flutter::EncodableValue(true));
     } catch (...) {
       if (conn->playback) conn->playback->SetTransmitting(false);
-      conn->running.store(false);
       try { conn->socket.Close(); } catch (...) {}
       res->Success(flutter::EncodableValue(false));
     }

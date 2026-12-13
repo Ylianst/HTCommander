@@ -119,6 +119,13 @@ class BluetoothClassicTransport implements RadioTransport {
       final success = await BluetoothClassicMacOS.instance
           .connect(device.id)
           .timeout(_connectTimeout);
+      if (_connectingAddress != device.id ||
+          _state != TransportState.connecting) {
+        if (success) {
+          unawaited(BluetoothClassicMacOS.instance.disconnect(device.id));
+        }
+        return false;
+      }
 
       if (success) {
         _connectedDevice = device;

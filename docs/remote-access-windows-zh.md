@@ -1,6 +1,6 @@
 # Windows 手机远程访问配置
 
-本文按干净上游版本重新整理。HTCommander 在电脑上连接电台并运行网页服务，手机通过浏览器访问电脑上的 HTTPS 入口。适用于有公网 IPv4 或 IPv6 地址的自建网络；本指南以 IPv6 和 Caddy 为例。
+本文按干净上游版本重新整理。HTCommander 在电脑上连接电台并运行网页服务，手机通过浏览器访问电脑上的 HTTPS 入口。当前 HTCommander 网页服务监听 IPv4 网卡，手机可在局域网直连；外网 IPv6 访问通过 Caddy HTTPS 反向代理转到本机网页服务。本指南以 IPv6 和 Caddy 为例。
 
 ## 连接结构
 
@@ -8,7 +8,7 @@
 手机浏览器 -- HTTPS/WSS :443 --> Caddy -- HTTP/WebSocket --> 127.0.0.1:18080 --> HTCommander --> 电台
 ```
 
-公网只需要到达 Caddy 的 HTTPS 端口。不要把 HTCommander 的 18080 端口直接映射到公网，也不要在路由器、防火墙中开放该端口。
+公网只需要到达 Caddy 的 HTTPS 端口。当前 HTCommander 服务绑定 `0.0.0.0:18080`，因此也会接受本机 IPv4 网卡上的连接；Caddy 使用回环地址访问它。不要把 18080 映射到公网，并确认 Windows 防火墙未对公网配置放行 18080。
 
 ## 1. 配置 HTCommander
 
@@ -34,7 +34,7 @@ Resolve-DnsName bi4apf.asia -Type AAAA
 ipconfig
 ```
 
-DNS 记录能解析只说明名称有地址，不代表路由器、防火墙和 ISP 已允许外部连接。
+DNS 记录能解析只说明名称有地址，不代表路由器、防火墙和 ISP 已允许外部连接。网页服务当前只监听 IPv4，不会直接接收外网 IPv6；IPv6 请求应由 Caddy 的 443 端口转发到 `127.0.0.1:18080`。
 
 若电脑启用了 VPN 虚拟网卡，可用以下命令查看 IPv6 默认路由和网卡优先级：
 
@@ -97,6 +97,6 @@ https://bi4apf.asia/
 
 - 使用 HTTPS 访问；不要通过公网 HTTP 发送密码。
 - 使用独立且足够长的网页访问密码，不要复用 APRS-IS、Winlink 或 Windows 密码。
-- 只允许外部访问 TCP 443；HTCommander 的 18080 仅绑定为本机反代上游使用。
+- 外网只放行 Caddy 的 TCP 443；不要放行/映射 18080。HTCommander 当前在 IPv4 全部网卡监听 `0.0.0.0:18080`，因此可供局域网直连；若无需局域网直连，可在 Windows 防火墙中限制 18080 入站，仅允许本机或可信局域网。
 - VPN 虚拟网卡可能改变 DNS 或出站路由，但单凭“启用了 VPN”无法断定它就是故障原因；应结合路由表、DNS 和实际 Caddy 日志判断。
 - 本文与本机代理配置需要在目标 Windows 网络上验证；仓库测试无法证明 ISP、家用路由器或公网 IPv6 的可达性。

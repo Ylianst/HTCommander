@@ -27,16 +27,16 @@ class BleWriteQueue {
   /// An in-flight platform write cannot be cancelled here.
   void cancelPending() => _generation++;
 
-  /// Returns `null` when the queued operation was invalidated by
-  /// [cancelPending]. A null result is a normal cancellation, not an error.
-  Future<T?> enqueue<T>(
-    Future<T> Function() operation, {
+  /// Returns `false` when the queued operation was invalidated by
+  /// [cancelPending]. Cancellation is a normal unsuccessful send, not an error.
+  Future<bool> enqueue(
+    Future<bool> Function() operation, {
     int weight = 0,
   }) {
     if (weight < 0) throw ArgumentError.value(weight, 'weight');
     if (_pendingOperations >= maxPendingOperations ||
         weight > maxPendingBytes - _pendingBytes) {
-      return Future<T?>.error(
+      return Future<bool>.error(
         BleWriteQueueFullException(
           pendingOperations: _pendingOperations,
           pendingBytes: _pendingBytes,
@@ -49,9 +49,9 @@ class BleWriteQueue {
     _pendingOperations++;
     _pendingBytes += weight;
     final generation = _generation;
-    final result = _tail.then<T?>((_) async {
+    final result = _tail.then<bool>((_) async {
       if (generation != _generation) {
-        return null;
+        return false;
       }
       return operation();
     });
