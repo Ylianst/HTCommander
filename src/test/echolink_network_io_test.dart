@@ -6,6 +6,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/echolink/echolink_network_io.dart';
 
 void main() {
+  test('releases the audio socket when control socket binding fails', () async {
+    RawDatagramSocket? firstSocket;
+    var bindCount = 0;
+    final network = DartIoEchoLinkNetwork(
+      bindDatagram: (address, port) async {
+        bindCount++;
+        if (bindCount == 1) {
+          firstSocket = await RawDatagramSocket.bind(
+            InternetAddress.loopbackIPv4,
+            0,
+          );
+          return firstSocket!;
+        }
+        throw const SocketException('simulated control port conflict');
+      },
+    );
+
+    await expectLater(network.open(), throwsA(isA<SocketException>()));
+    final releasedPort = firstSocket!.port;
+    firstSocket = null;
+
+    final replacement = await RawDatagramSocket.bind(
+      InternetAddress.loopbackIPv4,
+      releasedPort,
+    );
+    replacement.close();
+  });
+
   test(
     'directory TCP response never exceeds the requested byte limit',
     () async {

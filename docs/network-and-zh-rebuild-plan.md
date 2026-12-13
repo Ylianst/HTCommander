@@ -14,6 +14,12 @@ This plan is based on a fresh checkout of the upstream tree. It covers network p
 
 ## Work checklist
 
+### Latest continuation (2026-12-13)
+
+- EchoLink UDP startup previously bound the audio socket before binding the control socket, but retained no reference or cleanup path if the second bind failed. Added transactional cleanup and a regression test that simulates a control-port conflict and verifies the audio port can immediately be rebound. The test is pending the repository's Flutter 3.47.9 CI; the only locally found Flutter SDK is 3.35.6/Dart 3.9.2, below this checkout's Dart 3.12.2 requirement.
+- Revalidated that upstream `main` still points to `7a3863bfc453985a4e8eccf36d3451444de6241f`; no newer upstream commit needs to be incorporated at this checkpoint.
+- Windows test-release workflow run `49125785860` on `bf5fd991` was still running its test and analysis step when checked. This run predates the EchoLink socket cleanup and cannot validate it.
+
 - [x] Add authenticated hosted-web sessions before serving application data or accepting WebSocket control traffic; do not transmit the password over an unencrypted remote connection.
 - [x] Bound WebSocket handshake time and use capped exponential reconnect backoff with stale-socket isolation.
 - [x] Serialize BLE GATT writes, prefer acknowledged writes when supported, and bound each characteristic write to 15 seconds; two queue tests cover FIFO ordering, no overlap, and recovery after a failed write. Real Windows adapter/radio behavior remains subject to hardware acceptance.

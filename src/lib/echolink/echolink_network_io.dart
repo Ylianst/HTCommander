@@ -30,6 +30,9 @@ import 'echolink_directory.dart';
 import 'echolink_qso.dart';
 import 'echolink_network.dart';
 
+typedef EchoLinkDatagramBinder =
+    Future<RawDatagramSocket> Function(InternetAddress address, int port);
+
 class DartIoEchoLinkNetwork implements EchoLinkNetwork {
   RawDatagramSocket? _audioSock;
   RawDatagramSocket? _controlSock;
@@ -44,11 +47,13 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
   /// Timeout for the directory TCP exchange.
   final Duration directoryTimeout;
   final int directoryPort;
+  final EchoLinkDatagramBinder _bindDatagram;
 
   DartIoEchoLinkNetwork({
     this.directoryTimeout = const Duration(seconds: 15),
     this.directoryPort = directoryServerPort,
-  });
+    EchoLinkDatagramBinder? bindDatagram,
+  }) : _bindDatagram = bindDatagram ?? RawDatagramSocket.bind;
 
   @override
   Stream<EchoLinkDatagram> get audioIn => _audioIn.stream;
@@ -58,14 +63,24 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
 
   @override
   Future<void> open() async {
-    final RawDatagramSocket audioSock = await RawDatagramSocket.bind(
-      InternetAddress.anyIPv4,
-      echoLinkAudioPort,
-    );
-    final RawDatagramSocket controlSock = await RawDatagramSocket.bind(
-      InternetAddress.anyIPv4,
-      echoLinkControlPort,
-    );
+    RawDatagramSocket? audioSock;
+    RawDatagramSocket? controlSock;
+    try {
+      audioSock = await _bindDatagram(
+        InternetAddress.anyIPv4,
+        echoLinkAudioPort,
+      );
+      controlSock = await _bindDatagram(
+        InternetAddress.anyIPv4,
+        echoLinkControlPort,
+      );
+    } catch (_) {
+      // Treat the two UDP listeners as one resource: if the second bind fails,
+      // release the first immediately so a retry can recover without restart.
+      audioSock?.close();
+      controlSock?.close();
+      rethrow;
+    }
     _audioSock = audioSock;
     _controlSock = controlSock;
 
