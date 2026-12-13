@@ -131,8 +131,8 @@ class EchoLinkClient {
     List<String>? directoryServers,
     required this.network,
     Scheduler? scheduler,
-  })  : directoryServers = directoryServers ?? defaultDirectoryServers,
-        scheduler = scheduler ?? RealScheduler();
+  }) : directoryServers = directoryServers ?? defaultDirectoryServers,
+       scheduler = scheduler ?? RealScheduler();
 
   EchoLinkClientState get state => _state;
   StationData? get connectedStation => _remoteStation;
@@ -141,9 +141,15 @@ class EchoLinkClient {
     final bool changed = _state != s;
     _state = s;
     DataBroker.dispatch(
-        deviceId: echoLinkDeviceId, name: 'State', data: _stateLabel(s));
+      deviceId: echoLinkDeviceId,
+      name: 'State',
+      data: _stateLabel(s),
+    );
     DataBroker.dispatch(
-        deviceId: echoLinkDeviceId, name: 'ClientState', data: s.name);
+      deviceId: echoLinkDeviceId,
+      name: 'ClientState',
+      data: s.name,
+    );
     if (changed) onStateChanged?.call(s);
   }
 
@@ -169,12 +175,17 @@ class EchoLinkClient {
     _opened = true;
 
     DataBroker.dispatch(
-        deviceId: echoLinkDeviceId, name: 'FriendlyName', data: 'EchoLink');
+      deviceId: echoLinkDeviceId,
+      name: 'FriendlyName',
+      data: 'EchoLink',
+    );
     _setState(EchoLinkClientState.offline);
   }
 
   /// Registers presence with the directory server (status ONLINE).
-  Future<void> goOnline({DirectoryStatus status = DirectoryStatus.online}) async {
+  Future<void> goOnline({
+    DirectoryStatus status = DirectoryStatus.online,
+  }) async {
     final Uint8List cmd = buildLoginCommand(
       callsign: localCallsign,
       password: localPassword,
@@ -196,8 +207,10 @@ class EchoLinkClient {
 
   /// Fetches and publishes the current station list.
   Future<DirectoryListing> refreshStations() async {
-    final Uint8List resp =
-        await network.directoryExchange(directoryServers, buildListRequest());
+    final Uint8List resp = await network.directoryExchange(
+      directoryServers,
+      buildListRequest(),
+    );
     final DirectoryListing listing = parseStationList(resp);
     DataBroker.dispatch(
       deviceId: echoLinkDeviceId,
@@ -214,25 +227,26 @@ class EchoLinkClient {
     _remoteStation = station;
     _remoteHost = station.ip;
 
-    final EchoLinkQso qso = EchoLinkQso(
-      localCallsign: localCallsign,
-      localName: localName,
-      localInfo: localInfo,
-      sendControl: (Uint8List p) => network.sendControl(_remoteHost!, p),
-      sendAudio: (Uint8List p) => network.sendAudio(_remoteHost!, p),
-    )
-      ..onStateChanged = _onQsoState
-      ..onKeepAlive = _resetTimeout
-      ..onAudio = (Int16List pcm) {
-        onAudio?.call(pcm);
-      }
-      ..onChat = (EchoLinkChat c) {
-        onChat?.call(c);
-      }
-      ..onInfo = (String s) {
-        onInfo?.call(s);
-      }
-      ..onRemoteStation = _onRemoteStation;
+    final EchoLinkQso qso =
+        EchoLinkQso(
+            localCallsign: localCallsign,
+            localName: localName,
+            localInfo: localInfo,
+            sendControl: (Uint8List p) => network.sendControl(_remoteHost!, p),
+            sendAudio: (Uint8List p) => network.sendAudio(_remoteHost!, p),
+          )
+          ..onStateChanged = _onQsoState
+          ..onKeepAlive = _resetTimeout
+          ..onAudio = (Int16List pcm) {
+            onAudio?.call(pcm);
+          }
+          ..onChat = (EchoLinkChat c) {
+            onChat?.call(c);
+          }
+          ..onInfo = (String s) {
+            onInfo?.call(s);
+          }
+          ..onRemoteStation = _onRemoteStation;
     _qso = qso;
 
     _txBuffer.clear();
@@ -244,8 +258,9 @@ class EchoLinkClient {
     qso.connect();
 
     _keepAlive = scheduler.periodic(
-        const Duration(milliseconds: EchoLinkQso.keepAliveMs),
-        () => _qso?.onKeepAliveTick());
+      const Duration(milliseconds: EchoLinkQso.keepAliveMs),
+      () => _qso?.onKeepAliveTick(),
+    );
     // Rapidly re-announce our audio endpoint for the first several seconds so
     // the far-end audio path (and any inbound NAT pinhole) is reachable well
     // before the user transmits, instead of only once per 10 s keep-alive.
@@ -287,8 +302,9 @@ class EchoLinkClient {
     int off = 0;
     int bytesSent = 0;
     while (_txBuffer.length - off >= block) {
-      bytesSent +=
-          qso.sendAudioFrame(Int16List.fromList(_txBuffer.sublist(off, off + block)));
+      bytesSent += qso.sendAudioFrame(
+        Int16List.fromList(_txBuffer.sublist(off, off + block)),
+      );
       off += block;
     }
     if (off > 0) _txBuffer.removeRange(0, off);
@@ -341,8 +357,7 @@ class EchoLinkClient {
     if (classifyAudioPortPacket(dg.data) == EchoLinkAudioPortPacket.audio) {
       _rxVoicePackets++;
       if (_rxVoicePackets == 1) {
-        onDiagnostic?.call(
-            'Receiving voice packets from $_remoteHost (UDP audio port OK)');
+        onDiagnostic?.call('正在从 $_remoteHost 接收语音数据包（UDP 音频端口正常）');
       }
     }
     _qso!.handleAudioPacket(dg.data);
@@ -356,8 +371,7 @@ class EchoLinkClient {
     }
     _rxControlPackets++;
     if (_rxControlPackets == 1) {
-      onDiagnostic?.call(
-          'Receiving control packets from $_remoteHost (UDP control port OK)');
+      onDiagnostic?.call('正在从 $_remoteHost 接收控制数据包（UDP 控制端口正常）');
     }
     _qso!.handleControlPacket(dg.data);
   }
@@ -368,8 +382,9 @@ class EchoLinkClient {
   void _warnStrangerHost(String host, String port) {
     if (_loggedStrangerHosts.add('$host/$port')) {
       onDiagnostic?.call(
-          'Ignoring UDP $port packets from $host (expected $_remoteHost) — '
-          'possible NAT/router mismatch');
+        '忽略来自 $host 的 UDP $port 数据包（预期来源 $_remoteHost）；'
+        '可能是 NAT 或路由器地址不匹配。',
+      );
     }
   }
 
@@ -429,8 +444,13 @@ class EchoLinkClient {
     _remoteStation = null;
     _txBuffer.clear();
     DataBroker.dispatch(
-        deviceId: echoLinkDeviceId, name: 'ConnectedStation', data: null);
-    _setState(_online ? EchoLinkClientState.online : EchoLinkClientState.offline);
+      deviceId: echoLinkDeviceId,
+      name: 'ConnectedStation',
+      data: null,
+    );
+    _setState(
+      _online ? EchoLinkClientState.online : EchoLinkClientState.offline,
+    );
   }
 
   void _resetTimeout() {
@@ -445,13 +465,13 @@ class EchoLinkClient {
   }
 
   Map<String, Object?> _stationMap(StationData s) => <String, Object?>{
-        'Callsign': s.callsign,
-        'Description': s.description,
-        'Status': s.status.name,
-        'Time': s.time,
-        'Id': s.id,
-        'Ip': s.ip,
-      };
+    'Callsign': s.callsign,
+    'Description': s.description,
+    'Status': s.status.name,
+    'Time': s.time,
+    'Id': s.id,
+    'Ip': s.ip,
+  };
 
   String _localHHmm() {
     final DateTime now = DateTime.now();
