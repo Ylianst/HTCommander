@@ -15,14 +15,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Add Git archive utilities to PATH
+      - name: Install unzip for Flutter setup
         shell: pwsh
         run: |
-          $gitUsrBin = Join-Path $env:ProgramFiles 'Git/usr/bin'
-          if (-not (Test-Path (Join-Path $gitUsrBin 'unzip.exe'))) {
-            throw "Flutter setup requires unzip.exe; not found in $gitUsrBin"
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
           }
-          Add-Content -Path $env:GITHUB_PATH -Value $gitUsrBin
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw 'Could not install the unzip utility required by Flutter setup'
+          }
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
