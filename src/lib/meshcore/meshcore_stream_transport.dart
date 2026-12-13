@@ -148,6 +148,8 @@ class MeshCoreSerialTransport implements MeshCoreTransport {
 class MeshCoreTcpTransport implements MeshCoreTransport {
   MeshCoreTcpTransport._(this._socket);
 
+  static const Duration _writeTimeout = Duration(seconds: 10);
+
   final Socket _socket;
   final _decoder = MeshCoreStreamDecoder();
   final _frames = StreamController<Uint8List>.broadcast();
@@ -203,8 +205,22 @@ class MeshCoreTcpTransport implements MeshCoreTransport {
   @override
   Future<void> sendFrame(Uint8List frame) async {
     if (_closed) throw const MeshCoreException('MeshCore 设备尚未连接。');
-    _socket.add(encodeStreamFrame(frame));
-    await _socket.flush();
+    final encoded = encodeStreamFrame(frame);
+    try {
+      _socket.add(encoded);
+      await _socket.flush().timeout(
+        _writeTimeout,
+        onTimeout: () {
+          _lost();
+          _socket.destroy();
+          throw const MeshCoreException('MeshCore TCP 写入超时，连接已关闭。');
+        },
+      );
+    } catch (_) {
+      _lost();
+      _socket.destroy();
+      rethrow;
+    }
   }
 
   @override

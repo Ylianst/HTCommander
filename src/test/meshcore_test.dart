@@ -283,6 +283,14 @@ void main() {
       expect(big.sublist(0, 3), [0x3C, 300 & 0xFF, 1]);
     });
 
+    test('rejects empty and oversized stream frames', () {
+      expect(() => encodeStreamFrame(const []), throwsArgumentError);
+      expect(
+        () => encodeStreamFrame(List<int>.filled(513, 0)),
+        throwsArgumentError,
+      );
+    });
+
     test('reassembles frames split across chunks', () {
       final d = MeshCoreStreamDecoder();
       final bytes = [

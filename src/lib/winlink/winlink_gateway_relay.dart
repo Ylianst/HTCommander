@@ -213,7 +213,7 @@ class WinlinkGatewayRelay {
       // Capture [WL2K-...] banner
       if (trimmed.startsWith('[WL2K-') && trimmed.endsWith(r'$]')) {
         wl2kBanner = trimmed;
-        _broker.logInfo('[BBS/$_deviceId/Relay] Got WL2K banner: $wl2kBanner');
+        _broker.logInfo('[BBS/$_deviceId/Relay] 收到 WL2K 横幅：$wl2kBanner');
         continue;
       }
 

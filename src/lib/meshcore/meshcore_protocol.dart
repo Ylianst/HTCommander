@@ -1178,6 +1178,13 @@ const int _maxStreamFrame = 512;
 
 /// Wraps [payload] for sending to the radio over a serial or TCP stream.
 Uint8List encodeStreamFrame(List<int> payload) {
+  if (payload.isEmpty || payload.length > _maxStreamFrame) {
+    throw ArgumentError.value(
+      payload.length,
+      'payload.length',
+      'must be between 1 and $_maxStreamFrame bytes',
+    );
+  }
   final out = Uint8List(3 + payload.length);
   out[0] = _toRadio;
   out[1] = payload.length & 0xFF;
