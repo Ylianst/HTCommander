@@ -1033,7 +1033,7 @@ class DataBroker {
     _clientToHost!
         .invokeMethod('subscriptions', _subscriptionMessage())
         .catchError((Object e) {
-          debugPrint('DataBroker: failed to forward subscriptions to host: $e');
+          debugPrint('数据代理：向主窗口转发订阅失败：$e');
           return null;
         });
   }
@@ -1064,7 +1064,7 @@ class DataBroker {
       );
       await channel.setMethodCallHandler(broker._onHostCall);
     } catch (e) {
-      debugPrint('DataBroker: failed to start host channel: $e');
+      debugPrint('数据代理：启动主窗口通道失败：$e');
     }
   }
 
@@ -1089,7 +1089,7 @@ class DataBroker {
       await inChannel.setMethodCallHandler(broker._onClientCall);
       broker._sendSubscriptions();
     } catch (e) {
-      debugPrint('DataBroker: failed to start client channel: $e');
+      debugPrint('数据代理：启动子窗口通道失败：$e');
     }
   }
 
@@ -1270,7 +1270,7 @@ class DataBroker {
         };
       }
       channel.invokeMethod('onData', args).catchError((Object e) {
-        debugPrint('DataBroker: failed to forward data to $windowId: $e');
+        debugPrint('数据代理：向窗口 $windowId 转发数据失败：$e');
         return null;
       });
     });
@@ -1291,7 +1291,7 @@ class DataBroker {
           'from': _selfWindowId,
         })
         .catchError((Object e) {
-          debugPrint('DataBroker: failed to forward dispatch to host: $e');
+          debugPrint('数据代理：向主窗口转发事件失败：$e');
           return null;
         });
   }

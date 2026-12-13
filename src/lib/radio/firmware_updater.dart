@@ -19,13 +19,13 @@ class FirmwareUpdateException implements Exception {
   final String message;
   const FirmwareUpdateException(this.message);
   @override
-  String toString() => 'FirmwareUpdateException: $message';
+  String toString() => '固件更新异常：$message';
 }
 
 /// A pending image is preserved until the user explicitly authorises an abort.
 class FirmwarePendingUpdateException extends FirmwareUpdateException {
   const FirmwarePendingUpdateException()
-    : super('A different firmware image is pending on the radio.');
+    : super('电台中仍有另一固件映像等待处理。');
 }
 
 class _FirmwareRetryableException extends FirmwareUpdateException {
@@ -110,8 +110,7 @@ class FirmwareUpdater {
           syncCfm.syncUpdateState == _updateStateInProgress ||
           syncCfm.syncUpdateState == 5) {
         log(
-          'Matching image is already staged (state '
-          '${syncCfm.syncUpdateState}); continuing with confirmation.',
+          '匹配的固件映像已暂存（状态 ${syncCfm.syncUpdateState}），继续确认。',
         );
         return;
       }
@@ -119,14 +118,13 @@ class FirmwareUpdater {
       final cfmCode = await _start(inbox);
       if (cfmCode == UpdateStartCfmCode.gotoNextState) {
         throw const FirmwareUpdateException(
-          'UPDATE_START_CFM returned GOTO_NEXT_STATE before transfer. The radio '
-          'may already be partway through an update. Power-cycle the radio and '
-          'retry, or call confirm() if a previous transfer completed.',
+          '传输前 UPDATE_START_CFM 返回 GOTO_NEXT_STATE。电台可能已处于固件更新中间状态；'
+          '请重启电台后重试。如果上次传输已完成，请调用 confirm()。',
         );
       }
       if (cfmCode != UpdateStartCfmCode.ok) {
         throw FirmwareUpdateException(
-          'Unexpected UPDATE_START_CFM code: ${cfmCode.name}',
+          'UPDATE_START_CFM 返回了预期之外的状态：${cfmCode.name}',
         );
       }
 
@@ -150,8 +148,7 @@ class FirmwareUpdater {
         final end = (offset + n) > total ? total : (offset + n);
         if (offset >= total || end <= offset) {
           throw FirmwareUpdateException(
-            'Device requested $n bytes at offset $offset but firmware is only '
-            '$total bytes',
+            '电台请求从偏移 $offset 读取 $n 字节，但固件总大小只有 $total 字节。',
           );
         }
         final chunk = Uint8List.sublistView(fw, offset, end);
@@ -181,7 +178,7 @@ class FirmwareUpdater {
         try {
           await _abort(inbox);
         } catch (cleanupError) {
-          log('Could not abort failed transfer: $cleanupError');
+          log('中止失败的固件传输时出错：$cleanupError');
         }
       }
       rethrow;
@@ -214,7 +211,7 @@ class FirmwareUpdater {
       if (syncCfm.syncUpdateState == 5) return;
       if (syncCfm.syncUpdateState == 2) {
         throw const _FirmwareRetryableException(
-          'The radio is still applying the trial image (update_state 2).',
+          '电台仍在应用试运行固件映像（update_state 2）。',
         );
       }
       // On a unit that applied the Phase 1 trial, the post-reboot UPDATE_SYNC_CFM
@@ -222,10 +219,9 @@ class FirmwareUpdater {
       // appears once the Phase 1 commit byte (0x00) actually took effect.
       if (syncCfm.syncUpdateState != _updateStateInProgress) {
         throw FirmwareUpdateException(
-          'Post-reboot UPDATE_SYNC_CFM reported update_state '
-          '${syncCfm.syncUpdateState}, expected $_updateStateInProgress '
-          '(IN_PROGRESS). The radio may not have committed the trial image or '
-          'has not finished rebooting.',
+          '重启后的 UPDATE_SYNC_CFM 报告 update_state '
+          '${syncCfm.syncUpdateState}，预期为 $_updateStateInProgress (IN_PROGRESS)。'
+          '电台可能尚未提交试运行映像，或仍在重启。',
         );
       }
 
@@ -237,8 +233,8 @@ class FirmwareUpdater {
       if (cfmCode != UpdateStartCfmCode.ok &&
           cfmCode != UpdateStartCfmCode.gotoNextState) {
         throw FirmwareUpdateException(
-          'Post-reboot UPDATE_START_CFM returned ${cfmCode.name}; expected OK '
-          'or GOTO_NEXT_STATE. The radio may not have rebooted yet.',
+          '重启后的 UPDATE_START_CFM 返回 ${cfmCode.name}；预期为 OK 或 GOTO_NEXT_STATE。'
+          '电台可能尚未完成重启。',
         );
       }
 
@@ -284,7 +280,7 @@ class FirmwareUpdater {
 
     await disconnect();
     await pause(rebootDelay);
-    String lastError = 'Radio could not reconnect';
+    String lastError = '无法重新连接电台';
     while (remaining() > Duration.zero) {
       try {
         final radio = await reconnect(remaining());
@@ -292,7 +288,7 @@ class FirmwareUpdater {
           await confirm(radio, bundle, deadline: deadline, log: writeLog);
           return;
         }
-        lastError = 'Radio could not reconnect';
+        lastError = '无法重新连接电台';
       } on FirmwareUpdateException catch (error) {
         if (error is! _FirmwareRetryableException) {
           await disconnect();
@@ -300,14 +296,13 @@ class FirmwareUpdater {
         }
         lastError = error.message;
       }
-      writeLog('Firmware confirmation not ready; retrying: $lastError');
+      writeLog('固件确认尚未就绪，稍后重试：$lastError');
       await disconnect();
       await pause(retryDelay);
     }
     throw FirmwareUpdateException(
-      'Could not verify firmware confirmation within ${timeout.inSeconds}s. '
-      '$lastError. Keep the radio powered on, turn off phone Bluetooth, and '
-      'reconnect to recover the pending update.',
+      '在 ${timeout.inSeconds} 秒内无法确认固件更新结果。$lastError。'
+      '请保持电台开机，关闭手机蓝牙后重新连接，以恢复待处理的更新。',
     );
   }
 
@@ -341,11 +336,11 @@ class FirmwareUpdater {
     if (event.replyStatus != 0) {
       if (event.replyStatus == 6) {
         throw const _FirmwareRetryableException(
-          'VM_CONNECT rejected (status 6)',
+          'VM_CONNECT 被拒绝（状态 6）',
         );
       }
       throw FirmwareUpdateException(
-        'VM_CONNECT rejected (status ${event.replyStatus})',
+        'VM_CONNECT 被拒绝（状态 ${event.replyStatus}）',
       );
     }
     await _setVmuNotifications(inbox, enabled: true);
@@ -367,7 +362,7 @@ class FirmwareUpdater {
     final event = await future;
     if (event.replyStatus != 0) {
       throw FirmwareUpdateException(
-        '${cmd.name} rejected (status ${event.replyStatus})',
+        '${cmd.name} 被拒绝（状态 ${event.replyStatus}）',
       );
     }
     _notificationsRegistered = enabled;
@@ -380,7 +375,7 @@ class FirmwareUpdater {
         await _setVmuNotifications(inbox, enabled: false);
       }
     } catch (error) {
-      log('Could not cancel firmware notifications: $error');
+      log('取消固件通知失败：$error');
     }
     if (inbox.closed) return;
     try {
@@ -393,11 +388,11 @@ class FirmwareUpdater {
       final event = await reply;
       if (event.replyStatus != 0) {
         throw FirmwareUpdateException(
-          'VM_DISCONNECT rejected (${event.replyStatus})',
+          'VM_DISCONNECT 被拒绝（${event.replyStatus}）',
         );
       }
     } catch (error) {
-      log('Could not close firmware VM session: $error');
+      log('关闭固件 VM 会话失败：$error');
     }
   }
 
@@ -408,7 +403,7 @@ class FirmwareUpdater {
       final remaining = _validationTimeout - elapsed.elapsed;
       if (remaining <= Duration.zero) {
         throw const FirmwareUpdateException(
-          'Timed out (120s) waiting for $description',
+          '等待 $description 超时（120 秒）',
         );
       }
       final future = _waitVmuFuture(
@@ -426,7 +421,7 @@ class FirmwareUpdater {
 
       if (vmu.body.length == 1) {
         throw const FirmwareUpdateException(
-          'UPDATE_IS_VALIDATION_DONE_CFM has a truncated delay',
+          'UPDATE_IS_VALIDATION_DONE_CFM 的延迟字段不完整。',
         );
       }
       // Empty confirmations request an immediate retry; otherwise the delay
@@ -437,7 +432,7 @@ class FirmwareUpdater {
       final budget = _validationTimeout - elapsed.elapsed;
       if (budget <= Duration.zero) {
         throw const FirmwareUpdateException(
-          'Timed out (120s) waiting for $description',
+          '等待 $description 超时（120 秒）',
         );
       }
       await Future<void>.delayed(delay < budget ? delay : budget);
@@ -457,12 +452,12 @@ class FirmwareUpdater {
     final packet = await future;
     final tail = bundle.md5Tail;
     if (packet.body.length < 6) {
-      throw const FirmwareUpdateException('Truncated UPDATE_SYNC_CFM');
+      throw const FirmwareUpdateException('UPDATE_SYNC_CFM 数据不完整。');
     }
     for (var i = 0; i < tail.length; i++) {
       if (packet.body[i + 1] != tail[i]) {
         throw const FirmwareUpdateException(
-          'UPDATE_SYNC_CFM identifies a different firmware image.',
+          'UPDATE_SYNC_CFM 表示电台上的固件映像与当前文件不同。',
         );
       }
     }
@@ -518,7 +513,7 @@ class FirmwareUpdater {
         throw const FirmwarePendingUpdateException();
       }
       throw FirmwareUpdateException(
-        'Radio reported UPDATE_ERROR: ${vmu.error.name}',
+        '电台报告 UPDATE_ERROR：${vmu.error.name}',
       );
     }
     return vmu;
@@ -538,9 +533,9 @@ class _VmEventInbox {
     _sub = stream.listen(
       _onEvent,
       onDone: () =>
-          _fail(const _FirmwareRetryableException('Radio disconnected')),
+          _fail(const _FirmwareRetryableException('电台连接已断开')),
       onError: (Object error, StackTrace stack) =>
-          _fail(_FirmwareRetryableException('Radio connection failed: $error')),
+          _fail(_FirmwareRetryableException('电台连接出错：$error')),
     );
   }
 
@@ -573,7 +568,7 @@ class _VmEventInbox {
   ) {
     if (closed) {
       return Future.error(
-        const _FirmwareRetryableException('Radio disconnected'),
+        const _FirmwareRetryableException('电台连接已断开'),
       );
     }
     final budget = deadline?.difference(DateTime.now());
@@ -593,7 +588,7 @@ class _VmEventInbox {
       onTimeout: () {
         _waiters.remove(waiter);
         throw _FirmwareRetryableException(
-          'Timed out (${timeout.inSeconds}s) waiting for $description',
+          '等待 $description 超时（${timeout.inSeconds} 秒）',
         );
       },
     );
@@ -604,7 +599,7 @@ class _VmEventInbox {
     for (final waiter in _waiters) {
       if (!waiter.completer.isCompleted) {
         waiter.completer.completeError(
-          const FirmwareUpdateException('Update cancelled'),
+          const FirmwareUpdateException('固件更新已取消'),
         );
       }
     }

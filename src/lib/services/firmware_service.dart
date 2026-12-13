@@ -251,12 +251,14 @@ class FirmwareService {
     String stage,
     FirmwareProgress? progress,
   ) async {
+    final uri = _validatedArtifactUri(url);
+    final stageLabel = stage == 'patch' ? '补丁' : '基础固件';
     final client = http.Client();
     final abort = Completer<void>();
     try {
       final request = http.AbortableRequest(
         'GET',
-        Uri.parse(url),
+        uri,
         abortTrigger: abort.future,
       );
       final response = await sendBoundedRequest(
@@ -274,7 +276,7 @@ class FirmwareService {
       return response.bodyBytes;
     } on TimeoutException {
       if (!abort.isCompleted) abort.complete();
-      throw TimeoutException('固件文件下载超时：$stage');
+      throw TimeoutException('$stageLabel 下载超时');
     } on HttpResponseTooLargeException {
       if (!abort.isCompleted) abort.complete();
       rethrow;
@@ -284,16 +286,22 @@ class FirmwareService {
       // temporary credentials in its query string. Preserve the error class
       // for diagnostics without copying the URL into logs or UI.
       throw http.ClientException(
-        '固件文件下载失败（$stage，${error.runtimeType}）',
+        '$stageLabel 下载失败（${error.runtimeType}）',
       );
-    } catch (error) {
+    } catch (_) {
       if (!abort.isCompleted) abort.complete();
-      throw http.ClientException(
-        '固件文件下载失败（$stage）：${error.runtimeType}',
-      );
+      rethrow;
     } finally {
       client.close();
     }
+  }
+
+  static Uri _validatedArtifactUri(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const FormatException('固件下载地址无效或未使用 HTTPS');
+    }
+    return uri;
   }
 
   // ── Minimal proto3 wire-format encode / decode ────────────────────────────
@@ -489,6 +497,9 @@ class FirmwareService {
   @visibleForTesting
   static void debugVerifyMd5(Uint8List bytes, String expectedMd5) =>
       _verifyMd5(bytes, expectedMd5, 'test payload');
+
+  @visibleForTesting
+  static Uri debugValidateArtifactUri(String url) => _validatedArtifactUri(url);
 
   @visibleForTesting
   static int get debugMaxFirmwareArtifactBytes => _maxFirmwareArtifactBytes;

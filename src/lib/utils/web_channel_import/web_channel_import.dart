@@ -12,9 +12,12 @@ http://www.apache.org/licenses/LICENSE-2.0
 /// [WebChannelImportResult].
 library;
 
+import 'dart:async';
+
 import 'package:http/http.dart' as http;
 
 import '../../radio/radio_models.dart';
+import '../../services/bounded_http.dart';
 import 'web_channel_site_parser.dart';
 
 /// Why a web-channel import did not produce a channel (or that it succeeded).
@@ -54,6 +57,7 @@ class WebChannelImport {
       'Mozilla/5.0 (compatible; HTCommander/1.0; +https://github.com/)';
 
   static const Duration _timeout = Duration(seconds: 20);
+  static const int _maxPageBytes = 2 * 1024 * 1024;
 
   /// Returns true when [url] is a well-formed http(s) URL handled by one of the
   /// registered site parsers.
@@ -62,7 +66,10 @@ class WebChannelImport {
   /// Downloads [url] and parses it into a channel.
   ///
   /// Never throws; failures are reported through [WebChannelImportResult.status].
-  static Future<WebChannelImportResult> fetchFromUrl(String url) async {
+  static Future<WebChannelImportResult> fetchFromUrl(
+    String url, {
+    http.Client? client,
+  }) async {
     final parser = _parserFor(url);
     if (parser == null) {
       return const WebChannelImportResult(
@@ -72,10 +79,21 @@ class WebChannelImport {
 
     final uri = Uri.parse(url.trim());
     String body;
+    final httpClient = client ?? http.Client();
+    final abort = Completer<void>();
     try {
-      final response = await http
-          .get(uri, headers: const {'User-Agent': _userAgent})
-          .timeout(_timeout);
+      final request = http.AbortableRequest(
+        'GET',
+        uri,
+        abortTrigger: abort.future,
+      )..headers['User-Agent'] = _userAgent;
+      final response = await sendBoundedRequest(
+        client: httpClient,
+        request: request,
+        abort: abort,
+        timeout: _timeout,
+        maxResponseBytes: _maxPageBytes,
+      );
       if (response.statusCode != 200 || response.body.isEmpty) {
         return WebChannelImportResult(
           WebChannelImportStatus.fetchFailed,
@@ -88,6 +106,9 @@ class WebChannelImport {
         WebChannelImportStatus.fetchFailed,
         siteName: parser.siteName,
       );
+    } finally {
+      if (!abort.isCompleted) abort.complete();
+      if (client == null) httpClient.close();
     }
 
     RadioChannelInfo? channel;

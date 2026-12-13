@@ -1272,7 +1272,7 @@ class BleRadioTransport implements RadioTransport {
         }
       });
     } catch (e) {
-      debugPrint('BleRadioTransport: Error starting scan: $e');
+      debugPrint('BLE 电台传输：启动扫描失败：$e');
     }
   }
 
