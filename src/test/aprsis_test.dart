@@ -279,6 +279,37 @@ void main() {
       expect(lines, ['K7VZT>APRS:hello', 'N0CALL>APRS:hi']);
     });
 
+    test(
+      'discards oversized server lines and resumes at the next line',
+      () async {
+        final net = _FakeAprsIsNetwork();
+        final client = AprsIsClient(
+          callsign: 'K7VZT',
+          passcode: '-1',
+          softwareName: 'HTCommander',
+          softwareVersion: '1.0',
+          filter: '',
+          network: net,
+        );
+        final lines = <String>[];
+        final diagnostics = <String>[];
+        client.onPacketLine = lines.add;
+        client.onDiagnostic = diagnostics.add;
+
+        await client.open('example.com', 14580);
+        net.serverSend('X' * 9000);
+        net.serverSend('still oversized\r\nN0CALL>APRS:valid\r\n');
+        await Future<void>.delayed(Duration.zero);
+
+        expect(lines, ['N0CALL>APRS:valid']);
+        expect(
+          diagnostics.where((line) => line.contains('超过 8192 字符')),
+          hasLength(1),
+        );
+        await client.close();
+      },
+    );
+
     test('receive-only client never sends packets', () async {
       final net = _FakeAprsIsNetwork();
       final client = AprsIsClient(
@@ -293,6 +324,32 @@ void main() {
       net.sent.clear();
       client.sendPacketLine('K7VZT>APRS:test');
       expect(net.sent, isEmpty);
+    });
+
+    test('packet uploads wait until APRS-IS verifies the login', () async {
+      final net = _FakeAprsIsNetwork();
+      final client = AprsIsClient(
+        callsign: 'K7VZT-5',
+        passcode: '12345',
+        softwareName: 'HTCommander',
+        softwareVersion: '1.0',
+        filter: '',
+        network: net,
+      );
+      await client.open('example.com', 14580);
+      net.sent.clear();
+
+      client.sendPacketLine('K7VZT>APRS:before-login');
+      net.serverSend('# logresp K7VZT-5 unverified, server T2XYZ\r\n');
+      await Future<void>.delayed(Duration.zero);
+      client.sendPacketLine('K7VZT>APRS:unverified');
+      expect(net.sent, isEmpty);
+
+      net.serverSend('# logresp K7VZT-5 verified, server T2XYZ\r\n');
+      await Future<void>.delayed(Duration.zero);
+      client.sendPacketLine('K7VZT>APRS:verified');
+      expect(net.sent, ['K7VZT>APRS:verified']);
+      await client.close();
     });
   });
 

@@ -90,6 +90,9 @@ class AprsIsClient {
 
   StreamSubscription<String>? _sub;
   final StringBuffer _lineBuffer = StringBuffer();
+  static const int _maxServerLineLength = 8192;
+  int _bufferedLineLength = 0;
+  bool _discardingOversizedLine = false;
 
   /// Builds the APRS-IS login line (without CR/LF), e.g.
   /// `user K7VZT-5 pass 12345 vers HTCommander 0.1.21 filter r/47/-122/50`.
@@ -118,10 +121,12 @@ class AprsIsClient {
     onDiagnostic?.call('[APRS-IS] 已连接到 $host:$port，正在以 $callsign 登录');
   }
 
-  /// Sends a raw TNC2 packet line to APRS-IS. No-op on a receive-only login.
+  /// Sends a raw TNC2 packet line to APRS-IS only after the server verifies the
+  /// login. An unverified session can still receive packets and update filters,
+  /// but APRS-IS will reject client-originated packet uploads.
   void sendPacketLine(String tnc2Line) {
     if (!canTransmit) return;
-    if (_state != AprsIsConnectionState.connected) return;
+    if (_state != AprsIsConnectionState.connected || !_verified) return;
     network.sendLine(tnc2Line);
   }
 
@@ -137,27 +142,50 @@ class AprsIsClient {
     await _sub?.cancel();
     _sub = null;
     _lineBuffer.clear();
+    _bufferedLineLength = 0;
+    _discardingOversizedLine = false;
     _state = AprsIsConnectionState.disconnected;
     await network.close();
   }
 
   void _onData(String chunk) {
-    _lineBuffer.write(chunk);
-    final text = _lineBuffer.toString();
     var start = 0;
-    for (var i = 0; i < text.length; i++) {
-      final c = text.codeUnitAt(i);
-      if (c == 0x0A) {
-        var line = text.substring(start, i);
-        if (line.isNotEmpty && line.codeUnitAt(line.length - 1) == 0x0D) {
-          line = line.substring(0, line.length - 1);
-        }
-        _handleLine(line);
-        start = i + 1;
+    while (start < chunk.length) {
+      final newline = chunk.indexOf('\n', start);
+      final end = newline < 0 ? chunk.length : newline;
+      if (_discardingOversizedLine) {
+        if (newline < 0) return;
+        _discardingOversizedLine = false;
+        start = newline + 1;
+        continue;
       }
+
+      final segmentLength = end - start;
+      if (_bufferedLineLength + segmentLength > _maxServerLineLength) {
+        _lineBuffer.clear();
+        _bufferedLineLength = 0;
+        _discardingOversizedLine = newline < 0;
+        onDiagnostic?.call(
+          '[APRS-IS] 收到超过 $_maxServerLineLength 字符的服务器数据行，已丢弃',
+        );
+        if (newline < 0) return;
+        start = newline + 1;
+        continue;
+      }
+
+      if (segmentLength > 0) {
+        _lineBuffer.write(chunk.substring(start, end));
+        _bufferedLineLength += segmentLength;
+      }
+      if (newline < 0) return;
+
+      var line = _lineBuffer.toString();
+      if (line.endsWith('\r')) line = line.substring(0, line.length - 1);
+      _handleLine(line);
+      _lineBuffer.clear();
+      _bufferedLineLength = 0;
+      start = newline + 1;
     }
-    _lineBuffer.clear();
-    if (start < text.length) _lineBuffer.write(text.substring(start));
   }
 
   void _handleLine(String line) {
