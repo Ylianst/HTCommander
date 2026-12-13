@@ -59,7 +59,7 @@ class BluetoothClassicTransport implements RadioTransport {
           if (connectedAddress == eventAddress) {
             if (event.type == BluetoothClassicEventType.disconnected) {
               _logInfo(
-                'Native disconnect matched active transport $eventAddress',
+                '原生断开事件与当前传输设备匹配：$eventAddress',
               );
               _updateState(TransportState.disconnected);
               _connectedDevice = null;
@@ -103,7 +103,7 @@ class BluetoothClassicTransport implements RadioTransport {
   Future<bool> connect(DiscoveredDevice device) async {
     if (_state == TransportState.connected ||
         _state == TransportState.connecting) {
-      _logInfo('Connect ignored for ${device.id}; state=${_state.name}');
+      _logInfo('忽略设备 ${device.id} 的连接请求；当前状态=${_state.name}');
       return false;
     }
 
@@ -145,14 +145,14 @@ class BluetoothClassicTransport implements RadioTransport {
   Future<void> disconnect() async {
     if (_connectedDevice == null) return;
 
-    _logInfo('Disconnecting ${_connectedDevice!.id}');
+    _logInfo('正在断开设备 ${_connectedDevice!.id}');
 
     _updateState(TransportState.disconnecting);
 
     try {
       await BluetoothClassicMacOS.instance.disconnect(_connectedDevice!.id);
     } catch (e) {
-      _logError('Disconnect error for ${_connectedDevice!.id}: $e');
+      _logError('断开设备 ${_connectedDevice!.id} 时出错：$e');
     }
 
     _dataSubscription?.cancel();
@@ -178,7 +178,7 @@ class BluetoothClassicTransport implements RadioTransport {
       );
       return result;
     } catch (e) {
-      _logError('Send threw for ${_connectedDevice!.id}: $e');
+      _logError('向设备 ${_connectedDevice!.id} 发送数据时发生异常：$e');
       return false;
     }
   }

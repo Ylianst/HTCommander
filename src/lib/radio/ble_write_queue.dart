@@ -7,17 +7,70 @@ import 'dart:async';
 /// or radio. Each operation completes independently so one failed write does
 /// not poison the queue.
 class BleWriteQueue {
-  Future<void> _tail = Future<void>.value();
+  BleWriteQueue({
+    this.maxPendingOperations = 256,
+    this.maxPendingBytes = 1024 * 1024,
+  }) : assert(maxPendingOperations > 0),
+       assert(maxPendingBytes > 0);
 
-  Future<T> enqueue<T>(Future<T> Function() operation) {
+  /// Bounds queued and currently executing writes so a slow Bluetooth stack
+  /// cannot retain an unbounded backlog of stale radio commands.
+  final int maxPendingOperations;
+  final int maxPendingBytes;
+
+  Future<void> _tail = Future<void>.value();
+  int _pendingOperations = 0;
+  int _pendingBytes = 0;
+
+  Future<T> enqueue<T>(
+    Future<T> Function() operation, {
+    int weight = 0,
+  }) {
+    if (weight < 0) throw ArgumentError.value(weight, 'weight');
+    if (_pendingOperations >= maxPendingOperations ||
+        weight > maxPendingBytes - _pendingBytes) {
+      return Future<T>.error(
+        BleWriteQueueFullException(
+          pendingOperations: _pendingOperations,
+          pendingBytes: _pendingBytes,
+          maxPendingOperations: maxPendingOperations,
+          maxPendingBytes: maxPendingBytes,
+        ),
+      );
+    }
+
+    _pendingOperations++;
+    _pendingBytes += weight;
     final Completer<T> result = Completer<T>();
     _tail = _tail.then((_) async {
       try {
         result.complete(await operation());
       } catch (error, stackTrace) {
         result.completeError(error, stackTrace);
+      } finally {
+        _pendingOperations--;
+        _pendingBytes -= weight;
       }
     });
     return result.future;
   }
+}
+
+class BleWriteQueueFullException implements Exception {
+  const BleWriteQueueFullException({
+    required this.pendingOperations,
+    required this.pendingBytes,
+    required this.maxPendingOperations,
+    required this.maxPendingBytes,
+  });
+
+  final int pendingOperations;
+  final int pendingBytes;
+  final int maxPendingOperations;
+  final int maxPendingBytes;
+
+  @override
+  String toString() =>
+      'BLE 写入队列已满（$pendingOperations/$maxPendingOperations 项，'
+      '$pendingBytes/$maxPendingBytes 字节）';
 }

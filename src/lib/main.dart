@@ -4932,23 +4932,23 @@ class _MainFormState extends State<MainForm>
   }
 
   Future<RadioScanOutcome> _runRadioScan() async {
-    _broker.logInfo('Connect requested - checking Bluetooth...');
+    _broker.logInfo('收到连接请求，正在检查蓝牙…');
     final availability = await BluetoothService.getBluetoothAvailability();
     if (availability == BluetoothAvailability.unauthorized) {
-      _broker.logError('Bluetooth permission denied for this app');
+      _broker.logError('此应用没有蓝牙权限');
       return RadioScanOutcome.bluetoothUnauthorized;
     }
     if (availability != BluetoothAvailability.available) {
-      _broker.logError('Bluetooth not available (${availability.name})');
+      _broker.logError('蓝牙不可用（${availability.name}）');
       return RadioScanOutcome.bluetoothUnavailable;
     }
 
-    _broker.logInfo('Scanning for compatible radios...');
+    _broker.logInfo('正在扫描兼容电台…');
     try {
       final devices = await BluetoothService().findCompatibleDevices(
         timeout: const Duration(seconds: 5),
         onDeviceFound: (device) {
-          _broker.logInfo('  Found ${device.name} (${device.id})');
+          _broker.logInfo('  发现 ${device.name}（${device.id}）');
           final compatible = _applyStoredFriendlyNames([device]).first;
           _radioScanFound.add(compatible);
           for (final listener in List.of(_radioScanListeners)) {
@@ -4956,7 +4956,7 @@ class _MainFormState extends State<MainForm>
           }
         },
       );
-      _broker.logInfo('Found ${devices.length} compatible device(s)');
+      _broker.logInfo('共发现 ${devices.length} 台兼容设备');
       return RadioScanOutcome.completed;
     } catch (e) {
       _broker.logError('扫描电台时出错：$e');
@@ -5023,7 +5023,7 @@ class _MainFormState extends State<MainForm>
     // Disconnect the radio currently being viewed. EchoLink (device 200) is not
     // part of `ConnectedRadios`; going offline is its disconnect.
     if (_isEchoLink && _echoLinkOnline) {
-      _broker.logInfo('Disconnecting EchoLink...');
+      _broker.logInfo('正在断开 EchoLink…');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5038,7 +5038,7 @@ class _MainFormState extends State<MainForm>
 
     // AllStarLink (device 202): going offline is its disconnect.
     if (_isAllStar && _allStarOnline) {
-      _broker.logInfo('Disconnecting AllStarLink...');
+      _broker.logInfo('正在断开 AllStarLink…');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5058,7 +5058,7 @@ class _MainFormState extends State<MainForm>
     // On the hosted web build, "Disconnect" means disconnect the radio on the
     // desktop host, not tear down this browser's session.
     if (HostBridge.isHosted) {
-      _broker.logInfo('Requesting host radio disconnect...');
+      _broker.logInfo('正在请求主机断开电台…');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5069,7 +5069,7 @@ class _MainFormState extends State<MainForm>
     // If only one radio, disconnect it directly
     if (_connectedRadioIds.length == 1) {
       final deviceId = _connectedRadioIds.first;
-      _broker.logInfo('Disconnecting radio (deviceId: $deviceId)...');
+      _broker.logInfo('正在断开电台（设备 ID：$deviceId）…');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5077,7 +5077,7 @@ class _MainFormState extends State<MainForm>
       await bluetoothService.disconnectRadio(deviceId);
 
       if (!mounted) return;
-      _broker.logInfo('Disconnected');
+      _broker.logInfo('已断开连接');
       setState(() {
         _statusText = AppLocalizations.of(context).stateDisconnected;
       });
@@ -5095,7 +5095,7 @@ class _MainFormState extends State<MainForm>
         await bluetoothService.disconnectRadio(_currentRadioDeviceId);
 
         if (!mounted) return;
-        _broker.logInfo('Disconnected');
+        _broker.logInfo('已断开连接');
         setState(() {
           _statusText = AppLocalizations.of(context).stateDisconnected;
         });

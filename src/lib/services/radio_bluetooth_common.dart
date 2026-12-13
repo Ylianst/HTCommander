@@ -85,12 +85,12 @@ Future<List<DiscoveredDevice>> _findCompatibleDevicesClassic(
     final classicDevices = await BluetoothClassicMacOS.instance
         .findCompatibleDevices();
     service._broker.logInfo(
-      '[BT-Classic] ${classicDevices.length} compatible radio(s) identified',
+      '[BT-Classic] 已识别 ${classicDevices.length} 台兼容电台',
     );
     classicDevices.forEach(addDevice);
   } catch (e) {
     service._broker.logError(
-      '[BT-Classic] Error finding compatible devices: $e',
+      '[BT-Classic] 查找兼容设备时出错：$e',
     );
   } finally {
     await foundSub?.cancel();
@@ -111,17 +111,17 @@ Future<void> _logPairedClassicDevices(BluetoothService service) async {
   try {
     final paired = await BluetoothClassicMacOS.instance.getPairedDevices();
     service._broker.logInfo(
-      '[BT-Classic] ${paired.length} paired device(s) reported by OS',
+      '[BT-Classic] 操作系统报告了 ${paired.length} 台已配对设备',
     );
     for (final d in paired) {
       service._broker.logInfo(
-        '[BT-Classic]   paired: "${d.name}" (${d.address}) '
-        'connected=${d.isConnected} uuids=${d.serviceUuids}',
+        '[BT-Classic]   已配对："${d.name}" (${d.address}) '
+        '已连接=${d.isConnected} 服务 UUID=${d.serviceUuids}',
       );
     }
   } catch (e) {
     service._broker.logError(
-      '[BT-Classic] Failed to enumerate paired devices: $e',
+      '[BT-Classic] 枚举已配对设备失败：$e',
     );
   }
 }
@@ -348,7 +348,7 @@ Future<int?> _connectToRadioClassicImpl(
     return deviceId;
   } catch (e) {
     service._broker.logError(
-      '[BT-Classic] Classic connect flow threw for $macAddress: $e',
+      '[BT-Classic] 蓝牙经典连接流程异常（$macAddress）：$e',
     );
     return null;
   }

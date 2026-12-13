@@ -50,5 +50,37 @@ void main() {
       expect(await second, 2);
       expect(order, <int>[1, 2]);
     });
+
+    test('rejects writes when operation or byte capacity is exhausted', () async {
+      final BleWriteQueue queue = BleWriteQueue(
+        maxPendingOperations: 4,
+        maxPendingBytes: 8,
+      );
+      final Completer<void> gate = Completer<void>();
+      final first = queue.enqueue(() => gate.future, weight: 4);
+      final second = queue.enqueue(() async {}, weight: 4);
+
+      await expectLater(
+        queue.enqueue(() async {}, weight: 1),
+        throwsA(isA<BleWriteQueueFullException>()),
+      );
+      gate.complete();
+      await Future.wait(<Future<void>>[first, second]);
+
+      expect(await queue.enqueue(() async {}, weight: 8), isNull);
+
+      final operationBounded = BleWriteQueue(
+        maxPendingOperations: 1,
+        maxPendingBytes: 8,
+      );
+      final operationGate = Completer<void>();
+      final active = operationBounded.enqueue(() => operationGate.future);
+      await expectLater(
+        operationBounded.enqueue(() async {}),
+        throwsA(isA<BleWriteQueueFullException>()),
+      );
+      operationGate.complete();
+      await active;
+    });
   });
 }
