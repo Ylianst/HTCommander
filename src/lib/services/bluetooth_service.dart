@@ -14,6 +14,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../radio/bluetooth_classic_transport.dart';
+import '../radio/ble_write_queue.dart';
 import '../radio/radio.dart';
 import '../radio/radio_models.dart' show RadioState;
 import '../radio/radio_audio_stub.dart'
@@ -1173,6 +1174,7 @@ class BleRadioTransport implements RadioTransport {
   /// Broker used to surface connection diagnostics in the Debug tab in addition
   /// to the console.
   final DataBrokerClient _broker = DataBrokerClient();
+  final BleWriteQueue _txWriteQueue = BleWriteQueue();
 
   TransportState _state = TransportState.disconnected;
   DiscoveredDevice? _connectedDevice;
@@ -1687,7 +1689,10 @@ class BleRadioTransport implements RadioTransport {
   }
 
   @override
-  Future<bool> send(Uint8List data) async {
+  Future<bool> send(Uint8List data) =>
+      _txWriteQueue.enqueue(() => _sendQueued(Uint8List.fromList(data)));
+
+  Future<bool> _sendQueued(Uint8List data) async {
     if (_state != TransportState.connected || _txCharacteristic == null) {
       return false;
     }
@@ -1696,7 +1701,10 @@ class BleRadioTransport implements RadioTransport {
       final primary = _txCharacteristic!;
       await primary.write(
         data.toList(),
-        withoutResponse: primary.properties.writeWithoutResponse,
+        withoutResponse:
+            !primary.properties.write &&
+            primary.properties.writeWithoutResponse,
+        timeout: 15,
       );
       await _readAssistAfterTx();
 
@@ -1717,7 +1725,9 @@ class BleRadioTransport implements RadioTransport {
           }
           await alt.write(
             data.toList(),
-            withoutResponse: alt.properties.writeWithoutResponse,
+            withoutResponse:
+                !alt.properties.write && alt.properties.writeWithoutResponse,
+            timeout: 15,
           );
         } catch (_) {
           // Ignore bootstrap mirror failures; primary write already succeeded.
@@ -1734,7 +1744,10 @@ class BleRadioTransport implements RadioTransport {
           );
           await fallback.write(
             data.toList(),
-            withoutResponse: fallback.properties.writeWithoutResponse,
+            withoutResponse:
+                !fallback.properties.write &&
+                fallback.properties.writeWithoutResponse,
+            timeout: 15,
           );
           await _readAssistAfterTx();
           final oldPrimary = _txCharacteristic;
