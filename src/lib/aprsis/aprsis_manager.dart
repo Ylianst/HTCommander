@@ -1136,10 +1136,10 @@ class AprsIsManager {
           client.state != AprsIsConnectionState.connected ||
           !client.canTransmit ||
           !client.isVerified) {
-        throw StateError('APRS-IS transmit connection is unavailable');
+        throw StateError('APRS-IS 发射连接当前不可用');
       }
       if (packet.addresses.length < 2 || packet.dataStr == null) {
-        throw StateError('Invalid outgoing APRS packet');
+        throw StateError('待发送的 APRS 数据包无效');
       }
       client.sendPacketLine(
         '${packet.addresses[1]}>${packet.addresses[0]},TCPIP*:${packet.dataStr}',

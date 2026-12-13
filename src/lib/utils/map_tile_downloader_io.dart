@@ -77,7 +77,7 @@ Future<int> downloadTilesInBounds({
           });
           if (cancel.value) return downloaded;
           if (bytes == null) {
-            throw const FileSystemException('Unable to download map tile.');
+            throw const FileSystemException('无法下载地图瓦片。');
           }
           try {
             await file.writeAsBytes(bytes);

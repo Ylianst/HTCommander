@@ -75,7 +75,7 @@ class _CustomWebTileProvider extends TileProvider {
             onTimeout: () {
               timedOut = true;
               abortRequest();
-              throw TimeoutException('Map tile request timed out');
+              throw TimeoutException('地图瓦片请求超时');
             },
           );
       if (response.statusCode != 200) {
@@ -87,7 +87,7 @@ class _CustomWebTileProvider extends TileProvider {
       final remaining = _requestTimeout - stopwatch.elapsed;
       if (remaining <= Duration.zero) {
         abortRequest();
-        throw TimeoutException('Map tile request timed out');
+        throw TimeoutException('地图瓦片请求超时');
       }
       final builder = BytesBuilder(copy: false);
       var received = 0;
@@ -96,7 +96,7 @@ class _CustomWebTileProvider extends TileProvider {
             received += chunk.length;
             if (received > _maxTileBytes) {
               abortRequest();
-              throw const FormatException('Map tile response is too large');
+              throw const FormatException('地图瓦片响应超过大小上限');
             }
             builder.add(chunk);
           })
@@ -105,7 +105,7 @@ class _CustomWebTileProvider extends TileProvider {
             onTimeout: () {
               timedOut = true;
               abortRequest();
-              throw TimeoutException('Map tile response timed out');
+              throw TimeoutException('地图瓦片响应超时');
             },
           );
       final bytes = builder.takeBytes();

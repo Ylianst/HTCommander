@@ -225,7 +225,7 @@ class CachedMapTileProvider extends TileProvider {
             timeout,
             onTimeout: () {
               if (!abort.isCompleted) abort.complete();
-              throw TimeoutException('Map tile request timed out', timeout);
+              throw TimeoutException('地图瓦片请求超时', timeout);
             },
           );
       if (response.statusCode != 200) {
@@ -237,7 +237,7 @@ class CachedMapTileProvider extends TileProvider {
       }
       final remaining = timeout - stopwatch.elapsed;
       if (remaining <= Duration.zero) {
-        throw TimeoutException('Map tile request timed out', timeout);
+        throw TimeoutException('地图瓦片请求超时', timeout);
       }
       final builder = BytesBuilder(copy: false);
       var received = 0;
@@ -253,7 +253,7 @@ class CachedMapTileProvider extends TileProvider {
             remaining,
             onTimeout: () {
               if (!abort.isCompleted) abort.complete();
-              throw TimeoutException('Map tile request timed out', timeout);
+              throw TimeoutException('地图瓦片请求超时', timeout);
             },
           );
       return builder.takeBytes();
