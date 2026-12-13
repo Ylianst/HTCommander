@@ -658,6 +658,8 @@
   "settingsWebServerPassword": "Contraseña de acceso web",
   "settingsWebServerPasswordHint": "Déjelo en blanco para conservar la contraseña actual",
   "settingsWebServerPasswordHelp": "Obligatoria para el control remoto. Use HTTPS y una contraseña de al menos 12 caracteres.",
+  "settingsWebServerLocalOnly": "Solo accesible desde este PC",
+  "settingsWebServerLocalOnlyHelp": "Úselo con una puerta de enlace HTTPS en este PC. Los demás dispositivos de la red local no podrán conectarse directamente; la puerta de enlace local seguirá reenviando las solicitudes.",
   "settingsWebServerPasswordRequired": "Establezca una contraseña de al menos 12 caracteres antes de habilitar el servidor web.",
   "settingsPort": "Puerto:",
   "settingsEnableAgwpeServer": "Habilitar el servidor AGWPE",

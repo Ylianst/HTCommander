@@ -1949,6 +1949,13 @@ class AppLocalizationsJa extends AppLocalizations {
       'リモート操作に必要です。HTTPS を使用し、12 文字以上のパスワードを設定してください。';
 
   @override
+  String get settingsWebServerLocalOnly => 'この PC からのみ接続可能';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'この PC で動作する HTTPS ゲートウェイと併用します。LAN 内の他の端末から直接接続できなくなりますが、ローカルゲートウェイ経由の転送は引き続き利用できます。';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'Web サーバーを有効にする前に、12 文字以上のパスワードを設定してください。';
 

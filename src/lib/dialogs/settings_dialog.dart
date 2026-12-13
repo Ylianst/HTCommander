@@ -4185,6 +4185,42 @@ class _SettingsDialogState extends State<SettingsDialog>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Row(
+                        children: [
+                          Checkbox(
+                            value: _settings.webServerLocalOnly,
+                            onChanged: _settings.webServerEnabled
+                                ? (value) => setState(
+                                    () => _settings.webServerLocalOnly =
+                                        value ?? false,
+                                  )
+                                : null,
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _settings.webServerEnabled
+                                  ? () => setState(
+                                      () => _settings.webServerLocalOnly =
+                                          !_settings.webServerLocalOnly,
+                                    )
+                                  : null,
+                              child: Text(l10n.settingsWebServerLocalOnly),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        l10n.settingsWebServerLocalOnlyHelp,
+                        style: DialogStyles.bodyStyle,
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 48, top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       TextField(
                         controller: _webServerPasswordController,
                         enabled: _settings.webServerEnabled,

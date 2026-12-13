@@ -1985,6 +1985,13 @@ class AppLocalizationsHi extends AppLocalizations {
       'रिमोट कंट्रोल के लिए आवश्यक। HTTPS और कम से कम 12 अक्षरों का पासवर्ड इस्तेमाल करें।';
 
   @override
+  String get settingsWebServerLocalOnly => 'केवल इस PC से उपलब्ध';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'इस PC पर चल रहे HTTPS गेटवे के साथ इसका उपयोग करें। LAN के अन्य डिवाइस सीधे कनेक्ट नहीं कर पाएँगे; स्थानीय गेटवे अनुरोध आगे भेज सकता है।';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'वेब सर्वर चालू करने से पहले कम से कम 12 अक्षरों का पासवर्ड सेट करें।';
 

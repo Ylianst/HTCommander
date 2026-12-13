@@ -6,4 +6,9 @@ void main() {
     expect(HostBridge.isSecretSetting('webServerPassword'), isTrue);
     expect(HostBridge.isSyncedSetting('webServerPassword'), isFalse);
   });
+
+  test('remote browsers cannot change the web server bind address', () {
+    expect(HostBridge.hostOnlySettings, contains('webServerLocalOnly'));
+    expect(HostBridge.isSyncedSetting('webServerLocalOnly'), isTrue);
+  });
 }

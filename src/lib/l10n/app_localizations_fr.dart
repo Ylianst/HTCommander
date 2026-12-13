@@ -2008,6 +2008,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Requis pour le contrôle à distance. Utilisez HTTPS et au moins 12 caractères.';
 
   @override
+  String get settingsWebServerLocalOnly => 'Accessible uniquement depuis ce PC';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'À utiliser avec une passerelle HTTPS exécutée sur ce PC. Les autres appareils du réseau local ne pourront pas se connecter directement ; la passerelle locale pourra toujours transférer les requêtes.';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'Définissez un mot de passe d’au moins 12 caractères avant d’activer le serveur Web.';
 

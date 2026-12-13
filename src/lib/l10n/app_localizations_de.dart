@@ -2009,6 +2009,13 @@ class AppLocalizationsDe extends AppLocalizations {
       'Für die Fernsteuerung erforderlich. Verwenden Sie HTTPS und mindestens 12 Zeichen.';
 
   @override
+  String get settingsWebServerLocalOnly => 'Nur auf diesem PC erreichbar';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'Für ein HTTPS-Gateway auf diesem PC. Andere Geräte im LAN können keine direkte Verbindung herstellen; das lokale Gateway kann Anfragen weiterhin weiterleiten.';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'Legen Sie vor dem Aktivieren des Webservers ein Passwort mit mindestens 12 Zeichen fest.';
 

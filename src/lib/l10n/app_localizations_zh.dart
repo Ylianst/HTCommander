@@ -1925,6 +1925,13 @@ class AppLocalizationsZh extends AppLocalizations {
       '远程操控需要访问密码。请使用 HTTPS 进行远程访问，并设置至少 12 位密码。';
 
   @override
+  String get settingsWebServerLocalOnly => '仅允许本机访问';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      '适用于运行在本机的 HTTPS 网关。其他局域网设备将无法直连，但本机网关仍可转发请求。';
+
+  @override
   String get settingsWebServerPasswordRequired => '启用 Web 服务器前，请先设置至少 12 位密码。';
 
   @override

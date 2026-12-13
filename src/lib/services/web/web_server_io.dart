@@ -5,7 +5,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 A minimal HTTP + WebSocket server that serves the Flutter web build (see
 [_resolveWebAppDir]) and bridges the radio to connected browsers over a
-WebSocket at `/websocket.aspx`. Bound to all interfaces (`anyIPv4`).
+WebSocket at `/websocket.aspx`. It binds to all IPv4 interfaces by default;
+`loopbackOnly` restricts it to the local machine for use behind a local gateway.
 
 The served Flutter UI connects back over that WebSocket to share the host's
 radio instead of using the browser's Web Bluetooth (see
@@ -84,6 +85,7 @@ class WebServer {
   WebServer(
     this.port,
     this._accessPassword, {
+    this.loopbackOnly = false,
     Duration loginBodyTimeout = _defaultLoginBodyTimeout,
     int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
     int maxWebSocketClients = _defaultMaxWebSocketClients,
@@ -100,6 +102,7 @@ class WebServer {
   static const String _webSocketPath = '/websocket.aspx';
 
   final int port;
+  final bool loopbackOnly;
   final String _accessPassword;
   final DataBrokerClient _broker;
   static const String _sessionCookieName = 'htc_remote_session';
@@ -147,6 +150,9 @@ class WebServer {
   /// from [port] only when [port] is `0` (ephemeral port selection).
   int? get boundPort => _server?.port;
 
+  /// The address this server listens on, or `null` when stopped.
+  String? get boundAddress => _server?.address.address;
+
   /// Number of currently connected WebSocket clients.
   int get clientCount => _clients.length;
 
@@ -158,7 +164,10 @@ class WebServer {
       return false;
     }
     try {
-      _server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+      _server = await HttpServer.bind(
+        loopbackOnly ? InternetAddress.loopbackIPv4 : InternetAddress.anyIPv4,
+        port,
+      );
       _running = true;
       _server!.listen(
         _handleRequest,

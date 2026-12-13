@@ -3640,6 +3640,18 @@ abstract class AppLocalizations {
   /// **'Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.'**
   String get settingsWebServerPasswordHelp;
 
+  /// No description provided for @settingsWebServerLocalOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen on this PC only'**
+  String get settingsWebServerLocalOnly;
+
+  /// No description provided for @settingsWebServerLocalOnlyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this with an HTTPS gateway running on this PC. Direct connections from other devices on the LAN will be unavailable; the local gateway can still forward requests.'**
+  String get settingsWebServerLocalOnlyHelp;
+
   /// No description provided for @settingsWebServerPasswordRequired.
   ///
   /// In en, this message translates to:

@@ -89,6 +89,7 @@ class HostBridge {
     'AllowTransmit',
     'webServerEnabled',
     'webServerPort',
+    'webServerLocalOnly',
   };
 
   /// Names of the credential settings that are non-empty in [settings].

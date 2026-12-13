@@ -1113,6 +1113,8 @@
   "settingsWebServerPassword": "Web access password",
   "settingsWebServerPasswordHint": "Leave blank to keep the current password",
   "settingsWebServerPasswordHelp": "Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.",
+  "settingsWebServerLocalOnly": "Listen on this PC only",
+  "settingsWebServerLocalOnlyHelp": "Use this with an HTTPS gateway running on this PC. Direct connections from other devices on the LAN will be unavailable; the local gateway can still forward requests.",
   "settingsWebServerPasswordRequired": "Set a password of at least 12 characters before enabling the web server.",
   "settingsEnableAgentApi": "Allow test agents (automation API)",
   "agentControlActive": "{count, plural, one{A test agent is controlling this station} other{{count} test agents are controlling this station}}",

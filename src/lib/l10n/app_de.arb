@@ -658,6 +658,8 @@
   "settingsWebServerPassword": "Webzugriffspasswort",
   "settingsWebServerPasswordHint": "Leer lassen, um das aktuelle Passwort beizubehalten",
   "settingsWebServerPasswordHelp": "Für die Fernsteuerung erforderlich. Verwenden Sie HTTPS und mindestens 12 Zeichen.",
+  "settingsWebServerLocalOnly": "Nur auf diesem PC erreichbar",
+  "settingsWebServerLocalOnlyHelp": "Für ein HTTPS-Gateway auf diesem PC. Andere Geräte im LAN können keine direkte Verbindung herstellen; das lokale Gateway kann Anfragen weiterhin weiterleiten.",
   "settingsWebServerPasswordRequired": "Legen Sie vor dem Aktivieren des Webservers ein Passwort mit mindestens 12 Zeichen fest.",
   "settingsPort": "Port:",
   "settingsEnableAgwpeServer": "AGWPE-Server aktivieren",

@@ -3,9 +3,9 @@ Copyright 2026 Ylian Saint-Hilaire
 Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 
-Owns the [WebServer] and starts / stops it based on the `webServerEnabled` /
-`webServerPort` settings (DataBroker device 0). Beyond serving the Flutter web
-build, it bridges the browser to the radio over a WebSocket:
+Owns the [WebServer] and starts / stops it based on the `webServerEnabled`,
+`webServerPort`, and `webServerLocalOnly` settings (DataBroker device 0). Beyond
+serving the Flutter web build, it bridges the browser to the radio over a WebSocket:
 
   * Raw radio response frames (`RawCommandRx`) are forwarded to all browsers as
     binary messages, which the Flutter web client decodes with the same radio
@@ -56,6 +56,7 @@ class WebServerHandler {
   WebServer? _server;
   bool _enabled = false;
   int _port = 8080;
+  bool _localOnly = false;
   String _accessPassword = '';
   bool _disposed = false;
 
@@ -96,6 +97,8 @@ class WebServerHandler {
   void init() {
     _enabled = (_broker.getValue<int>(0, 'webServerEnabled', 0) ?? 0) == 1;
     _port = _broker.getValue<int>(0, 'webServerPort', 8080) ?? 8080;
+    _localOnly =
+        (_broker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) == 1;
     _accessPassword =
         _broker.getValue<String>(0, 'webServerPassword', '') ?? '';
 
@@ -128,7 +131,12 @@ class WebServerHandler {
 
     _broker.subscribeMultiple(
       deviceId: 0,
-      names: <String>['webServerEnabled', 'webServerPort', 'webServerPassword'],
+      names: <String>[
+        'webServerEnabled',
+        'webServerPort',
+        'webServerLocalOnly',
+        'webServerPassword',
+      ],
       callback: _onSettingChanged,
     );
     _broker.subscribe(
@@ -233,6 +241,14 @@ class WebServerHandler {
       final password = data is String ? data : '';
       if (password == _accessPassword) return;
       _accessPassword = password;
+      if (_enabled) {
+        _stopServer();
+        _startServer();
+      }
+    } else if (name == 'webServerLocalOnly') {
+      final localOnly = (data is int ? data : 0) == 1;
+      if (localOnly == _localOnly) return;
+      _localOnly = localOnly;
       if (_enabled) {
         _stopServer();
         _startServer();
@@ -926,7 +942,11 @@ class WebServerHandler {
 
   void _startServer() {
     if (_server != null) return;
-    final server = WebServer(_port, _accessPassword);
+    final server = WebServer(
+      _port,
+      _accessPassword,
+      loopbackOnly: _localOnly,
+    );
     server.onClientConnected = _onClientConnected;
     server.onClientDisconnected = _onClientDisconnected;
     server.onTextMessage = _onTextMessage;

@@ -2004,6 +2004,13 @@ class AppLocalizationsEs extends AppLocalizations {
       'Obligatoria para el control remoto. Use HTTPS y una contraseña de al menos 12 caracteres.';
 
   @override
+  String get settingsWebServerLocalOnly => 'Solo accesible desde este PC';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'Úselo con una puerta de enlace HTTPS en este PC. Los demás dispositivos de la red local no podrán conectarse directamente; la puerta de enlace local seguirá reenviando las solicitudes.';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'Establezca una contraseña de al menos 12 caracteres antes de habilitar el servidor web.';
 

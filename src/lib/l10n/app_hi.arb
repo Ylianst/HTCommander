@@ -658,6 +658,8 @@
   "settingsWebServerPassword": "वेब एक्सेस पासवर्ड",
   "settingsWebServerPasswordHint": "मौजूदा पासवर्ड रखने के लिए खाली छोड़ें",
   "settingsWebServerPasswordHelp": "रिमोट कंट्रोल के लिए आवश्यक। HTTPS और कम से कम 12 अक्षरों का पासवर्ड इस्तेमाल करें।",
+  "settingsWebServerLocalOnly": "केवल इस PC से उपलब्ध",
+  "settingsWebServerLocalOnlyHelp": "इस PC पर चल रहे HTTPS गेटवे के साथ इसका उपयोग करें। LAN के अन्य डिवाइस सीधे कनेक्ट नहीं कर पाएँगे; स्थानीय गेटवे अनुरोध आगे भेज सकता है।",
   "settingsWebServerPasswordRequired": "वेब सर्वर चालू करने से पहले कम से कम 12 अक्षरों का पासवर्ड सेट करें।",
   "settingsPort": "पोर्ट:",
   "settingsEnableAgwpeServer": "AGWPE सर्वर सक्षम करें",

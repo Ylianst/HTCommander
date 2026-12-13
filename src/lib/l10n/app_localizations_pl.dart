@@ -1994,6 +1994,13 @@ class AppLocalizationsPl extends AppLocalizations {
       'Wymagane do zdalnego sterowania. Używaj HTTPS i hasła o długości co najmniej 12 znaków.';
 
   @override
+  String get settingsWebServerLocalOnly => 'Dostęp tylko z tego komputera';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'Użyj tej opcji z bramą HTTPS działającą na tym komputerze. Inne urządzenia w sieci LAN nie połączą się bezpośrednio; lokalna brama nadal będzie przekazywać żądania.';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'Przed włączeniem serwera WWW ustaw hasło o długości co najmniej 12 znaków.';
 

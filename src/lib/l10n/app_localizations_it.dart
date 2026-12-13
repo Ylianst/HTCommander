@@ -2003,6 +2003,13 @@ class AppLocalizationsIt extends AppLocalizations {
       'Necessaria per il controllo remoto. Usa HTTPS e una password di almeno 12 caratteri.';
 
   @override
+  String get settingsWebServerLocalOnly => 'Accessibile solo da questo PC';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'Usalo con un gateway HTTPS in esecuzione su questo PC. Gli altri dispositivi della LAN non potranno connettersi direttamente; il gateway locale potrà comunque inoltrare le richieste.';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'Imposta una password di almeno 12 caratteri prima di abilitare il server web.';
 

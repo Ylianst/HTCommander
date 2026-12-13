@@ -1980,6 +1980,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.';
 
   @override
+  String get settingsWebServerLocalOnly => 'Listen on this PC only';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'Use this with an HTTPS gateway running on this PC. Direct connections from other devices on the LAN will be unavailable; the local gateway can still forward requests.';
+
+  @override
   String get settingsWebServerPasswordRequired =>
       'Set a password of at least 12 characters before enabling the web server.';
 

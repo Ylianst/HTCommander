@@ -35,10 +35,11 @@ class WebSocketClient {
 
 /// Inert web stub of the static web + WebSocket server.
 class WebServer {
-  WebServer(this.port, this.accessPassword);
+  WebServer(this.port, this.accessPassword, {this.loopbackOnly = false});
 
   final int port;
   final String accessPassword;
+  final bool loopbackOnly;
 
   WebSocketClientCallback? onClientConnected;
   WebSocketClientCallback? onClientDisconnected;
@@ -48,6 +49,8 @@ class WebServer {
   bool get isRunning => false;
 
   int? get boundPort => null;
+
+  String? get boundAddress => null;
 
   int get clientCount => 0;
 

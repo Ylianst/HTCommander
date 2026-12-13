@@ -109,6 +109,22 @@ void main() {
     server.dispose();
   });
 
+  test('loopback-only mode binds the web server to this PC', () async {
+    final server = WebServer(
+      0,
+      'test-access-password-12',
+      loopbackOnly: true,
+    );
+    expect(await server.start(), isTrue);
+    try {
+      expect(server.boundAddress, '127.0.0.1');
+      final response = await _request(server.boundPort!, 'GET', '/');
+      expect(response.statusCode, HttpStatus.ok);
+    } finally {
+      server.dispose();
+    }
+  });
+
   test(
     'closes a login request whose body exceeds the total deadline',
     () async {

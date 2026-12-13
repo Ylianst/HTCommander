@@ -128,6 +128,77 @@ void main() {
     }
   });
 
+  testWidgets('web server local-only binding option saves and reopens', (
+    tester,
+  ) async {
+    DataBroker.reset();
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    tester.view.physicalSize = const Size(1400, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      DataBroker.reset();
+    });
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'webServerPassword',
+      data: 'test-access-password-12',
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) =>
+                    const SettingsDialog(initialTabName: 'Servers'),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> open() async {
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    const label = 'Listen on this PC only';
+    final localOnlyLabel = find.text(label);
+    final localOnlyRow = find.ancestor(
+      of: localOnlyLabel,
+      matching: find.byType(Row),
+    ).first;
+    final localOnlyCheckbox = find.descendant(
+      of: localOnlyRow,
+      matching: find.byType(Checkbox),
+    );
+    expect(tester.widget<Checkbox>(localOnlyCheckbox).value, isFalse);
+    expect(tester.widget<Checkbox>(localOnlyCheckbox).onChanged, isNull);
+    await tester.tap(find.text('Enable Web Server'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Checkbox>(localOnlyCheckbox).onChanged, isNotNull);
+    await tester.tap(localOnlyLabel);
+    await tester.ensureVisible(find.text('OK'));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(DataBroker.getValue<int>(0, 'webServerLocalOnly', 0), 1);
+    expect(DataBroker.getValue<int>(0, 'webServerEnabled', 0), 1);
+
+    await open();
+    await tester.ensureVisible(localOnlyLabel);
+    expect(tester.widget<Checkbox>(localOnlyCheckbox).value, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
     testWidgets('named settings links select Application on $platform', (
       tester,
