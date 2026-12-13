@@ -65,7 +65,7 @@ class _SmtpSession extends MailSession {
             final message = error.message.replaceAll(RegExp(r'[\r\n]'), ' ');
             reply('554 $message');
           } catch (error) {
-            server.broker.logError('[SMTP] Cannot persist submission: $error');
+            server.broker.logError('[SMTP] 无法保存提交的邮件：$error');
             reply('451 Cannot save message; please retry');
           }
         }

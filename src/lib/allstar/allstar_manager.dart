@@ -181,7 +181,7 @@ class AllStarManager {
       if (!shouldEnable) {
         if (_client != null || _opened) {
           await _closeClient();
-          _broker.logInfo('[AllStar] Disabled (account not authorized)');
+          _broker.logInfo('[AllStar] 已停用（账户尚未授权）');
         }
         _publishAvailable(false);
         return;
@@ -680,7 +680,7 @@ class AllStarManager {
       _player.start();
       _playerReady = true;
     } catch (e) {
-      _broker.logError('[AllStar] PCM player init failed: $e');
+      _broker.logError('[AllStar] 音频播放器初始化失败：$e');
     }
   }
 
@@ -727,8 +727,7 @@ class AllStarManager {
       if (bytes > 0) {
         if (_txFramesSent == 0) {
           _broker.logInfo(
-            '[AllStar] TX started: transmitting compressed audio to node '
-            '${_currentNode?.nodeNumber ?? '?'}',
+            '[AllStar] 开始向节点 ${_currentNode?.nodeNumber ?? '?'} 发送压缩语音',
           );
         }
         _txFramesSent++;
@@ -754,10 +753,9 @@ class AllStarManager {
     _txFlushRequested = false;
     if (_txHadAudio) {
       _broker.logInfo(
-        '[AllStar] TX ended: sent $_txFramesSent compressed voice frame(s) '
-        '($_txBytesSent bytes, ~${_txFramesSent * 20} ms) to node '
-        '${_currentNode?.nodeNumber ?? '?'}'
-        '${_txFramesSent == 0 ? ' (call not up — nothing transmitted)' : ''}',
+        '[AllStar] 语音发送结束：向节点 ${_currentNode?.nodeNumber ?? '?'} '
+        '发送 $_txFramesSent 帧压缩语音（$_txBytesSent 字节，约 ${_txFramesSent * 20} 毫秒）'
+        '${_txFramesSent == 0 ? '（呼叫尚未接通，未发送数据）' : ''}',
       );
     }
     _txFramesSent = 0;

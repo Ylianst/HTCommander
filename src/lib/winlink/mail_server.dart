@@ -39,7 +39,7 @@ abstract class MailServer {
   Future<bool> start() async {
     if (isRunning) return true;
     if (account.isEmpty || password.isEmpty) {
-      broker.logError('[$protocol] Callsign and bridge password are required');
+      broker.logError('[$protocol] 启动服务需要呼号和桥接密码');
       return false;
     }
     try {
@@ -56,13 +56,13 @@ abstract class MailServer {
           });
         },
         onError: (Object error) {
-          broker.logError('[$protocol] Listener error: $error');
+          broker.logError('[$protocol] 监听器错误：$error');
         },
       );
-      broker.logInfo('[$protocol] Listening on 127.0.0.1:$boundPort');
+      broker.logInfo('[$protocol] 正在监听 127.0.0.1:$boundPort');
       return true;
     } on SocketException catch (error) {
-      broker.logError('[$protocol] Failed to start: $error');
+      broker.logError('[$protocol] 启动失败：$error');
       return false;
     }
   }
@@ -134,17 +134,17 @@ abstract class MailSession {
       }
     } on SocketException catch (error) {
       if (!closed) {
-        server.broker.logError('[${server.protocol}] Connection error: $error');
+        server.broker.logError('[${server.protocol}] 客户端连接错误：$error');
       }
     } on TimeoutException {
-      server.broker.logInfo('[${server.protocol}] Idle client disconnected');
+      server.broker.logInfo('[${server.protocol}] 空闲客户端已断开');
     } catch (error) {
-      server.broker.logError('[${server.protocol}] Session failed: $error');
+      server.broker.logError('[${server.protocol}] 会话处理失败：$error');
       reply(failureResponse);
       try {
         await finish();
       } on SocketException catch (error) {
-        server.broker.logError('[${server.protocol}] Closing client: $error');
+        server.broker.logError('[${server.protocol}] 关闭客户端连接失败：$error');
       }
     } finally {
       abort();

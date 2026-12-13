@@ -39,10 +39,10 @@ class ImapServer {
           // Ignore accept errors while running.
         },
       );
-      _broker.logInfo('[ImapServer] Started on port $port');
+      _broker.logInfo('[IMAP 服务器] 已在端口 $port 启动');
       return true;
     } catch (ex) {
-      _broker.logError('[ImapServer] Failed to start: $ex');
+      _broker.logError('[IMAP 服务器] 启动失败：$ex');
       return false;
     }
   }
@@ -67,7 +67,7 @@ class ImapServer {
       session.close();
     }
     _sessions.clear();
-    _broker.logInfo('[ImapServer] Stopped');
+    _broker.logInfo('[IMAP 服务器] 已停止');
   }
 
   void removeSession(ImapSession session) {

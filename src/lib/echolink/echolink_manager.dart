@@ -256,7 +256,7 @@ class EchoLinkManager {
         // Missing callsign or password: tear down any live client and hide it.
         if (_client != null || _opened) {
           await _closeClient();
-          _broker.logInfo('[EchoLink] Disabled (callsign/password cleared)');
+          _broker.logInfo('[EchoLink] 已停用（呼号或密码已清空）');
         }
         _publishAvailable(false);
         return;
@@ -467,13 +467,13 @@ class EchoLinkManager {
           : target;
       if (connectTarget.ip.isEmpty) {
         _broker.logInfo(
-          '[EchoLink] Auto-reconnect: ${target.callsign} not in directory',
+          '[EchoLink] 自动重连失败：目录中找不到 ${target.callsign}',
         );
         return;
       }
 
       _broker.logInfo(
-        '[EchoLink] Auto-reconnecting to ${connectTarget.callsign}...',
+        '[EchoLink] 正在自动重连到 ${connectTarget.callsign}',
       );
       client.connectTo(connectTarget);
     } catch (e) {
@@ -561,7 +561,7 @@ class EchoLinkManager {
     if (client == null || data is! Map) return;
     final StationData station = _stationFromMap(data);
     if (station.ip.isEmpty) {
-      _broker.logError('[EchoLink] Cannot connect: station has no address');
+      _broker.logError('[EchoLink] 无法连接：所选电台没有可用地址');
       return;
     }
     // If already connecting to or in a QSO with another station, tear down the
@@ -635,7 +635,7 @@ class EchoLinkManager {
     );
     if (text.isNotEmpty && text != _lastStationInfo) {
       _lastStationInfo = text;
-      _broker.logInfo('[EchoLink] Channel info:\n$text');
+      _broker.logInfo('[EchoLink] 频道信息：\n$text');
     }
   }
 
@@ -896,7 +896,7 @@ class EchoLinkManager {
       _player.start();
       _playerReady = true;
     } catch (e) {
-      _broker.logError('[EchoLink] PCM player init failed: $e');
+      _broker.logError('[EchoLink] 音频播放器初始化失败：$e');
     }
   }
 
@@ -954,8 +954,7 @@ class EchoLinkManager {
       final int sent = client.sendAudio(packet);
       if (sent > 0 && _txBytesSent == 0) {
         _broker.logInfo(
-          '[EchoLink] TX started: transmitting voice to '
-          '${client.connectedStation?.callsign ?? '?'}',
+          '[EchoLink] 开始向 ${client.connectedStation?.callsign ?? '?'} 发送语音',
         );
       }
       _txBytesSent += sent;
@@ -1001,9 +1000,8 @@ class EchoLinkManager {
   void _finishTxLog() {
     if (!_txHadAudio) return;
     _broker.logInfo(
-      '[EchoLink] TX ended: sent $_txBytesSent bytes of voice to '
-      '${_client?.connectedStation?.callsign ?? '?'}'
-      '${_txBytesSent == 0 ? ' (not in QSO — nothing transmitted)' : ''}',
+      '[EchoLink] 语音发送结束：向 ${_client?.connectedStation?.callsign ?? '?'} 发送 $_txBytesSent 字节'
+      '${_txBytesSent == 0 ? '（当前未建立通联，未发送数据）' : ''}',
     );
     _txBytesSent = 0;
     _txHadAudio = false;

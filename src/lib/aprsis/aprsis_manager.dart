@@ -404,7 +404,7 @@ class AprsIsManager {
         userAgent: userAgent,
       );
       if (!received.ok) {
-        _broker.logInfo('[aprs.fi] Backfill failed: ${received.error}');
+        _broker.logInfo('[aprs.fi] 历史消息同步失败：${received.error}');
         return;
       }
       var merged = 0;

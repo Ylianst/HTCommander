@@ -323,7 +323,7 @@ class WinlinkClient {
     final destAddress = AX25Address.getAddress(destCallsign, destStationId);
     final srcAddress = AX25Address.getAddress(myCallsign, myStationId);
     if (destAddress == null || srcAddress == null) {
-      _broker.logError('[WinlinkClient] Failed to build AX25 addresses');
+      _broker.logError('[WinlinkClient] 无法生成 AX.25 地址');
       _errorMessage('AX.25 会话的呼号无效。');
       return;
     }
@@ -341,7 +341,7 @@ class WinlinkClient {
   void _disposeAX25Session() {
     final session = _ax25Session;
     if (session != null) {
-      _broker.logInfo('[WinlinkClient] Disposing AX25Session');
+      _broker.logInfo('[WinlinkClient] 正在释放 AX.25 会话');
 
       // Unsubscribe from events
       session.onStateChanged = null;
@@ -364,7 +364,7 @@ class WinlinkClient {
     AX25Session sender,
     AX25ConnectionState state,
   ) {
-    _broker.logInfo('[WinlinkClient] AX25Session state changed: ${state.name}');
+    _broker.logInfo('[WinlinkClient] AX.25 会话状态已变更：${_stateLabel(state)}');
 
     switch (state) {
       case AX25ConnectionState.connected:
@@ -411,7 +411,7 @@ class WinlinkClient {
   }
 
   void _onAX25SessionError(AX25Session sender, String error) {
-    _broker.logError('[WinlinkClient] AX25Session error: $error');
+    _broker.logError('[WinlinkClient] AX.25 会话错误：$error');
     // Suppress error reporting while the session is being disconnected. Tearing
     // down a session that has not fully connected (e.g. the user hit Cancel
     // during "Connecting...") legitimately produces "Not connected" errors that
@@ -578,7 +578,7 @@ class WinlinkClient {
   void _sendXaraBytes(Uint8List data) {
     if (_currentState != WinlinkConnectionState.connected ||
         _lockedRadioId <= 0) {
-      _broker.logError('[WinlinkClient] XARA send failed: not connected');
+      _broker.logError('[WinlinkClient] XARA 发送失败：电台未连接');
       return;
     }
     _broker.dispatch(
@@ -785,7 +785,7 @@ class WinlinkClient {
       session.send(data);
     } else {
       _broker.logError(
-        '[WinlinkClient] SendX25 binary failed: session not connected (state: ${_ax25Session?.currentState.name ?? "null"})',
+        '[WinlinkClient] X.25 二进制数据发送失败：会话未连接（状态：${_ax25Session == null ? '无' : _stateLabel(_ax25Session!.currentState)}）',
       );
     }
   }
@@ -794,12 +794,10 @@ class WinlinkClient {
     final socket = _tcpSocket;
     if (socket != null && _tcpRunning) {
       try {
-        _broker.logInfo(
-          '[WinlinkClient] Sending TCP data: ${data.length} chars',
-        );
+        _broker.logInfo('[WinlinkClient] 正在发送 TCP 文本（${data.length} 个字符）');
         socket.add(utf8.encode(data));
       } catch (ex) {
-        _broker.logError('[WinlinkClient] TCP send error: $ex');
+        _broker.logError('[WinlinkClient] TCP 发送失败：$ex');
         _errorMessage('TCP 发送失败：$ex');
         disconnectTcp();
       }
@@ -810,12 +808,10 @@ class WinlinkClient {
     final socket = _tcpSocket;
     if (socket != null && _tcpRunning) {
       try {
-        _broker.logInfo(
-          '[WinlinkClient] Sending TCP binary data: ${data.length} bytes',
-        );
+        _broker.logInfo('[WinlinkClient] 正在发送 TCP 二进制数据（${data.length} 字节）');
         socket.add(data);
       } catch (ex) {
-        _broker.logError('[WinlinkClient] TCP send error: $ex');
+        _broker.logError('[WinlinkClient] TCP 发送失败：$ex');
         _errorMessage('TCP 发送失败：$ex');
         disconnectTcp();
       }
@@ -880,7 +876,7 @@ class WinlinkClient {
   void _setConnectionState(WinlinkConnectionState state) {
     if (state != _currentState) {
       _broker.logInfo(
-        '[WinlinkClient] Connection state: ${_currentState.name} -> ${state.name}',
+        '[WinlinkClient] 连接状态：${_connectionStateLabel(_currentState)} → ${_connectionStateLabel(state)}',
       );
       _currentState = state;
       _processTransportStateChange(state);
@@ -902,6 +898,32 @@ class WinlinkClient {
         _remoteAddress = '';
         _unlockRadio();
       }
+    }
+  }
+
+  static String _connectionStateLabel(WinlinkConnectionState state) {
+    switch (state) {
+      case WinlinkConnectionState.disconnected:
+        return '已断开';
+      case WinlinkConnectionState.connecting:
+        return '连接中';
+      case WinlinkConnectionState.connected:
+        return '已连接';
+      case WinlinkConnectionState.disconnecting:
+        return '正在断开';
+    }
+  }
+
+  static String _stateLabel(AX25ConnectionState state) {
+    switch (state) {
+      case AX25ConnectionState.disconnected:
+        return '已断开';
+      case AX25ConnectionState.connected:
+        return '已连接';
+      case AX25ConnectionState.connecting:
+        return '连接中';
+      case AX25ConnectionState.disconnecting:
+        return '正在断开';
     }
   }
 
