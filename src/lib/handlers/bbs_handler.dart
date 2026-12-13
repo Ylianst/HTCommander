@@ -916,9 +916,9 @@ class Bbs {
       relay = relayFactory(_deviceId, _broker);
       _cmsRelays[session] = relay;
       _broker.logInfo(
-        '[BBS/$_deviceId] Attempting CMS relay connection for $stationCallsign',
+          '[BBS/$_deviceId] 正在为电台 $stationCallsign 连接 CMS 中继',
       );
-      _dispatchControl('Connecting to Winlink gateway...', call);
+      _dispatchControl('正在连接 Winlink 网关…', call);
 
       final connected = await relay.connectAsync(
         stationCallsign,
@@ -939,7 +939,7 @@ class Bbs {
         _broker.logInfo(
           '[BBS/$_deviceId] CMS relay connected for $call, relay mode active',
         );
-        _dispatchControl('Winlink gateway connected (relay mode)', call);
+        _dispatchControl('已连接 Winlink 网关（中继模式）', call);
 
         session.sessionState['wlRelayMode'] = true;
 
@@ -963,9 +963,9 @@ class Bbs {
         _sessionSend(session, sb.toString());
       } else {
         _broker.logInfo(
-          '[BBS/$_deviceId] CMS relay failed for $call, falling back to local mode',
+          '[BBS/$_deviceId] CMS 网关连接失败，电台 $call 将切换到本地模式',
         );
-        _dispatchControl('Winlink gateway unavailable (local mode)', call);
+        _dispatchControl('Winlink 网关不可用，已切换到本地模式', call);
         _cleanupCmsRelay(session);
         _sendLocalBanner(session);
       }
@@ -977,8 +977,8 @@ class Bbs {
         relay?.dispose();
         return;
       }
-      _broker.logError('[BBS/$_deviceId] CMS relay connect error: $ex');
-      _dispatchControl('Winlink gateway error (local mode)', call);
+      _broker.logError('[BBS/$_deviceId] CMS 网关连接异常：$ex');
+      _dispatchControl('Winlink 网关连接异常，已切换到本地模式', call);
       _cleanupCmsRelay(session);
       _sendLocalBanner(session);
     }
@@ -1066,7 +1066,7 @@ class Bbs {
     _broker.logInfo(
       '[BBS/$_deviceId] CMS relay disconnected for ${session.remoteCallsign}',
     );
-    _dispatchControl('Winlink gateway disconnected', session.remoteCallsign);
+    _dispatchControl('Winlink 网关连接已断开', session.remoteCallsign);
 
     final isRelayMode = session.sessionState['wlRelayMode'] == true;
     if (isRelayMode && session.isConnected) {
@@ -1242,7 +1242,7 @@ class Bbs {
       reply.then(
         (r) => _onAsyncMenuReply(session, r),
         onError: (Object e) {
-          _broker.logError('[BBS/$_deviceId] BBS command failed: $e');
+          _broker.logError('[BBS/$_deviceId] 处理 BBS 命令失败：$e');
           _onAsyncMenuReply(
             session,
             const BbsMenuReply('Command failed.\r${BbsMenu.prompt}'),
@@ -1421,11 +1421,11 @@ class Bbs {
         if (WinlinkSecurity.secureLoginResponse(challenge, winlinkPassword) ==
             value) {
           session.sessionState['wlAuth'] = 'OK';
-          _dispatchControl('Authentication Success', session.remoteCallsign);
+          _dispatchControl('身份验证成功', session.remoteCallsign);
           _broker.logInfo('[BBS/$_deviceId] Winlink Auth Success');
         } else {
-          _dispatchControl('Authentication Failed', session.remoteCallsign);
-          _broker.logInfo('[BBS/$_deviceId] Winlink Auth Failed');
+          _dispatchControl('身份验证失败', session.remoteCallsign);
+          _broker.logInfo('[BBS/$_deviceId] Winlink 身份验证失败');
         }
       } else if (key == 'FC' || key == 'FD') {
         // Winlink mail proposal (FC = LZHUF, FD = GZIP).
@@ -1764,8 +1764,8 @@ class Bbs {
   /// Drops the station without acknowledging an undecodable mail, so that the
   /// sender keeps it and retries later instead of treating it as delivered.
   bool _failMailDecode(BbsLink session, String mid) {
-    _dispatchControl('Failed to decode mail.', session.remoteCallsign);
-    _broker.logError('[BBS/$_deviceId] Failed to decode mail $mid');
+    _dispatchControl('邮件解码失败。', session.remoteCallsign);
+    _broker.logError('[BBS/$_deviceId] 解码邮件 $mid 失败');
     // Keep swallowing the rest of the binary stream while disconnecting.
     session.sessionState.remove('wlMailProp');
     session.sessionState['wlMailBinary'] = <int>[];

@@ -274,7 +274,7 @@ class AprsHandler {
     if (data is! AprsSendMessageData) return;
     if (HostBridge.isHosted) return; // The bridge forwards the command to its host.
     _run(() async {
-      if (!_outboxReady) throw StateError('APRS outbox is unavailable');
+      if (!_outboxReady) throw StateError('APRS 发件箱暂不可用');
       final policy = data.policy.resolve(radioDeviceId: data.radioDeviceId,
         internetEnabled: (_broker.getValue<int>(0, 'AprsIsEnabled', 0) ?? 0) != 0);
       if (policy.permitsRf && data.radioDeviceId <= 0) {
@@ -323,7 +323,7 @@ class AprsHandler {
       try {
         await action();
       } catch (error) {
-        _broker.logError('APRS outbox: $error');
+        _broker.logError('[APRS 发件箱] 处理失败：$error');
         if (!_disposed) {
           _broker.dispatch(deviceId: 1, name: 'AprsSendError', data: {
             'reason': error is AprsComposeException ? error.reason.name : 'storage',
@@ -386,7 +386,9 @@ class AprsHandler {
 
   AX25Packet _makeOutboxPacket(AprsOutgoingMessage message, AprsOutboxPart part, {bool displayOnly = false}) {
     final auth = _auth.addAprsAuth(message.source, message.destination, part.text, part.wireId, _clock());
-    if (!displayOnly && auth.applied != message.authenticated) throw StateError('APRS authentication configuration changed');
+    if (!displayOnly && auth.applied != message.authenticated) {
+      throw StateError('APRS 身份验证设置已更改');
+    }
     final route = message.route;
     final names = [route != null && route.length >= 2 ? route[1] : 'APRS', message.source,
       if (route != null && route.length > 2) ...route.skip(2).where((s) => s.isNotEmpty)];
@@ -459,9 +461,9 @@ class AprsHandler {
         if (radioId == null && !internet) continue;
         if (_auth.authenticates(message.destination) != message.authenticated) {
           final parts = [...message.parts];
-          parts[index] = part.update(state: AprsDelivery.paused, error: 'APRS authentication configuration changed');
+          parts[index] = part.update(state: AprsDelivery.paused, error: 'APRS 身份验证设置已更改');
           await _commit(message.withParts(parts));
-          _broker.logError('APRS outbox paused: authentication configuration changed');
+          _broker.logError('[APRS 发件箱] 身份验证设置已更改，已暂停发送');
           continue;
         }
         final attempts = part.attempts + 1;

@@ -42,7 +42,7 @@ class MailServerHandler {
   void _schedule() {
     if (_disposed) return;
     _pending = _pending.then((_) => _apply()).catchError((Object error) {
-      _broker.logError('[MailServerHandler] Cannot update servers: $error');
+      _broker.logError('[MailServerHandler] 更新邮件服务器失败：$error');
     });
   }
 
