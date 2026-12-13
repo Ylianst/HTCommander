@@ -693,6 +693,11 @@
   "settingsTestTimedOut": "Error: tiempo de espera agotado",
   "settingsTestInvalidJson": "Error: respuesta JSON no válida",
   "settingsTestFailed": "Error",
+  "settingsRepeaterBookTokenRequired": "Introduce un token de RepeaterBook para probarlo.",
+  "settingsRepeaterBookTokenSuccess": "El token de RepeaterBook funciona. Se devolvieron {count} repetidores.",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "Error al probar RepeaterBook: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "Error en la prueba de conexión",
 
   "settingsLimitsIntro": "Limite la cantidad de elementos de historial que se conservan entre inicios. Establezca en «Ilimitado» para conservar todo.",

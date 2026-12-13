@@ -2119,6 +2119,19 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsTestFailed => '失敗';
 
   @override
+  String get settingsRepeaterBookTokenRequired => "テストする RepeaterBook トークンを入力してください。";
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return "RepeaterBook トークンは有効です。中継局が $count 件返されました。";
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return "RepeaterBook のテストに失敗しました: $details";
+  }
+
+  @override
   String get settingsTestConnectionFailedTitle => '接続テストに失敗しました';
 
   @override

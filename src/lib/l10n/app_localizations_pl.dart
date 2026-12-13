@@ -2180,6 +2180,19 @@ class AppLocalizationsPl extends AppLocalizations {
   String get settingsTestFailed => 'Niepowodzenie';
 
   @override
+  String get settingsRepeaterBookTokenRequired => "Wpisz token RepeaterBook, aby go przetestować.";
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return "Token RepeaterBook działa. Zwrócono $count przemienników.";
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return "Test RepeaterBook nie powiódł się: $details";
+  }
+
+  @override
   String get settingsTestConnectionFailedTitle =>
       'Test połączenia nie powiódł się';
 

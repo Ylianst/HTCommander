@@ -693,6 +693,11 @@
   "settingsTestTimedOut": "失败：超时",
   "settingsTestInvalidJson": "失败：无效的 JSON 响应",
   "settingsTestFailed": "失败",
+  "settingsRepeaterBookTokenRequired": "请输入 RepeaterBook 令牌后再测试。",
+  "settingsRepeaterBookTokenSuccess": "RepeaterBook 令牌有效，返回了 {count} 个中继台。",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "RepeaterBook 测试失败：{details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "连接测试失败",
 
   "settingsLimitsIntro": "限制在每次启动之间保留的历史记录条目数量。设置为“无限制”可保留全部。",

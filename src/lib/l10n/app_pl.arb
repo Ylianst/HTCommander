@@ -693,6 +693,11 @@
   "settingsTestTimedOut": "Niepowodzenie: przekroczono limit czasu",
   "settingsTestInvalidJson": "Niepowodzenie: nieprawidłowa odpowiedź JSON",
   "settingsTestFailed": "Niepowodzenie",
+  "settingsRepeaterBookTokenRequired": "Wpisz token RepeaterBook, aby go przetestować.",
+  "settingsRepeaterBookTokenSuccess": "Token RepeaterBook działa. Zwrócono {count} przemienników.",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "Test RepeaterBook nie powiódł się: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "Test połączenia nie powiódł się",
 
   "settingsLimitsIntro": "Ogranicz liczbę wpisów historii zachowywanych między uruchomieniami. Ustaw na „Bez ograniczeń”, aby zachować wszystko.",

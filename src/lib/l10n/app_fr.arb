@@ -693,6 +693,11 @@
   "settingsTestTimedOut": "Échec : délai d'attente dépassé",
   "settingsTestInvalidJson": "Échec : réponse JSON invalide",
   "settingsTestFailed": "Échec",
+  "settingsRepeaterBookTokenRequired": "Saisissez un jeton RepeaterBook pour le tester.",
+  "settingsRepeaterBookTokenSuccess": "Le jeton RepeaterBook fonctionne. {count} relais renvoyés.",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "Échec du test RepeaterBook : {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "Échec du test de connexion",
 
   "settingsLimitsIntro": "Limitez le nombre d'éléments d'historique conservés d'un démarrage à l'autre. Réglez sur « Illimité » pour tout conserver.",

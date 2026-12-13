@@ -25,6 +25,11 @@ Map<String, String> recentMessages(AppLocalizations l10n) => {
   'settingsAgentApiNewToken': l10n.settingsAgentApiNewToken,
   'settingsAgentApiTokenCopied': l10n.settingsAgentApiTokenCopied,
   'settingsAgentApiWarning': l10n.settingsAgentApiWarning,
+  'settingsRepeaterBookTokenRequired': l10n.settingsRepeaterBookTokenRequired,
+  'settingsRepeaterBookTokenSuccess': l10n.settingsRepeaterBookTokenSuccess(4),
+  'settingsRepeaterBookTokenFailure': l10n.settingsRepeaterBookTokenFailure(
+    'network error',
+  ),
   'terminalBusy': l10n.terminalBusy,
   'terminalXaraRequiresAudio': l10n.terminalXaraRequiresAudio,
   'terminalXaraNoAnswer': l10n.terminalXaraNoAnswer,
@@ -108,7 +113,7 @@ void main() {
           await AppLocalizations.delegate.load(const Locale('en')),
         );
         final messages = recentMessages(l10n);
-        expect(messages, hasLength(25));
+        expect(messages, hasLength(28));
         for (final entry in messages.entries) {
           expect(entry.value, isNotEmpty, reason: entry.key);
           // "Token" is also the local term in several languages.
@@ -128,6 +133,11 @@ void main() {
         }
         expect(l10n.xaraSettingsDefaultMs(300), contains('300'));
         expect(l10n.xaraSettingsDefaultMs(300), contains('0-5000'));
+        expect(l10n.settingsRepeaterBookTokenSuccess(4), contains('4'));
+        expect(
+          l10n.settingsRepeaterBookTokenFailure('network error'),
+          contains('network error'),
+        );
       },
     );
   }

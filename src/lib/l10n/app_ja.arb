@@ -693,6 +693,11 @@
   "settingsTestTimedOut": "失敗: タイムアウト",
   "settingsTestInvalidJson": "失敗: 無効な JSON 応答",
   "settingsTestFailed": "失敗",
+  "settingsRepeaterBookTokenRequired": "テストする RepeaterBook トークンを入力してください。",
+  "settingsRepeaterBookTokenSuccess": "RepeaterBook トークンは有効です。中継局が {count} 件返されました。",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "RepeaterBook のテストに失敗しました: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "接続テストに失敗しました",
 
   "settingsLimitsIntro": "起動間で保持する履歴項目の数を制限します。「無制限」に設定するとすべて保持します。",

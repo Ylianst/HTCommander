@@ -2093,6 +2093,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTestFailed => '失败';
 
   @override
+  String get settingsRepeaterBookTokenRequired => "请输入 RepeaterBook 令牌后再测试。";
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return "RepeaterBook 令牌有效，返回了 $count 个中继台。";
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return "RepeaterBook 测试失败：$details";
+  }
+
+  @override
   String get settingsTestConnectionFailedTitle => '连接测试失败';
 
   @override

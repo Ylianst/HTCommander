@@ -693,6 +693,11 @@
   "settingsTestTimedOut": "Fehlgeschlagen: Zeitüberschreitung",
   "settingsTestInvalidJson": "Fehlgeschlagen: ungültige JSON-Antwort",
   "settingsTestFailed": "Fehlgeschlagen",
+  "settingsRepeaterBookTokenRequired": "Geben Sie zum Testen ein RepeaterBook-Token ein.",
+  "settingsRepeaterBookTokenSuccess": "Das RepeaterBook-Token funktioniert. {count} Relais zurückgegeben.",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "RepeaterBook-Test fehlgeschlagen: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "Verbindungstest fehlgeschlagen",
 
   "settingsLimitsIntro": "Begrenzen Sie die Anzahl der zwischen den Starts beibehaltenen Verlaufseinträge. Auf „Unbegrenzt“ setzen, um alles zu behalten.",

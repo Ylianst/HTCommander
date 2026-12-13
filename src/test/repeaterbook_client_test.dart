@@ -6,6 +6,19 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('reports malformed RepeaterBook responses in Chinese', () {
+    expect(
+      () => RepeaterBookClient.parse('not valid JSON'),
+      throwsA(
+        isA<RepeaterBookException>().having(
+          (error) => error.message,
+          'message',
+          startsWith('无法解析 RepeaterBook 响应：'),
+        ),
+      ),
+    );
+  });
+
   test(
     'times out a stalled RepeaterBook request and reports Chinese guidance',
     () async {

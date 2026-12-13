@@ -884,18 +884,19 @@ class _SettingsDialogState extends State<SettingsDialog>
   /// Tests the entered RepeaterBook token with a small live query and reports
   /// whether RepeaterBook accepted it.
   Future<void> _testRepeaterBookToken() async {
+    final l10n = AppLocalizations.of(context);
     final token = _repeaterBookTokenController.text.trim();
     if (token.isEmpty) {
       setState(() {
         _repeaterBookTestOk = false;
-        _repeaterBookTestResult = 'Enter a token to test.';
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenRequired;
       });
       return;
     }
 
     setState(() {
       _repeaterBookTesting = true;
-      _repeaterBookTestResult = 'Testing…';
+      _repeaterBookTestResult = l10n.settingsTestTesting;
     });
 
     final client = RepeaterBookClient();
@@ -915,22 +916,27 @@ class _SettingsDialogState extends State<SettingsDialog>
       setState(() {
         _repeaterBookTesting = false;
         _repeaterBookTestOk = true;
-        _repeaterBookTestResult =
-            'Token works — RepeaterBook returned ${results.length} repeater(s).';
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenSuccess(
+          results.length,
+        );
       });
     } on RepeaterBookException catch (e) {
       if (!mounted) return;
       setState(() {
         _repeaterBookTesting = false;
         _repeaterBookTestOk = false;
-        _repeaterBookTestResult = e.message;
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenFailure(
+          e.message,
+        );
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _repeaterBookTesting = false;
         _repeaterBookTestOk = false;
-        _repeaterBookTestResult = 'RepeaterBook test failed: $e';
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenFailure(
+          e.toString(),
+        );
       });
     } finally {
       client.close();

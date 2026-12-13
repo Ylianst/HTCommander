@@ -3928,6 +3928,15 @@ abstract class AppLocalizations {
   /// **'Failed'**
   String get settingsTestFailed;
 
+  /// Prompt shown when the RepeaterBook token field is empty.
+  String get settingsRepeaterBookTokenRequired;
+
+  /// Confirms the RepeaterBook token and reports the number of results.
+  String settingsRepeaterBookTokenSuccess(int count);
+
+  /// Reports the reason a RepeaterBook token test failed.
+  String settingsRepeaterBookTokenFailure(String details);
+
   /// No description provided for @settingsTestConnectionFailedTitle.
   ///
   /// In en, this message translates to:

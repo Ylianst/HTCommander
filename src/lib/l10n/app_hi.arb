@@ -693,6 +693,11 @@
   "settingsTestTimedOut": "विफल: समय समाप्त",
   "settingsTestInvalidJson": "विफल: अमान्य JSON प्रतिक्रिया",
   "settingsTestFailed": "विफल",
+  "settingsRepeaterBookTokenRequired": "जाँचने के लिए RepeaterBook टोकन दर्ज करें।",
+  "settingsRepeaterBookTokenSuccess": "RepeaterBook टोकन काम करता है। {count} रिपीटर लौटाए गए।",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "RepeaterBook जाँच विफल: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "कनेक्शन परीक्षण विफल",
 
   "settingsLimitsIntro": "स्टार्टअप के बीच रखे जाने वाले इतिहास आइटम की संख्या सीमित करें। सब कुछ रखने के लिए 'असीमित' पर सेट करें।",

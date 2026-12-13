@@ -2163,6 +2163,19 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsTestFailed => 'विफल';
 
   @override
+  String get settingsRepeaterBookTokenRequired => "जाँचने के लिए RepeaterBook टोकन दर्ज करें।";
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return "RepeaterBook टोकन काम करता है। $count रिपीटर लौटाए गए।";
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return "RepeaterBook जाँच विफल: $details";
+  }
+
+  @override
   String get settingsTestConnectionFailedTitle => 'कनेक्शन परीक्षण विफल';
 
   @override

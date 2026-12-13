@@ -276,7 +276,7 @@ class RepeaterBookClient {
           .map((m) => RepeaterBookResult.fromJson(m.cast<String, dynamic>()))
           .toList();
     } catch (e) {
-      throw RepeaterBookException('Could not parse RepeaterBook response: $e');
+      throw RepeaterBookException('无法解析 RepeaterBook 响应：$e');
     }
   }
 

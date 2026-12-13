@@ -1218,6 +1218,11 @@
   "settingsTestTimedOut": "Failed: request timed out",
   "settingsTestInvalidJson": "Failed: invalid JSON response",
   "settingsTestFailed": "Failed",
+  "settingsRepeaterBookTokenRequired": "Enter a RepeaterBook token to test.",
+  "settingsRepeaterBookTokenSuccess": "The RepeaterBook token works. {count} repeater(s) returned.",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "RepeaterBook test failed: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "Test Connection Failed",
 
   "settingsLimitsIntro": "Limit how many historical items are kept across app restarts. Set to \"Unlimited\" to keep everything.",

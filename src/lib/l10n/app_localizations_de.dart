@@ -2192,6 +2192,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsTestFailed => 'Fehlgeschlagen';
 
   @override
+  String get settingsRepeaterBookTokenRequired => "Geben Sie zum Testen ein RepeaterBook-Token ein.";
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return "Das RepeaterBook-Token funktioniert. $count Relais zurückgegeben.";
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return "RepeaterBook-Test fehlgeschlagen: $details";
+  }
+
+  @override
   String get settingsTestConnectionFailedTitle =>
       'Verbindungstest fehlgeschlagen';
 

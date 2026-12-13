@@ -685,6 +685,11 @@
   "settingsTestTimedOut": "Non riuscita: richiesta scaduta",
   "settingsTestInvalidJson": "Non riuscita: risposta JSON non valida",
   "settingsTestFailed": "Non riuscita",
+  "settingsRepeaterBookTokenRequired": "Inserisci un token RepeaterBook per provarlo.",
+  "settingsRepeaterBookTokenSuccess": "Il token RepeaterBook funziona. Restituiti {count} ripetitori.",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "Test RepeaterBook non riuscito: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "Prova di connessione non riuscita",
 
   "settingsLimitsIntro": "Limita quanti elementi cronologici vengono conservati tra i riavvii dell'app. Imposta su \"Illimitato\" per conservare tutto.",
