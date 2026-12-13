@@ -180,7 +180,7 @@ class MeshCoreManager {
       }
     } on FormatException catch (e) {
       _blockLoadError = e.toString();
-      _logError('Unable to load blocked stations: $e');
+      _logError('无法加载已屏蔽电台列表：$e');
     }
     _publishBlocks();
 
@@ -369,7 +369,7 @@ class MeshCoreManager {
         allowEmpty: true,
       );
     } catch (e) {
-      _logError('Unable to restore radio snapshot: $e');
+      _logError('无法恢复电台状态快照：$e');
     }
   }
 
@@ -418,7 +418,7 @@ class MeshCoreManager {
       await dao.saveSnapshot(_radioKey, snapshot);
       return true;
     } catch (e) {
-      _logError('Unable to save radio snapshot: $e');
+      _logError('无法保存电台状态快照：$e');
       return false;
     }
   }
@@ -503,7 +503,7 @@ class MeshCoreManager {
         data: {'radioKey': radio, 'counts': counts},
       );
     } catch (e) {
-      _logError('Unable to read unread counts: $e');
+      _logError('无法读取未读消息数量：$e');
     }
   }
 
@@ -841,7 +841,7 @@ class MeshCoreManager {
       });
       if (history.length > 20) history.removeAt(0);
     } on FormatException catch (e) {
-      _logError('Invalid contact route: $e');
+      _logError('联系人路由无效：$e');
     }
   }
 
@@ -1531,7 +1531,7 @@ class MeshCoreManager {
       try {
         await client.syncTime();
       } catch (e) {
-        _log('Clock sync failed: $e');
+        _log('电台时钟同步失败：$e');
       }
       await _syncContacts(client);
       final channels = await client.getChannels();
@@ -1543,7 +1543,7 @@ class MeshCoreManager {
       if (dao != null) {
         final int claimed = await dao.claimLegacyHistory(radioKey);
         if (claimed > 0) {
-          _log('Assigned $claimed legacy message(s) to $radioKey');
+          _log('已将 $claimed 条旧消息关联到电台 $radioKey');
         }
       }
       if (gen != _generation) return;
@@ -1573,9 +1573,9 @@ class MeshCoreManager {
       await _syncAddressBook();
       if (gen != _generation) return;
       _log(
-        'Connected to ${_self!.name} (${_device!.model} ${_device!.version}), '
-        '${_contacts.length} contact(s), '
-        '${_channels.where((c) => !c.isEmpty).length} channel(s)',
+        '已连接到 ${_self!.name}（${_device!.model} ${_device!.version}），'
+        '${_contacts.length} 个联系人，'
+        '${_channels.where((c) => !c.isEmpty).length} 个频道',
       );
       _batteryTimer = Timer.periodic(const Duration(minutes: 5), (_) async {
         final c = _client;
@@ -1588,7 +1588,7 @@ class MeshCoreManager {
       await client.drainMessages();
     } catch (e) {
       if (gen != _generation) return;
-      _logError('Connection failed: $e');
+      _logError('连接失败：$e');
       await _teardown();
       if (gen != _generation) return;
       _setState(MeshCoreState.error, error: e.toString());
@@ -1659,7 +1659,7 @@ class MeshCoreManager {
       try {
         await client.close();
       } catch (e) {
-        _logError('Unable to close connection: $e');
+        _logError('关闭连接失败：$e');
       }
     }
   }
@@ -1709,7 +1709,7 @@ class MeshCoreManager {
         _onDevice.remove(key);
         _publishContacts();
       case MeshCoreContactsFullEvent():
-        _logError('The MeshCore contact table is full');
+          _logError('MeshCore 联系人列表已满');
       case MeshCoreFrameEvent(:final frame):
         if (frame[0] == MeshCorePush.logRxData &&
             (_capturePackets || _groupEchoes.isNotEmpty)) {
@@ -1723,7 +1723,7 @@ class MeshCoreManager {
               });
             }
           } on FormatException catch (e) {
-            _logError('Invalid received MeshCore packet: $e');
+            _logError('收到的 MeshCore 数据包无效：$e');
             if (_capturePackets) {
               _packets.add({
                 'raw': bytesToHex(frame),
@@ -1750,12 +1750,12 @@ class MeshCoreManager {
       case MeshCoreSendConfirmedEvent(:final confirmation):
         _onDelivered(confirmation.ackTag, confirmation.roundTripMs);
       case MeshCoreDisconnectedEvent():
-        _logError('Connection to $_deviceName lost');
+        _logError('与 $_deviceName 的连接已中断');
         final gen = ++_generation;
         unawaited(
           _teardown().then((_) {
             if (gen != _generation) return;
-            _setState(MeshCoreState.disconnected, error: 'Connection lost');
+            _setState(MeshCoreState.disconnected, error: '连接已中断');
             _scheduleReconnect();
           }),
         );
@@ -1789,7 +1789,7 @@ class MeshCoreManager {
       await _syncAddressBook();
       await client.drainMessages();
     } catch (e) {
-      _logError('Refresh failed: $e');
+      _logError('刷新设备信息失败：$e');
     }
   }
 
@@ -1864,7 +1864,7 @@ class MeshCoreManager {
       _publishMessageList();
       unawaited(_publishUnread());
     } catch (e) {
-      _logError('Unable to load message history: $e');
+      _logError('无法加载消息历史记录：$e');
     }
   }
 
@@ -1915,7 +1915,7 @@ class MeshCoreManager {
       if (!await _store(msg)) return;
     } catch (e) {
       if (msg.radioKey == _radioKey) _seen.remove(dedupeKey);
-      _logError('Unable to store incoming message: $e');
+      _logError('无法保存收到的消息：$e');
       return;
     }
     if (msg.radioKey != _radioKey || !_messages.contains(msg)) return;
@@ -2099,7 +2099,7 @@ class MeshCoreManager {
         try {
           await client.resetPath(contact.publicKey);
         } catch (e) {
-          _logError('Unable to reset route before flood: $e');
+          _logError('泛洪发送前无法重置路由：$e');
           rethrow;
         }
       }
@@ -2144,7 +2144,7 @@ class MeshCoreManager {
       }
     } catch (e) {
       if (gen != _generation || !_activeDirect.contains(msg)) return;
-      _logError('Direct message failed: $e');
+      _logError('单播消息发送失败：$e');
       _failDirect(msg, e.toString());
     }
   }
@@ -2297,7 +2297,7 @@ class MeshCoreManager {
       _updateState(msg, MeshCoreDelivery.sent);
     } catch (e) {
       if (gen != _generation || !_activeGroups.contains(msg)) return;
-      _logError('Group message failed: $e');
+      _logError('群组消息发送失败：$e');
       msg.error = e.toString();
       _markFailed(msg);
     } finally {
@@ -2315,7 +2315,7 @@ class MeshCoreManager {
     final matches = _groupEchoes[packet.fingerprint];
     if (matches == null) return;
     if (matches.length != 1) {
-      _logError('Ambiguous outgoing channel packet; repeat was not counted');
+      _logError('无法唯一匹配发出的频道数据包，未计入重发次数');
       return;
     }
     final message = matches.single;
@@ -2432,7 +2432,7 @@ class MeshCoreManager {
     try {
       await dao.updateMessage(msg);
     } catch (e) {
-      _logError('Unable to update message: $e');
+      _logError('无法更新消息：$e');
     }
   }
 
@@ -2443,7 +2443,7 @@ class MeshCoreManager {
       try {
         await dao.clear(radioKey: radioKey, kind: kind, peer: peer);
       } catch (e) {
-        _logError('Unable to clear messages: $e');
+        _logError('无法清除消息：$e');
         _result('clearMessages', false, e.toString());
         return;
       }
@@ -2558,7 +2558,7 @@ class MeshCoreManager {
           _onDevice.add(key);
           changed = true;
         } on MeshCoreException catch (e) {
-          _logError('Unable to add ${entry.value} to the radio: $e');
+          _logError('无法将 ${entry.value} 添加到电台：$e');
           if (e.errorCode == MeshCoreErr.tableFull) break;
         }
       }

@@ -59,7 +59,7 @@ class _SmtpSession extends MailSession {
               recipients: _recipients,
             );
             await server.store.addMailDurably(mail);
-            server.broker.logInfo('[SMTP] Queued mail ${mail.mid} in Outbox');
+            server.broker.logInfo('[SMTP] 邮件 ${mail.mid} 已加入发件箱队列');
             reply('250 Queued in HTCommander Outbox; Winlink sync required');
           } on FormatException catch (error) {
             final message = error.message.replaceAll(RegExp(r'[\r\n]'), ' ');

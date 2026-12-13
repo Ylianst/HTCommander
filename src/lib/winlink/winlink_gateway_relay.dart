@@ -205,7 +205,7 @@ class WinlinkGatewayRelay {
       }
 
       if (trimmed.toLowerCase() == 'password :') {
-        _broker.logInfo('[BBS/$_deviceId/Relay] Sending password');
+        _broker.logInfo('[BBS/$_deviceId/Relay] 正在发送密码');
         sendRaw('CMSTelnet\r');
         continue;
       }

@@ -174,7 +174,7 @@ class WinlinkClient {
       final useTls = (data['UseTls'] as bool?) ?? true;
 
       _broker.logInfo(
-        '[WinlinkClient] Starting TCP sync to $server:$port (TLS: $useTls)',
+        '[WinlinkClient] 正在启动 TCP 同步：$server:$port（TLS：$useTls）',
       );
       _transportType = WinlinkTransportType.tcp;
       // Fresh user-initiated connection: reset retry tracking.
@@ -188,11 +188,11 @@ class WinlinkClient {
 
       if (radioId != null && stationObj is StationInfo) {
         _broker.logInfo(
-          '[WinlinkClient] Starting X25 sync via radio $radioId to ${stationObj.callsign}',
+          '[WinlinkClient] 正通过电台 $radioId 启动 X.25 同步，目标 ${stationObj.callsign}',
         );
         _startRadioSync(radioId, stationObj);
       } else {
-        _broker.logInfo('[WinlinkClient] Legacy X25 connection mode');
+        _broker.logInfo('[WinlinkClient] 使用旧版 X.25 连接模式');
         _transportType = WinlinkTransportType.x25;
       }
     }
@@ -210,9 +210,9 @@ class WinlinkClient {
     if ((station.channel.isEmpty && station.frequencyHz <= 0) ||
         resolution.isError) {
       _broker.logError(
-        '[WinlinkClient] Station tuning could not be resolved on radio $radioId',
+        '[WinlinkClient] 无法在电台 $radioId 上解析目标频率/信道',
       );
-      _errorMessage("Channel '${station.channel}' not found on radio.");
+      _errorMessage('电台上找不到信道“${station.channel}”。');
       return;
     }
     final targetRegion = resolution.regionId;
@@ -220,8 +220,8 @@ class WinlinkClient {
     final channelName = resolution.channelName;
 
     _broker.logInfo(
-      '[WinlinkClient] Locking radio $radioId for Winlink, channel '
-      '${channelId >= 0 ? channelId : channelName}, region $targetRegion',
+      '[WinlinkClient] 正在锁定电台 $radioId 用于 Winlink；信道 '
+      '${channelId >= 0 ? channelId : channelName}，区域 $targetRegion',
     );
 
     // Store the radio for later unlock
@@ -302,7 +302,7 @@ class WinlinkClient {
     }
 
     _broker.logInfo(
-      '[WinlinkClient] Initializing AX25Session: $myCallsign-$myStationId -> $destCallsign-$destStationId',
+      '[WinlinkClient] 正在建立 AX.25 会话：$myCallsign-$myStationId → $destCallsign-$destStationId',
     );
 
     // Create the session
@@ -428,7 +428,7 @@ class WinlinkClient {
   /// Unlocks the radio that was locked for Winlink usage.
   void _unlockRadio() {
     if (_lockedRadioId > 0) {
-      _broker.logInfo('[WinlinkClient] Unlocking radio $_lockedRadioId');
+      _broker.logInfo('[WinlinkClient] 正在解除电台 $_lockedRadioId 的锁定');
       final unlockData = SetUnlockData(usage: 'Winlink');
       _broker.dispatch(
         deviceId: _lockedRadioId,
@@ -445,7 +445,7 @@ class WinlinkClient {
     if (_disposed) return;
 
     _broker.logInfo(
-      '[WinlinkClient] Disconnect requested, transport: ${_transportType.name}',
+      '[WinlinkClient] 收到断开请求，传输方式：${_transportType.name}',
     );
 
     // User-initiated disconnect: do not auto-retry.
@@ -636,7 +636,7 @@ class WinlinkClient {
     // If we're already waiting for disconnect to complete, don't do anything
     if (_pendingDisconnect) return;
 
-    _broker.logInfo('[WinlinkClient] Disconnecting X25 session');
+    _broker.logInfo('[WinlinkClient] 正在断开 X.25 会话');
 
     if (session.currentState == AX25ConnectionState.connected ||
         session.currentState == AX25ConnectionState.connecting) {
@@ -674,8 +674,7 @@ class WinlinkClient {
 
     if (!stillConnected) {
       _broker.logInfo(
-        '[WinlinkClient] Radio $_lockedRadioId disconnected during Winlink '
-        'session, tearing down.',
+        '[WinlinkClient] Winlink 会话期间电台 $_lockedRadioId 已断开，正在结束会话',
       );
       _userDisconnect = true;
       // The radio is gone, so we cannot cleanly disconnect the AX25 session or
@@ -768,11 +767,11 @@ class WinlinkClient {
     final session = _ax25Session;
     if (session != null &&
         session.currentState == AX25ConnectionState.connected) {
-      _broker.logInfo('[WinlinkClient] SendX25 string: ${data.length} chars');
+      _broker.logInfo('[WinlinkClient] 正在通过 X.25 发送文本（${data.length} 个字符）');
       session.sendString(data);
     } else {
       _broker.logError(
-        '[WinlinkClient] SendX25 failed: session not connected (state: ${_ax25Session?.currentState.name ?? "null"})',
+        '[WinlinkClient] X.25 发送失败：会话未连接（状态：${_ax25Session == null ? '无' : _stateLabel(_ax25Session!.currentState)}）',
       );
     }
   }
@@ -781,7 +780,7 @@ class WinlinkClient {
     final session = _ax25Session;
     if (session != null &&
         session.currentState == AX25ConnectionState.connected) {
-      _broker.logInfo('[WinlinkClient] SendX25 binary: ${data.length} bytes');
+      _broker.logInfo('[WinlinkClient] 正在通过 X.25 发送二进制数据（${data.length} 字节）');
       session.send(data);
     } else {
       _broker.logError(
@@ -1079,7 +1078,7 @@ class WinlinkClient {
   void disconnectTcp() {
     if (_transportType != WinlinkTransportType.tcp) return;
 
-    _broker.logInfo('[WinlinkClient] Disconnecting TCP');
+    _broker.logInfo('[WinlinkClient] 正在断开 TCP 连接');
     _setConnectionState(WinlinkConnectionState.disconnecting);
     _tcpRunning = false;
     _cleanupTcp();
@@ -1178,11 +1177,9 @@ class WinlinkClient {
     if (_sessionState.containsKey('wlMailBinary')) {
       final blocks = _sessionState['wlMailBinary'] as BytesBuilder;
       blocks.add(data);
-      _stateMessage(
-        'Receiving mail, ${blocks.length}${blocks.length < 2 ? " byte" : " bytes"}',
-      );
+      _stateMessage('正在接收邮件，已收到 ${blocks.length} 字节');
       if (_extractMail(blocks)) {
-        _broker.logInfo('[WinlinkClient] Mail reception complete, sending FF');
+        _broker.logInfo('[WinlinkClient] 邮件接收完成，正在发送 FF 确认');
         _sessionState.remove('wlMailBinary');
         _sessionState.remove('wlMailBlocks');
         _sessionState.remove('wlMailProp');
@@ -1229,7 +1226,7 @@ class WinlinkClient {
             lower.contains('unauthorized') ||
             lower.contains('not authorized');
         if (isError) {
-          _broker.logError('[WinlinkClient] Server error notice: $str');
+          _broker.logError('[WinlinkClient] 服务器返回错误通知：$str');
           if (serverMsg.isNotEmpty) _errorMessage(serverMsg);
           // Terminal error from the server. Tear the connection down
           // immediately rather than waiting for the server (or the user) to
@@ -1241,7 +1238,7 @@ class WinlinkClient {
         }
         // Benign informational status; surface it to the user but keep the
         // session alive so the B2F handshake can proceed.
-        _broker.logInfo('[WinlinkClient] Server notice: $str');
+        _broker.logInfo('[WinlinkClient] 服务器通知：$str');
         if (serverMsg.isNotEmpty) _stateMessage(serverMsg);
         continue;
       }
@@ -1258,7 +1255,7 @@ class WinlinkClient {
         if (useStationId && stationId > 0) callsignResponse += '-$stationId';
         callsignResponse += '\r';
         _broker.logInfo(
-          '[WinlinkClient] Responding to callsign prompt: ${callsignResponse.trim()}',
+          '[WinlinkClient] 正在回复呼号提示：${callsignResponse.trim()}',
         );
         _transportSendString(callsignResponse);
         _stateMessage('呼号已发送：${callsignResponse.trim()}');
@@ -1268,7 +1265,7 @@ class WinlinkClient {
       // Handle TCP password prompt
       if (_transportType == WinlinkTransportType.tcp &&
           str.trim().toLowerCase() == 'password :') {
-        _broker.logInfo('[WinlinkClient] Responding to password prompt');
+        _broker.logInfo('[WinlinkClient] 收到密码提示，正在回复');
         _transportSendString('CMSTelnet\r');
         continue;
       }
@@ -1281,7 +1278,7 @@ class WinlinkClient {
       }
 
       if (str.endsWith('>') && !_sessionState.containsKey('SessionStart')) {
-        _broker.logInfo('[WinlinkClient] Session start prompt received');
+        _broker.logInfo('[WinlinkClient] 已收到会话启动提示');
         _sessionState['SessionStart'] = 1;
 
         // GZIP is only advertised to, and used with, a server that advertised
@@ -1300,7 +1297,7 @@ class WinlinkClient {
         const sid = '[RMS Express-1.7.28.0-B2FHM\$]';
         sb.write('${useGzip ? WinlinkGzip.addGzipFlag(sid) : sid}\r');
         if (useGzip) {
-          _broker.logInfo('[WinlinkClient] GZIP compression negotiated');
+          _broker.logInfo('[WinlinkClient] 已协商使用 GZIP 压缩');
         }
 
         // Send Authentication
@@ -1312,7 +1309,7 @@ class WinlinkClient {
             winlinkPassword,
           );
           if (winlinkPassword.isNotEmpty) sb.write(';PR: $authResponse\r');
-          _broker.logInfo('[WinlinkClient] Sending authentication response');
+          _broker.logInfo('[WinlinkClient] 正在发送身份验证响应');
           _stateMessage('正在验证身份…');
         }
 
@@ -1380,11 +1377,11 @@ class WinlinkClient {
 
         if (key == ';PQ:' && winlinkPassword.isNotEmpty) {
           // Winlink Authentication Request
-          _broker.logInfo('[WinlinkClient] Received authentication challenge');
+          _broker.logInfo('[WinlinkClient] 已收到身份验证质询');
           _sessionState['WinlinkAuth'] = value;
         } else if (key == 'FS') {
           // Winlink Mail Transfer Approvals ("FS YY")
-          _broker.logInfo('[WinlinkClient] Received proposal response: $value');
+          _broker.logInfo('[WinlinkClient] 已收到邮件提议响应：$value');
           if (_sessionState.containsKey('OutMails') &&
               _sessionState.containsKey('OutMailBlocks')) {
             final proposedMails =
@@ -1401,7 +1398,7 @@ class WinlinkClient {
                 if (proposalResponses[j] == 'Y') {
                   sentMails++;
                   _broker.logInfo(
-                    '[WinlinkClient] Sending mail ${proposedMails[j].mid} (${proposedMailsBinary[j].length} blocks)',
+                    '[WinlinkClient] 正在发送邮件 ${proposedMails[j].mid}（${proposedMailsBinary[j].length} 个数据块）',
                   );
                   for (final block in proposedMailsBinary[j]) {
                     _transportSendBytes(block);
@@ -1416,7 +1413,7 @@ class WinlinkClient {
               } else {
                 // Winlink Session Close
                 _broker.logInfo(
-                  '[WinlinkClient] No mails accepted, closing session',
+                  '[WinlinkClient] 没有邮件被接受，正在关闭会话',
                 );
                 _updateEmails();
               _stateMessage('没有需要传输的邮件。');
@@ -1425,7 +1422,7 @@ class WinlinkClient {
             } else {
               // Winlink Session Close
               _broker.logError(
-                '[WinlinkClient] Proposal response count mismatch: expected ${proposedMails.length}, got ${proposalResponses.length}',
+                '[WinlinkClient] 邮件提议响应数量不匹配：预期 ${proposedMails.length} 条，实际收到 ${proposalResponses.length} 条',
               );
               _stateMessage('邮件提议响应无效。');
               _transportSendString('FQ\r');
@@ -1433,19 +1430,19 @@ class WinlinkClient {
           } else {
             // Winlink Session Close
             _broker.logError(
-              '[WinlinkClient] Unexpected FS received without pending proposals',
+              '[WinlinkClient] 尚无待处理提议，却收到了 FS 响应',
             );
             _stateMessage('收到意外的邮件提议响应。');
             _transportSendString('FQ\r');
           }
         } else if (key == 'FF') {
           // Winlink Session Close
-          _broker.logInfo('[WinlinkClient] Received FF, session complete');
+          _broker.logInfo('[WinlinkClient] 已收到 FF，会话完成');
           _updateEmails();
           _transportSendString('FQ\r');
         } else if (key == 'FC' || key == 'FD') {
           // Winlink Mail Proposal (FC = LZHUF, FD = GZIP)
-          _broker.logInfo('[WinlinkClient] Received mail proposal: $str');
+          _broker.logInfo('[WinlinkClient] 已收到邮件提议：$str');
           final proposals = _sessionState.containsKey('wlMailProp')
               ? _sessionState['wlMailProp'] as List<String>
               : <String>[];
@@ -1454,7 +1451,7 @@ class WinlinkClient {
         } else if (key == 'F>') {
           // Winlink Mail Proposals completed, we need to respond
           _broker.logInfo(
-            '[WinlinkClient] Mail proposals complete, checksum: $value',
+            '[WinlinkClient] 邮件提议接收完毕，校验和：$value',
           );
           if (_sessionState.containsKey('wlMailProp') &&
               !_sessionState.containsKey('wlMailBinary')) {
@@ -1477,7 +1474,7 @@ class WinlinkClient {
                   } else if (_weHaveEmail(proposal.mid)) {
                     // Check if we already have this email
                     _broker.logInfo(
-                      '[WinlinkClient] Rejecting mail ${proposal.mid} (already have it)',
+                      '[WinlinkClient] 拒绝邮件 ${proposal.mid}（本地已有副本）',
                     );
                     response += 'N';
                   } else {
@@ -1490,7 +1487,7 @@ class WinlinkClient {
                   }
                 }
                 _broker.logInfo(
-                  '[WinlinkClient] Sending proposal response: FS $response',
+                  '[WinlinkClient] 正在发送邮件提议响应：FS $response',
                 );
                 _transportSendString('FS $response\r');
                 if (acceptedProposalCount > 0) {
@@ -1500,7 +1497,7 @@ class WinlinkClient {
               } else {
                 // Checksum failed
                 _broker.logError(
-                  '[WinlinkClient] Proposal checksum failed: expected ${_checksumHex(checksum)}, got $value',
+                  '[WinlinkClient] 邮件提议校验和不匹配：预期 ${_checksumHex(checksum)}，实际收到 $value',
                 );
                 _errorMessage('校验和验证失败。');
                 _disconnectTransport();
@@ -1572,18 +1569,18 @@ class WinlinkClient {
     // Set the mailbox to Inbox for received mail
     mail.mailbox = 'Inbox';
 
-    _broker.logInfo('[WinlinkClient] Received mail ${mail.mid} for ${mail.to}');
+    _broker.logInfo('[WinlinkClient] 已接收邮件 ${mail.mid}，收件人 ${mail.to}');
 
     // Add the received mail to the persistent store using broker event
     _broker.dispatch(deviceId: 0, name: 'MailAdd', data: mail, store: false);
 
     NotificationService.instance.showMessage(
       title: (mail.from != null && mail.from!.isNotEmpty)
-          ? 'Winlink mail from ${mail.from}'
-          : 'New Winlink mail',
+          ? '收到来自 ${mail.from} 的 Winlink 邮件'
+          : '收到新的 Winlink 邮件',
       body: (mail.subject != null && mail.subject!.isNotEmpty)
           ? mail.subject!
-          : 'You have new mail.',
+          : '您有一封新邮件。',
       payload: 'mail',
     );
 
@@ -1596,7 +1593,7 @@ class WinlinkClient {
   /// Ends the session without acknowledging an undecodable mail, so that the
   /// sender keeps it and retries later instead of treating it as delivered.
   bool _failMailDecode(String mid) {
-    _broker.logError('[WinlinkClient] Failed to decode mail $mid');
+    _broker.logError('[WinlinkClient] 邮件解码失败：$mid');
     _sessionState.remove('wlMailBinary');
     _sessionState.remove('wlMailProp');
     _sessionState['wlMailFailed'] = true;
@@ -1612,7 +1609,7 @@ class WinlinkClient {
 
   void dispose() {
     if (!_disposed) {
-      _broker.logInfo('[WinlinkClient] Disposing');
+      _broker.logInfo('[WinlinkClient] 正在释放客户端资源');
 
       if (_currentState != WinlinkConnectionState.disconnected) {
         if (_transportType == WinlinkTransportType.tcp) {

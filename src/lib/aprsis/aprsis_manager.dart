@@ -427,7 +427,7 @@ class AprsIsManager {
       }
 
       if (merged > 0) {
-        _broker.logInfo('[aprs.fi] Backfilled $merged message(s)');
+        _broker.logInfo('[aprs.fi] 已同步 $merged 条历史消息');
       }
     } finally {
       _mergingAprsFi = false;

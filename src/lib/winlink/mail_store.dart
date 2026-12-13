@@ -448,7 +448,7 @@ class MailStore implements IMailStore {
 
   void _reportError(Object error) {
     debugPrint('MailStore: persistence failed: $error');
-    _broker?.logError('MailStore: persistence failed: $error');
+    _broker?.logError('MailStore：保存数据失败：$error');
   }
 
   @override

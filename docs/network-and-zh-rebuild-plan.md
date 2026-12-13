@@ -14,6 +14,12 @@ This plan is based on a fresh checkout of the upstream tree. It covers network p
 
 ## Work checklist
 
+### Latest continuation (2026-12-14)
+
+- Continued the network-facing Chinese diagnostics pass through Winlink's TCP/X.25 mail session, SMTP relay, and MeshCore connection/message paths. Machine protocol tokens and server-provided response text remain intact; only explanatory labels were translated.
+- APRS.fi backfill success, failure, and the related manager log are now Chinese. Focused Dart analysis of the touched APRS-IS, MeshCore, Winlink, and IAX2 files reports no errors; the local Dart 3.9 SDK emits seven existing `RegExp` deprecation infos in Winlink files.
+- These latest localization edits are not yet pushed or covered by CI. Windows test-release workflow `49132142876` is still running for the previous pushed commit `9a8cf6769b927f9c4cf8064ddeb93b097fe426b8`; a push of the next commit will supersede that run.
+
 ### Latest continuation (2026-12-13)
 
 - EchoLink UDP startup previously bound the audio socket before binding the control socket, but retained no reference or cleanup path if the second bind failed. Added transactional cleanup and a regression test that simulates a control-port conflict and verifies the audio port can immediately be rebound. The test is pending the repository's Flutter 3.47.9 CI; the only locally found Flutter SDK is 3.35.6/Dart 3.9.2, below this checkout's Dart 3.12.2 requirement.
