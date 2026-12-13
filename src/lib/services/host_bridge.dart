@@ -83,6 +83,14 @@ class HostBridge {
   /// Browsers cannot change it.
   static const String hostCredentialsValue = 'HostConfiguredCredentials';
 
+  /// Host-side safety and listener controls are synchronized for display, but
+  /// a browser must never be able to change them on the desktop host.
+  static const Set<String> hostOnlySettings = <String>{
+    'AllowTransmit',
+    'webServerEnabled',
+    'webServerPort',
+  };
+
   /// Names of the credential settings that are non-empty in [settings].
   static List<String> configuredCredentials(Map<String, Object?> settings) {
     final names = <String>[

@@ -343,7 +343,7 @@ void main() {
         data: <String, Object?>{'RadioId': 204, 'Station': gateway()},
       );
       expect(await waitFor(() => errors.isNotEmpty), isTrue);
-      expect(errors.single, contains('Enable the radio audio'));
+      expect(errors.single, contains('请启用电台音频'));
       expect(radio.commands, <String>['SetLock', 'SetUnlock']);
       expect(radio.commands, isNot(contains('XaraConnect')));
     } finally {
@@ -413,7 +413,7 @@ void main() {
             },
           );
           expect(await waitFor(() => errors.isNotEmpty), isTrue);
-          expect(errors.single, contains('up to two digipeaters'));
+          expect(errors.single, contains('最多只能包含两个数字中继'));
           expect(radio.commands, ['SetLock', 'SetUnlock']);
         } finally {
           client.dispose();

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/aprs/aprs_conversation.dart';
@@ -43,6 +44,7 @@ void main() {
     messages.clear();
     final port = await _freePort();
     DataBroker.dispatch(deviceId: 0, name: 'webServerPort', data: port);
+    DataBroker.dispatch(deviceId: 0, name: 'AllowTransmit', data: 0);
     DataBroker.dispatch(
       deviceId: 0,
       name: 'webServerPassword',
@@ -119,8 +121,128 @@ void main() {
   });
 
   test(
+    'remote cannot enable host transmit or send RF data while disabled',
+    () async {
+      messages.clear();
+      listener.dispatch(
+        deviceId: 1,
+        name: 'ConnectedRadios',
+        data: [
+          {'DeviceId': 42},
+        ],
+      );
+      final rawFrames = <Uint8List>[];
+      listener.subscribe(
+        deviceId: 42,
+        name: 'SendRawCommand',
+        callback: (_, _, data) {
+          if (data is Uint8List) rawFrames.add(data);
+        },
+      );
+
+      final frame = Uint8List.fromList([0, 2, 0, 31, 1, 2]);
+      socket.add(frame);
+      const blockedFrameMessage =
+          'log:主机未允许远程射频发射，已阻止射频数据发送。';
+      for (
+        var i = 0;
+        i < 100 && !messages.contains(blockedFrameMessage);
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(rawFrames, isEmpty);
+      expect(messages, contains(blockedFrameMessage));
+
+      socket.add(
+        'setsetting:${jsonEncode({'name': 'AllowTransmit', 'value': 1})}',
+      );
+      for (
+        var i = 0;
+        i < 100 &&
+            !messages.any(
+              (m) =>
+                  m.startsWith('setting:') &&
+                  m.contains('"name":"AllowTransmit"') &&
+                  m.contains('"value":0'),
+            );
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(DataBroker.getValue<int>(0, 'AllowTransmit', 0), 0);
+
+      final aprsRequests = <AprsSendMessageData>[];
+      listener.subscribe(
+        deviceId: 1,
+        name: 'SendAprsMessage',
+        callback: (_, _, data) {
+          if (data is AprsSendMessageData) aprsRequests.add(data);
+        },
+      );
+      socket.add(
+        'aprsop:${jsonEncode({
+          'op': 'SendAprsMessage',
+          'message': AprsSendMessageData(
+            destination: 'W1AW',
+            message: 'test',
+            radioDeviceId: 42,
+            policy: AprsLinkPolicy.both,
+          ).toJson(),
+        })}',
+      );
+      for (
+        var i = 0;
+        i < 100 &&
+            !messages.any(
+              (m) =>
+                  m.startsWith('aprserror:') &&
+                  m.contains('主机未允许远程射频发射'),
+            );
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(aprsRequests, isEmpty);
+      expect(
+        messages.any(
+          (m) =>
+              m.startsWith('aprserror:') && m.contains('主机未允许远程射频发射'),
+        ),
+        isTrue,
+      );
+
+      socket.add(
+        'aprsop:${jsonEncode({
+          'op': 'SendAprsMessage',
+          'message': AprsSendMessageData(
+            destination: 'W1AW',
+            message: 'internet-only',
+            radioDeviceId: 42,
+            policy: AprsLinkPolicy.internetOnly,
+          ).toJson(),
+        })}',
+      );
+      for (var i = 0; i < 100 && aprsRequests.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(aprsRequests.single.radioDeviceId, -1);
+      expect(aprsRequests.single.policy, AprsLinkPolicy.internetOnly);
+
+      DataBroker.dispatch(deviceId: 0, name: 'AllowTransmit', data: 1);
+      socket.add(frame);
+      for (var i = 0; i < 100 && rawFrames.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(rawFrames, hasLength(1));
+      expect(rawFrames.single, frame);
+    },
+  );
+
+  test(
     'host preserves policies and only requires a shared radio for RF requests',
     () async {
+      DataBroker.dispatch(deviceId: 0, name: 'AllowTransmit', data: 1);
       listener.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
       addTearDown(() {
         DataBroker.clearDevice(42);

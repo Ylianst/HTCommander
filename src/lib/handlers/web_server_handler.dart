@@ -519,16 +519,24 @@ class WebServerHandler {
 
   /// Applies a device-0 setting change pushed by a browser, persisting it on the
   /// host (which also re-broadcasts it to the other clients).
-  void _applyClientSetting(String json) {
+  void _applyClientSetting(WebSocketClient client, String json) {
     try {
       final data = jsonDecode(json);
       if (data is! Map) return;
       final name = data['name'];
-      if (name is! String ||
-          !HostBridge.isSyncedSetting(name) ||
-          name == HostBridge.hostCredentialsValue) {
+      if (name is! String || name == HostBridge.hostCredentialsValue) {
         return;
       }
+      if (HostBridge.hostOnlySettings.contains(name)) {
+        // Keep the client display aligned with the operator's authoritative
+        // setting without allowing remote clients to change host policy.
+        final current = DataBroker.getValueDynamic(0, name);
+        client.sendText(
+          'setting:${jsonEncode(<String, Object?>{'name': name, 'value': current})}',
+        );
+        return;
+      }
+      if (!HostBridge.isSyncedSetting(name)) return;
       Object? value = data['value'];
       if (value is List && value.every((e) => e is String)) {
         value = value.cast<String>();
@@ -778,6 +786,10 @@ class WebServerHandler {
               request.policy.permitsRf ||
               (request.policy == AprsLinkPolicy.automatic &&
                   request.radioDeviceId >= 0);
+          if (needsRadio &&
+              (DataBroker.getValue<int>(0, 'AllowTransmit', 0) ?? 0) != 1) {
+            throw StateError('主机未允许远程射频发射，已拒绝该请求');
+          }
           final radioId = needsRadio ? _targetRadioDeviceId : -1;
           if (needsRadio && radioId < 0) {
             throw StateError('No shared radio available');
@@ -827,7 +839,7 @@ class WebServerHandler {
       return;
     }
     if (message.startsWith('setsetting:')) {
-      _applyClientSetting(message.substring('setsetting:'.length));
+      _applyClientSetting(client, message.substring('setsetting:'.length));
       return;
     }
     if (message.startsWith('selectradio:')) {
@@ -889,6 +901,17 @@ class WebServerHandler {
     if (_disposed) return;
     final target = _targetRadioDeviceId;
     if (target < 0 || data.length < 4) return;
+    // GAIA basic command 31 (HT_SEND_DATA) queues data for radio transmission.
+    // Enforce the host's local AllowTransmit switch here because authenticated
+    // WebSocket clients can otherwise bypass the browser UI and send raw GATT.
+    if (data[0] == 0 &&
+        data[1] == 2 &&
+        data[2] == 0 &&
+        data[3] == 31 &&
+        (DataBroker.getValue<int>(0, 'AllowTransmit', 0) ?? 0) != 1) {
+      client.sendText('log:主机未允许远程射频发射，已阻止射频数据发送。');
+      return;
+    }
     // The browser sends raw GATT command frames; hand them to the radio.
     _broker.dispatch(
       deviceId: target,

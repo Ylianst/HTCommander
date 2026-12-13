@@ -136,7 +136,7 @@ void main() {
       const radioId = 9501;
       DataBroker.clearDevice(0);
       final broker = DataBrokerClient();
-      final handler = SatelliteHandler();
+      final handler = SatelliteHandler(refreshOnEnable: false);
       addTearDown(() {
         handler.dispose();
         broker.dispose();

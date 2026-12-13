@@ -65,15 +65,19 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
   Future<void> open() async {
     RawDatagramSocket? audioSock;
     RawDatagramSocket? controlSock;
+    late final RawDatagramSocket boundAudioSock;
+    late final RawDatagramSocket boundControlSock;
     try {
-      audioSock = await _bindDatagram(
+      boundAudioSock = await _bindDatagram(
         InternetAddress.anyIPv4,
         echoLinkAudioPort,
       );
-      controlSock = await _bindDatagram(
+      audioSock = boundAudioSock;
+      boundControlSock = await _bindDatagram(
         InternetAddress.anyIPv4,
         echoLinkControlPort,
       );
+      controlSock = boundControlSock;
     } catch (_) {
       // Treat the two UDP listeners as one resource: if the second bind fails,
       // release the first immediately so a retry can recover without restart.
@@ -81,14 +85,14 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
       controlSock?.close();
       rethrow;
     }
-    _audioSock = audioSock;
-    _controlSock = controlSock;
+    _audioSock = boundAudioSock;
+    _controlSock = boundControlSock;
 
-    _audioSub = audioSock.listen(
-      (RawSocketEvent e) => _onRead(audioSock, _audioIn, e),
+    _audioSub = boundAudioSock.listen(
+      (RawSocketEvent e) => _onRead(boundAudioSock, _audioIn, e),
     );
-    _controlSub = controlSock.listen(
-      (RawSocketEvent e) => _onRead(controlSock, _controlIn, e),
+    _controlSub = boundControlSock.listen(
+      (RawSocketEvent e) => _onRead(boundControlSock, _controlIn, e),
     );
   }
 

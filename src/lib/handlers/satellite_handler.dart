@@ -42,10 +42,11 @@ import '../services/data_broker_client.dart';
 ///  - `SatObserverLat` / `SatObserverLon` / `SatObserverAltM` → manual observer.
 ///  - `SatMinElevationDeg`→ minimum pass elevation (degrees).
 class SatelliteHandler {
-  SatelliteHandler({this.useNative = true});
+  SatelliteHandler({this.useNative = true, this.refreshOnEnable = true});
 
   /// Native on supported platforms; false explicitly selects Dart.
   final bool useNative;
+  final bool refreshOnEnable;
   static const int _settingsDeviceId = 0;
   static const int _gpsDeviceId = 1;
 
@@ -227,7 +228,7 @@ class SatelliteHandler {
 
     // Refresh from the network in the background; repositories self-gate to
     // respect the upstream rate limits, so this is cheap when data is fresh.
-    unawaited(_refresh());
+    if (refreshOnEnable) unawaited(_refresh());
   }
 
   /// Stops tracking and clears all published state so any open UI empties.
