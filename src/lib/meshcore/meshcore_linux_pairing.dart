@@ -79,14 +79,14 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
     await device.pair().timeout(const Duration(seconds: 60));
   } on BlueZAuthenticationFailedException {
     throw const MeshCorePairingException(
-      'Pairing failed. Check the PIN shown on the MeshCore device.',
+      'MeshCore 配对失败，请检查设备屏幕上显示的 PIN。',
     );
   } on BlueZAuthenticationRejectedException {
     throw const MeshCorePairingException(
-      'Pairing failed. Check the PIN shown on the MeshCore device.',
+      'MeshCore 配对失败，请检查设备屏幕上显示的 PIN。',
     );
   } on BlueZAuthenticationCanceledException {
-    throw const MeshCorePairingException('Pairing was canceled.');
+    throw const MeshCorePairingException('已取消 MeshCore 配对。');
   } on BlueZAlreadyExistsException {
     // Already paired.
   } finally {

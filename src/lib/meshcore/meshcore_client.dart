@@ -563,7 +563,7 @@ class MeshCoreClient {
         return;
       }
       if (code == MeshCoreResp.disabled) {
-        _finish(cmd, error: const MeshCoreException('Command disabled'));
+        _finish(cmd, error: const MeshCoreException('电台不支持此命令。'));
         return;
       }
       if (cmd.doneCodes.contains(code)) {
@@ -642,7 +642,7 @@ class MeshCoreClient {
       command.timer?.cancel();
       command.completer.complete([]);
     }
-    _failAll(const MeshCoreException('Disconnected'));
+    _failAll(const MeshCoreException('MeshCore 连接已断开。'));
     _add(const MeshCoreDisconnectedEvent());
   }
 

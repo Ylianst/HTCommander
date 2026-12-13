@@ -90,6 +90,26 @@ void main() {
   test('MeshCore radio error descriptions are localized', () {
     expect(MeshCoreErr.describe(MeshCoreErr.unsupportedCmd), '不支持此命令');
     expect(MeshCoreErr.describe(MeshCoreErr.tableFull), '表或队列已满');
+    expect(
+      () => MeshCoreRoute.fromJson({'mode': 'invalid'}),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          '路由模式或哈希宽度无效',
+        ),
+      ),
+    );
+    expect(
+      () => MeshCoreCommands.setName('é' * 16),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          '名称 UTF-8 编码后不能超过 31 字节',
+        ),
+      ),
+    );
   });
 
   test(
@@ -856,6 +876,23 @@ void main() {
 
     tearDown(() => client.close());
 
+    test('disabled firmware commands report a Chinese error', () async {
+      transport.onSend = (_) => scheduleMicrotask(
+        () => transport.receive(Uint8List.fromList([MeshCoreResp.disabled])),
+      );
+
+      await expectLater(
+        client.getBattery(),
+        throwsA(
+          isA<MeshCoreException>().having(
+            (error) => error.message,
+            'message',
+            '电台不支持此命令。',
+          ),
+        ),
+      );
+    });
+
     test('sends one command at a time', () async {
       transport.onSend = (f) {
         if (f[0] == MeshCoreCmd.deviceQuery) {
@@ -1064,7 +1101,16 @@ void main() {
       final events = <MeshCoreEvent>[];
       client.events.listen(events.add);
       transport.drop();
-      await expectLater(pending, throwsA(isA<MeshCoreException>()));
+      await expectLater(
+        pending,
+        throwsA(
+          isA<MeshCoreException>().having(
+            (error) => error.message,
+            'message',
+            'MeshCore 连接已断开。',
+          ),
+        ),
+      );
       await Future<void>.delayed(Duration.zero);
       expect(events.single, isA<MeshCoreDisconnectedEvent>());
     });

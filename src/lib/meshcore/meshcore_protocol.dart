@@ -532,7 +532,7 @@ class MeshCoreContact {
   static MeshCoreContact fromJson(Map<dynamic, dynamic> json) {
     final key = normalizePublicKeyHex(json['key']?.toString() ?? '');
     if (key == null) {
-      throw const FormatException('A full contact public key is required');
+      throw const FormatException('联系人公钥必须是完整公钥');
     }
     final path = json['pathBytes'] is List
         ? List<int>.from(json['pathBytes'] as List)
@@ -896,7 +896,7 @@ abstract final class MeshCoreCommands {
     if (name.trim().isEmpty ||
         utf8Length(name) > 31 ||
         name.contains('\u0000')) {
-      throw const FormatException('Name must fit in 31 UTF-8 bytes');
+      throw const FormatException('名称 UTF-8 编码后不能超过 31 字节');
     }
     return Uint8List.fromList([
       MeshCoreCmd.setAdvertName,

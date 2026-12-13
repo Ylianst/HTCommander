@@ -1221,7 +1221,7 @@ class MeshCoreManager {
         _result(
           op,
           false,
-          'MeshCore support is disabled',
+          'MeshCore 功能未启用。',
           requestId: requestId,
         );
         return;
@@ -1230,7 +1230,7 @@ class MeshCoreManager {
         _result(
           name == 'MeshCoreSendDirect' ? 'sendDirect' : 'sendGroup',
           false,
-          'MeshCore support is disabled',
+          'MeshCore 功能未启用。',
           requestId: map['requestId']?.toString(),
         );
       }

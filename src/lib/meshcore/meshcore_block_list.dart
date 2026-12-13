@@ -22,12 +22,12 @@ class MeshCoreBlockedStation {
         value['kind'] is! String ||
         value['id'] is! String ||
         value['name'] is! String) {
-      throw const FormatException('Invalid blocked station');
+      throw const FormatException('被屏蔽电台记录格式无效');
     }
     final kind = value['kind'] as String;
     final id = value['id'] as String;
     if (!isValidIdentity(kind, id)) {
-      throw const FormatException('Invalid blocked station identity');
+      throw const FormatException('被屏蔽电台身份无效');
     }
     return MeshCoreBlockedStation(
       kind: kind,
@@ -45,7 +45,7 @@ class MeshCoreBlockList {
   final List<MeshCoreBlockedStation> entries;
 
   factory MeshCoreBlockList.fromJson(Object? value) {
-    if (value is! List) throw const FormatException('Invalid block list');
+    if (value is! List) throw const FormatException('屏蔽列表格式无效');
     return MeshCoreBlockList(
       List.unmodifiable(value.map(MeshCoreBlockedStation.fromJson)),
     );
