@@ -194,7 +194,7 @@ class MeshCoreBleTransport implements MeshCoreTransport {
         'bleIsAvailable',
         {'address': remoteId},
       ).timeout(
-        const Duration(seconds: 10),
+        const Duration(seconds: 15),
         onTimeout: () => throw const MeshCoreException('检查 MeshCore 蓝牙状态超时。'),
       );
       if (isCancelled?.call() ?? false) {
@@ -216,7 +216,7 @@ class MeshCoreBleTransport implements MeshCoreTransport {
             'address': remoteId,
             'pin': pin,
           }).timeout(
-            const Duration(seconds: 60),
+            const Duration(seconds: 65),
             onTimeout: () => throw const MeshCoreException('MeshCore 蓝牙配对超时。'),
           ) ??
           'error';

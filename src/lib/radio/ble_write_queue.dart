@@ -27,14 +27,16 @@ class BleWriteQueue {
   /// An in-flight platform write cannot be cancelled here.
   void cancelPending() => _generation++;
 
-  Future<T> enqueue<T>(
+  /// Returns `null` when the queued operation was invalidated by
+  /// [cancelPending]. A null result is a normal cancellation, not an error.
+  Future<T?> enqueue<T>(
     Future<T> Function() operation, {
     int weight = 0,
   }) {
     if (weight < 0) throw ArgumentError.value(weight, 'weight');
     if (_pendingOperations >= maxPendingOperations ||
         weight > maxPendingBytes - _pendingBytes) {
-      return Future<T>.error(
+      return Future<T?>.error(
         BleWriteQueueFullException(
           pendingOperations: _pendingOperations,
           pendingBytes: _pendingBytes,
@@ -47,9 +49,9 @@ class BleWriteQueue {
     _pendingOperations++;
     _pendingBytes += weight;
     final generation = _generation;
-    final result = _tail.then<T>((_) {
+    final result = _tail.then<T?>((_) async {
       if (generation != _generation) {
-        throw const BleWriteQueueCancelledException();
+        return null;
       }
       return operation();
     });
@@ -73,13 +75,6 @@ class BleWriteQueue {
     );
     return result;
   }
-}
-
-class BleWriteQueueCancelledException implements Exception {
-  const BleWriteQueueCancelledException();
-
-  @override
-  String toString() => '蓝牙连接已变化，已取消尚未发送的旧帧';
 }
 
 class BleWriteQueueFullException implements Exception {

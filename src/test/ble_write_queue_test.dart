@@ -27,7 +27,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(order, <int>[1]);
       firstGate.complete();
-      await Future.wait(<Future<void>>[first, second, third]);
+      await Future.wait(<Future<void?>>[first, second, third]);
 
       expect(order, <int>[1, 2, 3]);
       expect(maxActive, 1);
@@ -65,7 +65,7 @@ void main() {
         throwsA(isA<BleWriteQueueFullException>()),
       );
       gate.complete();
-      await Future.wait(<Future<void>>[first, second]);
+      await Future.wait(<Future<void?>>[first, second]);
 
       expect(await queue.enqueue(() async {}, weight: 8), isNull);
 
@@ -91,15 +91,10 @@ void main() {
       final stale = queue.enqueue(() async {
         staleWriteStarted = true;
       });
-      final staleResult = expectLater(
-        stale,
-        throwsA(isA<BleWriteQueueCancelledException>()),
-      );
-
       queue.cancelPending();
       gate.complete();
       await active;
-      await staleResult;
+      expect(await stale, isNull);
 
       expect(staleWriteStarted, isFalse);
       await queue.enqueue(() async {

@@ -73,6 +73,20 @@ namespace socks  = winrt::Windows::Networking::Sockets;
 namespace strs   = winrt::Windows::Storage::Streams;
 namespace wf     = winrt::Windows::Foundation;
 
+// WinRT operations below run on background workers. A blocking get() without
+// a deadline can strand a worker indefinitely when Bluetooth discovery,
+// RFCOMM routing, or a driver write stops responding.
+template <typename AsyncOperation>
+auto GetWithTimeout(AsyncOperation operation,
+                    std::chrono::milliseconds timeout,
+                    const wchar_t* description) {
+  if (operation.wait_for(timeout) == wf::AsyncStatus::Started) {
+    operation.Cancel();
+    throw winrt::hresult_error(HRESULT_FROM_WIN32(ERROR_TIMEOUT), description);
+  }
+  return operation.get();
+}
+
 // Service UUIDs -----------------------------------------------------------
 
 // SPP / GAIA control channel.
@@ -452,7 +466,9 @@ struct BluetoothClassicPlugin::Impl {
   // Active connections.
   std::mutex conn_mutex;
   std::map<std::string, std::shared_ptr<RfcommConn>> connections;
+  std::map<std::string, uint64_t> connect_generation;
   std::map<std::string, std::shared_ptr<RfcommConn>> audio_connections;
+  std::map<std::string, uint64_t> audio_connect_generation;
   std::map<std::string, std::shared_ptr<RadioAudioPlayback>> playback_states;
   std::shared_ptr<NativePcmOutput> output;
 
@@ -913,8 +929,9 @@ BluetoothClassicPlugin::Impl::OpenRfcommSocket(
     uint64_t bt_address,
     std::initializer_list<winrt::guid> service_uuids) {
 
-  auto btDevice = bt::BluetoothDevice::FromBluetoothAddressAsync(bt_address)
-                      .get();
+  auto btDevice = GetWithTimeout(
+      bt::BluetoothDevice::FromBluetoothAddressAsync(bt_address),
+      std::chrono::seconds(8), L"Bluetooth device lookup timed out");
   if (!btDevice) {
     throw winrt::hresult_error(E_FAIL, L"Device not found");
   }
@@ -923,10 +940,12 @@ BluetoothClassicPlugin::Impl::OpenRfcommSocket(
 
   for (const auto& uuid : service_uuids) {
     try {
-      auto res = btDevice.GetRfcommServicesForIdAsync(
-                              rfcomm::RfcommServiceId::FromUuid(uuid),
-                              bt::BluetoothCacheMode::Uncached)
-                     .get();
+      auto res = GetWithTimeout(
+          btDevice.GetRfcommServicesForIdAsync(
+              rfcomm::RfcommServiceId::FromUuid(uuid),
+              bt::BluetoothCacheMode::Uncached),
+          std::chrono::seconds(5),
+          L"RFCOMM service discovery timed out");
       if (res.Error() == bt::BluetoothError::Success &&
           res.Services().Size() > 0) {
         service = res.Services().GetAt(0);
@@ -937,8 +956,9 @@ BluetoothClassicPlugin::Impl::OpenRfcommSocket(
 
   if (!service) {
     // Last resort: first available RFCOMM service.
-    auto res = btDevice.GetRfcommServicesAsync(bt::BluetoothCacheMode::Uncached)
-                   .get();
+    auto res = GetWithTimeout(
+        btDevice.GetRfcommServicesAsync(bt::BluetoothCacheMode::Uncached),
+        std::chrono::seconds(5), L"RFCOMM service discovery timed out");
     if (res.Error() != bt::BluetoothError::Success ||
         res.Services().Size() == 0) {
       throw winrt::hresult_error(E_FAIL, L"No RFCOMM services found");
@@ -947,12 +967,12 @@ BluetoothClassicPlugin::Impl::OpenRfcommSocket(
   }
 
   socks::StreamSocket sock;
-  sock.ConnectAsync(
+  GetWithTimeout(sock.ConnectAsync(
           service.ConnectionHostName(),
           service.ConnectionServiceName(),
           socks::SocketProtectionLevel::
-              BluetoothEncryptionAllowNullAuthentication)
-      .get();
+              BluetoothEncryptionAllowNullAuthentication),
+      std::chrono::seconds(10), L"RFCOMM connection timed out");
   return sock;
 }
 
@@ -964,23 +984,41 @@ BluetoothClassicPlugin::Impl::GetPairedDeviceList(bool compatible_only,
                                                   bool emit_found) {
   flutter::EncodableList list;
   try {
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::seconds(20);
+    auto remaining = [&deadline](std::chrono::milliseconds maximum) {
+      const auto time_left = std::chrono::duration_cast<std::chrono::milliseconds>(
+          deadline - std::chrono::steady_clock::now());
+      return (std::min)(time_left, maximum);
+    };
     auto selector =
         bt::BluetoothDevice::GetDeviceSelectorFromPairingState(true);
-    auto devices = denum::DeviceInformation::FindAllAsync(selector).get();
+    auto devices = GetWithTimeout(
+        denum::DeviceInformation::FindAllAsync(selector),
+        remaining(std::chrono::seconds(8)),
+        L"Paired Bluetooth device enumeration timed out");
 
     for (const auto& di : devices) {
+      if (shutdown.load() || remaining(std::chrono::milliseconds(1)).count() <= 0) {
+        break;
+      }
       try {
-        auto btDev = bt::BluetoothDevice::FromIdAsync(di.Id()).get();
+        auto btDev = GetWithTimeout(
+            bt::BluetoothDevice::FromIdAsync(di.Id()),
+            remaining(std::chrono::seconds(3)),
+            L"Bluetooth device lookup timed out");
         if (!btDev) continue;
 
         // Identify radios by their unique vendor SDP service UUID ("BS AOC")
         // rather than by name, which changes across rebrands / OS stacks.
         flutter::EncodableList service_uuids;
         try {
-          auto res = btDev.GetRfcommServicesForIdAsync(
-                              rfcomm::RfcommServiceId::FromUuid(kBsAocUuid),
-                              bt::BluetoothCacheMode::Cached)
-                         .get();
+          auto res = GetWithTimeout(
+              btDev.GetRfcommServicesForIdAsync(
+                  rfcomm::RfcommServiceId::FromUuid(kBsAocUuid),
+                  bt::BluetoothCacheMode::Cached),
+              remaining(std::chrono::milliseconds(2500)),
+              L"Radio Bluetooth service lookup timed out");
           if (res.Error() == bt::BluetoothError::Success &&
               res.Services().Size() > 0) {
             service_uuids.push_back(flutter::EncodableValue(
@@ -1025,7 +1063,16 @@ void BluetoothClassicPlugin::Impl::ReadLoop(
 
   while (conn->running.load()) {
     try {
-      uint32_t bytes = conn->reader.LoadAsync(4096).get();
+      auto read = conn->reader.LoadAsync(4096);
+      while (read.wait_for(std::chrono::milliseconds(250)) ==
+             wf::AsyncStatus::Started) {
+        if (!conn->running.load()) {
+          read.Cancel();
+          break;
+        }
+      }
+      if (!conn->running.load()) break;
+      uint32_t bytes = read.get();
       if (bytes == 0) break;  // Remote end closed the connection.
 
       uint32_t available = conn->reader.UnconsumedBufferLength();
@@ -1072,13 +1119,17 @@ void BluetoothClassicPlugin::Impl::DoIsAvailable(
   workers.Start([res]() {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
-      auto adapter = bt::BluetoothAdapter::GetDefaultAsync().get();
+      auto adapter = GetWithTimeout(
+          bt::BluetoothAdapter::GetDefaultAsync(), std::chrono::seconds(5),
+          L"Bluetooth adapter lookup timed out");
       if (!adapter) {
         res->Success(flutter::EncodableValue(false));
         winrt::uninit_apartment();
         return;
       }
-      auto radio = adapter.GetRadioAsync().get();
+      auto radio = GetWithTimeout(adapter.GetRadioAsync(),
+                                  std::chrono::seconds(5),
+                                  L"Bluetooth radio lookup timed out");
       bool on = radio &&
                 radio.State() == radios::RadioState::On;
       res->Success(flutter::EncodableValue(on));
@@ -1138,19 +1189,21 @@ void BluetoothClassicPlugin::Impl::DoGetDeviceNames(
 void BluetoothClassicPlugin::Impl::DoConnect(
     const std::string& address,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  uint64_t generation;
   {
     std::lock_guard<std::mutex> lock(conn_mutex);
     if (connections.count(address)) {
       result->Success(flutter::EncodableValue(true));
       return;
     }
+    generation = ++connect_generation[address];
   }
 
   auto res = std::shared_ptr<
       flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
   auto self = this;
 
-  workers.Start([self, address, res]() {
+  workers.Start([self, address, generation, res]() {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     std::shared_ptr<RfcommConn> conn;
     try {
@@ -1167,10 +1220,13 @@ void BluetoothClassicPlugin::Impl::DoConnect(
 
       {
         std::lock_guard<std::mutex> lock(self->conn_mutex);
-        if (self->shutdown.load() || self->connections.count(address)) {
+        if (self->shutdown.load() || self->connections.count(address) ||
+            self->connect_generation[address] != generation) {
           conn->running.store(false);
           conn->socket.Close();
-          res->Success(flutter::EncodableValue(!self->shutdown.load()));
+          res->Success(flutter::EncodableValue(
+              !self->shutdown.load() &&
+              self->connect_generation[address] == generation));
           winrt::uninit_apartment();
           return;
         }
@@ -1210,6 +1266,7 @@ void BluetoothClassicPlugin::Impl::DoDisconnect(
   std::shared_ptr<RfcommConn> conn;
   {
     std::lock_guard<std::mutex> lock(conn_mutex);
+    ++connect_generation[address];
     auto it = connections.find(address);
     if (it != connections.end()) {
       conn = it->second;
@@ -1247,9 +1304,12 @@ void BluetoothClassicPlugin::Impl::DoSend(
     try {
       std::lock_guard<std::mutex> write_lock(conn->write_mutex);
       conn->writer.WriteBytes(data);
-      conn->writer.StoreAsync().get();
+      GetWithTimeout(conn->writer.StoreAsync(), std::chrono::seconds(5),
+                     L"RFCOMM control write timed out");
       res->Success(flutter::EncodableValue(true));
     } catch (...) {
+      conn->running.store(false);
+      try { conn->socket.Close(); } catch (...) {}
       res->Success(flutter::EncodableValue(false));
     }
     winrt::uninit_apartment();
@@ -1259,19 +1319,21 @@ void BluetoothClassicPlugin::Impl::DoSend(
 void BluetoothClassicPlugin::Impl::DoConnectAudio(
     const std::string& address,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  uint64_t generation;
   {
     std::lock_guard<std::mutex> lock(conn_mutex);
     if (audio_connections.count(address)) {
       result->Success(flutter::EncodableValue(true));
       return;
     }
+    generation = ++audio_connect_generation[address];
   }
 
   auto res = std::shared_ptr<
       flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
   auto self = this;
 
-  workers.Start([self, address, res]() {
+  workers.Start([self, address, generation, res]() {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     std::shared_ptr<RfcommConn> conn;
     try {
@@ -1290,10 +1352,13 @@ void BluetoothClassicPlugin::Impl::DoConnectAudio(
 
       {
         std::lock_guard<std::mutex> lock(self->conn_mutex);
-        if (self->shutdown.load() || self->audio_connections.count(address)) {
+        if (self->shutdown.load() || self->audio_connections.count(address) ||
+            self->audio_connect_generation[address] != generation) {
           conn->running.store(false);
           conn->socket.Close();
-          res->Success(flutter::EncodableValue(!self->shutdown.load()));
+          res->Success(flutter::EncodableValue(
+              !self->shutdown.load() &&
+              self->audio_connect_generation[address] == generation));
           winrt::uninit_apartment();
           return;
         }
@@ -1340,6 +1405,7 @@ void BluetoothClassicPlugin::Impl::DoDisconnectAudio(
   std::shared_ptr<RfcommConn> conn;
   {
     std::lock_guard<std::mutex> lock(conn_mutex);
+    ++audio_connect_generation[address];
     auto it = audio_connections.find(address);
     if (it != audio_connections.end()) {
       conn = it->second;
@@ -1350,7 +1416,9 @@ void BluetoothClassicPlugin::Impl::DoDisconnectAudio(
     conn->running.store(false);
     conn->audio_wake.notify_all();
     try { conn->socket.Close(); } catch (...) {}
-    conn->read_finished.wait();
+    // Closing the socket normally wakes LoadAsync. Do not keep the Flutter
+    // method call waiting forever if a Bluetooth driver fails to wake it.
+    conn->read_finished.wait_for(std::chrono::seconds(5));
     SendEvent(true, "disconnected", address);
   }
   result->Success(flutter::EncodableValue(true));
@@ -1396,12 +1464,15 @@ void BluetoothClassicPlugin::Impl::DoSendAudio(
       if (conn->playback && data.size() > 1 && data[0] == 0x7e &&
           data[1] == 0) conn->playback->SetTransmitting(true);
       conn->writer.WriteBytes(data);
-      conn->writer.StoreAsync().get();
+      GetWithTimeout(conn->writer.StoreAsync(), std::chrono::seconds(5),
+                     L"RFCOMM audio write timed out");
       if (conn->playback && data.size() > 1 && data[0] == 0x7e &&
           data[1] == 1) conn->playback->SetTransmitting(false);
       res->Success(flutter::EncodableValue(true));
     } catch (...) {
       if (conn->playback) conn->playback->SetTransmitting(false);
+      conn->running.store(false);
+      try { conn->socket.Close(); } catch (...) {}
       res->Success(flutter::EncodableValue(false));
     }
     winrt::uninit_apartment();
@@ -1430,8 +1501,10 @@ void BluetoothClassicPlugin::Impl::DoBleIsAvailable(
       const auto selector =
           bt::BluetoothLEDevice::GetDeviceSelectorFromBluetoothAddress(target) +
           L" AND System.Devices.Aep.IsConnected:=System.StructuredQueryType.Boolean#True";
-      const bool connected =
-          denum::DeviceInformation::FindAllAsync(selector).get().Size() != 0;
+      const bool connected = GetWithTimeout(
+          denum::DeviceInformation::FindAllAsync(selector),
+          std::chrono::seconds(10),
+          L"BLE connection-state lookup timed out").Size() != 0;
       auto state = std::make_shared<ScanState>();
       state->found = connected;
       adv::BluetoothLEAdvertisementWatcher watcher;
@@ -1493,9 +1566,9 @@ void BluetoothClassicPlugin::Impl::DoBlePair(
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     std::string status = "error";
     try {
-      auto device =
-          bt::BluetoothLEDevice::FromBluetoothAddressAsync(ParseMac(address))
-              .get();
+      auto device = GetWithTimeout(
+          bt::BluetoothLEDevice::FromBluetoothAddressAsync(ParseMac(address)),
+          std::chrono::seconds(10), L"BLE device lookup timed out");
       if (!device) {
         status = "notFound";
       } else {
@@ -1521,11 +1594,11 @@ void BluetoothClassicPlugin::Impl::DoBlePair(
                              denum::DevicePairingKinds::ProvidePin |
                              denum::DevicePairingKinds::ConfirmPinMatch |
                              denum::DevicePairingKinds::DisplayPin;
-          auto pair_result =
-              custom
-                  .PairAsync(kinds, denum::DevicePairingProtectionLevel::
-                                        EncryptionAndAuthentication)
-                  .get();
+          auto pair_result = GetWithTimeout(
+              custom.PairAsync(
+                  kinds, denum::DevicePairingProtectionLevel::
+                             EncryptionAndAuthentication),
+              std::chrono::seconds(60), L"BLE pairing timed out");
           custom.PairingRequested(token);
           switch (pair_result.Status()) {
             case denum::DevicePairingResultStatus::Paired:
@@ -1564,11 +1637,13 @@ void BluetoothClassicPlugin::Impl::DoBleUnpair(
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     bool ok = false;
     try {
-      auto device =
-          bt::BluetoothLEDevice::FromBluetoothAddressAsync(ParseMac(address))
-              .get();
+      auto device = GetWithTimeout(
+          bt::BluetoothLEDevice::FromBluetoothAddressAsync(ParseMac(address)),
+          std::chrono::seconds(10), L"BLE device lookup timed out");
       if (device) {
-        auto r = device.DeviceInformation().Pairing().UnpairAsync().get();
+        auto r = GetWithTimeout(
+            device.DeviceInformation().Pairing().UnpairAsync(),
+            std::chrono::seconds(15), L"BLE unpairing timed out");
         ok = r.Status() == denum::DeviceUnpairingResultStatus::Unpaired ||
              r.Status() == denum::DeviceUnpairingResultStatus::AlreadyUnpaired;
       }

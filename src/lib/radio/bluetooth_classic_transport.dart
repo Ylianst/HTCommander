@@ -14,6 +14,9 @@ import 'radio_transport.dart';
 /// RadioTransport implementation using Bluetooth Classic (RFCOMM)
 /// Uses BluetoothClassicMacOS for native macOS Bluetooth connections
 class BluetoothClassicTransport implements RadioTransport {
+  static const Duration _connectTimeout = Duration(seconds: 35);
+  static const Duration _ioTimeout = Duration(seconds: 7);
+
   final _stateController = StreamController<TransportState>.broadcast();
   final _dataController = StreamController<Uint8List>.broadcast();
   final _scanController = StreamController<DiscoveredDevice>.broadcast();
@@ -21,6 +24,7 @@ class BluetoothClassicTransport implements RadioTransport {
 
   TransportState _state = TransportState.disconnected;
   DiscoveredDevice? _connectedDevice;
+  String? _connectingAddress;
   StreamSubscription<Uint8List>? _dataSubscription;
   StreamSubscription<BluetoothClassicEvent>? _connectionSubscription;
 
@@ -78,7 +82,8 @@ class BluetoothClassicTransport implements RadioTransport {
     // No actual scanning is needed
     try {
       final devices = await BluetoothClassicMacOS.instance
-          .findCompatibleDevices();
+          .findCompatibleDevices()
+          .timeout(timeout);
       for (final device in devices) {
         _scanController.add(
           DiscoveredDevice(
@@ -108,9 +113,12 @@ class BluetoothClassicTransport implements RadioTransport {
     }
 
     _updateState(TransportState.connecting);
+    _connectingAddress = device.id;
 
     try {
-      final success = await BluetoothClassicMacOS.instance.connect(device.id);
+      final success = await BluetoothClassicMacOS.instance
+          .connect(device.id)
+          .timeout(_connectTimeout);
 
       if (success) {
         _connectedDevice = device;
@@ -138,26 +146,32 @@ class BluetoothClassicTransport implements RadioTransport {
       _logError('蓝牙经典连接 ${device.id} 时发生异常：$e');
       _updateState(TransportState.disconnected);
       return false;
+    } finally {
+      if (_connectingAddress == device.id) _connectingAddress = null;
     }
   }
 
   @override
   Future<void> disconnect() async {
-    if (_connectedDevice == null) return;
+    final deviceId = _connectedDevice?.id ?? _connectingAddress;
+    if (deviceId == null) return;
 
-    _logInfo('正在断开设备 ${_connectedDevice!.id}');
+    _logInfo('正在断开设备 $deviceId');
 
     _updateState(TransportState.disconnecting);
 
     try {
-      await BluetoothClassicMacOS.instance.disconnect(_connectedDevice!.id);
+      await BluetoothClassicMacOS.instance.disconnect(deviceId).timeout(
+        _ioTimeout,
+      );
     } catch (e) {
-      _logError('断开设备 ${_connectedDevice!.id} 时出错：$e');
+      _logError('断开设备 $deviceId 时出错：$e');
     }
 
     _dataSubscription?.cancel();
     _dataSubscription = null;
     _connectedDevice = null;
+    _connectingAddress = null;
     _updateState(TransportState.disconnected);
   }
 
@@ -175,7 +189,8 @@ class BluetoothClassicTransport implements RadioTransport {
       final result = await BluetoothClassicMacOS.instance.send(
         _connectedDevice!.id,
         data,
-      );
+      ).timeout(_ioTimeout);
+      if (!result) _logError('蓝牙经典写入失败或远端未确认本帧。');
       return result;
     } catch (e) {
       _logError('向设备 ${_connectedDevice!.id} 发送数据时发生异常：$e');

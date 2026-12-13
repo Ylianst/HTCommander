@@ -1808,14 +1808,13 @@ class BleRadioTransport implements RadioTransport {
     }
     final frame = Uint8List.fromList(data);
     try {
-      return await _txWriteQueue.enqueue(
+      final sent = await _txWriteQueue.enqueue<bool>(
         () => _sendQueued(frame),
         weight: frame.length,
       );
+      return sent ?? false;
     } on BleWriteQueueFullException catch (error) {
       _logError('$error；本帧未发送，请等待队列恢复后重试。');
-      return false;
-    } on BleWriteQueueCancelledException {
       return false;
     }
   }

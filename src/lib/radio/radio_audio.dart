@@ -579,9 +579,24 @@ class RadioAudio {
       // Opening the audio RFCOMM channel can transiently fail right after the
       // control channel connects, so retry a few times before giving up.
       const maxAudioAttempts = 3;
+      const audioConnectTimeout = Duration(seconds: 40);
       bool ok = false;
       for (var attempt = 1; attempt <= maxAudioAttempts; attempt++) {
-        ok = await BluetoothClassicMacOS.instance.connectAudio(macAddress);
+        ok = await BluetoothClassicMacOS.instance
+            .connectAudio(macAddress)
+            .timeout(audioConnectTimeout);
+        if (!_connecting) {
+          if (ok) {
+            try {
+              await BluetoothClassicMacOS.instance
+                  .disconnectAudio(macAddress)
+                  .timeout(const Duration(seconds: 7));
+            } catch (_) {}
+          }
+          await _audioConnSub?.cancel();
+          _audioConnSub = null;
+          return;
+        }
         if (ok) break;
 
         // Audio was disabled (stop() called) while we were connecting; abort
@@ -661,6 +676,13 @@ class RadioAudio {
       _debug('Audio start error: $e');
       _running = false;
       _connecting = false;
+      try {
+        await BluetoothClassicMacOS.instance
+            .disconnectAudio(macAddress)
+            .timeout(const Duration(seconds: 7));
+      } catch (_) {}
+      await _audioConnSub?.cancel();
+      _audioConnSub = null;
       if (_nativeRxPlayback) {
         _syncNativePlayback();
         _nativeRxPlayback = false;
@@ -694,7 +716,9 @@ class RadioAudio {
     _sendToEngine(<String, Object?>{'cmd': 'stopAudio'});
 
     try {
-      await BluetoothClassicMacOS.instance.disconnectAudio(macAddress);
+      await BluetoothClassicMacOS.instance
+          .disconnectAudio(macAddress)
+          .timeout(const Duration(seconds: 7));
     } catch (_) {}
 
     // Release the playback device so the next enable re-opens a fresh output
@@ -743,9 +767,12 @@ class RadioAudio {
 
   Future<void> _sendAudio(Uint8List data) async {
     try {
-      await BluetoothClassicMacOS.instance.sendAudio(macAddress, data);
+      final sent = await BluetoothClassicMacOS.instance
+          .sendAudio(macAddress, data)
+          .timeout(const Duration(seconds: 7));
+      if (!sent) _debug('蓝牙音频帧发送失败，链路已断开或写入未完成。');
     } catch (e) {
-      _debug('sendAudio error: $e');
+      _debug('蓝牙音频发送异常：$e');
     }
   }
 
