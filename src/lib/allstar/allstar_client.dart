@@ -130,13 +130,12 @@ class AllStarClient {
             : null;
 
     onDiagnostic?.call(
-      'Calling node ${node.nodeNumber} at $host:$port '
-      '(${account ? 'account/WT auth' : 'user "${node.iaxUser}"'})',
+      '正在呼叫节点 ${node.nodeNumber}（$host:$port，'
+      '${account ? '账户/网页电台认证' : '用户 ${node.iaxUser}'}）',
     );
     if (account && (wtToken == null || wtToken.isEmpty)) {
       onDiagnostic?.call(
-        'Warning: no Web Transceiver token; authorize your account in '
-        'Settings > AllStarLink first',
+        '提示：缺少网页电台访问令牌，请先在“设置 → AllStarLink”授权账户',
       );
     }
 
@@ -151,8 +150,7 @@ class AllStarClient {
       onStateChanged: _onCallState,
       onDiagnostic: onDiagnostic,
       onText: (String text) => onText?.call(text),
-      onHangupCause: (String cause) =>
-          onDiagnostic?.call('Node responded: $cause'),
+      onHangupCause: (String cause) => onDiagnostic?.call('节点返回：$cause'),
     );
     _call = call;
     _setState(AllStarClientState.connecting);
