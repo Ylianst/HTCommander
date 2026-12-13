@@ -43,9 +43,19 @@ Get-NetRoute -AddressFamily IPv6 -DestinationPrefix '::/0' |
   Sort-Object RouteMetric | Format-Table InterfaceAlias,NextHop,RouteMetric
 Get-NetIPInterface -AddressFamily IPv6 |
   Sort-Object InterfaceMetric | Format-Table InterfaceAlias,ConnectionState,InterfaceMetric
+Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' |
+  Sort-Object RouteMetric | Format-Table InterfaceAlias,NextHop,RouteMetric
 ```
 
-VPN 虚拟网卡本身不会造成 Windows 的 80 端口绑定错误；但 VPN 的 DNS、默认路由或“阻止本地网络/入站连接”策略可能影响 Caddy 访问 ACME 服务或影响外部访问。发现默认路由走错接口时，应按 VPN 客户端支持的方式设置分流或允许 Caddy 的 443 入站，不要仅凭启用 VPN 就判断故障原因。用手机蜂窝网络测试公网访问，避免把同一台电脑访问自己的公网域名误当作外部连通性验收。
+同时查看 IPv4 和 IPv6 默认路由，因为 VPN 可能只接管其中一种地址族。若 VPN 虚拟网卡出现 `::/0` 或 `0.0.0.0/0`，说明相应地址族的默认出站流量可能经 VPN；这不代表公网入站请求也会经 VPN 到达家中电脑。
+
+VPN 虚拟网卡本身不会造成 Windows 的 80 端口绑定错误；但 VPN 的 DNS、默认路由或“阻止本地网络/入站连接”策略可能影响 Caddy 访问 ACME 服务或影响外部访问。可先保持 Caddy 运行，执行以下命令检查 Caddy 所在电脑能否通过 IPv6 访问 ACME 服务：
+
+```powershell
+curl.exe -6 -I --connect-timeout 10 https://acme-v02.api.letsencrypt.org/directory
+```
+
+如果该检查失败，而断开 VPN 后成功，说明 VPN 的 IPv6 DNS/出站路由策略与证书申请有关；应在 VPN 客户端中配置分流，或允许 Caddy 的 IPv6 出站连接。若该检查成功但手机蜂窝网络仍无法打开域名，应继续检查 DNS AAAA 是否指向当前公网 IPv6、路由器 IPv6 入站防火墙和 Windows 防火墙 TCP 443 规则。查看默认路由只能帮助定位出站路径，不能证明公网入站已通；用手机蜂窝网络测试公网访问，避免把同一台电脑访问自己的公网域名误当作外部连通性验收。
 
 ## 3. 配置 Caddy
 
