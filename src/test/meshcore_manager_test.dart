@@ -1436,7 +1436,9 @@ void main() {
         'path': 'aabb',
       });
       await _flush(tester);
-      expect((await unsupported)['ok'], isFalse);
+      final unsupportedResult = await unsupported;
+      expect(unsupportedResult['ok'], isFalse);
+      expect(unsupportedResult['error'], '多字节路径需要固件代码 10 或更高版本');
       await tester.runAsync(rig.dispose);
     },
   );

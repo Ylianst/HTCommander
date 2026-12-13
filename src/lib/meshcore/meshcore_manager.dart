@@ -966,7 +966,7 @@ class MeshCoreManager {
             final route = MeshCoreRoute.fromJson(map);
             if (route.width > 1 && !capabilities.pathHashMode) {
               throw const MeshCoreException(
-                'Multi-byte paths require firmware code 10+',
+                '多字节路径需要固件代码 10 或更高版本',
               );
             }
             final contact = _contacts[key]!;
@@ -974,7 +974,7 @@ class MeshCoreManager {
                 _routeOverrides.containsKey(key) &&
                 !_routeBaselines.containsKey(key)) {
               throw const MeshCoreException(
-                'Saved learned route is unavailable',
+                '已保存的学习路由不可用',
               );
             }
             final baseline = _routeBaselines[key] ?? _contactRoute(contact);
