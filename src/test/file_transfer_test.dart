@@ -22,6 +22,21 @@ import 'package:htcommander/dialogs/file_transfer_dialog.dart';
 import 'package:htcommander/widgets/file_transfer_card.dart';
 
 final epoch = DateTime.fromMillisecondsSinceEpoch(1700000000000, isUtc: true);
+
+Future<String> _readManifestWithSharingRetry(File file) async {
+  FileSystemException? lastSharingError;
+  for (var attempt = 0; attempt < 20; attempt++) {
+    try {
+      return await file.readAsString();
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode != 32) rethrow;
+      lastSharingError = error;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+  throw lastSharingError ?? const FileSystemException('Manifest stayed locked');
+}
+
 const linkA = FileTransferLink(
   deviceId: 100,
   radioMac: 'A',
@@ -1104,7 +1119,8 @@ void main() {
             '${directory.path}${Platform.pathSeparator}file-transfers${Platform.pathSeparator}transfers.json',
           );
           expect(
-            (jsonDecode(await archive.readAsString()) as List).single['state'],
+            (jsonDecode(await _readManifestWithSharingRetry(archive)) as List)
+                .single['state'],
             'completed',
           );
         },
