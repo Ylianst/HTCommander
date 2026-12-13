@@ -50,12 +50,12 @@ class MqttClientFacade {
     String? username,
     String? password,
     String? clientId,
-  })  : _username = (username != null && username.isNotEmpty) ? username : null,
-        _password = (password != null && password.isNotEmpty) ? password : null,
-        _clientId = (clientId != null && clientId.isNotEmpty)
-            ? clientId
-            : 'htcommander_${DateTime.now().millisecondsSinceEpoch}',
-        _endpoint = _parseUrl(url);
+  }) : _username = (username != null && username.isNotEmpty) ? username : null,
+       _password = (password != null && password.isNotEmpty) ? password : null,
+       _clientId = (clientId != null && clientId.isNotEmpty)
+           ? clientId
+           : 'htcommander_${DateTime.now().millisecondsSinceEpoch}',
+       _endpoint = _parseUrl(url);
 
   final _BrokerEndpoint _endpoint;
   final String? _username;
@@ -64,6 +64,8 @@ class MqttClientFacade {
 
   MqttServerClient? _client;
   bool _disposed = false;
+
+  static const Duration _connectionTimeout = Duration(seconds: 15);
 
   /// Raised when a message is received on any subscribed topic.
   MqttMessageCallback? onMessage;
@@ -93,6 +95,11 @@ class MqttClientFacade {
     );
     client.logging(on: false);
     client.secure = _endpoint.secure;
+    // Bound DNS/TCP/TLS setup and the MQTT CONNACK wait. Otherwise a route or
+    // broker that silently drops traffic can leave Home Assistant startup
+    // waiting indefinitely. The package applies connectionTimeout to reconnects.
+    client.connectionTimeout = _connectionTimeout.inMilliseconds;
+    client.connectTimeoutPeriod = _connectionTimeout.inMilliseconds;
     client.keepAlivePeriod = 30;
     client.autoReconnect = true;
     client.onConnected = () => onConnected?.call();
@@ -135,8 +142,9 @@ class MqttClientFacade {
     for (final event in events) {
       final message = event.payload;
       if (message is! MqttPublishMessage) continue;
-      final payload =
-          MqttPublishPayload.bytesToStringAsString(message.payload.message);
+      final payload = MqttPublishPayload.bytesToStringAsString(
+        message.payload.message,
+      );
       handler(event.topic, payload);
     }
   }
@@ -210,7 +218,8 @@ class MqttClientFacade {
       return const MqttConnectResult(ok: false, error: 'Invalid broker URL');
     }
 
-    final clientId = 'htcommander_test_${DateTime.now().millisecondsSinceEpoch}';
+    final clientId =
+        'htcommander_test_${DateTime.now().millisecondsSinceEpoch}';
     final client = MqttServerClient.withPort(
       endpoint.host,
       clientId,
@@ -218,6 +227,8 @@ class MqttClientFacade {
     );
     client.logging(on: false);
     client.secure = endpoint.secure;
+    client.connectionTimeout = timeout.inMilliseconds;
+    client.connectTimeoutPeriod = timeout.inMilliseconds;
     client.keepAlivePeriod = 10;
     client.autoReconnect = false;
 
