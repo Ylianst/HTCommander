@@ -317,6 +317,49 @@ class WebServer {
     return forwardedProto == 'https';
   }
 
+  Uri? _expectedRequestOrigin(HttpRequest request) {
+    final scheme = _isHttpsRequest(request)
+        ? 'https'
+        : request.requestedUri.scheme.toLowerCase();
+    var authority = request.requestedUri.authority;
+    if (request.connectionInfo?.remoteAddress.isLoopback == true) {
+      // A same-PC HTTPS proxy may present the public host while connecting to
+      // this local HTTP listener. Trust its forwarded host only on loopback.
+      final forwardedHost = request.headers
+          .value('x-forwarded-host')
+          ?.split(',')
+          .last
+          .trim();
+      if (forwardedHost != null && forwardedHost.isNotEmpty) {
+        authority = forwardedHost;
+      }
+    }
+    final expected = Uri.tryParse('$scheme://$authority');
+    if (expected == null ||
+        expected.host.isEmpty ||
+        expected.userInfo.isNotEmpty ||
+        (expected.scheme != 'http' && expected.scheme != 'https')) {
+      return null;
+    }
+    return expected;
+  }
+
+  bool _originMatchesRequest(HttpRequest request, String origin) {
+    final received = Uri.tryParse(origin);
+    final expected = _expectedRequestOrigin(request);
+    return received != null &&
+        expected != null &&
+        (received.scheme == 'http' || received.scheme == 'https') &&
+        received.host.isNotEmpty &&
+        received.userInfo.isEmpty &&
+        (received.path.isEmpty || received.path == '/') &&
+        !received.hasQuery &&
+        !received.hasFragment &&
+        received.scheme.toLowerCase() == expected.scheme &&
+        received.host.toLowerCase() == expected.host.toLowerCase() &&
+        received.port == expected.port;
+  }
+
   String _loginRateLimitKey(HttpRequest request) {
     final remote = request.connectionInfo?.remoteAddress;
     if (remote?.isLoopback == true) {
@@ -363,6 +406,12 @@ class WebServer {
         'text/plain; charset=utf-8',
       );
       response.write('远程登录必须通过 HTTPS 入口访问。');
+      await response.close();
+      return;
+    }
+    final origin = request.headers.value('origin');
+    if (origin != null && !_originMatchesRequest(request, origin)) {
+      response.statusCode = HttpStatus.forbidden;
       await response.close();
       return;
     }
@@ -515,9 +564,7 @@ class WebServer {
     }
 
     final origin = request.headers.value('origin');
-    if (origin != null &&
-        Uri.tryParse(origin)?.host.toLowerCase() !=
-            request.requestedUri.host.toLowerCase()) {
+    if (origin != null && !_originMatchesRequest(request, origin)) {
       request.response.statusCode = HttpStatus.forbidden;
       await request.response.close();
       return;

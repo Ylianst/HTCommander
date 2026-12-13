@@ -40,11 +40,28 @@ void main() {
       expect(badLogin.statusCode, HttpStatus.unauthorized);
       expect(badLogin.body, contains('密码不正确'));
 
+      final crossSiteLogin = await _request(
+        port,
+        'POST',
+        '/remote-login',
+        forwardedProto: 'https',
+        forwardedHost: 'bi4apf.asia',
+        origin: 'https://attacker.example',
+        body: Uri(
+          queryParameters: <String, String>{
+            'password': 'test-access-password-12',
+          },
+        ).query,
+      );
+      expect(crossSiteLogin.statusCode, HttpStatus.forbidden);
+
       final goodLogin = await _request(
         port,
         'POST',
         '/remote-login',
         forwardedProto: 'https',
+        forwardedHost: 'bi4apf.asia',
+        origin: 'https://bi4apf.asia',
         body: Uri(
           queryParameters: <String, String>{
             'password': 'test-access-password-12',
@@ -79,9 +96,31 @@ void main() {
         throwsA(anything),
       );
 
+      for (final origin in <String>[
+        'http://127.0.0.1:${port + 1}',
+        'https://127.0.0.1:$port',
+        'http://127.0.0.1:$port/other-path',
+      ]) {
+        await expectLater(
+          WebSocket.connect(
+            'ws://127.0.0.1:$port/websocket.aspx',
+            headers: <String, dynamic>{
+              'cookie': '${cookie.name}=${cookie.value}',
+              'origin': origin,
+            },
+          ),
+          throwsA(anything),
+        );
+      }
+
       final socket = await WebSocket.connect(
         'ws://127.0.0.1:$port/websocket.aspx',
-        headers: <String, dynamic>{'cookie': '${cookie.name}=${cookie.value}'},
+        headers: <String, dynamic>{
+          'cookie': '${cookie.name}=${cookie.value}',
+          'origin': 'https://bi4apf.asia',
+          'x-forwarded-proto': 'https',
+          'x-forwarded-host': 'bi4apf.asia',
+        },
       );
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(server.clientCount, 1);
@@ -340,7 +379,9 @@ Future<_HttpResponse> _request(
   String body = '',
   String? cookie,
   String? forwardedProto,
+  String? forwardedHost,
   String? forwardedFor,
+  String? origin,
 }) async {
   final socket = await Socket.connect('127.0.0.1', port);
   final request = StringBuffer()
@@ -348,8 +389,12 @@ Future<_HttpResponse> _request(
     ..write('Host: 127.0.0.1:$port\r\n')
     ..write('Connection: close\r\n');
   if (cookie != null) request.write('Cookie: $cookie\r\n');
+  if (origin != null) request.write('Origin: $origin\r\n');
   if (forwardedProto != null) {
     request.write('X-Forwarded-Proto: $forwardedProto\r\n');
+  }
+  if (forwardedHost != null) {
+    request.write('X-Forwarded-Host: $forwardedHost\r\n');
   }
   if (forwardedFor != null) {
     request.write('X-Forwarded-For: $forwardedFor\r\n');
