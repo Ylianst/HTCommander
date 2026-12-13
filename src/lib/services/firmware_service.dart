@@ -15,6 +15,7 @@ import 'package:grpc/grpc.dart';
 import 'package:http/http.dart' as http;
 
 import '../utils/bspatch.dart';
+import 'bounded_http.dart';
 
 /// Firmware update acquisition: cloud check (Layer 1) and download + assemble
 /// (Layer 2).
@@ -108,6 +109,9 @@ class FirmwareBundle {
 }
 
 class FirmwareService {
+  // Vendor firmware artifacts are far smaller than this in current releases.
+  // A hard cap prevents a bad/misconfigured endpoint from filling disk/RAM.
+  static const int _maxFirmwareArtifactBytes = 128 * 1024 * 1024;
   static const String _grpcHost = 'rpc.benshikj.com';
   static const int _grpcPort = 800;
   static const String _grpcPath =
@@ -256,37 +260,19 @@ class FirmwareService {
         Uri.parse(url),
         abortTrigger: abort.future,
       );
-      final response = await client
-          .send(request)
-          .timeout(
-            const Duration(seconds: 30),
-            onTimeout: () {
-              if (!abort.isCompleted) abort.complete();
-              throw TimeoutException('Firmware download response timed out');
-            },
-          );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: const Duration(minutes: 10),
+        maxResponseBytes: _maxFirmwareArtifactBytes,
+      );
       if (response.statusCode != 200) {
-        throw http.ClientException(
-          'Download failed (${response.statusCode}) for $url',
-        );
+        throw http.ClientException('固件文件下载失败（HTTP ${response.statusCode}）');
       }
       final total = response.contentLength ?? 0;
-      final builder = BytesBuilder(copy: false);
-      int received = 0;
-      await for (final chunk in response.stream.timeout(
-        const Duration(seconds: 60),
-        onTimeout: (sink) {
-          sink.addError(
-            TimeoutException('Firmware download stalled for 60 seconds'),
-          );
-          sink.close();
-        },
-      )) {
-        builder.add(chunk);
-        received += chunk.length;
-        progress?.call(stage, received, total);
-      }
-      return builder.toBytes();
+      progress?.call(stage, response.bodyBytes.length, total);
+      return response.bodyBytes;
     } catch (_) {
       if (!abort.isCompleted) abort.complete();
       rethrow;
@@ -488,6 +474,9 @@ class FirmwareService {
   @visibleForTesting
   static void debugVerifyMd5(Uint8List bytes, String expectedMd5) =>
       _verifyMd5(bytes, expectedMd5, 'test payload');
+
+  @visibleForTesting
+  static int get debugMaxFirmwareArtifactBytes => _maxFirmwareArtifactBytes;
 }
 
 /// A gRPC client that sends and receives raw bytes, avoiding generated protobuf
