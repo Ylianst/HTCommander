@@ -1939,6 +1939,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsEnableWebServer => 'Web サーバーを有効化';
 
   @override
+  String get settingsWebServerPassword => 'Web アクセスパスワード';
+
+  @override
+  String get settingsWebServerPasswordHint => '現在のパスワードを維持するには空欄にします';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'リモート操作に必要です。HTTPS を使用し、12 文字以上のパスワードを設定してください。';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Web サーバーを有効にする前に、12 文字以上のパスワードを設定してください。';
+
+  @override
   String get settingsEnableAgentApi => 'テストエージェントを許可（自動化 API）';
 
   @override

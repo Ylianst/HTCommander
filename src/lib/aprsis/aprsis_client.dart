@@ -17,12 +17,7 @@ import '../radio/ax25_packet.dart';
 const int aprsIsDeviceId = 201;
 
 /// High-level connection state of the APRS-IS client.
-enum AprsIsConnectionState {
-  disconnected,
-  connecting,
-  loggingIn,
-  connected,
-}
+enum AprsIsConnectionState { disconnected, connecting, loggingIn, connected }
 
 /// Abstraction over the raw TCP transport so [AprsIsClient] can be unit tested
 /// against a fake network. The real implementation lives in
@@ -113,12 +108,14 @@ class AprsIsClient {
     _state = AprsIsConnectionState.connecting;
     await network.connect(host, port);
     _state = AprsIsConnectionState.loggingIn;
-    _sub = network.incoming.listen(_onData, onError: (Object e) {
-      onDiagnostic?.call('[APRS-IS] Stream error: $e');
-    });
+    _sub = network.incoming.listen(
+      _onData,
+      onError: (Object e) {
+        onDiagnostic?.call('[APRS-IS] 网络数据流错误：$e');
+      },
+    );
     network.sendLine(buildLoginLine());
-    onDiagnostic?.call('[APRS-IS] Connected to $host:$port, logging in as '
-        '$callsign');
+    onDiagnostic?.call('[APRS-IS] 已连接到 $host:$port，正在以 $callsign 登录');
   }
 
   /// Sends a raw TNC2 packet line to APRS-IS. No-op on a receive-only login.
@@ -180,7 +177,7 @@ class AprsIsClient {
     if (lower.contains('logresp')) {
       _verified = lower.contains(' verified');
       _state = AprsIsConnectionState.connected;
-      onDiagnostic?.call('[APRS-IS] Login response: ${line.substring(1).trim()}');
+      onDiagnostic?.call('[APRS-IS] 服务器登录响应：${line.substring(1).trim()}');
       onLogin?.call(_verified);
     }
   }
@@ -190,10 +187,7 @@ class AprsIsClient {
   // ---------------------------------------------------------------------------
 
   /// Path elements that mark a packet as "do not gate to the internet".
-  static const List<String> _noGateMarkers = [
-    'NOGATE',
-    'RFONLY',
-  ];
+  static const List<String> _noGateMarkers = ['NOGATE', 'RFONLY'];
 
   /// Decides whether a packet heard on RF should be gated up to APRS-IS.
   ///
@@ -207,8 +201,7 @@ class AprsIsClient {
     // Never gate a packet that already came from the internet.
     if (aprsPacket.fromAprsIs) return false;
     // Must be a UI frame with at least source + destination.
-    if (packet.type != FrameType.uFrameUi &&
-        packet.type != FrameType.uFrame) {
+    if (packet.type != FrameType.uFrameUi && packet.type != FrameType.uFrame) {
       return false;
     }
     if (packet.addresses.length < 2) return false;

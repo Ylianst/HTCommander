@@ -59,6 +59,7 @@ void main() {
   late MapTileSource second;
   final requests = <Uri>[];
   var status = 200;
+  var stallResponses = false;
   late Uint8List red;
   late Uint8List blue;
 
@@ -81,6 +82,7 @@ void main() {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       requests.add(request.uri);
+      if (stallResponses) return;
       request.response.statusCode = status;
       request.response.headers.contentType = ContentType('image', 'png');
       request.response.add(request.uri.path.startsWith('/second') ? blue : red);
@@ -105,6 +107,7 @@ void main() {
   });
   setUp(() {
     status = 200;
+    stallResponses = false;
     requests.clear();
     DataBroker.reset();
   });
@@ -204,9 +207,34 @@ void main() {
       expect(await File('${dir.path}/0_0_0.png').exists(), isFalse);
       final log = logs.join('\n');
       expect(log, contains('HTTP 403'));
+      expect(log, contains('地图：'));
       expect(log, isNot(contains('key=test')));
     },
   );
+
+  test('a stalled tile server is cancelled at the request timeout', () async {
+    final logs = <String>[];
+    final broker = DataBrokerClient();
+    broker.subscribe(
+      deviceId: 1,
+      name: 'LogError',
+      callback: (_, _, data) => logs.add(data! as String),
+    );
+    addTearDown(broker.dispose);
+    stallResponses = true;
+    final provider = CachedMapTileProvider(
+      offline: false,
+      source: first,
+      requestTimeout: const Duration(milliseconds: 80),
+    );
+    addTearDown(provider.dispose);
+
+    final bytes = await provider.fetchTile(first.tileUrl(0, 0, 0), const {});
+
+    expect(bytes, isNull);
+    expect(logs.single, contains('超时'));
+    expect(requests, hasLength(1));
+  });
 
   testWidgets(
     'saved source switches live, preserving map camera and overlays',

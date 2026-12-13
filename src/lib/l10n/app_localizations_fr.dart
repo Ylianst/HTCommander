@@ -1997,6 +1997,21 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsEnableWebServer => 'Activer le serveur Web';
 
   @override
+  String get settingsWebServerPassword => 'Mot de passe d’accès Web';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'Laissez vide pour conserver le mot de passe actuel';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'Requis pour le contrôle à distance. Utilisez HTTPS et au moins 12 caractères.';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Définissez un mot de passe d’au moins 12 caractères avant d’activer le serveur Web.';
+
+  @override
   String get settingsEnableAgentApi =>
       'Autoriser les agents de test (API d\'automatisation)';
 

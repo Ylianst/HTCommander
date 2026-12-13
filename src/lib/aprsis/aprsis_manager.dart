@@ -302,11 +302,14 @@ class AprsIsManager {
     bool inConversation(AprsPacket aprs) {
       final packet = aprs.packet;
       if (packet == null) return false;
-      return aprsConversationMatches(aprsPacketConversationPeer(
-            aprs,
-            outgoing: !packet.incoming,
-            local: local,
-          ), peer);
+      return aprsConversationMatches(
+        aprsPacketConversationPeer(
+          aprs,
+          outgoing: !packet.incoming,
+          local: local,
+        ),
+        peer,
+      );
     }
 
     _historyPackets.removeWhere(inConversation);
@@ -656,7 +659,10 @@ class AprsIsManager {
     final lat = _broker.getValue<double>(0, 'AprsIsLat', 0) ?? 0;
     final lon = _broker.getValue<double>(0, 'AprsIsLon', 0) ?? 0;
     if (km > 0 && valid) {
-      filters.insert(0, 'r/${lat.toStringAsFixed(4)}/${lon.toStringAsFixed(4)}/$km');
+      filters.insert(
+        0,
+        'r/${lat.toStringAsFixed(4)}/${lon.toStringAsFixed(4)}/$km',
+      );
     }
     return filters.join(' ');
   }
@@ -674,7 +680,7 @@ class AprsIsManager {
       if (!shouldEnable) {
         if (_client != null || _opened) {
           await _closeClient();
-          _broker.logInfo('[APRS-IS] Disabled');
+          _broker.logInfo('[APRS-IS] 已停用');
         }
         _publishAvailable(false);
         return;
@@ -740,7 +746,7 @@ class AprsIsManager {
       // Schedule a reconnect if this session drops while still enabled.
       unawaited(client.network.done.then((_) => _onSessionClosed(gen)));
     } catch (e) {
-      _broker.logError('[APRS-IS] Connection to $server:$port failed: $e');
+      _broker.logError('[APRS-IS] 连接 $server:$port 失败：$e');
       _client = null;
       _opened = false;
       _connectedCallsign = null;
@@ -773,7 +779,7 @@ class AprsIsManager {
   void _onSessionClosed(int gen) {
     if (gen != _generation) return; // Superseded by a newer session.
     if (!_opened) return;
-    _broker.logInfo('[APRS-IS] Connection closed');
+    _broker.logInfo('[APRS-IS] 连接已断开');
     _opened = false;
     _connectedCallsign = null;
     _connectedServer = null;
@@ -794,7 +800,7 @@ class AprsIsManager {
         _maxRetry.inSeconds,
       ),
     );
-    _broker.logInfo('[APRS-IS] Reconnecting in ${delay.inSeconds}s');
+    _broker.logInfo('[APRS-IS] ${delay.inSeconds} 秒后重新连接');
     _retryTimer = Timer(delay, () {
       if (gen != _generation) return;
       unawaited(_reconcile());
@@ -873,7 +879,8 @@ class AprsIsManager {
     if (aprs.dataType == PacketDataType.message &&
         messageData.msgType != MessageType.mtAck &&
         messageData.msgType != MessageType.mtRej &&
-        messageData.msgText.isNotEmpty && messageData.bulletin == null) {
+        messageData.msgText.isNotEmpty &&
+        messageData.bulletin == null) {
       final source = ax25.addresses.length >= 2
           ? ax25.addresses[1].callSignWithId
           : '';
@@ -949,13 +956,13 @@ class AprsIsManager {
         : ':${senderCallsign.padRight(9)}:ack$seqId';
     final tnc2Line = '$localCallsign>APRS,TCPIP*:$payload';
     client.sendPacketLine(tnc2Line);
-    _broker.logInfo('[APRS-IS] Sent ack$seqId to $senderCallsign');
+    _broker.logInfo('[APRS-IS] 已向 $senderCallsign 发送确认 ack$seqId');
   }
 
   void _maybeGateToRf(AprsPacket aprs) {
     if (!_readGateToRf()) return;
     if (_outboxEcho(aprs) != null) {
-      _broker.logInfo('[APRS-IS] Outbox owns the RF copy; not down-gating its internet echo');
+      _broker.logInfo('[APRS-IS] 发件箱已负责射频副本，不再将互联网回显转发到射频');
       return;
     }
     _pruneHeard();
@@ -1004,9 +1011,7 @@ class AprsIsManager {
       ),
       store: false,
     );
-    _broker.logInfo(
-      '[APRS-IS] Gated message to RF for ${aprs.messageData.addressee}',
-    );
+    _broker.logInfo('[APRS-IS] 已将消息转发到射频，收件方：${aprs.messageData.addressee}');
   }
 
   // ---------------------------------------------------------------------------
@@ -1037,9 +1042,11 @@ class AprsIsManager {
     }
     final tracked = _outboxEcho(aprs);
     if (tracked != null) {
-      _broker.logInfo(tracked.linkPolicy.permitsInternet
-        ? '[APRS-IS] Outbox owns the internet copy; not up-gating its RF echo'
-        : '[APRS-IS] Keeping an RF-only outbox message off APRS-IS');
+      _broker.logInfo(
+        tracked.linkPolicy.permitsInternet
+            ? '[APRS-IS] 发件箱已负责互联网副本，不再上传射频回显'
+            : '[APRS-IS] 射频发件箱消息保持本地，不上传到 APRS-IS',
+      );
       return;
     }
 
@@ -1056,9 +1063,7 @@ class AprsIsManager {
         aprs.thirdPartySourceCallsign == null) {
       final payload = packet.dataStr;
       if (packet.addresses.length < 2 || payload == null || payload.isEmpty) {
-        _broker.logError(
-          '[APRS-IS] Cannot send outgoing message: invalid packet',
-        );
+        _broker.logError('[APRS-IS] 无法发送待发消息：数据包无效');
         return;
       }
       client.sendPacketLine(
@@ -1075,14 +1080,18 @@ class AprsIsManager {
   }
 
   AprsOutgoingMessage? _outboxEcho(AprsPacket aprs) {
-    if (aprs.dataType != PacketDataType.message || aprs.rawPacket.length < 11) return null;
+    if (aprs.dataType != PacketDataType.message || aprs.rawPacket.length < 11) {
+      return null;
+    }
     final md = aprs.messageData;
     // Compare the transmitted body, not parser-normalized ACK/auth fields.
     final body = aprs.rawPacket.substring(11);
     final saved = _broker.getValueDynamic(1, 'AprsOutbox', []);
     if (saved is! List) return null;
     for (final json in saved) {
-      final message = AprsOutgoingMessage.fromJson(Map<String, dynamic>.from(json as Map));
+      final message = AprsOutgoingMessage.fromJson(
+        Map<String, dynamic>.from(json as Map),
+      );
       if (message.source == aprsPeerKey(aprs.sourceCallsignWithId) &&
           message.destination == aprsPeerKey(md.addressee) &&
           message.parts.any((p) {
@@ -1134,7 +1143,7 @@ class AprsIsManager {
       accepted = true;
     } catch (failure) {
       error = '$failure';
-      _broker.logError('[APRS-IS] Outbox send failed: $failure');
+      _broker.logError('[APRS-IS] 发件箱发送失败：$failure');
     }
     _broker.dispatch(
       deviceId: 1,

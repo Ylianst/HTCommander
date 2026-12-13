@@ -1983,6 +1983,21 @@ class AppLocalizationsPl extends AppLocalizations {
   String get settingsEnableWebServer => 'Włącz serwer WWW';
 
   @override
+  String get settingsWebServerPassword => 'Hasło dostępu do WWW';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'Pozostaw puste, aby zachować obecne hasło';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'Wymagane do zdalnego sterowania. Używaj HTTPS i hasła o długości co najmniej 12 znaków.';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Przed włączeniem serwera WWW ustaw hasło o długości co najmniej 12 znaków.';
+
+  @override
   String get settingsEnableAgentApi =>
       'Zezwól na agentów testowych (API automatyzacji)';
 

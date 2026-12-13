@@ -118,6 +118,11 @@ void main() {
     DataBroker.dispatch(deviceId: 0, name: AgentApi.tokenSetting, data: token);
     DataBroker.dispatch(deviceId: 0, name: AgentApi.enabledSetting, data: 1);
     DataBroker.dispatch(deviceId: 0, name: 'webServerPort', data: port);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'webServerPassword',
+      data: 'test-web-access-password',
+    );
     DataBroker.dispatch(deviceId: 0, name: 'webServerEnabled', data: 1);
     DataBroker.dispatch(
       deviceId: 1,
@@ -175,6 +180,8 @@ void main() {
         'HTC_STATIONS': 'bbs=$url,term=$url',
         'HTC_TOKEN_BBS': token,
         'HTC_TOKEN_TERM': token,
+        'HTC_WEB_PASSWORD_BBS': 'test-web-access-password',
+        'HTC_WEB_PASSWORD_TERM': 'test-web-access-password',
       },
       runInShell: true,
     );

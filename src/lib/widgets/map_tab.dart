@@ -4136,7 +4136,7 @@ class _MapTabState extends State<MapTab>
       DataBroker.dispatch(
         deviceId: 1,
         name: 'LogError',
-        data: 'Map: area download failed; some tiles may not be cached.',
+        data: '地图：区域下载失败，部分瓦片可能未缓存。',
         store: false,
       );
       if (mounted && !cancelNotifier.value) {

@@ -82,6 +82,9 @@ enum WinlinkUpdateResult { upToDate, updated }
 class WinlinkGatewayService {
   WinlinkGatewayService._();
 
+  static const Duration _httpRequestTimeout = Duration(seconds: 20);
+  static const Duration _httpStreamIdleTimeout = Duration(seconds: 30);
+
   static final WinlinkGatewayService instance = WinlinkGatewayService._();
 
   /// DataBroker device id used for Winlink directory state.
@@ -144,7 +147,11 @@ class WinlinkGatewayService {
 
   set autoDownload(bool value) {
     _broker.dispatch(
-        deviceId: deviceId, name: autoUpdateKey, data: value, store: true);
+      deviceId: deviceId,
+      name: autoUpdateKey,
+      data: value,
+      store: true,
+    );
     if (value) unawaited(_maybeAutoUpdate());
   }
 
@@ -179,8 +186,7 @@ class WinlinkGatewayService {
     double minLon,
     double maxLat,
     double maxLon,
-  ) =>
-      _db?.withinBounds(minLat, minLon, maxLat, maxLon) ?? const [];
+  ) => _db?.withinBounds(minLat, minLon, maxLat, maxLon) ?? const [];
 
   /// Fetches the hosted [WinlinkDbManifest]. Throws on network/parse errors.
   Future<WinlinkDbManifest> fetchManifest() async {
@@ -218,7 +224,8 @@ class WinlinkGatewayService {
       final got = md5.convert(downloaded).toString();
       if (got != manifest.md5) {
         throw StateError(
-            'Winlink directory MD5 mismatch (expected ${manifest.md5}, got $got)');
+          'Winlink directory MD5 mismatch (expected ${manifest.md5}, got $got)',
+        );
       }
     }
     final raw = manifest.compressed
@@ -237,22 +244,29 @@ class WinlinkGatewayService {
 
     _db = parsed;
     _broker.dispatch(
-        deviceId: deviceId, name: _versionKey, data: manifest.version, store: true);
+      deviceId: deviceId,
+      name: _versionKey,
+      data: manifest.version,
+      store: true,
+    );
     _broker.dispatch(
-        deviceId: deviceId,
-        name: _sourceDateKey,
-        data: manifest.sourceDate,
-        store: true);
+      deviceId: deviceId,
+      name: _sourceDateKey,
+      data: manifest.sourceDate,
+      store: true,
+    );
     _broker.dispatch(
-        deviceId: deviceId,
-        name: _recordsMd5Key,
-        data: manifest.recordsMd5,
-        store: true);
+      deviceId: deviceId,
+      name: _recordsMd5Key,
+      data: manifest.recordsMd5,
+      store: true,
+    );
     _broker.dispatch(
-        deviceId: deviceId,
-        name: _gatewayCountKey,
-        data: parsed.gatewayCount,
-        store: true);
+      deviceId: deviceId,
+      name: _gatewayCountKey,
+      data: parsed.gatewayCount,
+      store: true,
+    );
     _notifyUpdated();
     return WinlinkUpdateResult.updated;
   }
@@ -280,9 +294,15 @@ class WinlinkGatewayService {
       final result = await checkForUpdate();
       // Only record a completed check when we actually reached the server.
       _broker.dispatch(
-          deviceId: deviceId, name: _lastCheckKey, data: now, store: true);
+        deviceId: deviceId,
+        name: _lastCheckKey,
+        data: now,
+        store: true,
+      );
       if (result == WinlinkUpdateResult.updated) {
-        debugPrint('WinlinkGatewayService: directory updated ($installedVersion).');
+        debugPrint(
+          'WinlinkGatewayService: directory updated ($installedVersion).',
+        );
       }
     } catch (e) {
       debugPrint('WinlinkGatewayService: background refresh failed: $e');
@@ -294,14 +314,17 @@ class WinlinkGatewayService {
   Future<bool> _connectionAllowsUpdate() async {
     try {
       final results = await Connectivity().checkConnectivity();
-      if (results.isEmpty || results.every((r) => r == ConnectivityResult.none)) {
+      if (results.isEmpty ||
+          results.every((r) => r == ConnectivityResult.none)) {
         return false;
       }
       // Refresh over wifi/ethernet/vpn; skip cellular-only to spare mobile data.
-      return results.any((r) =>
-          r == ConnectivityResult.wifi ||
-          r == ConnectivityResult.ethernet ||
-          r == ConnectivityResult.vpn);
+      return results.any(
+        (r) =>
+            r == ConnectivityResult.wifi ||
+            r == ConnectivityResult.ethernet ||
+            r == ConnectivityResult.vpn,
+      );
     } catch (_) {
       return false;
     }
@@ -309,7 +332,11 @@ class WinlinkGatewayService {
 
   void _notifyUpdated() {
     _broker.dispatch(
-        deviceId: deviceId, name: updatedEvent, data: now(), store: false);
+      deviceId: deviceId,
+      name: updatedEvent,
+      data: now(),
+      store: false,
+    );
   }
 
   int now() => DateTime.now().millisecondsSinceEpoch;
@@ -334,10 +361,13 @@ class WinlinkGatewayService {
   static Future<String> _getWith(SecurityContext? context, String url) async {
     final client = _clientFor(context);
     try {
-      final response = await client.get(Uri.parse(url));
+      final response = await client
+          .get(Uri.parse(url))
+          .timeout(_httpRequestTimeout);
       if (response.statusCode != 200) {
         throw http.ClientException(
-            'Manifest download failed (${response.statusCode})');
+          'Manifest download failed (${response.statusCode})',
+        );
       }
       return response.body;
     } finally {
@@ -346,7 +376,9 @@ class WinlinkGatewayService {
   }
 
   static Future<Uint8List> _fetch(
-      String url, WinlinkDownloadProgress? progress) async {
+    String url,
+    WinlinkDownloadProgress? progress,
+  ) async {
     try {
       return await _fetchWith(null, url, progress);
     } on HandshakeException {
@@ -364,14 +396,27 @@ class WinlinkGatewayService {
     final client = _clientFor(context);
     try {
       final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request);
+      final response = await client.send(request).timeout(_httpRequestTimeout);
       if (response.statusCode != 200) {
-        throw http.ClientException('Download failed (${response.statusCode}) for $url');
+        throw http.ClientException(
+          'Download failed (${response.statusCode}) for $url',
+        );
       }
       final total = response.contentLength ?? 0;
       final builder = BytesBuilder(copy: false);
       int received = 0;
-      await for (final chunk in response.stream) {
+      await for (final chunk in response.stream.timeout(
+        _httpStreamIdleTimeout,
+        onTimeout: (sink) {
+          sink.addError(
+            TimeoutException(
+              'Winlink directory download stalled for '
+              '${_httpStreamIdleTimeout.inSeconds} seconds',
+            ),
+          );
+          sink.close();
+        },
+      )) {
         builder.add(chunk);
         received += chunk.length;
         progress?.call(received, total);

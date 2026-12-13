@@ -4,6 +4,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -183,7 +184,9 @@ class FirmwareService {
     final baseBytes = Uint8List.fromList(binFile.content as List<int>);
 
     if (!BsPatch.isBsdiff40(patchBytes)) {
-      throw const FormatException('Unexpected patch format (expected BSDIFF40)');
+      throw const FormatException(
+        'Unexpected patch format (expected BSDIFF40)',
+      );
     }
 
     // Assembly is a single synchronous step; report it as indeterminate rather
@@ -203,7 +206,9 @@ class FirmwareService {
   /// Assemble firmware from already-downloaded local files (offline/testing).
   static Uint8List assembleFromBytes(Uint8List baseBin, Uint8List patchBin) {
     if (!BsPatch.isBsdiff40(patchBin)) {
-      throw const FormatException('Unexpected patch format (expected BSDIFF40)');
+      throw const FormatException(
+        'Unexpected patch format (expected BSDIFF40)',
+      );
     }
     return BsPatch.apply(baseBin, patchBin);
   }
@@ -244,9 +249,22 @@ class FirmwareService {
     FirmwareProgress? progress,
   ) async {
     final client = http.Client();
+    final abort = Completer<void>();
     try {
-      final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request);
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(url),
+        abortTrigger: abort.future,
+      );
+      final response = await client
+          .send(request)
+          .timeout(
+            const Duration(seconds: 30),
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              throw TimeoutException('Firmware download response timed out');
+            },
+          );
       if (response.statusCode != 200) {
         throw http.ClientException(
           'Download failed (${response.statusCode}) for $url',
@@ -255,12 +273,23 @@ class FirmwareService {
       final total = response.contentLength ?? 0;
       final builder = BytesBuilder(copy: false);
       int received = 0;
-      await for (final chunk in response.stream) {
+      await for (final chunk in response.stream.timeout(
+        const Duration(seconds: 60),
+        onTimeout: (sink) {
+          sink.addError(
+            TimeoutException('Firmware download stalled for 60 seconds'),
+          );
+          sink.close();
+        },
+      )) {
         builder.add(chunk);
         received += chunk.length;
         progress?.call(stage, received, total);
       }
       return builder.toBytes();
+    } catch (_) {
+      if (!abort.isCompleted) abort.complete();
+      rethrow;
     } finally {
       client.close();
     }
@@ -341,15 +370,27 @@ class FirmwareService {
       } else if (wireType == 2) {
         final length = readVarint();
         if (pos + length > n) break;
-        out.add((fieldNum, wireType, Uint8List.sublistView(data, pos, pos + length)));
+        out.add((
+          fieldNum,
+          wireType,
+          Uint8List.sublistView(data, pos, pos + length),
+        ));
         pos += length;
       } else if (wireType == 5) {
         if (pos + 4 > n) break;
-        out.add((fieldNum, wireType, Uint8List.sublistView(data, pos, pos + 4)));
+        out.add((
+          fieldNum,
+          wireType,
+          Uint8List.sublistView(data, pos, pos + 4),
+        ));
         pos += 4;
       } else if (wireType == 1) {
         if (pos + 8 > n) break;
-        out.add((fieldNum, wireType, Uint8List.sublistView(data, pos, pos + 8)));
+        out.add((
+          fieldNum,
+          wireType,
+          Uint8List.sublistView(data, pos, pos + 8),
+        ));
         pos += 8;
       } else {
         break; // unknown wire type — stop gracefully

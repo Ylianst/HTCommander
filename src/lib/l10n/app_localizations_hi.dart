@@ -1974,6 +1974,21 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsEnableWebServer => 'वेब सर्वर सक्षम करें';
 
   @override
+  String get settingsWebServerPassword => 'वेब एक्सेस पासवर्ड';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'मौजूदा पासवर्ड रखने के लिए खाली छोड़ें';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'रिमोट कंट्रोल के लिए आवश्यक। HTTPS और कम से कम 12 अक्षरों का पासवर्ड इस्तेमाल करें।';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'वेब सर्वर चालू करने से पहले कम से कम 12 अक्षरों का पासवर्ड सेट करें।';
+
+  @override
   String get settingsEnableAgentApi =>
       'परीक्षण एजेंटों को अनुमति दें (ऑटोमेशन API)';
 

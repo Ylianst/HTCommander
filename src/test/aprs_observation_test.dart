@@ -338,6 +338,61 @@ void main() {
         options: OpenDatabaseOptions(
           version: 7,
           onCreate: (db, _) async {
+            // A real v7 database already had the communications history
+            // table. The v8/v9 migration creates APRS observations and adds
+            // the SSTV report column to this table, respectively.
+            await db.execute('''
+              CREATE TABLE comms_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                time_ms INTEGER NOT NULL,
+                encoding TEXT NOT NULL,
+                channel TEXT,
+                is_received INTEGER NOT NULL,
+                text TEXT,
+                original_text TEXT,
+                source TEXT,
+                destination TEXT,
+                lat REAL NOT NULL DEFAULT 0,
+                lon REAL NOT NULL DEFAULT 0,
+                filename TEXT,
+                duration INTEGER NOT NULL DEFAULT 0,
+                wpm INTEGER,
+                key_type TEXT,
+                sarsat_json TEXT,
+                radiosonde_json TEXT
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE packets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                time_us INTEGER NOT NULL,
+                incoming INTEGER NOT NULL,
+                channel_id INTEGER NOT NULL,
+                region_id INTEGER NOT NULL,
+                channel_name TEXT NOT NULL,
+                data BLOB NOT NULL,
+                encoding INTEGER NOT NULL,
+                frame_type INTEGER NOT NULL,
+                corrections INTEGER NOT NULL,
+                radio_mac TEXT
+              )
+            ''');
+            await db.execute('''
+              CREATE TABLE meshcore_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                time_ms INTEGER NOT NULL,
+                sender_time INTEGER NOT NULL DEFAULT 0,
+                kind TEXT NOT NULL,
+                peer TEXT NOT NULL,
+                outgoing INTEGER NOT NULL,
+                sender TEXT,
+                text TEXT NOT NULL,
+                path_len INTEGER,
+                snr REAL,
+                state TEXT NOT NULL,
+                ack_tag INTEGER
+              )
+            ''');
             await db.execute(
               'CREATE TABLE aprs_outbox (id TEXT PRIMARY KEY, created_ms INTEGER NOT NULL, '
               'active INTEGER NOT NULL, payload TEXT NOT NULL)',

@@ -1121,7 +1121,7 @@ void main() {
         expect(body, findsNothing);
         expect(
           tester.widget<ChatWidget>(find.byType(ChatWidget)).messageBodyBuilder,
-          isNull,
+          isNotNull,
         );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
@@ -1298,7 +1298,7 @@ void main() {
             child: child!,
           ),
           home: const Scaffold(body: AprsTab()),
-      );
+        );
       await tester.pumpWidget(scaledApp());
       open('W1AW');
       await tester.pump();

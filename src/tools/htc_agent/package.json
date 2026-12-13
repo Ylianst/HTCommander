@@ -1,0 +1,12 @@
+{
+  "name": "htc-agent",
+  "private": true,
+  "type": "module",
+  "description": "MCP client for authenticated HTCommander agent APIs",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

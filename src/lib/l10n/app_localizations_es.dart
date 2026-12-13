@@ -1993,6 +1993,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String get settingsEnableWebServer => 'Habilitar el servidor web';
 
   @override
+  String get settingsWebServerPassword => 'Contraseña de acceso web';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'Déjelo en blanco para conservar la contraseña actual';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'Obligatoria para el control remoto. Use HTTPS y una contraseña de al menos 12 caracteres.';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Establezca una contraseña de al menos 12 caracteres antes de habilitar el servidor web.';
+
+  @override
   String get settingsEnableAgentApi =>
       'Permitir agentes de prueba (API de automatización)';
 

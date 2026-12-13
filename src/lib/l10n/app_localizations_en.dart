@@ -1969,6 +1969,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsEnableWebServer => 'Enable Web Server';
 
   @override
+  String get settingsWebServerPassword => 'Web access password';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'Leave blank to keep the current password';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Set a password of at least 12 characters before enabling the web server.';
+
+  @override
   String get settingsEnableAgentApi => 'Allow test agents (automation API)';
 
   @override

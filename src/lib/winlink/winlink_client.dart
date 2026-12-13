@@ -65,7 +65,8 @@ class WinlinkDebugEntry {
 /// The Winlink B2F protocol client. Supports both TCP (telnet to a CMS server)
 /// and X25 (AX.25 session over radio) transports.
 class WinlinkClient {
-  WinlinkClient() {
+  WinlinkClient({Duration? tcpConnectTimeout})
+    : _tcpConnectTimeout = tcpConnectTimeout ?? const Duration(seconds: 20) {
     _broker = DataBrokerClient();
 
     // Subscribe to broker events to start syncing
@@ -105,6 +106,8 @@ class WinlinkClient {
       callback: _onXaraData,
     );
   }
+
+  final Duration _tcpConnectTimeout;
 
   late DataBrokerClient _broker;
   WinlinkTransportType _transportType = WinlinkTransportType.tcp;
@@ -820,7 +823,8 @@ class WinlinkClient {
   }
 
   void _radioStatus(String? msg) {
-    if (_lockedRadioId <= 0 || _radioLockId == 0 ||
+    if (_lockedRadioId <= 0 ||
+        _radioLockId == 0 ||
         _transportType == WinlinkTransportType.tcp) {
       return;
     }
@@ -940,16 +944,35 @@ class WinlinkClient {
         store: false,
       );
 
-      _broker.logInfo('[WinlinkClient] Connecting TCP to $server:$port');
-      _stateMessage('Connecting to $server...');
+      _broker.logInfo('[WinlinkClient] 正在连接 TCP：$server:$port');
+      _stateMessage('正在连接 $server…');
 
       if (useTls) {
-        _stateMessage('Establishing secure connection...');
-        _tcpSocket = await SecureSocket.connect(server, port);
-        _broker.logInfo('[WinlinkClient] TLS connection established');
-        _stateMessage('Secure connection established.');
+        _stateMessage('正在建立 TLS 安全连接…');
+        final task = await SecureSocket.startConnect(server, port);
+        try {
+          _tcpSocket = await task.socket.timeout(
+            _tcpConnectTimeout,
+            onTimeout: () {
+              task.cancel();
+              throw TimeoutException(
+                'Winlink TLS 握手超时（'
+                '${_tcpConnectTimeout.inSeconds > 0 ? '${_tcpConnectTimeout.inSeconds} 秒' : '${_tcpConnectTimeout.inMilliseconds} 毫秒'}）',
+              );
+            },
+          );
+        } catch (_) {
+          task.cancel();
+          rethrow;
+        }
+        _broker.logInfo('[WinlinkClient] TLS 安全连接已建立');
+        _stateMessage('TLS 安全连接已建立。');
       } else {
-        _tcpSocket = await Socket.connect(server, port);
+        _tcpSocket = await Socket.connect(
+          server,
+          port,
+          timeout: _tcpConnectTimeout,
+        );
       }
 
       _setConnectionState(WinlinkConnectionState.connected);
@@ -960,7 +983,7 @@ class WinlinkClient {
         (data) => _processStream(data),
         onError: (Object ex) {
           if (_tcpRunning) {
-            _broker.logError('[WinlinkClient] TCP receive error: $ex');
+            _broker.logError('[WinlinkClient] TCP 接收错误：$ex');
           }
           _handleTcpClosed(error: '$ex');
         },
@@ -972,12 +995,12 @@ class WinlinkClient {
 
       return true;
     } catch (ex) {
-      _broker.logError('[WinlinkClient] TCP connection failed: $ex');
+      _broker.logError('[WinlinkClient] TCP 连接失败：$ex');
       _setConnectionState(WinlinkConnectionState.disconnected);
       _cleanupTcp();
       // A failure to even connect can also be a transient pool issue; retry.
       if (_maybeRetryTcp()) return false;
-      _errorMessage('TCP Connection failed: $ex');
+      _errorMessage('TCP 连接失败：$ex');
       return false;
     }
   }
@@ -996,12 +1019,9 @@ class WinlinkClient {
 
     if (!_userDisconnect && !_sessionDataReceived) {
       // Exhausted retries without ever establishing a session.
-      _errorMessage(
-        'Could not establish a Winlink session: the server kept closing '
-        'the connection. Please try again in a moment.',
-      );
+      _errorMessage('无法建立 Winlink 会话：服务器连续关闭连接，请稍后重试。');
     } else if (error != null && !_userDisconnect) {
-      _errorMessage('TCP Receive error: $error');
+      _errorMessage('TCP 接收错误：$error');
     }
   }
 
@@ -1015,12 +1035,10 @@ class WinlinkClient {
 
     _tcpRetryCount++;
     _broker.logInfo(
-      '[WinlinkClient] Server closed before session started; '
-      'retry $_tcpRetryCount/$_maxTcpRetries',
+      '[WinlinkClient] 会话开始前服务器关闭连接；'
+      '正在重试 $_tcpRetryCount/$_maxTcpRetries 次',
     );
-    _stateMessage(
-      'Connection dropped, retrying ($_tcpRetryCount/$_maxTcpRetries)...',
-    );
+    _stateMessage('连接中断，正在重试（$_tcpRetryCount/$_maxTcpRetries）…');
 
     final server = _tcpServer;
     final port = _tcpPort;

@@ -1,0 +1,9 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/services/host_bridge.dart';
+
+void main() {
+  test('web server access password is never synchronized to browsers', () {
+    expect(HostBridge.isSecretSetting('webServerPassword'), isTrue);
+    expect(HostBridge.isSyncedSetting('webServerPassword'), isFalse);
+  });
+}

@@ -239,10 +239,13 @@ void main() {
         network: net,
       );
       bool? verified;
+      final diagnostics = <String>[];
       client.onLogin = (v) => verified = v;
+      client.onDiagnostic = diagnostics.add;
 
       await client.open('example.com', 14580);
       expect(net.sent.single, client.buildLoginLine());
+      expect(diagnostics.single, contains('已连接到 example.com:14580'));
 
       net.serverSend('# aprsc 2.1 server\r\n');
       net.serverSend('# logresp K7VZT-5 verified, server T2XYZ\r\n');
@@ -251,6 +254,8 @@ void main() {
       expect(verified, isTrue);
       expect(client.isVerified, isTrue);
       expect(client.state, AprsIsConnectionState.connected);
+      expect(diagnostics.last, contains('服务器登录响应'));
+      expect(diagnostics.last, contains('verified, server T2XYZ'));
     });
 
     test('reassembles packet lines split across chunks', () async {
@@ -361,8 +366,11 @@ void main() {
       DataBroker.clearDevice(radioId);
     });
 
-    Future<void> connect({bool verified = true, String? expectedFilter,
-        void Function()? beforeLogin}) async {
+    Future<void> connect({
+      bool verified = true,
+      String? expectedFilter,
+      void Function()? beforeLogin,
+    }) async {
       final loggedIn = Completer<void>();
       bus.subscribe(
         deviceId: DataBroker.allDevices,
@@ -413,82 +421,130 @@ void main() {
       fail('APRS-IS socket closed before the filter command');
     }
 
-    test('bulletin subscription works without GPS, combines range and updates live', () async {
-      bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
-      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 100);
-      await connect(expectedFilter: 'g/BLN*');
-      Future<void> next(String expected) async {
-        expect(await lines!.moveNext().timeout(const Duration(seconds: 5)), isTrue);
-        expect(lines!.current, expected);
-      }
-      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 0);
-      await next('#filter g/BLN*');
-      bus.dispatch(deviceId: 0, name: 'AprsIsLat', data: 40.0);
-      bus.dispatch(deviceId: 0, name: 'AprsIsLon', data: -75.0);
-      bus.dispatch(deviceId: 0, name: 'AprsIsPositionValid', data: 1);
-      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 100);
-      await next('#filter r/40.0000/-75.0000/100 g/BLN*');
-      bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 0);
-      await next('#filter r/40.0000/-75.0000/100');
-      bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 0);
-      await next('#filter default');
-    });
-
-    test('subscription changes during login are applied after connecting', () async {
-      await connect(beforeLogin: () =>
-          bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1));
-      expect(await lines!.moveNext().timeout(const Duration(seconds: 5)), isTrue);
-      expect(lines!.current, '#filter g/BLN*');
-    });
-
-    test('bulletin changes persist without ACK, RF gating or personal-message events', () async {
-      bus.dispatch(deviceId: 0, name: 'AprsIsGateToRf', data: 1);
-      await connect();
-      final last = Completer<void>();
-      var messageEvents = 0;
-      bus.subscribe(deviceId: 1, name: 'AprsMessageReceived',
-          callback: (_, _, _) => messageEvents++);
-      bus.subscribe(deviceId: 1, name: 'AprsFrame', callback: (_, _, data) {
-        if (data is AprsFrameEventArgs && data.aprsPacket.messageData.msgText == 'Announcement') {
-          last.complete();
+    test(
+      'bulletin subscription works without GPS, combines range and updates live',
+      () async {
+        bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
+        bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 100);
+        await connect(expectedFilter: 'g/BLN*');
+        Future<void> next(String expected) async {
+          expect(
+            await lines!.moveNext().timeout(const Duration(seconds: 5)),
+            isTrue,
+          );
+          expect(lines!.current, expected);
         }
-      });
-      for (final text in ['A', 'A', 'B', 'A', '', '']) {
-        socket!.write('W1AW>APRS::BLN1     :$text\r\n');
-      }
-      socket!.write('W1AW>APRS::BLNQ     :Announcement\r\n');
-      await last.future.timeout(const Duration(seconds: 5));
-      expect(await sentLines(), isEmpty);
-      expect(rf, isEmpty);
-      expect(messageEvents, 0);
-      expect(manager.historyPackets.map((p) => p.messageData.msgText),
-          ['A', 'B', 'A', '', 'Announcement']);
-      final dao = AppDatabase.instance!.aprsis;
-      for (var i = 0; i < 100 && (await dao.recent(10)).length != 5; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(await dao.recent(10), hasLength(5));
-      await manager.dispose();
-      bus.dispatch(deviceId: 0, name: 'AprsIsEnabled', data: 0);
-      manager = AprsIsManager();
-      final ready = Completer<void>();
-      bus.subscribe(deviceId: 1, name: 'AprsIsStoreReady', callback: (_, _, _) {
-        if (!ready.isCompleted) ready.complete();
-      });
-      manager.init();
-      await ready.future.timeout(const Duration(seconds: 5));
-      expect(manager.historyPackets.map((p) => p.messageData.msgText),
-          ['A', 'B', 'A', '', 'Announcement']);
-      bus.dispatch(deviceId: 1, name: 'ClearAprsConversation',
-          data: {'peer': 'BULLETIN:*'}, store: false);
-      expect(manager.historyPackets, isEmpty);
-      for (var i = 0; i < 100 && (await dao.recent(10)).isNotEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(await dao.recent(10), isEmpty);
-    });
 
-    Future<void> send(int deviceId, {AprsLinkPolicy policy = AprsLinkPolicy.automatic, String message = 'Hello'}) async {
+        bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 0);
+        await next('#filter g/BLN*');
+        bus.dispatch(deviceId: 0, name: 'AprsIsLat', data: 40.0);
+        bus.dispatch(deviceId: 0, name: 'AprsIsLon', data: -75.0);
+        bus.dispatch(deviceId: 0, name: 'AprsIsPositionValid', data: 1);
+        bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 100);
+        await next('#filter r/40.0000/-75.0000/100 g/BLN*');
+        bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 0);
+        await next('#filter r/40.0000/-75.0000/100');
+        bus.dispatch(deviceId: 0, name: 'AprsIsRangeKm', data: 0);
+        await next('#filter default');
+      },
+    );
+
+    test(
+      'subscription changes during login are applied after connecting',
+      () async {
+        await connect(
+          beforeLogin: () =>
+              bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1),
+        );
+        expect(
+          await lines!.moveNext().timeout(const Duration(seconds: 5)),
+          isTrue,
+        );
+        expect(lines!.current, '#filter g/BLN*');
+      },
+    );
+
+    test(
+      'bulletin changes persist without ACK, RF gating or personal-message events',
+      () async {
+        bus.dispatch(deviceId: 0, name: 'AprsIsGateToRf', data: 1);
+        await connect();
+        final last = Completer<void>();
+        var messageEvents = 0;
+        bus.subscribe(
+          deviceId: 1,
+          name: 'AprsMessageReceived',
+          callback: (_, _, _) => messageEvents++,
+        );
+        bus.subscribe(
+          deviceId: 1,
+          name: 'AprsFrame',
+          callback: (_, _, data) {
+            if (data is AprsFrameEventArgs &&
+                data.aprsPacket.messageData.msgText == 'Announcement') {
+              last.complete();
+            }
+          },
+        );
+        for (final text in ['A', 'A', 'B', 'A', '', '']) {
+          socket!.write('W1AW>APRS::BLN1     :$text\r\n');
+        }
+        socket!.write('W1AW>APRS::BLNQ     :Announcement\r\n');
+        await last.future.timeout(const Duration(seconds: 5));
+        expect(await sentLines(), isEmpty);
+        expect(rf, isEmpty);
+        expect(messageEvents, 0);
+        expect(manager.historyPackets.map((p) => p.messageData.msgText), [
+          'A',
+          'B',
+          'A',
+          '',
+          'Announcement',
+        ]);
+        final dao = AppDatabase.instance!.aprsis;
+        for (var i = 0; i < 100 && (await dao.recent(10)).length != 5; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(await dao.recent(10), hasLength(5));
+        await manager.dispose();
+        bus.dispatch(deviceId: 0, name: 'AprsIsEnabled', data: 0);
+        manager = AprsIsManager();
+        final ready = Completer<void>();
+        bus.subscribe(
+          deviceId: 1,
+          name: 'AprsIsStoreReady',
+          callback: (_, _, _) {
+            if (!ready.isCompleted) ready.complete();
+          },
+        );
+        manager.init();
+        await ready.future.timeout(const Duration(seconds: 5));
+        expect(manager.historyPackets.map((p) => p.messageData.msgText), [
+          'A',
+          'B',
+          'A',
+          '',
+          'Announcement',
+        ]);
+        bus.dispatch(
+          deviceId: 1,
+          name: 'ClearAprsConversation',
+          data: {'peer': 'BULLETIN:*'},
+          store: false,
+        );
+        expect(manager.historyPackets, isEmpty);
+        for (var i = 0; i < 100 && (await dao.recent(10)).isNotEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(await dao.recent(10), isEmpty);
+      },
+    );
+
+    Future<void> send(
+      int deviceId, {
+      AprsLinkPolicy policy = AprsLinkPolicy.automatic,
+      String message = 'Hello',
+    }) async {
       bus.dispatch(
         deviceId: 1,
         name: 'SendAprsMessage',
@@ -526,49 +582,93 @@ void main() {
     }
 
     for (final policy in [AprsLinkPolicy.rfOnly, AprsLinkPolicy.both]) {
-      test('${policy.name} RF echoes do not create internet copies outside the outbox budget', () async {
-        await connect();
-        var attempts = 0;
-        for (final authenticated in [false, true]) {
-          bus.dispatch(deviceId: 0, name: 'Stations', data: authenticated ? [
-            {'Callsign': 'W1AW', 'StationType': 'APRS', 'AuthPassword': 'dummy-test-key'},
-          ] : <Map<String, dynamic>>[]);
-          for (final text in ['Hello', 'ack1', 'rej1', 'ACKnowledge this']) {
-            await send(radioId, policy: policy, message: text);
-            expect(rf, hasLength(++attempts));
-            final packet = rf.last.packet!;
-            expect(await sentLines(), policy == AprsLinkPolicy.rfOnly
-              ? <String>[] : ['N0CALL-7>APRS,TCPIP*:${packet.dataStr}']);
-            final echoed = _parseTnc2(Tnc2Codec.encode(packet)!);
-            bus.dispatch(deviceId: 1, name: 'AprsFrame',
-              data: AprsFrameEventArgs(echoed, echoed.packet!, null), store: false);
-            expect(await sentLines(), isEmpty, reason: '$authenticated: $text');
-            expect(rf, hasLength(attempts));
+      test(
+        '${policy.name} RF echoes do not create internet copies outside the outbox budget',
+        () async {
+          await connect();
+          var attempts = 0;
+          for (final authenticated in [false, true]) {
+            bus.dispatch(
+              deviceId: 0,
+              name: 'Stations',
+              data: authenticated
+                  ? [
+                      {
+                        'Callsign': 'W1AW',
+                        'StationType': 'APRS',
+                        'AuthPassword': 'dummy-test-key',
+                      },
+                    ]
+                  : <Map<String, dynamic>>[],
+            );
+            for (final text in ['Hello', 'ack1', 'rej1', 'ACKnowledge this']) {
+              await send(radioId, policy: policy, message: text);
+              expect(rf, hasLength(++attempts));
+              final packet = rf.last.packet!;
+              expect(
+                await sentLines(),
+                policy == AprsLinkPolicy.rfOnly
+                    ? <String>[]
+                    : ['N0CALL-7>APRS,TCPIP*:${packet.dataStr}'],
+              );
+              final echoed = _parseTnc2(Tnc2Codec.encode(packet)!);
+              bus.dispatch(
+                deviceId: 1,
+                name: 'AprsFrame',
+                data: AprsFrameEventArgs(echoed, echoed.packet!, null),
+                store: false,
+              );
+              expect(
+                await sentLines(),
+                isEmpty,
+                reason: '$authenticated: $text',
+              );
+              expect(rf, hasLength(attempts));
+            }
           }
-        }
-      });
+        },
+      );
     }
 
-    test('internet-only never emits RF or down-gates its own internet echo', () async {
-      await connect();
-      await send(radioId, policy: AprsLinkPolicy.internetOnly);
-      final outgoing = await sentLines();
-      expect(outgoing, ['N0CALL-7>APRS,TCPIP*::W1AW     :Hello{1']);
-      expect(rf, isEmpty);
-      bus.dispatch(deviceId: 0, name: 'AprsIsGateToRf', data: 1);
-      final heard = _parseTnc2('W1AW>APRS:>heard');
-      bus.dispatch(deviceId: 1, name: 'AprsFrame', data: AprsFrameEventArgs(heard, heard.packet!, null), store: false);
-      await sentLines();
-      final echo = Completer<AprsFrameEventArgs>();
-      bus.subscribe(deviceId: 1, name: 'AprsFrame', callback: (_, _, data) {
-        if (data is AprsFrameEventArgs && data.aprsPacket.fromAprsIs && !echo.isCompleted) echo.complete(data);
-      });
-      socket!.write('${outgoing.single}\r\n');
-      final received = await echo.future.timeout(const Duration(seconds: 5));
-      final own = handler.outgoingMessages.single;
-      expect('${own.parts.single.wireId}', received.aprsPacket.messageData.seqId);
-      expect(rf.map((f) => Tnc2Codec.encode(f.packet!)).toList(), isEmpty);
-    });
+    test(
+      'internet-only never emits RF or down-gates its own internet echo',
+      () async {
+        await connect();
+        await send(radioId, policy: AprsLinkPolicy.internetOnly);
+        final outgoing = await sentLines();
+        expect(outgoing, ['N0CALL-7>APRS,TCPIP*::W1AW     :Hello{1']);
+        expect(rf, isEmpty);
+        bus.dispatch(deviceId: 0, name: 'AprsIsGateToRf', data: 1);
+        final heard = _parseTnc2('W1AW>APRS:>heard');
+        bus.dispatch(
+          deviceId: 1,
+          name: 'AprsFrame',
+          data: AprsFrameEventArgs(heard, heard.packet!, null),
+          store: false,
+        );
+        await sentLines();
+        final echo = Completer<AprsFrameEventArgs>();
+        bus.subscribe(
+          deviceId: 1,
+          name: 'AprsFrame',
+          callback: (_, _, data) {
+            if (data is AprsFrameEventArgs &&
+                data.aprsPacket.fromAprsIs &&
+                !echo.isCompleted) {
+              echo.complete(data);
+            }
+          },
+        );
+        socket!.write('${outgoing.single}\r\n');
+        final received = await echo.future.timeout(const Duration(seconds: 5));
+        final own = handler.outgoingMessages.single;
+        expect(
+          '${own.parts.single.wireId}',
+          received.aprsPacket.messageData.seqId,
+        );
+        expect(rf.map((f) => Tnc2Codec.encode(f.packet!)).toList(), isEmpty);
+      },
+    );
 
     test('an unverified connection does not prevent RF transmission', () async {
       await connect(verified: false);

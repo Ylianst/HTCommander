@@ -488,9 +488,12 @@ class SherpaModelManager {
     final client = context == null
         ? HttpClient()
         : HttpClient(context: context);
+    client.connectionTimeout = const Duration(seconds: 30);
     try {
       final request = await client.getUrl(Uri.parse(url));
-      final response = await request.close();
+      final response = await request.close().timeout(
+        const Duration(seconds: 30),
+      );
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException(
           'Download failed (HTTP ${response.statusCode})',
@@ -502,7 +505,15 @@ class SherpaModelManager {
       var received = 0;
       final sink = dest.openWrite();
       try {
-        await for (final chunk in response) {
+        await for (final chunk in response.timeout(
+          const Duration(seconds: 60),
+          onTimeout: (sink) {
+            sink.addError(
+              TimeoutException('Speech model download stalled for 60 seconds'),
+            );
+            sink.close();
+          },
+        )) {
           sink.add(chunk);
           received += chunk.length;
           onProgress(received, total);
@@ -512,7 +523,7 @@ class SherpaModelManager {
         await sink.close();
       }
     } finally {
-      client.close();
+      client.close(force: true);
     }
   }
 }

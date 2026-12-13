@@ -45,11 +45,15 @@ class CachedMapTileProvider extends TileProvider {
   CachedMapTileProvider({
     required this.offline,
     this.source = const MapTileSource.openStreetMap(),
+    this.requestTimeout = const Duration(seconds: 12),
   });
 
   /// When true, no network requests are made; only cached tiles are returned.
   final bool offline;
   final MapTileSource source;
+
+  /// Upper bound for one map tile request, including the response body.
+  final Duration requestTimeout;
 
   // Primary client uses the operating-system trust store (honoring any
   // corporate/antivirus proxy roots). Created lazily so offline providers,
@@ -115,7 +119,12 @@ class CachedMapTileProvider extends TileProvider {
   Future<Uint8List?> fetchTile(String url, Map<String, String> headers) async {
     final client = _client ??= http.Client();
     try {
-      final bytes = await _download(client, url, headers);
+      final bytes = await _download(
+        client,
+        url,
+        headers,
+        timeout: requestTimeout,
+      );
       if (bytes.isEmpty) {
         _logger.onNetworkError('empty tile response');
         return null;
@@ -126,6 +135,9 @@ class CachedMapTileProvider extends TileProvider {
       // A definite HTTP-level rejection (e.g. 403/429): a different CA would
       // not help, so don't attempt the TLS fallback.
       _logger.onHttpError(e.statusCode);
+      return null;
+    } on TimeoutException {
+      _logger.onNetworkError('瓦片请求超时（${requestTimeout.inSeconds} 秒）');
       return null;
     } on HandshakeException catch (e) {
       return _fetchViaFallback(url, headers, e);
@@ -150,7 +162,12 @@ class CachedMapTileProvider extends TileProvider {
     }
     try {
       final client = _fallbackClient ??= IOClient(HttpClient(context: context));
-      final bytes = await _download(client, url, headers);
+      final bytes = await _download(
+        client,
+        url,
+        headers,
+        timeout: requestTimeout,
+      );
       if (bytes.isEmpty) {
         _logger.onNetworkError('empty tile response');
         return null;
@@ -159,6 +176,9 @@ class CachedMapTileProvider extends TileProvider {
       return bytes;
     } on _TileHttpException catch (e) {
       _logger.onHttpError(e.statusCode);
+      return null;
+    } on TimeoutException {
+      _logger.onNetworkError('瓦片请求超时（${requestTimeout.inSeconds} 秒）');
       return null;
     } catch (e) {
       _logger.onTlsFailure(_safeError(e), bundledRootsAvailable: true);
@@ -169,13 +189,44 @@ class CachedMapTileProvider extends TileProvider {
   static Future<Uint8List> _download(
     http.Client client,
     String url,
-    Map<String, String> headers,
-  ) async {
-    final response = await client.get(Uri.parse(url), headers: headers);
-    if (response.statusCode != 200) {
-      throw _TileHttpException(response.statusCode);
+    Map<String, String> headers, {
+    required Duration timeout,
+  }) async {
+    final abort = Completer<void>();
+    final stopwatch = Stopwatch()..start();
+    final request = http.AbortableRequest(
+      'GET',
+      Uri.parse(url),
+      abortTrigger: abort.future,
+    )..headers.addAll(headers);
+    try {
+      final response = await client
+          .send(request)
+          .timeout(
+            timeout,
+            onTimeout: () {
+              if (!abort.isCompleted) abort.complete();
+              throw TimeoutException('Map tile request timed out', timeout);
+            },
+          );
+      if (response.statusCode != 200) {
+        throw _TileHttpException(response.statusCode);
+      }
+      final remaining = timeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        throw TimeoutException('Map tile request timed out', timeout);
+      }
+      return await response.stream.toBytes().timeout(
+        remaining,
+        onTimeout: () {
+          if (!abort.isCompleted) abort.complete();
+          throw TimeoutException('Map tile request timed out', timeout);
+        },
+      );
+    } catch (_) {
+      if (!abort.isCompleted) abort.complete();
+      rethrow;
     }
-    return response.bodyBytes;
   }
 
   @override
@@ -380,9 +431,7 @@ class _TileLoadLogger {
     _fallbackActive = false;
     _lastErrorSignature = null;
     _log(
-      recovering
-          ? 'Map: $sourceLabel tiles are loading again.'
-          : 'Map: $sourceLabel tiles are loading normally.',
+      recovering ? '地图：$sourceLabel 瓦片已恢复加载。' : '地图：$sourceLabel 瓦片加载正常。',
       isError: false,
     );
   }
@@ -394,38 +443,26 @@ class _TileLoadLogger {
     _lastErrorSignature = null;
     if (_fallbackActive) return;
     _fallbackActive = true;
-    _log(
-      'Map: the operating system could not verify the $sourceLabel '
-      'certificate; tiles are now loading using the app\'s bundled CA roots.',
-      isError: false,
-    );
+    _log('地图：系统无法验证 $sourceLabel 的证书，现改用应用内置 CA 根证书加载瓦片。', isError: false);
   }
 
   void onHttpError(int statusCode) {
     _fail(
       'http:$statusCode',
-      'Map: $sourceLabel returned HTTP $statusCode for a tile request; '
-          'tiles cannot be shown.',
+      '地图：$sourceLabel 瓦片请求返回 HTTP $statusCode，无法显示瓦片。',
     );
   }
 
   void onNetworkError(Object error) {
-    _fail(
-      'net:$error',
-      'Map: unable to download $sourceLabel tiles ($error). Check the '
-          'internet connection or firewall.',
-    );
+    _fail('net:$error', '地图：无法下载 $sourceLabel 瓦片（$error）。请检查网络连接或防火墙。');
   }
 
   void onTlsFailure(Object cause, {required bool bundledRootsAvailable}) {
     _fail(
       'tls:$bundledRootsAvailable',
       bundledRootsAvailable
-          ? 'Map: TLS verification of the $sourceLabel certificate failed '
-                'even with the bundled CA roots ($cause); tiles cannot be shown.'
-          : 'Map: TLS verification of the $sourceLabel certificate failed and '
-                'no bundled CA roots are available ($cause); tiles cannot be '
-                'shown.',
+          ? '地图：使用应用内置 CA 根证书仍无法验证 $sourceLabel 的 TLS 证书（$cause），无法显示瓦片。'
+          : '地图：无法验证 $sourceLabel 的 TLS 证书，且应用内没有可用的 CA 根证书（$cause），无法显示瓦片。',
     );
   }
 

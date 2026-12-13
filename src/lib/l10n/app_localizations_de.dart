@@ -1998,6 +1998,21 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsEnableWebServer => 'Webserver aktivieren';
 
   @override
+  String get settingsWebServerPassword => 'Webzugriffspasswort';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'Leer lassen, um das aktuelle Passwort beizubehalten';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'Für die Fernsteuerung erforderlich. Verwenden Sie HTTPS und mindestens 12 Zeichen.';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Legen Sie vor dem Aktivieren des Webservers ein Passwort mit mindestens 12 Zeichen fest.';
+
+  @override
   String get settingsEnableAgentApi =>
       'Testagenten zulassen (Automatisierungs-API)';
 

@@ -85,7 +85,7 @@ Future<int> downloadTilesInBounds({
             DataBroker.dispatch(
               deviceId: 1,
               name: 'LogError',
-              data: 'Map: unable to save downloaded tiles to the local cache.',
+              data: '地图：无法将下载的瓦片保存到本地缓存。',
               store: false,
             );
             rethrow;

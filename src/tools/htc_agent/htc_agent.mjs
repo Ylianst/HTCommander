@@ -1,11 +1,12 @@
 // HTCommander agent client: connects to one or more HTCommander instances over
 // the web server's WebSocket using the `agent:` protocol (see
-// docs/blogs/ai-agent-radio-testing.md). Zero dependencies; needs Node 22+ for
-// the built-in WebSocket client.
+// docs/blogs/ai-agent-radio-testing.md). Needs Node 22+ and the `ws` package.
 //
 // Copyright 2026 Ylian Saint-Hilaire
 // Licensed under the Apache License, Version 2.0 (the "License");
 // http://www.apache.org/licenses/LICENSE-2.0
+
+import WebSocket from 'ws';
 
 const REQUEST_TIMEOUT_MS = 15000;
 const EVENT_BUFFER = 5000;
@@ -16,11 +17,13 @@ export class Station {
    * @param {string} name   short name used by tools, e.g. "bbs"
    * @param {string} url    ws://host:port/websocket.aspx
    * @param {string} token  the station's AgentApiToken
+   * @param {string} webPassword the station's hosted-web access password
    */
-  constructor(name, url, token) {
+  constructor(name, url, token, webPassword) {
     this.name = name;
     this.url = url;
     this.token = token;
+    this.webPassword = webPassword;
     /** Host clock minus local clock, in ms (estimated at hello). */
     this.clockOffsetMs = 0;
     /** Reply of the last successful hello. */
@@ -51,10 +54,12 @@ export class Station {
   }
 
   async _connect() {
-    if (!this.token) throw new Error(`${this.name}: no token configured`);
+    if (!this.token) throw new Error(`${this.name}: no agent token configured`);
+    if (!this.webPassword) throw new Error(`${this.name}: no web password configured`);
     // A session the host dropped (e.g. operator Stop) needs a fresh socket.
     if (this._ws) this.close();
-    const ws = new WebSocket(this.url);
+    const cookie = await this._login();
+    const ws = new WebSocket(this.url, { headers: { Cookie: cookie } });
     await new Promise((resolve, reject) => {
       const timer = setTimeout(
         () => reject(new Error(`${this.name}: connect timed out (${this.url})`)),
@@ -87,6 +92,27 @@ export class Station {
     // Buffer every event so tools can wait for things that already happened.
     await this._request('subscribe', { events: ['*'] });
     return hello;
+  }
+
+  async _login() {
+    const endpoint = new URL(this.url);
+    endpoint.protocol = endpoint.protocol === 'wss:' ? 'https:' : 'http:';
+    endpoint.pathname = '/remote-login';
+    endpoint.search = '';
+    endpoint.hash = '';
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ password: this.webPassword }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (response.status !== 303) {
+      throw new Error(`${this.name}: web login failed (HTTP ${response.status})`);
+    }
+    const cookie = response.headers.getSetCookie?.()[0] ?? response.headers.get('set-cookie');
+    if (!cookie) throw new Error(`${this.name}: web login did not return a session`);
+    return cookie.split(';', 1)[0];
   }
 
   /** Closes the connection. The host releases everything this agent held. */
@@ -238,7 +264,7 @@ export async function timeline(stations, { since, limit = 500 } = {}) {
 
 /**
  * Reads station definitions. Either `HTC_AGENT_CONFIG` pointing at a JSON file
- * `{"stations": {"bbs": {"url": "...", "token": "..."}}}`, or
+ * `{"stations": {"bbs": {"url": "...", "token": "...", "webPassword": "..."}}}`, or
  * `HTC_STATIONS="bbs=ws://h:8080/websocket.aspx,term=..."` with tokens in
  * `HTC_TOKEN_BBS`, `HTC_TOKEN_TERM`, ...
  */
@@ -248,7 +274,12 @@ export async function stationsFromEnv(env = process.env) {
     const { readFile } = await import('node:fs/promises');
     const cfg = JSON.parse(await readFile(env.HTC_AGENT_CONFIG, 'utf8'));
     for (const [name, s] of Object.entries(cfg.stations ?? {})) {
-      out.set(name, new Station(name, s.url, s.token ?? env[tokenVar(name)] ?? ''));
+      out.set(name, new Station(
+        name,
+        s.url,
+        s.token ?? env[tokenVar(name)] ?? '',
+        s.webPassword ?? env[webPasswordVar(name)] ?? '',
+      ));
     }
   }
   for (const part of (env.HTC_STATIONS ?? '').split(',')) {
@@ -256,7 +287,14 @@ export async function stationsFromEnv(env = process.env) {
     if (i <= 0) continue;
     const name = part.slice(0, i).trim();
     const url = part.slice(i + 1).trim();
-    if (name && url) out.set(name, new Station(name, url, env[tokenVar(name)] ?? ''));
+    if (name && url) {
+      out.set(name, new Station(
+        name,
+        url,
+        env[tokenVar(name)] ?? '',
+        env[webPasswordVar(name)] ?? '',
+      ));
+    }
   }
   return out;
 }
@@ -264,4 +302,9 @@ export async function stationsFromEnv(env = process.env) {
 /** Environment variable holding the token for station [name]. */
 export function tokenVar(name) {
   return 'HTC_TOKEN_' + name.toUpperCase().replace(/[^A-Z0-9]/g, '_');
+}
+
+/** Environment variable holding the hosted-web password for station [name]. */
+export function webPasswordVar(name) {
+  return 'HTC_WEB_PASSWORD_' + name.toUpperCase().replace(/[^A-Z0-9]/g, '_');
 }

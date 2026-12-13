@@ -11,8 +11,8 @@ It talks to each station's **agent API** over the web server WebSocket
 [Two Radios, One Agent](../../../docs/blogs/ai-agent-radio-testing.md) for the
 design and the protocol reference.
 
-- **Zero dependencies.** Needs Node.js 22 or later (built-in WebSocket). Nothing
-  to `npm install`.
+- Needs Node.js 22 or later. Install the WebSocket dependency once with
+  `npm install` in this directory.
 - `htc_agent.mjs` is the reusable client library (`Station`, `timeline`).
 - `htc_agent_mcp.mjs` is the MCP server (stdio).
 
@@ -20,13 +20,15 @@ design and the protocol reference.
 
 On every PC:
 
-1. **Settings → Servers**: enable **Web Server** (note the port, default 8080),
-   then tick **Allow test agents (automation API)**.
-2. Copy the **token** shown under it (one token per station).
+1. **Settings > Servers**: set a web access password (at least 12 characters),
+   enable **Web Server** (note the port, default 8080), then tick **Allow test
+   agents (automation API)**.
+2. Copy the **agent token** shown under it (one token per station).
 3. **Settings → General**: transmitting must be allowed for the agent to lock
    radios, run the BBS or open XARA links.
-4. Make sure the agent machine can reach the port (firewall), and keep it on
-   your LAN or a VPN. Never expose it to the internet.
+4. Make sure the agent machine can reach the HTTPS site, and keep it on your LAN
+   or a VPN. The client first submits the web password over HTTPS, then uses the
+   session cookie and the separate agent token. Never expose plain HTTP publicly.
 
 While an agent is connected, HTCommander shows a red banner with a
 **Stop & disable** button. That button releases everything the agent holds and
@@ -37,9 +39,11 @@ turns agent access off.
 Name each station and give its URL and token, either in environment variables:
 
 ```text
-HTC_STATIONS=bbs=ws://192.168.1.20:8080/websocket.aspx,term=ws://192.168.1.21:8080/websocket.aspx
+HTC_STATIONS=bbs=wss://radio-bbs.example.com/websocket.aspx,term=wss://radio-term.example.com/websocket.aspx
 HTC_TOKEN_BBS=<token from the BBS PC>
 HTC_TOKEN_TERM=<token from the terminal PC>
+HTC_WEB_PASSWORD_BBS=<web password from the BBS PC>
+HTC_WEB_PASSWORD_TERM=<web password from the terminal PC>
 ```
 
 or in a JSON file named by `HTC_AGENT_CONFIG` (keep it out of source control):
@@ -47,8 +51,8 @@ or in a JSON file named by `HTC_AGENT_CONFIG` (keep it out of source control):
 ```json
 {
   "stations": {
-    "bbs": { "url": "ws://192.168.1.20:8080/websocket.aspx", "token": "..." },
-    "term": { "url": "ws://192.168.1.21:8080/websocket.aspx", "token": "..." }
+    "bbs": { "url": "wss://radio-bbs.example.com/websocket.aspx", "token": "...", "webPassword": "..." },
+    "term": { "url": "wss://radio-term.example.com/websocket.aspx", "token": "...", "webPassword": "..." }
   }
 }
 ```

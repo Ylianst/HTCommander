@@ -211,6 +211,9 @@ enum CallsignUpdateResult {
 class CallsignLookupService {
   CallsignLookupService._();
 
+  static const Duration _httpRequestTimeout = Duration(seconds: 20);
+  static const Duration _httpStreamIdleTimeout = Duration(seconds: 30);
+
   /// The shared instance.
   static final CallsignLookupService instance = CallsignLookupService._();
 
@@ -531,7 +534,9 @@ class CallsignLookupService {
   static Future<String> _getWith(SecurityContext? context, String url) async {
     final client = _clientFor(context);
     try {
-      final response = await client.get(Uri.parse(url));
+      final response = await client
+          .get(Uri.parse(url))
+          .timeout(_httpRequestTimeout);
       if (response.statusCode != 200) {
         throw http.ClientException(
           'Manifest download failed (${response.statusCode})',
@@ -823,7 +828,7 @@ class CallsignLookupService {
     final client = _clientFor(context);
     try {
       final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request);
+      final response = await client.send(request).timeout(_httpRequestTimeout);
       if (response.statusCode != 200) {
         throw http.ClientException(
           'Download failed (${response.statusCode}) for $url',
@@ -832,7 +837,18 @@ class CallsignLookupService {
       final total = response.contentLength ?? 0;
       final builder = BytesBuilder(copy: false);
       int received = 0;
-      await for (final chunk in response.stream) {
+      await for (final chunk in response.stream.timeout(
+        _httpStreamIdleTimeout,
+        onTimeout: (sink) {
+          sink.addError(
+            TimeoutException(
+              'Callsign database download stalled for '
+              '${_httpStreamIdleTimeout.inSeconds} seconds',
+            ),
+          );
+          sink.close();
+        },
+      )) {
         builder.add(chunk);
         received += chunk.length;
         progress?.call(received, total);

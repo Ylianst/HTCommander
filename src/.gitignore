@@ -37,6 +37,7 @@ analysis_benchmark.json
 .packages.generated
 
 # Flutter/Dart/Pub related
+node_modules/
 **/doc/api/
 .dart_tool/
 .flutter-plugins

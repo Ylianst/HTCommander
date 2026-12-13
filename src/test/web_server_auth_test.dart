@@ -1,0 +1,274 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/services/web/web_server_io.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('web app and WebSocket require a password session', () async {
+    final server = WebServer(0, 'test-access-password-12');
+    expect(await server.start(), isTrue);
+    final port = server.boundPort!;
+
+    try {
+      final loginPage = await _request(port, 'GET', '/');
+      expect(loginPage.statusCode, HttpStatus.ok);
+      expect(loginPage.body, contains('HTCommander 远程访问'));
+      expect(loginPage.body, isNot(contains('Flutter web build not found')));
+
+      await expectLater(
+        WebSocket.connect('ws://127.0.0.1:$port/websocket.aspx'),
+        throwsA(anything),
+      );
+
+      final badLogin = await _request(
+        port,
+        'POST',
+        '/remote-login',
+        body: Uri(
+          queryParameters: <String, String>{'password': 'not-the-password'},
+        ).query,
+      );
+      expect(badLogin.statusCode, HttpStatus.unauthorized);
+      expect(badLogin.body, contains('密码不正确'));
+
+      final goodLogin = await _request(
+        port,
+        'POST',
+        '/remote-login',
+        forwardedProto: 'https',
+        body: Uri(
+          queryParameters: <String, String>{
+            'password': 'test-access-password-12',
+          },
+        ).query,
+      );
+      expect(goodLogin.statusCode, HttpStatus.seeOther);
+      final setCookie = goodLogin.headers['set-cookie']!;
+      final cookie = Cookie.fromSetCookieValue(setCookie);
+      expect(cookie.name, 'htc_remote_session');
+      expect(cookie.httpOnly, isTrue);
+      expect(cookie.sameSite, SameSite.strict);
+      expect(cookie.secure, isTrue);
+
+      final response = await _request(
+        port,
+        'GET',
+        '/missing',
+        cookie: '${cookie.name}=${cookie.value}',
+      );
+      expect(response.statusCode, HttpStatus.notFound);
+      expect(response.body, isNot(contains('HTCommander 远程访问')));
+
+      await expectLater(
+        WebSocket.connect(
+          'ws://127.0.0.1:$port/websocket.aspx',
+          headers: <String, dynamic>{
+            'cookie': '${cookie.name}=${cookie.value}',
+            'origin': 'https://attacker.example',
+          },
+        ),
+        throwsA(anything),
+      );
+
+      final socket = await WebSocket.connect(
+        'ws://127.0.0.1:$port/websocket.aspx',
+        headers: <String, dynamic>{'cookie': '${cookie.name}=${cookie.value}'},
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(server.clientCount, 1);
+      await socket.close();
+    } finally {
+      server.dispose();
+    }
+  });
+
+  test('refuses to start without a strong access password', () async {
+    final server = WebServer(0, 'short');
+    expect(await server.start(), isFalse);
+    expect(server.isRunning, isFalse);
+    server.dispose();
+  });
+
+  test(
+    'reports a readable Chinese diagnostic when the port cannot be bound',
+    () async {
+      final occupied = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
+      final diagnostics = <String>[];
+      final listener = DataBrokerClient();
+      listener.subscribe(
+        deviceId: 1,
+        name: 'LogError',
+        callback: (_, _, data) => diagnostics.add(data! as String),
+      );
+      final server = WebServer(occupied.port, 'test-access-password-12');
+      try {
+        expect(await server.start(), isFalse);
+        expect(diagnostics.single, contains('无法监听此端口'));
+        expect(diagnostics.single, contains('${occupied.port}'));
+      } finally {
+        server.dispose();
+        listener.dispose();
+        await occupied.close();
+      }
+    },
+  );
+
+  test(
+    'limits repeated password failures per forwarded client address',
+    () async {
+      final server = WebServer(0, 'test-access-password-12');
+      expect(await server.start(), isTrue);
+      final port = server.boundPort!;
+
+      try {
+        for (var attempt = 0; attempt < 5; attempt++) {
+          final response = await _request(
+            port,
+            'POST',
+            '/remote-login',
+            forwardedProto: 'https',
+            forwardedFor: '2001:db8::1',
+            body: Uri(
+              queryParameters: <String, String>{'password': 'wrong-password'},
+            ).query,
+          );
+          expect(response.statusCode, HttpStatus.unauthorized);
+        }
+        final blocked = await _request(
+          port,
+          'POST',
+          '/remote-login',
+          forwardedProto: 'https',
+          forwardedFor: '2001:db8::1',
+          body: Uri(
+            queryParameters: <String, String>{
+              'password': 'test-access-password-12',
+            },
+          ).query,
+        );
+        expect(blocked.statusCode, HttpStatus.tooManyRequests);
+
+        final otherClient = await _request(
+          port,
+          'POST',
+          '/remote-login',
+          forwardedProto: 'https',
+          forwardedFor: '2001:db8::2',
+          body: Uri(
+            queryParameters: <String, String>{
+              'password': 'test-access-password-12',
+            },
+          ).query,
+        );
+        expect(otherClient.statusCode, HttpStatus.seeOther);
+      } finally {
+        server.dispose();
+      }
+    },
+  );
+}
+
+Future<_HttpResponse> _request(
+  int port,
+  String method,
+  String path, {
+  String body = '',
+  String? cookie,
+  String? forwardedProto,
+  String? forwardedFor,
+}) async {
+  final socket = await Socket.connect('127.0.0.1', port);
+  final request = StringBuffer()
+    ..write('$method $path HTTP/1.1\r\n')
+    ..write('Host: 127.0.0.1:$port\r\n')
+    ..write('Connection: close\r\n');
+  if (cookie != null) request.write('Cookie: $cookie\r\n');
+  if (forwardedProto != null) {
+    request.write('X-Forwarded-Proto: $forwardedProto\r\n');
+  }
+  if (forwardedFor != null) {
+    request.write('X-Forwarded-For: $forwardedFor\r\n');
+  }
+  if (method == 'POST') {
+    request
+      ..write('Content-Type: application/x-www-form-urlencoded\r\n')
+      ..write('Content-Length: ${utf8.encode(body).length}\r\n');
+  }
+  request.write('\r\n$body');
+  socket.write(request.toString());
+  await socket.flush();
+  final bytes = <int>[];
+  await for (final chunk in socket) {
+    bytes.addAll(chunk);
+  }
+  final responseBytes = Uint8List.fromList(bytes);
+  final headerEnd = _findHeaderEnd(responseBytes);
+  final headerText = latin1.decode(responseBytes.sublist(0, headerEnd));
+  final lines = headerText.split('\r\n');
+  final status = int.parse(lines.first.split(' ')[1]);
+  final headers = <String, String>{};
+  for (final line in lines.skip(1)) {
+    final separator = line.indexOf(':');
+    if (separator > 0) {
+      headers[line.substring(0, separator).toLowerCase()] = line
+          .substring(separator + 1)
+          .trim();
+    }
+  }
+  final bodyBytes = responseBytes.sublist(headerEnd + 4);
+  final decodedBody = headers['transfer-encoding']?.toLowerCase() == 'chunked'
+      ? _decodeChunked(bodyBytes)
+      : bodyBytes;
+  await socket.close();
+  return _HttpResponse(status, headers, utf8.decode(decodedBody));
+}
+
+int _findHeaderEnd(Uint8List bytes) {
+  for (var i = 0; i + 3 < bytes.length; i++) {
+    if (bytes[i] == 13 &&
+        bytes[i + 1] == 10 &&
+        bytes[i + 2] == 13 &&
+        bytes[i + 3] == 10) {
+      return i;
+    }
+  }
+  throw const FormatException('Invalid HTTP response: missing header end.');
+}
+
+Uint8List _decodeChunked(Uint8List bytes) {
+  final output = BytesBuilder(copy: false);
+  var offset = 0;
+  while (offset < bytes.length) {
+    final lineEnd = _findCrlf(bytes, offset);
+    final sizeText = ascii
+        .decode(bytes.sublist(offset, lineEnd))
+        .split(';')
+        .first;
+    final size = int.parse(sizeText, radix: 16);
+    offset = lineEnd + 2;
+    if (size == 0) break;
+    output.add(bytes.sublist(offset, offset + size));
+    offset += size + 2;
+  }
+  return output.takeBytes();
+}
+
+int _findCrlf(Uint8List bytes, int start) {
+  for (var i = start; i + 1 < bytes.length; i++) {
+    if (bytes[i] == 13 && bytes[i + 1] == 10) return i;
+  }
+  throw const FormatException('Invalid HTTP chunk.');
+}
+
+class _HttpResponse {
+  const _HttpResponse(this.statusCode, this.headers, this.body);
+
+  final int statusCode;
+  final Map<String, String> headers;
+  final String body;
+}

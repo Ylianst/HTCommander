@@ -56,6 +56,7 @@ class WebServerHandler {
   WebServer? _server;
   bool _enabled = false;
   int _port = 8080;
+  String _accessPassword = '';
   bool _disposed = false;
 
   /// Credential names last sent to browsers (see
@@ -95,11 +96,20 @@ class WebServerHandler {
   void init() {
     _enabled = (_broker.getValue<int>(0, 'webServerEnabled', 0) ?? 0) == 1;
     _port = _broker.getValue<int>(0, 'webServerPort', 8080) ?? 8080;
+    _accessPassword =
+        _broker.getValue<String>(0, 'webServerPassword', '') ?? '';
 
     _refreshConnectedRadios();
-    _broker.subscribeMultiple(deviceId: 1,
-      names: const ['AprsOutbox', 'AprsSendError', 'AprsMessageQueued', 'AprsAuthenticatedDestinations',
-        'AprsObservations', 'AprsObservationError'],
+    _broker.subscribeMultiple(
+      deviceId: 1,
+      names: const [
+        'AprsOutbox',
+        'AprsSendError',
+        'AprsMessageQueued',
+        'AprsAuthenticatedDestinations',
+        'AprsObservations',
+        'AprsObservationError',
+      ],
       callback: (_, name, data) {
         final prefix = switch (name) {
           'AprsOutbox' => 'aprsoutbox',
@@ -110,14 +120,15 @@ class WebServerHandler {
           _ => 'aprserror',
         };
         _server?.broadcastText('$prefix:${jsonEncode(data)}');
-      });
+      },
+    );
     _agent.init();
     _selectedRadioDeviceId =
         _broker.getValue<int>(1, 'SelectedRadioDeviceId', -1) ?? -1;
 
     _broker.subscribeMultiple(
       deviceId: 0,
-      names: <String>['webServerEnabled', 'webServerPort'],
+      names: <String>['webServerEnabled', 'webServerPort', 'webServerPassword'],
       callback: _onSettingChanged,
     );
     _broker.subscribe(
@@ -214,6 +225,14 @@ class WebServerHandler {
       if (port == _port) return;
       _port = port;
       // Rebind on the new port if currently running.
+      if (_enabled) {
+        _stopServer();
+        _startServer();
+      }
+    } else if (name == 'webServerPassword') {
+      final password = data is String ? data : '';
+      if (password == _accessPassword) return;
+      _accessPassword = password;
       if (_enabled) {
         _stopServer();
         _startServer();
@@ -347,10 +366,18 @@ class WebServerHandler {
     _sendSettingsTo(client);
     // Seed the browser's Comms/APRS tabs with the host's stored history.
     _sendHistoryTo(client);
-    client.sendText('aprsoutbox:${jsonEncode(_broker.getValueDynamic(1, 'AprsOutbox', []))}');
-    client.sendText('aprsobservations:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservations', []))}');
-    client.sendText('aprsobservationerror:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservationError'))}');
-    client.sendText('aprsauth:${jsonEncode(_broker.getValueDynamic(1, 'AprsAuthenticatedDestinations', []))}');
+    client.sendText(
+      'aprsoutbox:${jsonEncode(_broker.getValueDynamic(1, 'AprsOutbox', []))}',
+    );
+    client.sendText(
+      'aprsobservations:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservations', []))}',
+    );
+    client.sendText(
+      'aprsobservationerror:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservationError'))}',
+    );
+    client.sendText(
+      'aprsauth:${jsonEncode(_broker.getValueDynamic(1, 'AprsAuthenticatedDestinations', []))}',
+    );
     final aprsError = _broker.getValueDynamic(1, 'AprsSendError');
     if (aprsError is Map) client.sendText('aprserror:${jsonEncode(aprsError)}');
     // Send the host's authoritative Winlink mail so the browser's mail tab
@@ -736,30 +763,60 @@ class WebServerHandler {
     if (_agent.handle(client, message)) return;
     if (message.startsWith('aprsop:')) {
       try {
-        final op = jsonDecode(message.substring('aprsop:'.length)) as Map<String, dynamic>;
+        final op =
+            jsonDecode(message.substring('aprsop:'.length))
+                as Map<String, dynamic>;
         final name = op['op'];
         if (name == 'SendAprsMessage') {
-          final request = AprsSendMessageData.fromJson(Map<String, dynamic>.from(op['message'] as Map));
+          final request = AprsSendMessageData.fromJson(
+            Map<String, dynamic>.from(op['message'] as Map),
+          );
           if (request.policy.permitsRf && request.radioDeviceId <= 0) {
             throw StateError('RF policy requires a selected shared radio');
           }
-          final needsRadio = request.policy.permitsRf ||
-            (request.policy == AprsLinkPolicy.automatic && request.radioDeviceId >= 0);
+          final needsRadio =
+              request.policy.permitsRf ||
+              (request.policy == AprsLinkPolicy.automatic &&
+                  request.radioDeviceId >= 0);
           final radioId = needsRadio ? _targetRadioDeviceId : -1;
-          if (needsRadio && radioId < 0) throw StateError('No shared radio available');
-          _broker.dispatch(deviceId: 1, name: 'SendAprsMessage',
-            data: AprsSendMessageData(destination: request.destination, message: request.message,
-              radioDeviceId: radioId, route: request.route, policy: request.policy), store: false);
+          if (needsRadio && radioId < 0) {
+            throw StateError('No shared radio available');
+          }
+          _broker.dispatch(
+            deviceId: 1,
+            name: 'SendAprsMessage',
+            data: AprsSendMessageData(
+              destination: request.destination,
+              message: request.message,
+              radioDeviceId: radioId,
+              route: request.route,
+              policy: request.policy,
+            ),
+            store: false,
+          );
         } else if (name == 'RequestAprsObservations') {
-          _broker.dispatch(deviceId: 1, name: 'RequestAprsObservations', data: null, store: false);
-        } else if ((name == 'RetryAprsMessage' || name == 'StopAprsMessage') && op['id'] is String) {
-          _broker.dispatch(deviceId: 1, name: name as String, data: op['id'], store: false);
+          _broker.dispatch(
+            deviceId: 1,
+            name: 'RequestAprsObservations',
+            data: null,
+            store: false,
+          );
+        } else if ((name == 'RetryAprsMessage' || name == 'StopAprsMessage') &&
+            op['id'] is String) {
+          _broker.dispatch(
+            deviceId: 1,
+            name: name as String,
+            data: op['id'],
+            store: false,
+          );
         } else {
           throw const FormatException('Invalid APRS operation');
         }
       } catch (error) {
         _broker.logError('[WebServer] APRS request failed: $error');
-        client.sendText('aprserror:${jsonEncode({'reason': 'host', 'detail': '$error'})}');
+        client.sendText(
+          'aprserror:${jsonEncode({'reason': 'host', 'detail': '$error'})}',
+        );
       }
       return;
     }
@@ -847,7 +904,7 @@ class WebServerHandler {
 
   void _startServer() {
     if (_server != null) return;
-    final server = WebServer(_port);
+    final server = WebServer(_port, _accessPassword);
     server.onClientConnected = _onClientConnected;
     server.onClientDisconnected = _onClientDisconnected;
     server.onTextMessage = _onTextMessage;

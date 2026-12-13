@@ -197,7 +197,7 @@ void main() {
 
         await AppDatabase.open();
         final upgraded = AppDatabase.instance!;
-        expect(await upgraded.db.getVersion(), 6);
+        expect(await upgraded.db.getVersion(), 12);
         expect((await upgraded.comms.recent(10)).single.text, 'retained');
         await upgraded.mails.save([mail('upgraded')], <String>{});
         expect((await upgraded.mails.all()).single.mid, 'upgraded');
@@ -241,7 +241,7 @@ void main() {
       await AppDatabase.close();
       await AppDatabase.open();
       final upgraded = AppDatabase.instance!;
-      expect(await upgraded.db.getVersion(), 6);
+      expect(await upgraded.db.getVersion(), 12);
       for (final table in tables) {
         expect(await upgraded.db.query(table), before[table]);
       }

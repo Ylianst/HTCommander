@@ -35,9 +35,10 @@ class WebSocketClient {
 
 /// Inert web stub of the static web + WebSocket server.
 class WebServer {
-  WebServer(this.port);
+  WebServer(this.port, this.accessPassword);
 
   final int port;
+  final String accessPassword;
 
   WebSocketClientCallback? onClientConnected;
   WebSocketClientCallback? onClientDisconnected;

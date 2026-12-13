@@ -3622,6 +3622,30 @@ abstract class AppLocalizations {
   /// **'Enable Web Server'**
   String get settingsEnableWebServer;
 
+  /// No description provided for @settingsWebServerPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Web access password'**
+  String get settingsWebServerPassword;
+
+  /// No description provided for @settingsWebServerPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave blank to keep the current password'**
+  String get settingsWebServerPasswordHint;
+
+  /// No description provided for @settingsWebServerPasswordHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.'**
+  String get settingsWebServerPasswordHelp;
+
+  /// No description provided for @settingsWebServerPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a password of at least 12 characters before enabling the web server.'**
+  String get settingsWebServerPasswordRequired;
+
   /// No description provided for @settingsEnableAgentApi.
   ///
   /// In en, this message translates to:

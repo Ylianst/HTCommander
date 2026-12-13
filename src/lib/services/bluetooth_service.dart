@@ -258,14 +258,19 @@ class BluetoothService {
       final deviceId = _getNextDeviceId();
       _hostRadioDeviceId = deviceId;
       final transport = WebSocketRadioTransport();
+      transport.onDiagnostic = (message) =>
+          _broker.logError('[Hosted Web] $message');
       // Seed the comms/APRS tabs with the host's history when it arrives. Set
       // before connect() so the snapshot the host sends on connect isn't missed.
       transport.onHistory = _onHostHistory;
       transport.onStoredHistory = _onHostStoredHistory;
       transport.onAprsOutbox = (json) => _onHostAprs('AprsOutbox', json);
-      transport.onAprsObservations = (json) => _onHostAprs('AprsObservations', json);
-      transport.onAprsObservationError = (json) => _onHostAprs('AprsObservationError', json);
-      transport.onAprsAuthentication = (json) => _onHostAprs('AprsAuthenticatedDestinations', json);
+      transport.onAprsObservations = (json) =>
+          _onHostAprs('AprsObservations', json);
+      transport.onAprsObservationError = (json) =>
+          _onHostAprs('AprsObservationError', json);
+      transport.onAprsAuthentication = (json) =>
+          _onHostAprs('AprsAuthenticatedDestinations', json);
       transport.onAprsError = (json) => _onHostAprs('AprsSendError', json);
       transport.onAprsQueued = (json) => _onHostAprs('AprsMessageQueued', json);
       // Sync device-0 settings with the host instead of local storage.
@@ -508,8 +513,14 @@ class BluetoothService {
   void _wireMailSyncForwarding() {
     if (_mailSyncSubscribed) return;
     _mailSyncSubscribed = true;
-    _broker.subscribeMultiple(deviceId: 1,
-      names: const ['SendAprsMessage', 'RetryAprsMessage', 'StopAprsMessage', 'RequestAprsObservations'],
+    _broker.subscribeMultiple(
+      deviceId: 1,
+      names: const [
+        'SendAprsMessage',
+        'RetryAprsMessage',
+        'StopAprsMessage',
+        'RequestAprsObservations',
+      ],
       callback: (_, name, data) {
         final op = data is AprsSendMessageData
             ? <String, Object?>{'op': name, 'message': data.toJson()}
@@ -517,10 +528,15 @@ class BluetoothService {
         if (_hostTransport?.sendAprs(op) != true) {
           _broker.logError('[BT] Host disconnected during APRS request');
           final observation = name == 'RequestAprsObservations';
-          _broker.dispatch(deviceId: 1, name: observation ? 'AprsObservationError' : 'AprsSendError',
-            data: {'reason': 'host', 'detail': 'Host disconnected'}, store: observation);
+          _broker.dispatch(
+            deviceId: 1,
+            name: observation ? 'AprsObservationError' : 'AprsSendError',
+            data: {'reason': 'host', 'detail': 'Host disconnected'},
+            store: observation,
+          );
         }
-      });
+      },
+    );
     _broker.subscribe(
       deviceId: 1,
       name: 'RequestStoredChatHistory',
@@ -587,14 +603,26 @@ class BluetoothService {
 
   void _onHostAprs(String event, String json) {
     try {
-      _broker.dispatch(deviceId: 1, name: event, data: jsonDecode(json),
-        store: event == 'AprsOutbox' || event == 'AprsAuthenticatedDestinations' ||
-          event == 'AprsObservations' || event == 'AprsObservationError');
+      _broker.dispatch(
+        deviceId: 1,
+        name: event,
+        data: jsonDecode(json),
+        store:
+            event == 'AprsOutbox' ||
+            event == 'AprsAuthenticatedDestinations' ||
+            event == 'AprsObservations' ||
+            event == 'AprsObservationError',
+      );
     } catch (error) {
       _broker.logError('[BT] Invalid host APRS response: $error');
-      final observation = event == 'AprsObservations' || event == 'AprsObservationError';
-      _broker.dispatch(deviceId: 1, name: observation ? 'AprsObservationError' : 'AprsSendError',
-        data: {'reason': 'host', 'detail': '$error'}, store: observation);
+      final observation =
+          event == 'AprsObservations' || event == 'AprsObservationError';
+      _broker.dispatch(
+        deviceId: 1,
+        name: observation ? 'AprsObservationError' : 'AprsSendError',
+        data: {'reason': 'host', 'detail': '$error'},
+        store: observation,
+      );
     }
   }
 

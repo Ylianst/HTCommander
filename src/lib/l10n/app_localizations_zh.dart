@@ -1915,6 +1915,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsEnableWebServer => '启用 Web 服务器';
 
   @override
+  String get settingsWebServerPassword => '网页访问密码';
+
+  @override
+  String get settingsWebServerPasswordHint => '留空则保留当前密码';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      '远程操控需要访问密码。请使用 HTTPS 进行远程访问，并设置至少 12 位密码。';
+
+  @override
+  String get settingsWebServerPasswordRequired => '启用 Web 服务器前，请先设置至少 12 位密码。';
+
+  @override
   String get settingsEnableAgentApi => '允许测试代理（自动化 API）';
 
   @override
