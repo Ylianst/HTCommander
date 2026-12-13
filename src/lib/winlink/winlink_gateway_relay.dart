@@ -28,6 +28,8 @@ Future<ConnectionTask<Socket>> _startWinlinkConnection(
 /// station's callsign, obtains the ;PQ: challenge, and then transparently relays
 /// all Winlink B2F protocol traffic.
 class WinlinkGatewayRelay {
+  static const int _maxHandshakeBytes = 64 * 1024;
+
   WinlinkGatewayRelay(
     this._deviceId,
     this._broker, {
@@ -54,6 +56,7 @@ class WinlinkGatewayRelay {
   Completer<bool>? _handshakeCompleter;
   bool _handshaking = false;
   String _lineBuffer = '';
+  int _handshakeBytesReceived = 0;
   String? _stationCallsign;
 
   /// The ;PQ: challenge string received from the CMS gateway during login.
@@ -128,6 +131,8 @@ class WinlinkGatewayRelay {
       _tcpRunning = true;
       _stationCallsign = stationCallsign;
       _handshaking = true;
+      _lineBuffer = '';
+      _handshakeBytesReceived = 0;
       _handshakeCompleter = Completer<bool>();
 
       _subscription = _socket!.listen(
@@ -188,6 +193,14 @@ class WinlinkGatewayRelay {
   }
 
   void _processHandshakeData(Uint8List data) {
+    _handshakeBytesReceived += data.length;
+    if (_handshakeBytesReceived > _maxHandshakeBytes) {
+      _broker.logError(
+        '[BBS/$_deviceId/Relay] CMS 握手数据超过 64 KiB 上限，已断开',
+      );
+      disconnect();
+      return;
+    }
     _lineBuffer += utf8.decode(data, allowMalformed: true);
 
     while (true) {
