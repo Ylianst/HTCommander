@@ -338,7 +338,7 @@ class SherpaModelManager {
             dir.path,
             n,
           )) {
-            throw StateError('Model extraction failed');
+            throw StateError('语音模型解压失败');
           }
         } finally {
           if (await archiveFile.exists()) await archiveFile.delete();
@@ -355,7 +355,7 @@ class SherpaModelManager {
       if (!await _isInstalledIn(model, dir)) {
         n.value = const SttModelStatus(
           SttModelState.error,
-          message: 'Model installation failed',
+          message: '语音模型安装失败',
         );
         return null;
       }
@@ -386,7 +386,7 @@ class SherpaModelManager {
         onDownloadProgress?.call(received, total);
       });
       if (await part.length() <= 600 * 1024) {
-        throw StateError('VAD download is truncated');
+        throw StateError('语音活动检测模型下载不完整');
       }
       await part.rename(file.path);
     } finally {
@@ -501,6 +501,10 @@ class SherpaModelManager {
       try {
         final response = await request.close().timeout(
           const Duration(seconds: 30),
+          onTimeout: () {
+            request.abort(TimeoutException('语音模型服务器响应超时'));
+            throw TimeoutException('语音模型服务器响应超时');
+          },
         );
         if (response.statusCode != HttpStatus.ok) {
           throw HttpException('语音模型下载失败（HTTP ${response.statusCode}）');
@@ -517,11 +521,7 @@ class SherpaModelManager {
           await for (final chunk in response.timeout(
             const Duration(seconds: 60),
             onTimeout: (sink) {
-              sink.addError(
-                TimeoutException(
-                  'Speech model download stalled for 60 seconds',
-                ),
-              );
+              sink.addError(TimeoutException('语音模型下载停滞超过 60 秒'));
               sink.close();
             },
           )) {
