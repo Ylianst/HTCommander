@@ -9,6 +9,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'bounded_http.dart';
+
 class WeatherRadarFrame {
   const WeatherRadarFrame({required this.layerName, required this.observedAt});
 
@@ -70,14 +72,25 @@ Future<WeatherRadarFrame> fetchWeatherRadarFrame(
   Duration requestTimeout = const Duration(seconds: 20),
   int maxResponseBytes = 1024 * 1024,
 }) async {
-  final response = await client
-      .get(Uri.parse('https://mesonet.agron.iastate.edu/json/tms.json'))
-      .timeout(requestTimeout);
+  final abort = Completer<void>();
+  late final http.Response response;
+  try {
+    response = await sendBoundedRequest(
+      client: client,
+      request: http.AbortableRequest(
+        'GET',
+        Uri.parse('https://mesonet.agron.iastate.edu/json/tms.json'),
+        abortTrigger: abort.future,
+      ),
+      abort: abort,
+      timeout: requestTimeout,
+      maxResponseBytes: maxResponseBytes,
+    );
+  } on HttpResponseTooLargeException {
+    throw const FormatException('Radar metadata response is too large.');
+  }
   if (response.statusCode != 200) {
     throw WeatherRadarHttpException(response.statusCode);
-  }
-  if (response.bodyBytes.length > maxResponseBytes) {
-    throw const FormatException('Radar metadata response is too large.');
   }
   return WeatherRadarFrame.parse(utf8.decode(response.bodyBytes), now: now);
 }

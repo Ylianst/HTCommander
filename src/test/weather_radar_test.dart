@@ -64,6 +64,13 @@ Widget _app({bool enabled = true, bool offline = false, bool visible = true}) =>
       ),
     );
 
+Future<void> _settleAsyncNetwork(WidgetTester tester) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 25)),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(DataBroker.reset);
   tearDown(DataBroker.reset);
@@ -200,6 +207,11 @@ void main() {
 
         await tester.pumpWidget(_app());
         await tester.pumpAndSettle();
+        // The streamed HTTP response completes outside the fake frame clock.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
         expect(metadataRequests, 1);
         expect(tileRequests, greaterThan(0));
         expect(find.byType(TileLayer), findsOneWidget);
@@ -230,7 +242,7 @@ void main() {
         expect(metadataRequests, 1);
 
         await tester.pump(const Duration(minutes: 5));
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(metadataRequests, 2);
 
         await tester.pumpWidget(_app(offline: true));
@@ -248,7 +260,7 @@ void main() {
         expect(find.byType(TileLayer), findsNothing);
 
         await tester.pumpWidget(_app());
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(metadataRequests, 3);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         tester.binding.scheduleForcedFrame();
@@ -259,7 +271,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(metadataRequests, 4);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -282,7 +294,7 @@ void main() {
     await http.runWithClient(
       () async {
         await tester.pumpWidget(_app());
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         final provider = tester
             .widget<TileLayer>(find.byType(TileLayer))
             .tileProvider;
@@ -355,7 +367,7 @@ void main() {
         expect(requests, 1);
         await tester.pumpWidget(_app(enabled: false));
         pending.complete(http.Response(_metadata(DateTime.now().toUtc()), 200));
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(find.byType(TileLayer), findsNothing);
         expect(find.byType(Slider), findsNothing);
         expect(requests, 1);
@@ -376,7 +388,7 @@ void main() {
     await http.runWithClient(
       () async {
         await tester.pumpWidget(_app());
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(find.text('Radar is 15+ minutes old; hidden'), findsOneWidget);
         expect(find.byType(TileLayer), findsNothing);
         expect(tiles, 0);
@@ -401,14 +413,14 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(_app());
-          await tester.pumpAndSettle();
+          await _settleAsyncNetwork(tester);
           expect(
             find.text('Radar unavailable; retrying every 5 minutes'),
             findsOneWidget,
           );
           expect(find.byType(TileLayer), findsNothing);
           await tester.pump(const Duration(minutes: 5));
-          await tester.pumpAndSettle();
+          await _settleAsyncNetwork(tester);
           expect(find.byType(TileLayer), findsOneWidget);
           expect(find.textContaining('Observed:'), findsOneWidget);
           expect(tester.takeException(), isNull);

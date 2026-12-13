@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:htcommander/services/bounded_http.dart';
 
 void main() {
@@ -41,6 +42,30 @@ void main() {
         maxResponseBytes: 100,
       );
       expect(response.statusCode, 200);
+      expect(response.body, '{"ok":true}');
+    });
+
+    test('works with an injected MockClient', () async {
+      var requests = 0;
+      final mock = MockClient((request) async {
+        requests++;
+        expect(request.url.path, '/metadata');
+        return http.Response('{"ok":true}', 200);
+      });
+      addTearDown(mock.close);
+      final abort = Completer<void>();
+      final response = await sendBoundedRequest(
+        client: mock,
+        request: http.AbortableRequest(
+          'GET',
+          Uri.parse('https://example.test/metadata'),
+          abortTrigger: abort.future,
+        ),
+        abort: abort,
+        timeout: const Duration(seconds: 2),
+        maxResponseBytes: 100,
+      );
+      expect(requests, 1);
       expect(response.body, '{"ok":true}');
     });
 

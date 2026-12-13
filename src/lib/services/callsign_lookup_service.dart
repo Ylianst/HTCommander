@@ -19,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../callsign/callsign_database.dart';
 import '../callsign/callsign_record.dart';
+import 'bounded_http.dart';
 import 'data_broker.dart';
 import 'data_broker_client.dart';
 import 'tls_ca_bundle.dart';
@@ -533,10 +534,19 @@ class CallsignLookupService {
 
   static Future<String> _getWith(SecurityContext? context, String url) async {
     final client = _clientFor(context);
+    final abort = Completer<void>();
     try {
-      final response = await client
-          .get(Uri.parse(url))
-          .timeout(_httpRequestTimeout);
+      final response = await sendBoundedRequest(
+        client: client,
+        request: http.AbortableRequest(
+          'GET',
+          Uri.parse(url),
+          abortTrigger: abort.future,
+        ),
+        abort: abort,
+        timeout: _httpRequestTimeout,
+        maxResponseBytes: 1024 * 1024,
+      );
       if (response.statusCode != 200) {
         throw http.ClientException(
           'Manifest download failed (${response.statusCode})',
