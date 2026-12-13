@@ -41,9 +41,13 @@ void main() {
         expect(requestCount, greaterThanOrEqualTo(2));
 
         await transport.disconnect();
-        final countAtDisconnect = requestCount;
-        await Future<void>.delayed(const Duration(milliseconds: 60));
-        expect(requestCount, countAtDisconnect);
+        // A handshake can already be in flight when disconnect is requested;
+        // allow its server-side request event to arrive before checking that
+        // no subsequent retry is scheduled.
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        final countAfterInFlightHandshake = requestCount;
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        expect(requestCount, countAfterInFlightHandshake);
       } finally {
         await transport.dispose();
         await serverSub.cancel();
