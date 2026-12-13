@@ -330,6 +330,19 @@ void main() {
       expect(parseMeshCoreTcpTarget(''), isNull);
     });
 
+    test('reports TCP connection failures in Chinese', () async {
+      await expectLater(
+        MeshCoreTcpTransport.connect('127.0.0.1', 0),
+        throwsA(
+          isA<MeshCoreException>().having(
+            (error) => error.message,
+            'message',
+            startsWith('无法连接 MeshCore 设备'),
+          ),
+        ),
+      );
+    });
+
     test('TCP transport talks to a companion end to end', () async {
       final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final received = <Uint8List>[];
