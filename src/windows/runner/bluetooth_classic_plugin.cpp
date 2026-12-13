@@ -168,7 +168,7 @@ struct RfcommConn {
   std::atomic<bool>   running{false};
   std::promise<void>  read_completed;
   std::future<void>   read_finished = read_completed.get_future();
-  std::mutex          write_mutex;
+  std::timed_mutex    write_mutex;
   std::mutex          audio_mutex;
   std::condition_variable audio_wake;
   std::shared_ptr<PreparedAudioJob> audio_job;
@@ -209,7 +209,7 @@ bool StartAudioWriter(const std::shared_ptr<RfcommConn>& conn,
       int64_t max_gap_ms = 0;
       int64_t max_behind_ms = 0;
       std::string error;
-      std::unique_lock<std::mutex> write_lock(conn->write_mutex);
+      std::unique_lock<std::timed_mutex> write_lock(conn->write_mutex);
       auto write = [&](winrt::array_view<const uint8_t> bytes) {
         if (!conn->running.load()) {
           throw std::runtime_error("Bluetooth audio connection closed");
@@ -1302,7 +1302,13 @@ void BluetoothClassicPlugin::Impl::DoSend(
   workers.Start([conn, data = std::move(data), res]() {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
-      std::lock_guard<std::mutex> write_lock(conn->write_mutex);
+      std::unique_lock<std::timed_mutex> write_lock(
+          conn->write_mutex, std::defer_lock);
+      if (!write_lock.try_lock_for(std::chrono::seconds(1))) {
+        res->Success(flutter::EncodableValue(false));
+        winrt::uninit_apartment();
+        return;
+      }
       conn->writer.WriteBytes(data);
       GetWithTimeout(conn->writer.StoreAsync(), std::chrono::seconds(5),
                      L"RFCOMM control write timed out");
@@ -1451,7 +1457,13 @@ void BluetoothClassicPlugin::Impl::DoSendAudio(
   workers.Start([conn, data = std::move(data), res]() {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
-      std::lock_guard<std::mutex> write_lock(conn->write_mutex);
+      std::unique_lock<std::timed_mutex> write_lock(
+          conn->write_mutex, std::defer_lock);
+      if (!write_lock.try_lock_for(std::chrono::seconds(1))) {
+        res->Success(flutter::EncodableValue(false));
+        winrt::uninit_apartment();
+        return;
+      }
       {
         std::lock_guard<std::mutex> lock(conn->audio_mutex);
         if (conn->audio_job) {
