@@ -161,6 +161,7 @@ class ImapSession {
 
   static const int _maxCommandBytes = 64 * 1024;
   static const int _maxAppendBytes = 10 * 1024 * 1024;
+  static const int _receiveChunkBytes = 8 * 1024;
   static const Duration _idleTimeout = Duration(minutes: 5);
 
   void run() {
@@ -179,17 +180,12 @@ class ImapSession {
 
   void _onData(Uint8List data) {
     if (_closed) return;
-    if (_appendLiteralRemaining > 0) {
-      if (data.length > _appendLiteralRemaining + _maxCommandBytes) {
-        close();
-        return;
-      }
-    } else if (data.length + _buf.length > _maxCommandBytes) {
-      close();
-      return;
+    for (var offset = 0; offset < data.length; offset += _receiveChunkBytes) {
+      final end = min(offset + _receiveChunkBytes, data.length);
+      _buf.addAll(data.sublist(offset, end));
+      _process();
+      if (_closed) return;
     }
-    _buf.addAll(data);
-    _process();
   }
 
   void _process() {

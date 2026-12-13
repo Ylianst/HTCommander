@@ -367,10 +367,10 @@ class BbsWebServer {
       _server!.idleTimeout = const Duration(seconds: 30);
       _running = true;
       _server!.listen(_handleRequest, onError: (Object _) {});
-      _broker.logInfo('[BbsWebServer] Started on port $port');
+      _broker.logInfo('[Web BBS] 已在端口 $boundPort 启动');
       return true;
     } catch (ex) {
-      _broker.logError('[BbsWebServer] Failed to start on port $port: $ex');
+      _broker.logError('[Web BBS] 端口 $port 启动失败：$ex');
       _running = false;
       _server = null;
       return false;
@@ -387,7 +387,7 @@ class BbsWebServer {
     _clients.clear();
     _server?.close(force: true);
     _server = null;
-    _broker.logInfo('[BbsWebServer] Stopped');
+    _broker.logInfo('[Web BBS] 服务已停止');
   }
 
   void dispose() {
@@ -657,8 +657,7 @@ class BbsWebServer {
     }
     client._accepted = true;
     _broker.logInfo(
-      '[BbsWebServer] Client ${client.id} ($callsign) connected from '
-      '$remoteAddress',
+      '[Web BBS] 客户端 ${client.id}（$callsign）已连接，来源地址：$remoteAddress',
     );
     onClientConnected?.call(client);
   }

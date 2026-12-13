@@ -35,4 +35,29 @@ void main() {
       server.dispose();
     }
   });
+
+  test('accepts many short IMAP commands in one large socket event', () async {
+    final server = ImapServer(0);
+    Socket? client;
+    final closed = Completer<void>();
+    final received = StringBuffer();
+    try {
+      expect(await server.start(), isTrue);
+      client = await Socket.connect('127.0.0.1', server.boundPort!);
+      client.listen(
+        (data) => received.write(String.fromCharCodes(data)),
+        onDone: closed.complete,
+      );
+      final commands = StringBuffer()
+        ..writeAll(List<String>.filled(9000, 'A NOOP\r\n'))
+        ..write('Z LOGOUT\r\n');
+      client.add(Uint8List.fromList(commands.toString().codeUnits));
+      await client.flush();
+      await closed.future.timeout(const Duration(seconds: 5));
+      expect(received.toString(), contains('Z OK LOGOUT completed'));
+    } finally {
+      client?.destroy();
+      server.dispose();
+    }
+  });
 }
