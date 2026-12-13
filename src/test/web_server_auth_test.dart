@@ -165,6 +165,7 @@ void main() {
       );
       for (final payload in <Object>[
         List<String>.filled(WebServer.maxWebSocketMessageBytes + 1, 'x').join(),
+        List<String>.filled(30 * 1024, '中').join(),
         Uint8List(WebServer.maxWebSocketMessageBytes + 1),
       ]) {
         final socket = await WebSocket.connect(
