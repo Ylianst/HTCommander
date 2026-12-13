@@ -27,11 +27,19 @@ class ImapServer {
   ServerSocket? _listener;
   bool _running = false;
   final List<ImapSession> _sessions = <ImapSession>[];
+  static const int maxSessions = 8;
+
+  bool get isRunning => _running;
+  String? get boundAddress => _listener?.address.address;
+  int? get boundPort => _listener?.port;
 
   /// Starts the IMAP server. Returns true on success.
   Future<bool> start() async {
+    if (_running) return true;
     try {
-      _listener = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+      // Authentication is not implemented yet, so keep this server strictly
+      // local until authenticated access is available.
+      _listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
       _running = true;
       _listener!.listen(
         _onConnection,
@@ -39,7 +47,9 @@ class ImapServer {
           // Ignore accept errors while running.
         },
       );
-      _broker.logInfo('[IMAP 服务器] 已在端口 $port 启动');
+      _broker.logInfo(
+        '[IMAP 服务器] 已在 127.0.0.1:$boundPort 启动（仅本机可访问）',
+      );
       return true;
     } catch (ex) {
       _broker.logError('[IMAP 服务器] 启动失败：$ex');
@@ -48,7 +58,7 @@ class ImapServer {
   }
 
   void _onConnection(Socket socket) {
-    if (!_running) {
+    if (!_running || _sessions.length >= maxSessions) {
       socket.destroy();
       return;
     }
@@ -149,10 +159,14 @@ class ImapSession {
     'Dec',
   ];
 
+  static const int _maxCommandBytes = 64 * 1024;
+  static const int _maxAppendBytes = 10 * 1024 * 1024;
+  static const Duration _idleTimeout = Duration(minutes: 5);
+
   void run() {
     try {
       _writeLine('* OK HTCommander IMAP Server Ready');
-      _socket.listen(
+      _socket.timeout(_idleTimeout).listen(
         _onData,
         onError: (Object _) => close(),
         onDone: close,
@@ -165,6 +179,15 @@ class ImapSession {
 
   void _onData(Uint8List data) {
     if (_closed) return;
+    if (_appendLiteralRemaining > 0) {
+      if (data.length > _appendLiteralRemaining + _maxCommandBytes) {
+        close();
+        return;
+      }
+    } else if (data.length + _buf.length > _maxCommandBytes) {
+      close();
+      return;
+    }
     _buf.addAll(data);
     _process();
   }
@@ -184,7 +207,14 @@ class ImapSession {
       }
 
       final nl = _buf.indexOf(0x0A);
-      if (nl < 0) return;
+      if (nl < 0) {
+        if (_buf.length > _maxCommandBytes) close();
+        return;
+      }
+      if (nl > _maxCommandBytes) {
+        close();
+        return;
+      }
       final lineBytes = _buf.sublist(0, nl);
       _buf.removeRange(0, nl + 1);
       var line = utf8.decode(
@@ -327,7 +357,9 @@ class ImapSession {
     // Parse size {396}
     final sizeStr = parts[2].replaceAll('{', '').replaceAll('}', '').trim();
     final messageSize = int.tryParse(sizeStr);
-    if (messageSize == null) {
+    if (messageSize == null ||
+        messageSize < 0 ||
+        messageSize > _maxAppendBytes) {
       _sendResponse(tag, 'BAD Invalid message size');
       return;
     }
