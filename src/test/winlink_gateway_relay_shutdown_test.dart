@@ -12,6 +12,26 @@ import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/winlink/winlink_gateway_relay.dart';
 
 void main() {
+  test('connection task setup is bounded by the relay timeout', () async {
+    final pendingTask = Completer<ConnectionTask<Socket>>();
+    final broker = DataBrokerClient();
+    final relay = WinlinkGatewayRelay(
+      420,
+      broker,
+      startConnection: (_, _, _) => pendingTask.future,
+    );
+    addTearDown(() {
+      relay.dispose();
+      broker.dispose();
+    });
+
+    expect(
+      await relay.connectAsync('N1ABC', timeoutMs: 10),
+      isFalse,
+    );
+    expect(relay.isConnected, isFalse);
+  });
+
   test(
     'disposing a pending login closes the socket and completes connect',
     () async {

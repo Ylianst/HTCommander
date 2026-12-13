@@ -11,6 +11,17 @@ import 'dart:typed_data';
 
 import '../services/data_broker_client.dart';
 
+typedef WinlinkGatewayConnectionStarter =
+    Future<ConnectionTask<Socket>> Function(String host, int port, bool useTls);
+
+Future<ConnectionTask<Socket>> _startWinlinkConnection(
+  String host,
+  int port,
+  bool useTls,
+) => useTls
+    ? SecureSocket.startConnect(host, port)
+    : Socket.startConnect(host, port);
+
 /// Manages a TCP/TLS connection to the Winlink CMS gateway
 /// (server.winlink.org:8773) for relaying Winlink protocol traffic between a BBS
 /// radio client and the internet gateway. The relay logs in using the connecting
@@ -23,13 +34,15 @@ class WinlinkGatewayRelay {
     this.server = 'server.winlink.org',
     this.port = 8773,
     this.useTls = true,
-  });
+    WinlinkGatewayConnectionStarter? startConnection,
+  }) : _startConnection = startConnection ?? _startWinlinkConnection;
 
   final int _deviceId;
   final DataBrokerClient _broker;
   final String server;
   final int port;
   final bool useTls;
+  final WinlinkGatewayConnectionStarter _startConnection;
 
   Socket? _socket;
   ConnectionTask<Socket>? _connectionTask;
@@ -79,9 +92,21 @@ class WinlinkGatewayRelay {
       );
 
       final timeout = Duration(milliseconds: timeoutMs);
-      final task = useTls
-          ? await SecureSocket.startConnect(server, port)
-          : await Socket.startConnect(server, port);
+      final startFuture = _startConnection(server, port, useTls);
+      late final ConnectionTask<Socket> task;
+      try {
+        task = await startFuture.timeout(timeout);
+      } on TimeoutException {
+        // If name resolution finishes after our deadline and produces a task,
+        // cancel its in-flight socket rather than leaking a late connection.
+        unawaited(
+          startFuture.then<void>(
+            (lateTask) => lateTask.cancel(),
+            onError: (Object _, StackTrace __) {},
+          ),
+        );
+        throw TimeoutException('Winlink TCP/TLS connection setup timed out');
+      }
       _connectionTask = task;
       if (_disposed) task.cancel();
       try {
