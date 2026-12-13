@@ -112,13 +112,13 @@ abstract final class MeshCoreErr {
   static const int illegalArg = 6;
 
   static String describe(int code) => switch (code) {
-    unsupportedCmd => 'unsupported command',
-    notFound => 'not found',
-    tableFull => 'table or queue full',
-    badState => 'bad state',
-    fileIoError => 'file I/O error',
-    illegalArg => 'illegal argument',
-    _ => 'error $code',
+    unsupportedCmd => '不支持此命令',
+    notFound => '未找到目标',
+    tableFull => '表或队列已满',
+    badState => '当前状态不允许此操作',
+    fileIoError => '文件读写错误',
+    illegalArg => '参数无效',
+    _ => '错误 $code',
   };
 }
 
@@ -214,7 +214,7 @@ String bytesToHex(List<int> bytes) {
 Uint8List hexToBytes(String hex) {
   final clean = hex.replaceAll(RegExp(r'[\s:\-]'), '');
   if (clean.length.isOdd || !RegExp(r'^[0-9a-fA-F]*$').hasMatch(clean)) {
-    throw FormatException('Invalid hex string', hex);
+    throw FormatException('十六进制字符串无效', hex);
   }
   final out = Uint8List(clean.length ~/ 2);
   for (var i = 0; i < out.length; i++) {
@@ -538,7 +538,7 @@ class MeshCoreContact {
         ? List<int>.from(json['pathBytes'] as List)
         : <int>[];
     if (path.length > MeshCoreConst.maxPathSize) {
-      throw const FormatException('Invalid contact path');
+      throw const FormatException('联系人路径无效');
     }
     return MeshCoreContact(
       publicKey: hexToBytes(key),
@@ -573,7 +573,7 @@ class MeshCoreContact {
         uri.scheme != 'meshcore' ||
         uri.host != 'contact' ||
         uri.path != '/add') {
-      throw const FormatException('Invalid MeshCore contact link');
+      throw const FormatException('MeshCore 联系人链接无效');
     }
     final key = normalizePublicKeyHex(uri.queryParameters['public_key'] ?? '');
     final type = int.tryParse(uri.queryParameters['type'] ?? '1');
@@ -583,7 +583,7 @@ class MeshCoreContact {
         type < 1 ||
         type > 4 ||
         utf8Length(name) > 31) {
-      throw const FormatException('Invalid MeshCore contact card');
+      throw const FormatException('MeshCore 联系人名片无效');
     }
     return MeshCoreContact(
       publicKey: hexToBytes(key),
@@ -886,7 +886,7 @@ String meshCoreChannelLink(String name, String secret) => Uri(
       name.isEmpty ||
       utf8Length(name) > 31 ||
       secret == null) {
-    throw const FormatException('Invalid MeshCore channel link');
+    throw const FormatException('MeshCore 信道链接无效');
   }
   return (name: name, secret: secret);
 }
@@ -921,7 +921,7 @@ abstract final class MeshCoreCommands {
         sf > 12 ||
         cr < 5 ||
         cr > 8) {
-      throw const FormatException('Invalid frequency, bandwidth, SF or CR');
+    throw const FormatException('频率、带宽、扩频因子或编码率无效');
     }
     final writer = (_Writer()
       ..u8(MeshCoreCmd.setRadioParams)
@@ -935,7 +935,7 @@ abstract final class MeshCoreCommands {
 
   static Uint8List setLocation(double lat, double lon) {
     if (!lat.isFinite || !lon.isFinite || lat.abs() > 90 || lon.abs() > 180) {
-      throw const FormatException('Invalid latitude or longitude');
+    throw const FormatException('纬度或经度无效');
     }
     final data = Uint8List(9)..[0] = MeshCoreCmd.setAdvertLatLon;
     ByteData.sublistView(data)
@@ -961,7 +961,7 @@ abstract final class MeshCoreCommands {
         locationPolicy > 1 ||
         multiAcks < 0 ||
         multiAcks > 2) {
-      throw const FormatException('Invalid privacy settings');
+      throw const FormatException('隐私设置无效');
     }
     return Uint8List.fromList([
       MeshCoreCmd.setOtherParams,
@@ -974,14 +974,14 @@ abstract final class MeshCoreCommands {
 
   static Uint8List autoAdd(int flags) {
     if (flags < 0 || flags > 31) {
-      throw const FormatException('Invalid auto-add flags');
+      throw const FormatException('自动添加标志无效');
     }
     return Uint8List.fromList([MeshCoreCmd.setAutoAddConfig, flags]);
   }
 
   static Uint8List pathHashMode(int mode) {
     if (mode < 0 || mode > 2) {
-      throw const FormatException('Invalid path hash mode');
+      throw const FormatException('路径哈希模式无效');
     }
     return Uint8List.fromList([MeshCoreCmd.setPathHashMode, 0, mode]);
   }

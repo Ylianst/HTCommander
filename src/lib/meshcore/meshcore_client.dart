@@ -157,7 +157,7 @@ class MeshCoreClient {
       MeshCoreResp.deviceInfo,
     });
     final info = MeshCoreDeviceInfo.parse(f);
-    if (info == null) throw const MeshCoreException('Invalid device info');
+      if (info == null) throw const MeshCoreException('电台设备信息无效');
     return deviceInfo = info;
   }
 
@@ -166,7 +166,7 @@ class MeshCoreClient {
       MeshCoreResp.selfInfo,
     });
     final info = MeshCoreSelfInfo.parse(f);
-    if (info == null) throw const MeshCoreException('Invalid self info');
+      if (info == null) throw const MeshCoreException('电台自身信息无效');
     return selfInfo = info;
   }
 
@@ -241,7 +241,7 @@ class MeshCoreClient {
       );
   Future<void> setTxPower(int power) {
     if (power < -9 || power > (selfInfo?.maxTxPowerDbm ?? 0)) {
-      throw const FormatException('Invalid TX power');
+      throw const FormatException('发射功率无效');
     }
     return _single(Uint8List.fromList([MeshCoreCmd.setRadioTxPower, power]), {
       MeshCoreResp.ok,
@@ -273,7 +273,7 @@ class MeshCoreClient {
       {MeshCoreResp.autoAddConfig},
     );
     if (frame.length < 2) {
-      throw const MeshCoreException('Invalid auto-add response');
+      throw const MeshCoreException('自动添加设置响应无效');
     }
     return frame[1];
   }
@@ -297,7 +297,7 @@ class MeshCoreClient {
         selfInfo == null ||
         bytesToHex(frame.sublist(2, 8)) !=
             bytesToHex(selfInfo!.publicKey.sublist(0, 6))) {
-      throw const MeshCoreException('Invalid companion telemetry identity');
+      throw const MeshCoreException('伴随设备遥测身份无效');
     }
     return parseMeshCoreTelemetry(Uint8List.sublistView(frame, 8));
   }
@@ -325,7 +325,7 @@ class MeshCoreClient {
       final fields = pair.trim().split(':');
       if (fields.first == 'gps') {
         if (fields.length != 2 || !['0', '1'].contains(fields[1])) {
-          throw const FormatException('Invalid GPS variable');
+      throw const FormatException('GPS 参数无效');
         }
         return fields[1] == '1';
       }
@@ -392,7 +392,7 @@ class MeshCoreClient {
       {MeshCoreResp.sent},
     );
     final info = MeshCoreSentInfo.parse(f);
-    if (info == null) throw const MeshCoreException('Invalid send reply');
+    if (info == null) throw const MeshCoreException('电台发送响应无效');
     return info;
   }
 
@@ -448,7 +448,7 @@ class MeshCoreClient {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    _failAll(const MeshCoreException('Connection closed'));
+      _failAll(const MeshCoreException('连接已关闭'));
     await _frameSub.cancel();
     await _disconnectSub.cancel();
     await _transport.close();
@@ -489,7 +489,7 @@ class MeshCoreClient {
     final cmd = _current = _queue.removeAt(0);
     _armTimer(cmd);
     _transport.sendFrame(cmd.frame).catchError((Object e) {
-      _finish(cmd, error: MeshCoreException('Write failed: $e'));
+      _finish(cmd, error: MeshCoreException('写入失败：$e'));
     });
   }
 
@@ -499,7 +499,7 @@ class MeshCoreClient {
       _finish(
         cmd,
         error: MeshCoreException(
-          'Timed out waiting for reply to command ${cmd.frame[0]}',
+          '等待命令 ${cmd.frame[0]} 的响应超时',
         ),
       );
     });
@@ -555,7 +555,7 @@ class MeshCoreClient {
         _finish(
           cmd,
           error: MeshCoreException(
-            'Radio rejected command ${cmd.frame[0]}: '
+        '电台拒绝了命令 ${cmd.frame[0]}：'
             '${MeshCoreErr.describe(err)}',
             errorCode: err,
           ),
@@ -602,7 +602,7 @@ class MeshCoreClient {
       case MeshCorePush.msgWaiting:
         unawaited(
           drainMessages().catchError((Object e) {
-            _add(MeshCoreErrorEvent('Unable to sync messages: $e'));
+      _add(MeshCoreErrorEvent('无法同步消息：$e'));
           }),
         );
       case MeshCorePush.logRxData:

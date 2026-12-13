@@ -2270,7 +2270,7 @@ void main() {
         (r) => r['requestId'] == 'cannot persist',
       );
       expect(result['ok'], isFalse);
-      expect(result['error'], contains('Unable to store message'));
+      expect(result['error'], contains('无法保存消息'));
       expect(radio.directFrames, isEmpty);
       expect(rig.messages, isEmpty);
     },

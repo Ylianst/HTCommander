@@ -87,6 +87,11 @@ class _FakeTransport implements MeshCoreTransport {
 }
 
 void main() {
+  test('MeshCore radio error descriptions are localized', () {
+    expect(MeshCoreErr.describe(MeshCoreErr.unsupportedCmd), '不支持此命令');
+    expect(MeshCoreErr.describe(MeshCoreErr.tableFull), '表或队列已满');
+  });
+
   test(
     'group echo payload matches AES/HMAC vectors and exact block padding',
     () {
@@ -1050,7 +1055,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(
         events.whereType<MeshCoreErrorEvent>().single.error,
-        contains('Unable to sync messages'),
+        contains('无法同步消息'),
       );
     });
 
