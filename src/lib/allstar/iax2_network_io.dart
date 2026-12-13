@@ -15,10 +15,9 @@ limitations under the License.
 */
 
 //
-// iax2_network_io.dart - dart:io implementation of Iax2Network. Binds one UDP
-// socket on an ephemeral local port; IAX2 replies come back to that same port.
-// Host names are resolved once and cached. Not exercised by unit tests (real
-// sockets); the call logic is tested against a fake network.
+// iax2_network_io.dart - dart:io implementation of Iax2Network. Binds IPv4
+// and IPv6 UDP sockets; IAX2 replies return to the socket used for each call.
+// Host names are resolved once and cached by address family.
 //
 
 import 'dart:async';
@@ -27,13 +26,28 @@ import 'dart:typed_data';
 
 import 'iax2_network.dart';
 
+typedef Iax2SocketBinder =
+    Future<RawDatagramSocket> Function(InternetAddress address, int port);
+typedef Iax2HostResolver = Future<List<InternetAddress>> Function(String host);
+
 class DartIoIax2Network implements Iax2Network {
-  RawDatagramSocket? _sock;
-  StreamSubscription<RawSocketEvent>? _sub;
-  final Map<String, InternetAddress> _resolved = <String, InternetAddress>{};
+  DartIoIax2Network({
+    Iax2SocketBinder? bindSocket,
+    Iax2HostResolver? resolveHost,
+  }) : _bindSocket = bindSocket ?? RawDatagramSocket.bind,
+      _resolveHost = resolveHost ?? InternetAddress.lookup;
+
+  final Iax2SocketBinder _bindSocket;
+  final Iax2HostResolver _resolveHost;
+  final Map<InternetAddressType, RawDatagramSocket> _sockets =
+      <InternetAddressType, RawDatagramSocket>{};
+  final Map<RawDatagramSocket, StreamSubscription<RawSocketEvent>> _subs =
+      <RawDatagramSocket, StreamSubscription<RawSocketEvent>>{};
+  final Map<String, List<InternetAddress>> _resolved =
+      <String, List<InternetAddress>>{};
   final Map<String, DateTime> _resolvedAt = <String, DateTime>{};
-  final Map<String, Future<InternetAddress?>> _lookupsInFlight =
-      <String, Future<InternetAddress?>>{};
+  final Map<String, Future<List<InternetAddress>?>> _lookupsInFlight =
+      <String, Future<List<InternetAddress>?>>{};
   static const Duration _dnsTimeout = Duration(seconds: 8);
   static const Duration _dnsCacheTtl = Duration(minutes: 5);
 
@@ -49,18 +63,43 @@ class DartIoIax2Network implements Iax2Network {
 
   @override
   Future<void> open({int bindPort = 0}) async {
-    final RawDatagramSocket sock = await RawDatagramSocket.bind(
-      InternetAddress.anyIPv4,
-      bindPort,
-    );
-    _sock = sock;
-    _sub = sock.listen(_onEvent);
+    if (_sockets.isNotEmpty) return;
+    Object? ipv4Error;
+    Object? ipv6Error;
+    try {
+      final RawDatagramSocket ipv4 = await _bindSocket(
+        InternetAddress.anyIPv4,
+        bindPort,
+      );
+      _sockets[InternetAddressType.IPv4] = ipv4;
+    } catch (error) {
+      ipv4Error = error;
+      onDiagnostic?.call('无法绑定 IPv4 UDP 套接字：$error');
+    }
+    try {
+      final RawDatagramSocket ipv6 = await _bindSocket(
+        InternetAddress.anyIPv6,
+        bindPort,
+      );
+      _sockets[InternetAddressType.IPv6] = ipv6;
+    } catch (error) {
+      ipv6Error = error;
+      onDiagnostic?.call('无法绑定 IPv6 UDP 套接字：$error');
+    }
+    if (_sockets.isEmpty) {
+      throw SocketException(
+        '无法绑定 IPv4 或 IPv6 UDP 套接字（IPv4：$ipv4Error；IPv6：$ipv6Error）',
+      );
+    }
+    for (final RawDatagramSocket socket in _sockets.values) {
+      _subs[socket] = socket.listen(
+        (RawSocketEvent event) => _onEvent(socket, event),
+      );
+    }
   }
 
-  void _onEvent(RawSocketEvent e) {
+  void _onEvent(RawDatagramSocket sock, RawSocketEvent e) {
     if (e != RawSocketEvent.read) return;
-    final RawDatagramSocket? sock = _sock;
-    if (sock == null) return;
     final Datagram? dg = sock.receive();
     if (dg == null) return;
     _in.add(
@@ -70,69 +109,93 @@ class DartIoIax2Network implements Iax2Network {
 
   @override
   void send(String host, int port, Uint8List data) {
-    final RawDatagramSocket? sock = _sock;
-    if (sock == null) return;
-    final InternetAddress? addr = _resolved[host];
+    if (_sockets.isEmpty) return;
+    final List<InternetAddress>? addrs = _resolved[host];
     final DateTime? resolvedAt = _resolvedAt[host];
-    if (addr != null &&
+    if (addrs != null &&
         resolvedAt != null &&
         DateTime.now().difference(resolvedAt) < _dnsCacheTtl) {
-      sock.send(data, addr, port);
+      _sendToResolvedAddress(addrs, port, data, host);
       return;
     }
     // Fast path for literal IPs; otherwise resolve and cache asynchronously.
     final InternetAddress? literal = InternetAddress.tryParse(host);
     if (literal != null) {
-      _resolved[host] = literal;
+      _resolved[host] = <InternetAddress>[literal];
       _resolvedAt[host] = DateTime.now();
       onDiagnostic?.call('正在连接 ${literal.address}:$port');
-      sock.send(data, literal, port);
+      _sendToResolvedAddress(<InternetAddress>[literal], port, data, host);
       return;
     }
     _resolveAndSend(host, port, data);
   }
 
   Future<void> _resolveAndSend(String host, int port, Uint8List data) async {
-    Future<InternetAddress?>? lookup = _lookupsInFlight[host];
+    Future<List<InternetAddress>?>? lookup = _lookupsInFlight[host];
     if (lookup == null) {
-      lookup = InternetAddress.lookup(host, type: InternetAddressType.IPv4)
-          .timeout(_dnsTimeout)
-          .then<InternetAddress?>((List<InternetAddress> addrs) {
-            if (addrs.isEmpty) {
-              onDiagnostic?.call('域名 $host 未解析到 IPv4 地址');
-              return null;
-            }
-            final InternetAddress addr = addrs.first;
-            _resolved[host] = addr;
-            _resolvedAt[host] = DateTime.now();
-            onDiagnostic?.call('域名 $host 已解析为 ${addr.address}:$port');
-            return addr;
-          })
-          .catchError((Object e) {
-            onDiagnostic?.call('解析域名 $host 失败或超时：$e');
+      lookup = () async {
+        try {
+          final List<InternetAddress> addrs = await _resolveHost(
+            host,
+          ).timeout(_dnsTimeout);
+          if (addrs.isEmpty) {
+            onDiagnostic?.call('域名 $host 未解析到 IP 地址');
             return null;
-          });
+          }
+          _resolved[host] = List<InternetAddress>.unmodifiable(addrs);
+          _resolvedAt[host] = DateTime.now();
+          onDiagnostic?.call(
+            '域名 $host 已解析为 ${addrs.map((InternetAddress addr) => addr.address).join('、')}',
+          );
+          return addrs;
+        } catch (error) {
+          onDiagnostic?.call('解析域名 $host 失败或超时：$error');
+          return null;
+        }
+      }();
       _lookupsInFlight[host] = lookup;
     }
 
-    InternetAddress? addr;
+    List<InternetAddress>? addrs;
     try {
-      addr = await lookup;
+      addrs = await lookup;
     } finally {
       if (identical(_lookupsInFlight[host], lookup)) {
         _lookupsInFlight.remove(host);
       }
     }
-    if (addr == null) return;
-    _sock?.send(data, addr, port);
+    if (addrs == null) return;
+    _sendToResolvedAddress(addrs, port, data, host);
+  }
+
+  bool _sendToResolvedAddress(
+    List<InternetAddress> addrs,
+    int port,
+    Uint8List data,
+    String host,
+  ) {
+    for (final InternetAddress addr in addrs) {
+      final RawDatagramSocket? socket = _sockets[addr.type];
+      if (socket == null) continue;
+      onDiagnostic?.call(
+        '正在通过 ${addr.type.name} 连接 $host（${addr.address}:$port）',
+      );
+      if (socket.send(data, addr, port) > 0) return true;
+    }
+    onDiagnostic?.call('本机没有可用的 IP 地址族套接字，无法发送到 $host:$port');
+    return false;
   }
 
   @override
   Future<void> close() async {
-    await _sub?.cancel();
-    _sub = null;
-    _sock?.close();
-    _sock = null;
+    for (final StreamSubscription<RawSocketEvent> sub in _subs.values) {
+      await sub.cancel();
+    }
+    _subs.clear();
+    for (final RawDatagramSocket socket in _sockets.values) {
+      socket.close();
+    }
+    _sockets.clear();
     _lookupsInFlight.clear();
     if (!_in.isClosed) await _in.close();
   }
