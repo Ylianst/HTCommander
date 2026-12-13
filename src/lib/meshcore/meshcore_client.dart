@@ -471,7 +471,7 @@ class MeshCoreClient {
     Duration? timeout,
   }) {
     if (_closed) {
-      return Future.error(const MeshCoreException('Not connected'));
+      return Future.error(const MeshCoreException('MeshCore 未连接。'));
     }
     final cmd = _PendingCommand(
       frame,

@@ -114,7 +114,7 @@ class MeshCoreSerialTransport implements MeshCoreTransport {
 
   @override
   Future<void> sendFrame(Uint8List frame) async {
-    if (_closed) throw const MeshCoreException('Not connected');
+    if (_closed) throw const MeshCoreException('MeshCore 未连接。');
     final data = encodeStreamFrame(frame);
     if (_port.write(data) != data.length) {
       _lost();
