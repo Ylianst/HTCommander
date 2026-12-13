@@ -109,6 +109,55 @@ void main() {
     server.dispose();
   });
 
+  test('caps active sessions without invalidating existing sessions', () async {
+    final server = WebServer(0, 'test-access-password-12', maxSessions: 1);
+    expect(await server.start(), isTrue);
+    final port = server.boundPort!;
+
+    try {
+      final first = await _request(
+        port,
+        'POST',
+        '/remote-login',
+        forwardedProto: 'https',
+        forwardedFor: '2001:db8::1',
+        body: Uri(
+          queryParameters: <String, String>{
+            'password': 'test-access-password-12',
+          },
+        ).query,
+      );
+      expect(first.statusCode, HttpStatus.seeOther);
+      final cookie = Cookie.fromSetCookieValue(first.headers['set-cookie']!);
+
+      final overflow = await _request(
+        port,
+        'POST',
+        '/remote-login',
+        forwardedProto: 'https',
+        forwardedFor: '2001:db8::2',
+        body: Uri(
+          queryParameters: <String, String>{
+            'password': 'test-access-password-12',
+          },
+        ).query,
+      );
+      expect(overflow.statusCode, HttpStatus.serviceUnavailable);
+      expect(overflow.headers[HttpHeaders.retryAfterHeader], '60');
+      expect(overflow.body, contains('远程会话已达上限'));
+
+      final stillAuthenticated = await _request(
+        port,
+        'GET',
+        '/missing',
+        cookie: '${cookie.name}=${cookie.value}',
+      );
+      expect(stillAuthenticated.statusCode, HttpStatus.notFound);
+    } finally {
+      server.dispose();
+    }
+  });
+
   test('loopback-only mode binds the web server to this PC', () async {
     final server = WebServer(
       0,

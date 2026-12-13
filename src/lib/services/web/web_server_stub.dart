@@ -35,7 +35,15 @@ class WebSocketClient {
 
 /// Inert web stub of the static web + WebSocket server.
 class WebServer {
-  WebServer(this.port, this.accessPassword, {this.loopbackOnly = false});
+  WebServer(
+    this.port,
+    this.accessPassword, {
+    this.loopbackOnly = false,
+    Duration loginBodyTimeout = const Duration(seconds: 10),
+    int maxLoginRateLimitEntries = 4096,
+    int maxSessions = 4096,
+    int maxWebSocketClients = 32,
+  });
 
   final int port;
   final String accessPassword;

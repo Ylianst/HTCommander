@@ -88,12 +88,14 @@ class WebServer {
     this.loopbackOnly = false,
     Duration loginBodyTimeout = _defaultLoginBodyTimeout,
     int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
+    int maxSessions = _defaultMaxSessions,
     int maxWebSocketClients = _defaultMaxWebSocketClients,
   }) : _broker = DataBrokerClient(),
        _loginBodyTimeout = loginBodyTimeout,
        _maxLoginRateLimitEntries = maxLoginRateLimitEntries < 1
            ? 1
            : maxLoginRateLimitEntries,
+       _maxSessions = maxSessions < 1 ? 1 : maxSessions,
        _maxWebSocketClients = maxWebSocketClients < 1
            ? 1
            : maxWebSocketClients;
@@ -110,10 +112,12 @@ class WebServer {
   static const int _maxLoginBodyBytes = 4096;
   static const Duration _defaultLoginBodyTimeout = Duration(seconds: 10);
   static const int _defaultMaxLoginRateLimitEntries = 4096;
+  static const int _defaultMaxSessions = 4096;
   static const int _defaultMaxWebSocketClients = 32;
   static const Duration _loginRateLimitEntryLifetime = Duration(hours: 1);
   final Duration _loginBodyTimeout;
   final int _maxLoginRateLimitEntries;
+  final int _maxSessions;
   final int _maxWebSocketClients;
   final Map<String, DateTime> _sessions = <String, DateTime>{};
   final Map<String, _LoginRateLimit> _loginRateLimits =
@@ -451,12 +455,19 @@ class WebServer {
       return;
     }
 
+    _sessions.removeWhere((_, expiry) => !expiry.isAfter(now));
+    if (_sessions.length >= _maxSessions) {
+      response.statusCode = HttpStatus.serviceUnavailable;
+      response.headers.set(HttpHeaders.retryAfterHeader, '60');
+      await _sendLoginPage(request, message: '远程会话已达上限，请稍后重试。');
+      return;
+    }
+
     _loginRateLimits.remove(rateLimitKey);
     final token = List<int>.generate(
       32,
       (_) => _secureRandom.nextInt(256),
     ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
-    _sessions.removeWhere((_, expiry) => !expiry.isAfter(now));
     _sessions[token] = now.add(_sessionLifetime);
     final cookie = Cookie(_sessionCookieName, token)
       ..path = '/'
