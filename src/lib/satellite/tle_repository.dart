@@ -12,6 +12,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../services/bounded_http.dart';
 import 'satellite_models.dart';
 
 /// Loads and refreshes amateur-satellite orbital elements (TLEs).
@@ -32,6 +33,11 @@ class TleRepository {
 
   /// CelesTrak updates GP data only every ~2 hours; never refetch more often.
   static const Duration minRefreshInterval = Duration(hours: 2);
+
+  TleRepository({http.Client Function()? clientFactory})
+    : _clientFactory = clientFactory ?? http.Client.new;
+
+  final http.Client Function() _clientFactory;
 
   final List<SatelliteTle> _tles = [];
   File? _cacheFile;
@@ -73,18 +79,27 @@ class TleRepository {
     if (!await _isCacheStale()) return false;
 
     http.Client? client;
+    final abort = Completer<void>();
     try {
-      client = http.Client();
-      final response = await client
-          .get(Uri.parse(_celestrakUrl))
-          .timeout(const Duration(seconds: 20));
+      client = _clientFactory();
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(_celestrakUrl),
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: const Duration(seconds: 20),
+        maxResponseBytes: 2 * 1024 * 1024,
+      );
 
       // Any non-2xx (301 redirect, 403 block, 404, 5xx) must not be retried in
       // a loop; log and keep the existing data. See CelesTrak usage policy.
       if (response.statusCode < 200 || response.statusCode >= 300) {
         debugPrint(
-          'TleRepository: refresh got HTTP ${response.statusCode}; '
-          'keeping cached TLEs.',
+          'TleRepository: 获取 TLE 失败，HTTP ${response.statusCode}；保留现有缓存。',
         );
         return false;
       }
@@ -92,7 +107,7 @@ class TleRepository {
       final body = response.body;
       final parsed = SatelliteTle.parseThreeLine(body);
       if (parsed.isEmpty) {
-        debugPrint('TleRepository: refresh returned no valid TLEs.');
+        debugPrint('TleRepository: 下载结果中没有有效的 TLE 数据。');
         return false;
       }
 
@@ -102,7 +117,7 @@ class TleRepository {
         ..addAll(parsed);
       return true;
     } catch (e) {
-      debugPrint('TleRepository: refresh failed: $e');
+      debugPrint('TleRepository: 更新 TLE 失败：$e');
       return false;
     } finally {
       client?.close();
