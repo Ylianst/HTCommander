@@ -64,9 +64,9 @@ class WebSocketClient {
     }
   }
 
-  void _close() {
+  void _close([int? code, String? reason]) {
     try {
-      _socket.close();
+      _socket.close(code, reason);
     } catch (_) {
       // Already closed.
     }
@@ -82,6 +82,10 @@ class _LoginRateLimit {
 /// Serves the Flutter web build over HTTP and bridges the radio over a
 /// WebSocket on desktop platforms.
 class WebServer {
+  /// Largest inbound WebSocket message accepted from a hosted-web client.
+  /// Radio commands and file-transfer chunks are much smaller than this cap.
+  static const int maxWebSocketMessageBytes = 64 * 1024;
+
   WebServer(
     this.port,
     this._accessPassword, {
@@ -600,8 +604,28 @@ class WebServer {
     socket.listen(
       (dynamic message) {
         if (message is String) {
+          // String.length is a cheap lower bound on the UTF-8 byte length.
+          // Encode only messages that could fit, avoiding an extra large
+          // allocation for oversized text messages.
+          if (message.length > maxWebSocketMessageBytes ||
+              utf8.encode(message).length > maxWebSocketMessageBytes) {
+            _broker.logError('[WebServer] 已关闭发送超大文本消息的 WebSocket 客户端');
+            client._close(
+              WebSocketStatus.messageTooBig,
+              '消息超过 64 KiB 限制',
+            );
+            return;
+          }
           onTextMessage?.call(client, message);
         } else if (message is List<int>) {
+          if (message.length > maxWebSocketMessageBytes) {
+            _broker.logError('[WebServer] 已关闭发送超大二进制消息的 WebSocket 客户端');
+            client._close(
+              WebSocketStatus.messageTooBig,
+              '消息超过 64 KiB 限制',
+            );
+            return;
+          }
           onBinaryMessage?.call(client, Uint8List.fromList(message));
         }
       },

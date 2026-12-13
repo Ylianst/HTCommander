@@ -35,6 +35,8 @@ class WebSocketClient {
 
 /// Inert web stub of the static web + WebSocket server.
 class WebServer {
+  static const int maxWebSocketMessageBytes = 64 * 1024;
+
   WebServer(
     this.port,
     this.accessPassword, {

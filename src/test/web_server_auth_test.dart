@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/web/web_server_io.dart';
 
+import 'helpers/web_server_test_client.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -146,6 +148,40 @@ void main() {
     expect(await server.start(), isFalse);
     expect(server.isRunning, isFalse);
     server.dispose();
+  });
+
+  test('closes clients that send oversized WebSocket messages', () async {
+    final server = WebServer(0, 'test-access-password-12');
+    var textMessagesForwarded = 0;
+    var binaryMessagesForwarded = 0;
+    server.onTextMessage = (_, _) => textMessagesForwarded++;
+    server.onBinaryMessage = (_, _) => binaryMessagesForwarded++;
+    expect(await server.start(), isTrue);
+
+    try {
+      final cookie = await loginWebServerForTest(
+        server.boundPort!,
+        'test-access-password-12',
+      );
+      for (final payload in <Object>[
+        List<String>.filled(WebServer.maxWebSocketMessageBytes + 1, 'x').join(),
+        Uint8List(WebServer.maxWebSocketMessageBytes + 1),
+      ]) {
+        final socket = await WebSocket.connect(
+          'ws://127.0.0.1:${server.boundPort}/websocket.aspx',
+          headers: <String, dynamic>{'cookie': cookie},
+        );
+        final closed = socket.listen((_) {}).asFuture<void>();
+        socket.add(payload);
+        await closed.timeout(const Duration(seconds: 3));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(server.clientCount, 0);
+      }
+      expect(textMessagesForwarded, 0);
+      expect(binaryMessagesForwarded, 0);
+    } finally {
+      server.dispose();
+    }
   });
 
   test('caps active sessions without invalidating existing sessions', () async {
