@@ -86,11 +86,15 @@ class WebServer {
     this._accessPassword, {
     Duration loginBodyTimeout = _defaultLoginBodyTimeout,
     int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
+    int maxWebSocketClients = _defaultMaxWebSocketClients,
   }) : _broker = DataBrokerClient(),
        _loginBodyTimeout = loginBodyTimeout,
        _maxLoginRateLimitEntries = maxLoginRateLimitEntries < 1
            ? 1
-           : maxLoginRateLimitEntries;
+           : maxLoginRateLimitEntries,
+       _maxWebSocketClients = maxWebSocketClients < 1
+           ? 1
+           : maxWebSocketClients;
 
   /// The WebSocket endpoint the browser connects to.
   static const String _webSocketPath = '/websocket.aspx';
@@ -103,9 +107,11 @@ class WebServer {
   static const int _maxLoginBodyBytes = 4096;
   static const Duration _defaultLoginBodyTimeout = Duration(seconds: 10);
   static const int _defaultMaxLoginRateLimitEntries = 4096;
+  static const int _defaultMaxWebSocketClients = 32;
   static const Duration _loginRateLimitEntryLifetime = Duration(hours: 1);
   final Duration _loginBodyTimeout;
   final int _maxLoginRateLimitEntries;
+  final int _maxWebSocketClients;
   final Map<String, DateTime> _sessions = <String, DateTime>{};
   final Map<String, _LoginRateLimit> _loginRateLimits =
       <String, _LoginRateLimit>{};
@@ -114,6 +120,7 @@ class WebServer {
   HttpServer? _server;
   bool _running = false;
   int _nextClientId = 1;
+  int _pendingWebSocketUpgrades = 0;
   final Map<int, WebSocketClient> _clients = <int, WebSocketClient>{};
 
   /// Cached, resolved Flutter web build directory. Null until first resolved;
@@ -496,17 +503,31 @@ class WebServer {
       return;
     }
 
+    if (_clients.length + _pendingWebSocketUpgrades >=
+        _maxWebSocketClients) {
+      request.response
+        ..statusCode = HttpStatus.serviceUnavailable
+        ..headers.set(HttpHeaders.retryAfterHeader, '5')
+        ..write('远程连接数已达上限，请稍后重试。');
+      await request.response.close();
+      return;
+    }
+
     WebSocket socket;
+    _pendingWebSocketUpgrades++;
     try {
       socket = await WebSocketTransformer.upgrade(request);
-    } catch (_) {
+    } catch (error) {
+      _broker.logError('[WebServer] WebSocket 升级失败：$error');
       return;
+    } finally {
+      _pendingWebSocketUpgrades--;
     }
 
     final clientId = _nextClientId++;
     final client = WebSocketClient(clientId, socket);
     _clients[clientId] = client;
-    _broker.logInfo('[WebServer] WebSocket client $clientId connected');
+    _broker.logInfo('[WebServer] WebSocket 客户端 $clientId 已连接');
     onClientConnected?.call(client);
 
     socket.listen(
@@ -529,7 +550,7 @@ class WebServer {
 
   void _removeClient(WebSocketClient client) {
     if (_clients.remove(client.id) == null) return;
-    _broker.logInfo('[WebServer] WebSocket client ${client.id} disconnected');
+    _broker.logInfo('[WebServer] WebSocket 客户端 ${client.id} 已断开');
     onClientDisconnected?.call(client);
   }
 
@@ -541,8 +562,7 @@ class WebServer {
         response.statusCode = HttpStatus.notFound;
         response.headers.contentType = ContentType.text;
         response.write(
-          '404 - Flutter web build not found. Run tools/build_web_app.ps1 or '
-          'place the build under a "web_app" folder next to the app.',
+          '404 - 未找到网页应用文件。请先运行 tools/build_web_app.ps1，或将构建结果放入应用旁边的 web_app 文件夹。',
         );
         await response.close();
         return;
@@ -559,7 +579,7 @@ class WebServer {
           relativePath.startsWith('/')) {
         response.statusCode = HttpStatus.badRequest;
         response.headers.contentType = ContentType.text;
-        response.write('400 - Bad Request');
+        response.write('400 - 请求路径无效');
         await response.close();
         return;
       }
@@ -591,7 +611,7 @@ class WebServer {
       if (!file.existsSync()) {
         response.statusCode = HttpStatus.notFound;
         response.headers.contentType = ContentType.text;
-        response.write('404 - File Not Found');
+        response.write('404 - 文件不存在');
         await response.close();
         return;
       }
@@ -603,10 +623,11 @@ class WebServer {
       response.add(bytes);
       await response.close();
     } catch (ex) {
+      _broker.logError('[WebServer] 网页资源请求失败：$ex');
       try {
         response.statusCode = HttpStatus.internalServerError;
         response.headers.contentType = ContentType.text;
-        response.write('500 - Internal Server Error\n$ex');
+        response.write('500 - 服务器内部错误');
         await response.close();
       } catch (_) {
         // Response already (partly) sent; nothing more to do.

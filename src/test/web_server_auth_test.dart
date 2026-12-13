@@ -10,7 +10,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('web app and WebSocket require a password session', () async {
-    final server = WebServer(0, 'test-access-password-12');
+    final server = WebServer(
+      0,
+      'test-access-password-12',
+      maxWebSocketClients: 1,
+    );
     expect(await server.start(), isTrue);
     final port = server.boundPort!;
 
@@ -80,6 +84,17 @@ void main() {
         headers: <String, dynamic>{'cookie': '${cookie.name}=${cookie.value}'},
       );
       await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(server.clientCount, 1);
+
+      await expectLater(
+        WebSocket.connect(
+          'ws://127.0.0.1:$port/websocket.aspx',
+          headers: <String, dynamic>{
+            'cookie': '${cookie.name}=${cookie.value}',
+          },
+        ),
+        throwsA(anything),
+      );
       expect(server.clientCount, 1);
       await socket.close();
     } finally {
