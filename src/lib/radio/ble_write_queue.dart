@@ -21,6 +21,11 @@ class BleWriteQueue {
   Future<void> _tail = Future<void>.value();
   int _pendingOperations = 0;
   int _pendingBytes = 0;
+  int _generation = 0;
+
+  /// Invalidates writes that have not started, such as after a BLE disconnect.
+  /// An in-flight platform write cannot be cancelled here.
+  void cancelPending() => _generation++;
 
   Future<T> enqueue<T>(
     Future<T> Function() operation, {
@@ -41,9 +46,13 @@ class BleWriteQueue {
 
     _pendingOperations++;
     _pendingBytes += weight;
+    final generation = _generation;
     final Completer<T> result = Completer<T>();
     _tail = _tail.then((_) async {
       try {
+        if (generation != _generation) {
+          throw const BleWriteQueueCancelledException();
+        }
         result.complete(await operation());
       } catch (error, stackTrace) {
         result.completeError(error, stackTrace);
@@ -54,6 +63,13 @@ class BleWriteQueue {
     });
     return result.future;
   }
+}
+
+class BleWriteQueueCancelledException implements Exception {
+  const BleWriteQueueCancelledException();
+
+  @override
+  String toString() => '蓝牙连接已变化，已取消尚未发送的旧帧';
 }
 
 class BleWriteQueueFullException implements Exception {

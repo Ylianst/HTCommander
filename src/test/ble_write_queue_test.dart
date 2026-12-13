@@ -82,5 +82,30 @@ void main() {
       operationGate.complete();
       await active;
     });
+
+    test('cancels writes queued for a connection that has disconnected', () async {
+      final BleWriteQueue queue = BleWriteQueue();
+      final Completer<void> gate = Completer<void>();
+      var staleWriteStarted = false;
+      final active = queue.enqueue(() => gate.future);
+      final stale = queue.enqueue(() async {
+        staleWriteStarted = true;
+      });
+      final staleResult = expectLater(
+        stale,
+        throwsA(isA<BleWriteQueueCancelledException>()),
+      );
+
+      queue.cancelPending();
+      gate.complete();
+      await active;
+      await staleResult;
+
+      expect(staleWriteStarted, isFalse);
+      await queue.enqueue(() async {
+        staleWriteStarted = true;
+      });
+      expect(staleWriteStarted, isTrue);
+    });
   });
 }

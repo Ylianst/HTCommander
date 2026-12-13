@@ -1638,6 +1638,7 @@ class BleRadioTransport implements RadioTransport {
   void _handleDisconnect() {
     if (_state == TransportState.disconnected) return;
 
+    _txWriteQueue.cancelPending();
     _state = TransportState.disconnected;
     _connectedDevice = null;
     _txCharacteristic = null;
@@ -1650,6 +1651,7 @@ class BleRadioTransport implements RadioTransport {
   Future<void> disconnect() async {
     if (_state == TransportState.disconnected) return;
 
+    _txWriteQueue.cancelPending();
     _state = TransportState.disconnecting;
     _stateController.add(_state);
 
@@ -1694,6 +1696,8 @@ class BleRadioTransport implements RadioTransport {
       );
     } on BleWriteQueueFullException catch (error) {
       _logError('$error；本帧未发送，请等待队列恢复后重试。');
+      return false;
+    } on BleWriteQueueCancelledException {
       return false;
     }
   }
