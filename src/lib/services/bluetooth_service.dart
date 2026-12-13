@@ -1166,6 +1166,11 @@ class BluetoothService {
 
 /// BLE implementation of RadioTransport using flutter_blue_plus
 class BleRadioTransport implements RadioTransport {
+  static const Duration _gattConnectionTimeout = Duration(seconds: 15);
+  static const Duration _gattDiscoveryTimeout = Duration(seconds: 15);
+  static const Duration _gattReadTimeout = Duration(seconds: 5);
+  static const Duration _gattCleanupTimeout = Duration(seconds: 5);
+
   final _stateController = StreamController<TransportState>.broadcast();
   final _dataController = StreamController<Uint8List>.broadcast();
   final _scanController = StreamController<DiscoveredDevice>.broadcast();
@@ -1184,9 +1189,11 @@ class BleRadioTransport implements RadioTransport {
   BluetoothCharacteristic? _rxCharacteristic;
   StreamSubscription<List<int>>? _notifySubscription;
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
+  Future<void>? _disconnectFuture;
   Timer? _rxPollTimer;
   Timer? _notifyRetryTimer;
   bool _rxPollInFlight = false;
+  int _gattGeneration = 0;
   final Map<String, List<int>> _lastPolledByChar = {};
   int _rxTraceCount = 0;
   int _txTraceCount = 0;
@@ -1325,9 +1332,10 @@ class BleRadioTransport implements RadioTransport {
 
     final rx = _rxCharacteristic;
     if (rx == null || !rx.properties.read || _rxPollInFlight) return;
+    final generation = _gattGeneration;
     _rxPollInFlight = true;
     try {
-      final data = await rx.read();
+      final data = await _readCharacteristic(rx);
       if (data.isEmpty) return;
       final key = rx.uuid.toString().toLowerCase();
       final last = _lastPolledByChar[key];
@@ -1337,7 +1345,7 @@ class BleRadioTransport implements RadioTransport {
     } catch (_) {
       // Ignore; periodic polling continues.
     } finally {
-      _rxPollInFlight = false;
+      if (generation == _gattGeneration) _rxPollInFlight = false;
     }
   }
 
@@ -1380,10 +1388,16 @@ class BleRadioTransport implements RadioTransport {
       _,
     ) async {
       if (_rxPollInFlight || _state != TransportState.connected) return;
+      final generation = _gattGeneration;
       _rxPollInFlight = true;
       try {
         for (final characteristic in candidates) {
-          final data = await characteristic.read();
+          if (generation != _gattGeneration ||
+              _state != TransportState.connected) {
+            break;
+          }
+          final data = await _readCharacteristic(characteristic);
+          if (generation != _gattGeneration) break;
           if (data.isEmpty) continue;
 
           final key = characteristic.uuid.toString().toLowerCase();
@@ -1404,7 +1418,7 @@ class BleRadioTransport implements RadioTransport {
       } catch (_) {
         // Ignore transient read failures while the connection stabilizes.
       } finally {
-        _rxPollInFlight = false;
+        if (generation == _gattGeneration) _rxPollInFlight = false;
       }
     });
     final uuids = candidates
@@ -1435,13 +1449,31 @@ class BleRadioTransport implements RadioTransport {
     return sb.toString();
   }
 
+  Future<List<int>> _readCharacteristic(
+    BluetoothCharacteristic characteristic,
+  ) async {
+    final generation = _gattGeneration;
+    try {
+      final data = await characteristic.read().timeout(_gattReadTimeout);
+      if (generation != _gattGeneration) return const <int>[];
+      return data;
+    } on TimeoutException {
+      _logError('蓝牙特征值读取超时，正在重置连接以清理挂起操作。');
+      unawaited(disconnect());
+      rethrow;
+    }
+  }
+
   @override
   Future<bool> connect(DiscoveredDevice device) async {
     if (_state == TransportState.connected ||
-        _state == TransportState.connecting) {
+        _state == TransportState.connecting ||
+        _state == TransportState.disconnecting ||
+        _disconnectFuture != null) {
       return false;
     }
 
+    final connectionGeneration = ++_gattGeneration;
     _state = TransportState.connecting;
     _stateController.add(_state);
 
@@ -1461,16 +1493,25 @@ class BleRadioTransport implements RadioTransport {
       });
 
       // Connect to the device
-      _logInfo('正在建立 GATT 连接（超时 15 秒）…');
+      _logInfo(
+        '正在建立 GATT 连接（超时 ${_gattConnectionTimeout.inSeconds} 秒）…',
+      );
       await _bleDevice!.connect(
         license: License.nonprofit,
-        timeout: const Duration(seconds: 15),
+        timeout: _gattConnectionTimeout,
         autoConnect: false,
       );
+      if (connectionGeneration != _gattGeneration) return false;
       _logInfo('GATT 已连接，正在发现服务…');
 
       // Discover services
-      final services = await _bleDevice!.discoverServices();
+      final services = await _bleDevice!.discoverServices().timeout(
+        _gattDiscoveryTimeout,
+        onTimeout: () => throw TimeoutException(
+          'GATT 服务发现超时（${_gattDiscoveryTimeout.inSeconds} 秒）',
+        ),
+      );
+      if (connectionGeneration != _gattGeneration) return false;
       _logInfo('已发现 ${services.length} 个服务。');
 
       // Find the UART service and characteristics
@@ -1615,6 +1656,10 @@ class BleRadioTransport implements RadioTransport {
       }
 
       _connectedDevice = device;
+      if (connectionGeneration != _gattGeneration) {
+        _connectedDevice = null;
+        return false;
+      }
       _state = TransportState.connected;
       _stateController.add(_state);
 
@@ -1628,35 +1673,90 @@ class BleRadioTransport implements RadioTransport {
         '连接“${device.name}”（设备 ID=${device.id}）失败：'
         '$e（错误类型：${e.runtimeType}）',
       );
+      await disconnect();
       debugPrint('BleRadioTransport: connect stack trace:\n$stack');
-      _state = TransportState.disconnected;
-      _stateController.add(_state);
       return false;
     }
   }
 
   void _handleDisconnect() {
-    if (_state == TransportState.disconnected) return;
+    if (_state == TransportState.disconnected && _bleDevice == null) return;
 
     _txWriteQueue.cancelPending();
+    _gattGeneration++;
+    _rxPollInFlight = false;
     _state = TransportState.disconnected;
     _connectedDevice = null;
+    final device = _bleDevice;
+    _bleDevice = null;
     _txCharacteristic = null;
     _altTxCharacteristic = null;
     _rxCharacteristic = null;
+    _rxPollTimer?.cancel();
+    _rxPollTimer = null;
+    _notifyRetryTimer?.cancel();
+    _notifyRetryTimer = null;
+    _lastPolledByChar.clear();
+    _rxTraceCount = 0;
+    _txTraceCount = 0;
+    _usingReferenceWebProfile = false;
+    final notifySubscription = _notifySubscription;
+    _notifySubscription = null;
+    if (notifySubscription != null) {
+      unawaited(notifySubscription.cancel().catchError((Object _) {}));
+    }
+    final connectionSubscription = _connectionSubscription;
+    _connectionSubscription = null;
+    if (connectionSubscription != null) {
+      unawaited(connectionSubscription.cancel().catchError((Object _) {}));
+    }
+    if (device != null) {
+      unawaited(
+        device.disconnect().timeout(_gattCleanupTimeout).catchError((Object error) {
+          _logError('清理断开的蓝牙连接失败或超时：$error');
+        }),
+      );
+    }
     _stateController.add(_state);
   }
 
   @override
-  Future<void> disconnect() async {
-    if (_state == TransportState.disconnected) return;
+  Future<void> disconnect() {
+    final existing = _disconnectFuture;
+    if (existing != null) return existing;
+
+    late final Future<void> pending;
+    pending = _disconnectImpl().whenComplete(() {
+      if (identical(_disconnectFuture, pending)) _disconnectFuture = null;
+    });
+    _disconnectFuture = pending;
+    return pending;
+  }
+
+  Future<void> _disconnectImpl() async {
+    if (_state == TransportState.disconnected &&
+        _bleDevice == null &&
+        _notifySubscription == null &&
+        _connectionSubscription == null &&
+        _rxPollTimer == null &&
+        _notifyRetryTimer == null) {
+      return;
+    }
 
     _txWriteQueue.cancelPending();
+    _gattGeneration++;
+    _rxPollInFlight = false;
+    final disconnectGeneration = _gattGeneration;
     _state = TransportState.disconnecting;
     _stateController.add(_state);
 
-    await _notifySubscription?.cancel();
+    final notifySubscription = _notifySubscription;
     _notifySubscription = null;
+    try {
+      await notifySubscription?.cancel().timeout(_gattCleanupTimeout);
+    } catch (e) {
+      _logError('取消蓝牙接收订阅失败：$e');
+    }
 
     _rxPollTimer?.cancel();
     _rxPollTimer = null;
@@ -1667,16 +1767,24 @@ class BleRadioTransport implements RadioTransport {
     _txTraceCount = 0;
     _usingReferenceWebProfile = false;
 
-    await _connectionSubscription?.cancel();
+    final connectionSubscription = _connectionSubscription;
     _connectionSubscription = null;
-
     try {
-      await _bleDevice?.disconnect();
+      await connectionSubscription?.cancel().timeout(_gattCleanupTimeout);
     } catch (e) {
-      debugPrint('BleRadioTransport: Error disconnecting: $e');
+      _logError('取消蓝牙连接状态订阅失败：$e');
     }
 
+    final device = _bleDevice;
     _bleDevice = null;
+    try {
+      await device?.disconnect().timeout(_gattCleanupTimeout);
+    } catch (e) {
+      _logError('断开蓝牙设备失败或超时：$e');
+    }
+
+    if (disconnectGeneration != _gattGeneration) return;
+
     _connectedDevice = null;
     _txCharacteristic = null;
     _altTxCharacteristic = null;
@@ -1783,9 +1891,10 @@ class BleRadioTransport implements RadioTransport {
     if (_bleDevice == null) return 20;
 
     try {
-      return await _bleDevice!.requestMtu(mtu);
+      return await _bleDevice!.requestMtu(mtu).timeout(_gattCleanupTimeout);
     } catch (e) {
-      _logError('请求蓝牙 MTU 失败：$e');
+      _logError('请求蓝牙 MTU 失败或超时：$e');
+      if (e is TimeoutException) unawaited(disconnect());
       return 20;
     }
   }

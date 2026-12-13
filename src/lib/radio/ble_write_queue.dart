@@ -47,21 +47,31 @@ class BleWriteQueue {
     _pendingOperations++;
     _pendingBytes += weight;
     final generation = _generation;
-    final Completer<T> result = Completer<T>();
-    _tail = _tail.then((_) async {
-      try {
-        if (generation != _generation) {
-          throw const BleWriteQueueCancelledException();
-        }
-        result.complete(await operation());
-      } catch (error, stackTrace) {
-        result.completeError(error, stackTrace);
-      } finally {
+    final result = _tail.then<T>((_) {
+      if (generation != _generation) {
+        throw const BleWriteQueueCancelledException();
+      }
+      return operation();
+    });
+    // Attach both continuations immediately. Besides keeping the serial tail
+    // alive after a failed operation, this avoids completing a separate
+    // Completer with an error in a later microtask, which can be reported as
+    // unhandled by Flutter's test zone before a caller awaits it.
+    _tail = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    result.then<void>(
+      (_) {
         _pendingOperations--;
         _pendingBytes -= weight;
-      }
-    });
-    return result.future;
+      },
+      onError: (Object _, StackTrace __) {
+        _pendingOperations--;
+        _pendingBytes -= weight;
+      },
+    );
+    return result;
   }
 }
 
