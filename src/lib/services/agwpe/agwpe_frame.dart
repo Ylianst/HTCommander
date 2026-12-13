@@ -61,6 +61,9 @@ class AgwpeFrame {
   /// Total size of the fixed AGWPE header in bytes.
   static const int headerLength = 36;
 
+  /// Reject implausibly large frames before the TCP handler buffers them.
+  static const int maxPayloadLength = 1024 * 1024;
+
   int port;
   int dataKind;
   int pid;
@@ -70,8 +73,9 @@ class AgwpeFrame {
   Uint8List data;
 
   /// The `dataKind` value as its ASCII character (for logging / debugging).
-  String get dataKindChar =>
-      (dataKind >= 0x20 && dataKind < 0x7F) ? String.fromCharCode(dataKind) : '?';
+  String get dataKindChar => (dataKind >= 0x20 && dataKind < 0x7F)
+      ? String.fromCharCode(dataKind)
+      : '?';
 
   /// Serializes this frame (header + payload) into a byte buffer ready to be
   /// written to a socket.
@@ -108,6 +112,9 @@ class AgwpeFrame {
 
     final bd = ByteData.sublistView(buffer);
     final dataLen = bd.getUint32(28, Endian.little);
+    if (dataLen > maxPayloadLength) {
+      throw const FormatException('AGWPE 帧数据超过 1 MiB 上限');
+    }
     final total = headerLength + dataLen;
     if (buffer.length < total) return null;
 

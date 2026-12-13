@@ -95,6 +95,39 @@ void main() {
   });
 
   test(
+    'closes a login request whose body exceeds the total deadline',
+    () async {
+      final server = WebServer(
+        0,
+        'test-access-password-12',
+        loginBodyTimeout: const Duration(milliseconds: 100),
+      );
+      expect(await server.start(), isTrue);
+      final socket = await Socket.connect('127.0.0.1', server.boundPort!);
+      try {
+        socket.write(
+          'POST /remote-login HTTP/1.1\r\n'
+          'Host: 127.0.0.1:${server.boundPort}\r\n'
+          'Content-Type: application/x-www-form-urlencoded\r\n'
+          'Content-Length: 100\r\n'
+          'Connection: close\r\n\r\n'
+          'password=',
+        );
+        await socket.flush();
+        final bytes = <int>[];
+        await for (final chunk in socket.timeout(const Duration(seconds: 2))) {
+          bytes.addAll(chunk);
+        }
+        final response = latin1.decode(bytes);
+        expect(response, contains('408'));
+      } finally {
+        socket.destroy();
+        server.dispose();
+      }
+    },
+  );
+
+  test(
     'reports a readable Chinese diagnostic when the port cannot be bound',
     () async {
       final occupied = await ServerSocket.bind(InternetAddress.anyIPv4, 0);

@@ -16,6 +16,7 @@ framing). The bridge logic that connects WebSocket clients to the radio lives in
 [WebServerHandler].
 */
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -79,7 +80,12 @@ class _LoginRateLimit {
 /// Serves the Flutter web build over HTTP and bridges the radio over a
 /// WebSocket on desktop platforms.
 class WebServer {
-  WebServer(this.port, this._accessPassword) : _broker = DataBrokerClient();
+  WebServer(
+    this.port,
+    this._accessPassword, {
+    Duration loginBodyTimeout = _defaultLoginBodyTimeout,
+  }) : _broker = DataBrokerClient(),
+       _loginBodyTimeout = loginBodyTimeout;
 
   /// The WebSocket endpoint the browser connects to.
   static const String _webSocketPath = '/websocket.aspx';
@@ -90,6 +96,8 @@ class WebServer {
   static const String _sessionCookieName = 'htc_remote_session';
   static const Duration _sessionLifetime = Duration(hours: 12);
   static const int _maxLoginBodyBytes = 4096;
+  static const Duration _defaultLoginBodyTimeout = Duration(seconds: 10);
+  final Duration _loginBodyTimeout;
   final Map<String, DateTime> _sessions = <String, DateTime>{};
   final Map<String, _LoginRateLimit> _loginRateLimits =
       <String, _LoginRateLimit>{};
@@ -267,6 +275,20 @@ class WebServer {
     return false;
   }
 
+  bool _isHttpsRequest(HttpRequest request) {
+    if (request.requestedUri.scheme.toLowerCase() == 'https') return true;
+    // Only trust the reverse-proxy header on a loopback connection. The
+    // configured Caddy gateway terminates TLS locally and sets this header.
+    if (request.connectionInfo?.remoteAddress.isLoopback != true) return false;
+    final forwardedProto = request.headers
+        .value('x-forwarded-proto')
+        ?.split(',')
+        .last
+        .trim()
+        .toLowerCase();
+    return forwardedProto == 'https';
+  }
+
   String _loginRateLimitKey(HttpRequest request) {
     final remote = request.connectionInfo?.remoteAddress;
     if (remote?.isLoopback == true) {
@@ -330,14 +352,30 @@ class WebServer {
     }
     final body = BytesBuilder(copy: false);
     var bodyLength = 0;
-    await for (final chunk in request) {
-      bodyLength += chunk.length;
-      if (bodyLength > _maxLoginBodyBytes) {
-        response.statusCode = HttpStatus.requestEntityTooLarge;
-        await response.close();
-        return;
+    final requestBody = StreamIterator<Uint8List>(request);
+    final deadline = Stopwatch()..start();
+    try {
+      while (true) {
+        final remaining = _loginBodyTimeout - deadline.elapsed;
+        if (remaining <= Duration.zero) {
+          throw TimeoutException('login body timeout');
+        }
+        if (!await requestBody.moveNext().timeout(remaining)) break;
+        final chunk = requestBody.current;
+        bodyLength += chunk.length;
+        if (bodyLength > _maxLoginBodyBytes) {
+          response.statusCode = HttpStatus.requestEntityTooLarge;
+          await response.close();
+          return;
+        }
+        body.add(chunk);
       }
-      body.add(chunk);
+    } on TimeoutException {
+      response.statusCode = HttpStatus.requestTimeout;
+      await response.close();
+      return;
+    } finally {
+      await requestBody.cancel();
     }
 
     String? candidate;
@@ -371,9 +409,7 @@ class WebServer {
       ..httpOnly = true
       ..sameSite = SameSite.strict
       ..maxAge = _sessionLifetime.inSeconds;
-    if (request.requestedUri.scheme == 'https') {
-      cookie.secure = true;
-    }
+    cookie.secure = _isHttpsRequest(request);
     response.cookies.add(cookie);
     response.statusCode = HttpStatus.seeOther;
     response.headers.set(HttpHeaders.locationHeader, '/');

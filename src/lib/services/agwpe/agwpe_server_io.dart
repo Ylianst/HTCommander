@@ -178,12 +178,17 @@ class _AgwpeClient {
       _rx = combined;
     }
 
-    // Parse as many complete frames as are available.
-    while (true) {
-      final result = AgwpeFrame.tryParse(_rx);
-      if (result == null) break;
-      _rx = Uint8List.fromList(Uint8List.sublistView(_rx, result.consumed));
-      _server._onFrame(id, result.frame);
+    // Parse as many complete frames as are available. Invalid oversized
+    // payload declarations close the client instead of retaining more bytes.
+    try {
+      while (true) {
+        final result = AgwpeFrame.tryParse(_rx);
+        if (result == null) break;
+        _rx = Uint8List.fromList(Uint8List.sublistView(_rx, result.consumed));
+        _server._onFrame(id, result.frame);
+      }
+    } on FormatException {
+      close();
     }
   }
 

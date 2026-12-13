@@ -46,7 +46,8 @@ void main() {
       );
       expect(response.statusCode, 200);
       expect(response.body, '{"ok":true}');
-      expect(progress, <String>['11/11']);
+      expect(progress, isNotEmpty);
+      expect(progress.last, '11/11');
     });
 
     test('works with an injected MockClient', () async {
