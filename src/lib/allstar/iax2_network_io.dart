@@ -31,6 +31,11 @@ class DartIoIax2Network implements Iax2Network {
   RawDatagramSocket? _sock;
   StreamSubscription<RawSocketEvent>? _sub;
   final Map<String, InternetAddress> _resolved = <String, InternetAddress>{};
+  final Map<String, DateTime> _resolvedAt = <String, DateTime>{};
+  final Map<String, Future<InternetAddress?>> _lookupsInFlight =
+      <String, Future<InternetAddress?>>{};
+  static const Duration _dnsTimeout = Duration(seconds: 8);
+  static const Duration _dnsCacheTtl = Duration(minutes: 5);
 
   /// Optional sink for human-readable connection diagnostics (resolved IP
   /// addresses, DNS failures). Wired by the manager to the Debug tab.
@@ -44,8 +49,10 @@ class DartIoIax2Network implements Iax2Network {
 
   @override
   Future<void> open({int bindPort = 0}) async {
-    final RawDatagramSocket sock =
-        await RawDatagramSocket.bind(InternetAddress.anyIPv4, bindPort);
+    final RawDatagramSocket sock = await RawDatagramSocket.bind(
+      InternetAddress.anyIPv4,
+      bindPort,
+    );
     _sock = sock;
     _sub = sock.listen(_onEvent);
   }
@@ -56,8 +63,9 @@ class DartIoIax2Network implements Iax2Network {
     if (sock == null) return;
     final Datagram? dg = sock.receive();
     if (dg == null) return;
-    _in.add(Iax2Datagram(
-        dg.address.address, dg.port, Uint8List.fromList(dg.data)));
+    _in.add(
+      Iax2Datagram(dg.address.address, dg.port, Uint8List.fromList(dg.data)),
+    );
   }
 
   @override
@@ -65,7 +73,10 @@ class DartIoIax2Network implements Iax2Network {
     final RawDatagramSocket? sock = _sock;
     if (sock == null) return;
     final InternetAddress? addr = _resolved[host];
-    if (addr != null) {
+    final DateTime? resolvedAt = _resolvedAt[host];
+    if (addr != null &&
+        resolvedAt != null &&
+        DateTime.now().difference(resolvedAt) < _dnsCacheTtl) {
       sock.send(data, addr, port);
       return;
     }
@@ -73,7 +84,8 @@ class DartIoIax2Network implements Iax2Network {
     final InternetAddress? literal = InternetAddress.tryParse(host);
     if (literal != null) {
       _resolved[host] = literal;
-      onDiagnostic?.call('Connecting to ${literal.address}:$port');
+      _resolvedAt[host] = DateTime.now();
+      onDiagnostic?.call('正在连接 ${literal.address}:$port');
       sock.send(data, literal, port);
       return;
     }
@@ -81,20 +93,38 @@ class DartIoIax2Network implements Iax2Network {
   }
 
   Future<void> _resolveAndSend(String host, int port, Uint8List data) async {
-    try {
-      final List<InternetAddress> addrs =
-          await InternetAddress.lookup(host, type: InternetAddressType.IPv4);
-      if (addrs.isEmpty) {
-        onDiagnostic?.call('DNS lookup for $host returned no IPv4 address');
-        return;
-      }
-      final InternetAddress addr = addrs.first;
-      _resolved[host] = addr;
-      onDiagnostic?.call('Resolved $host to ${addr.address}:$port');
-      _sock?.send(data, addr, port);
-    } catch (e) {
-      onDiagnostic?.call('DNS lookup failed for $host: $e');
+    Future<InternetAddress?>? lookup = _lookupsInFlight[host];
+    if (lookup == null) {
+      lookup = InternetAddress.lookup(host, type: InternetAddressType.IPv4)
+          .timeout(_dnsTimeout)
+          .then<InternetAddress?>((List<InternetAddress> addrs) {
+            if (addrs.isEmpty) {
+              onDiagnostic?.call('域名 $host 未解析到 IPv4 地址');
+              return null;
+            }
+            final InternetAddress addr = addrs.first;
+            _resolved[host] = addr;
+            _resolvedAt[host] = DateTime.now();
+            onDiagnostic?.call('域名 $host 已解析为 ${addr.address}:$port');
+            return addr;
+          })
+          .catchError((Object e) {
+            onDiagnostic?.call('解析域名 $host 失败或超时：$e');
+            return null;
+          });
+      _lookupsInFlight[host] = lookup;
     }
+
+    InternetAddress? addr;
+    try {
+      addr = await lookup;
+    } finally {
+      if (identical(_lookupsInFlight[host], lookup)) {
+        _lookupsInFlight.remove(host);
+      }
+    }
+    if (addr == null) return;
+    _sock?.send(data, addr, port);
   }
 
   @override
@@ -103,6 +133,7 @@ class DartIoIax2Network implements Iax2Network {
     _sub = null;
     _sock?.close();
     _sock = null;
+    _lookupsInFlight.clear();
     if (!_in.isClosed) await _in.close();
   }
 }

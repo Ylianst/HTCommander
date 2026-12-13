@@ -34,6 +34,10 @@ jobs:
         working-directory: src
         run: flutter pub get
 
+      - name: Install agent dependencies
+        working-directory: src/tools/htc_agent
+        run: npm ci
+
       - name: Run tests and analysis
         working-directory: src
         run: |

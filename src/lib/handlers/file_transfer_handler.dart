@@ -32,6 +32,7 @@ class FileTransferHandler {
   Completer<void>? _saveDone;
   bool _lastSaveSucceeded = true;
   bool _disposed = false;
+  final Set<Future<void>> _pendingReceiveWrites = <Future<void>>{};
   final Map<String, String> _reportedErrors = {};
   final Map<String, DateTime> _duplicates = {};
   final Map<String, bool> _submissionResults = {};
@@ -110,9 +111,14 @@ class FileTransferHandler {
       for (final t in _engine.transfers) {
         final radio = _connected(t.link.deviceId, t.link.radioMac);
         if (radio?['DeviceId'] is! int) continue;
-        final status = _broker.getValueDynamic(radio!['DeviceId'] as int, 'HtStatus');
-        if (status is Map && (status['isInTx'] == true ||
-            status['isInRx'] == true || (status['rssi'] as int? ?? 0) != 0)) {
+        final status = _broker.getValueDynamic(
+          radio!['DeviceId'] as int,
+          'HtStatus',
+        );
+        if (status is Map &&
+            (status['isInTx'] == true ||
+                status['isInRx'] == true ||
+                (status['rssi'] as int? ?? 0) != 0)) {
           _engine.busy(t.link, DateTime.now());
         }
       }
@@ -164,16 +170,19 @@ class FileTransferHandler {
     final mode =
         (_broker.getValue<String>(0, 'SoftwareModemMode', 'None') ?? 'None')
             .toUpperCase();
-    final encoding = frame?.encoding ?? switch (mode) {
-      'AFSK1200' || 'AFSK1200DART' => FragmentEncodingType.softwareAfsk1200,
-      'PSK2400' => FragmentEncodingType.softwarePsk2400,
-      'DART' => FragmentEncodingType.softwareDart,
-      'XARA' => FragmentEncodingType.softwareXara,
-      'NONE' || 'HARDWARE' || '' => FragmentEncodingType.hardwareAfsk1200,
-      _ => throw StateError('Unsupported file transfer modem: $mode'),
-    };
+    final encoding =
+        frame?.encoding ??
+        switch (mode) {
+          'AFSK1200' || 'AFSK1200DART' => FragmentEncodingType.softwareAfsk1200,
+          'PSK2400' => FragmentEncodingType.softwarePsk2400,
+          'DART' => FragmentEncodingType.softwareDart,
+          'XARA' => FragmentEncodingType.softwareXara,
+          'NONE' || 'HARDWARE' || '' => FragmentEncodingType.hardwareAfsk1200,
+          _ => throw StateError('Unsupported file transfer modem: $mode'),
+        };
     final software = encoding != FragmentEncodingType.hardwareAfsk1200;
-    if (frame == null && software &&
+    if (frame == null &&
+        software &&
         !(_broker.getValue<bool>(id, 'AudioState', false) ?? false)) {
       throw StateError('Enable the audio channel to send files over $mode');
     }
@@ -236,7 +245,9 @@ class FileTransferHandler {
             settings['channelB'] != link.channelId)) {
       return false;
     }
-    if (!_supportedEncodings.any((encoding) => encoding.name == link.encoding)) {
+    if (!_supportedEncodings.any(
+      (encoding) => encoding.name == link.encoding,
+    )) {
       return false;
     }
     if (link.encoding != 'hardwareAfsk1200' &&
@@ -369,7 +380,9 @@ class FileTransferHandler {
       }
       final destination = normalizeFileCallsign(data['destination'] as String);
       if (destination == 'ALL' || destination == 'QST-1') {
-        throw const FormatException('Choose a single destination station, not a broadcast alias');
+        throw const FormatException(
+          'Choose a single destination station, not a broadcast alias',
+        );
       }
       if (destination == _local) {
         throw const FormatException('Choose a different station');
@@ -535,12 +548,22 @@ class FileTransferHandler {
 
   Future<bool> flush() async {
     if (kIsWeb) return true;
-    final saved = await _persist();
-    return _dirty && saved ? flush() : saved;
+    while (true) {
+      if (_pendingReceiveWrites.isNotEmpty) {
+        await Future.wait<void>(List<Future<void>>.from(_pendingReceiveWrites));
+      }
+      final saved = await _persist();
+      if (!saved) return false;
+      if (_pendingReceiveWrites.isEmpty && !_dirty) return true;
+    }
   }
 
   void _saveReceived(FileTransfer t, Uint8List content) {
-    unawaited(_writeReceived(t, content));
+    late final Future<void> write;
+    write = _writeReceived(t, content).whenComplete(() {
+      _pendingReceiveWrites.remove(write);
+    });
+    _pendingReceiveWrites.add(write);
   }
 
   Future<void> _writeReceived(FileTransfer t, Uint8List content) async {
@@ -567,8 +590,11 @@ class FileTransferHandler {
       }
       t.durable = false;
       _engine.completeReceive(t, path, DateTime.now());
-      if (!await flush()) {
+      // This write is included in _pendingReceiveWrites, so it must persist
+      // directly; calling flush() here would wait for itself.
+      if (!await _persist()) {
         _engine.fail(t, 'Could not persist the received file');
+        await _persist();
       }
       t.durable = true;
     } on FileSystemException catch (e) {
