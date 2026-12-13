@@ -2031,7 +2031,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPort => 'Port:';
 
   @override
-  String get settingsEnableAgwpeServer => 'Enable AGWPE Server';
+  String get settingsEnableAgwpeServer => 'Enable local-only AGWPE server';
 
   @override
   String get settingsEnableSmtpServer => 'Enable local SMTP server';

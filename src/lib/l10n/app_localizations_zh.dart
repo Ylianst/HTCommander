@@ -1973,7 +1973,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPort => '端口：';
 
   @override
-  String get settingsEnableAgwpeServer => '启用 AGWPE 服务器';
+  String get settingsEnableAgwpeServer => '启用仅本机访问的 AGWPE 服务器';
 
   @override
   String get settingsEnableSmtpServer => '启用本地 SMTP 服务器';

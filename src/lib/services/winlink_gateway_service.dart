@@ -7,7 +7,6 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -85,6 +84,8 @@ class WinlinkGatewayService {
 
   static const Duration _httpRequestTimeout = Duration(seconds: 20);
   static const Duration _httpStreamIdleTimeout = Duration(seconds: 30);
+  static const Duration _httpDownloadTimeout = Duration(minutes: 5);
+  static const int _maxDirectoryDownloadBytes = 64 * 1024 * 1024;
 
   static final WinlinkGatewayService instance = WinlinkGatewayService._();
 
@@ -404,34 +405,29 @@ class WinlinkGatewayService {
     WinlinkDownloadProgress? progress,
   ) async {
     final client = _clientFor(context);
+    final abort = Completer<void>();
     try {
-      final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request).timeout(_httpRequestTimeout);
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(url),
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: _httpDownloadTimeout,
+        responseTimeout: _httpRequestTimeout,
+        idleTimeout: _httpStreamIdleTimeout,
+        maxResponseBytes: _maxDirectoryDownloadBytes,
+        onProgress: progress,
+      );
       if (response.statusCode != 200) {
         throw http.ClientException(
-          'Download failed (${response.statusCode}) for $url',
+          'Winlink 目录下载失败（HTTP ${response.statusCode}）',
         );
       }
-      final total = response.contentLength ?? 0;
-      final builder = BytesBuilder(copy: false);
-      int received = 0;
-      await for (final chunk in response.stream.timeout(
-        _httpStreamIdleTimeout,
-        onTimeout: (sink) {
-          sink.addError(
-            TimeoutException(
-              'Winlink directory download stalled for '
-              '${_httpStreamIdleTimeout.inSeconds} seconds',
-            ),
-          );
-          sink.close();
-        },
-      )) {
-        builder.add(chunk);
-        received += chunk.length;
-        progress?.call(received, total);
-      }
-      return builder.toBytes();
+      return response.bodyBytes;
     } finally {
       client.close();
     }

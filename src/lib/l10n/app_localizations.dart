@@ -3709,7 +3709,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsEnableAgwpeServer.
   ///
   /// In en, this message translates to:
-  /// **'Enable AGWPE Server'**
+  /// **'Enable local-only AGWPE server'**
   String get settingsEnableAgwpeServer;
 
   /// No description provided for @settingsEnableSmtpServer.

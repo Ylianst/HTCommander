@@ -1135,7 +1135,7 @@
   "settingsAgentApiTokenCopied": "Agent token copied to clipboard",
   "settingsAgentApiWarning": "Clients with this token can read this station's packet capture and logs, and can lock radios, run the BBS and make XARA connections, which transmit. A banner with a Stop button is shown while an agent is connected. Share the token only with tools you trust, and never expose the web server port to the internet.",
   "settingsPort": "Port:",
-  "settingsEnableAgwpeServer": "Enable AGWPE Server",
+  "settingsEnableAgwpeServer": "Enable local-only AGWPE server",
   "settingsEnableSmtpServer": "Enable local SMTP server",
   "settingsEnablePop3Server": "Enable local POP3 server",
   "settingsMailServerPassword": "Mail bridge password",

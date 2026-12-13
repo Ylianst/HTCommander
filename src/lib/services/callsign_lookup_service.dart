@@ -7,7 +7,6 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -214,6 +213,9 @@ class CallsignLookupService {
 
   static const Duration _httpRequestTimeout = Duration(seconds: 20);
   static const Duration _httpStreamIdleTimeout = Duration(seconds: 30);
+  static const Duration _httpDownloadTimeout = Duration(minutes: 10);
+  static const int _maxDatabaseDownloadBytes = 64 * 1024 * 1024;
+  static const int _maxOverlayDownloadBytes = 16 * 1024 * 1024;
 
   /// The shared instance.
   static final CallsignLookupService instance = CallsignLookupService._();
@@ -641,6 +643,9 @@ class CallsignLookupService {
       manifest.url,
       manifest.md5,
       manifest.compressed,
+      manifest.sizeBytes > 0
+          ? manifest.sizeBytes.clamp(1, _maxDatabaseDownloadBytes).toInt()
+          : _maxDatabaseDownloadBytes,
       progress,
     );
     final path = _filePaths[source] ??= await _resolvePath(source);
@@ -683,6 +688,9 @@ class CallsignLookupService {
       overlay.url,
       overlay.md5,
       overlay.compressed,
+      overlay.sizeBytes > 0
+          ? overlay.sizeBytes.clamp(1, _maxOverlayDownloadBytes).toInt()
+          : _maxOverlayDownloadBytes,
       progress,
     );
     final path = _overlayFilePaths[source] ??= await _resolveOverlayPath(
@@ -724,9 +732,10 @@ class CallsignLookupService {
     String url,
     String md5hex,
     bool compressed,
+    int maxDownloadBytes,
     CallsignDownloadProgress? progress,
   ) async {
-    final bytes = await _fetch(url, progress);
+    final bytes = await _fetch(url, maxDownloadBytes, progress);
     if (md5hex.isNotEmpty) {
       final digest = md5.convert(bytes).toString();
       if (digest.toLowerCase() != md5hex) {
@@ -816,54 +825,49 @@ class CallsignLookupService {
 
   static Future<Uint8List> _fetch(
     String url,
+    int maxResponseBytes,
     CallsignDownloadProgress? progress,
   ) async {
     try {
-      return await _fetchWith(null, url, progress);
+      return await _fetchWith(null, url, maxResponseBytes, progress);
     } on HandshakeException {
       // The machine's own trust store couldn't verify the chain (outdated OS
       // roots, etc.); retry trusting the bundled Mozilla CA roots. The handshake
       // fails before any bytes stream, so no progress is double-counted.
       final context = await _bundledRootsContext();
       if (context == null) rethrow;
-      return await _fetchWith(context, url, progress);
+      return await _fetchWith(context, url, maxResponseBytes, progress);
     }
   }
 
   static Future<Uint8List> _fetchWith(
     SecurityContext? context,
     String url,
+    int maxResponseBytes,
     CallsignDownloadProgress? progress,
   ) async {
     final client = _clientFor(context);
+    final abort = Completer<void>();
     try {
-      final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request).timeout(_httpRequestTimeout);
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(url),
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: _httpDownloadTimeout,
+        responseTimeout: _httpRequestTimeout,
+        idleTimeout: _httpStreamIdleTimeout,
+        maxResponseBytes: maxResponseBytes,
+        onProgress: progress,
+      );
       if (response.statusCode != 200) {
-        throw http.ClientException(
-          'Download failed (${response.statusCode}) for $url',
-        );
+        throw http.ClientException('数据库下载失败（HTTP ${response.statusCode}）');
       }
-      final total = response.contentLength ?? 0;
-      final builder = BytesBuilder(copy: false);
-      int received = 0;
-      await for (final chunk in response.stream.timeout(
-        _httpStreamIdleTimeout,
-        onTimeout: (sink) {
-          sink.addError(
-            TimeoutException(
-              'Callsign database download stalled for '
-              '${_httpStreamIdleTimeout.inSeconds} seconds',
-            ),
-          );
-          sink.close();
-        },
-      )) {
-        builder.add(chunk);
-        received += chunk.length;
-        progress?.call(received, total);
-      }
-      return builder.toBytes();
+      return response.bodyBytes;
     } finally {
       client.close();
     }

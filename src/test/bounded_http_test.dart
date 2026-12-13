@@ -25,11 +25,13 @@ void main() {
       server.listen((request) {
         request.response
           ..headers.contentType = ContentType.json
+          ..contentLength = 11
           ..write('{"ok":true}');
         unawaited(request.response.close());
       });
 
       final abort = Completer<void>();
+      final progress = <String>[];
       final response = await sendBoundedRequest(
         client: client,
         request: http.AbortableRequest(
@@ -40,9 +42,11 @@ void main() {
         abort: abort,
         timeout: const Duration(seconds: 2),
         maxResponseBytes: 100,
+        onProgress: (received, total) => progress.add('$received/$total'),
       );
       expect(response.statusCode, 200);
       expect(response.body, '{"ok":true}');
+      expect(progress, <String>['11/11']);
     });
 
     test('works with an injected MockClient', () async {
@@ -153,5 +157,72 @@ void main() {
       expect(abort.isCompleted, isTrue);
       expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
     });
+
+    test(
+      'uses a separate response timeout and cancels the pending request',
+      () async {
+        server.listen((request) {
+          // Deliberately leave the headers unanswered.
+        });
+
+        final abort = Completer<void>();
+        await expectLater(
+          sendBoundedRequest(
+            client: client,
+            request: http.AbortableRequest(
+              'GET',
+              Uri.parse('http://127.0.0.1:${server.port}/'),
+              abortTrigger: abort.future,
+            ),
+            abort: abort,
+            timeout: const Duration(seconds: 2),
+            responseTimeout: const Duration(milliseconds: 100),
+            maxResponseBytes: 64,
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(abort.isCompleted, isTrue);
+      },
+    );
+
+    test(
+      'enforces a total deadline while the response keeps streaming',
+      () async {
+        Timer? drip;
+        server.listen((request) {
+          request.response.headers.chunkedTransferEncoding = true;
+          drip = Timer.periodic(const Duration(milliseconds: 20), (_) {
+            request.response.add(<int>[120]);
+            unawaited(
+              request.response.flush().catchError((Object _) {
+                drip?.cancel();
+              }),
+            );
+          });
+        });
+        addTearDown(() => drip?.cancel());
+
+        final abort = Completer<void>();
+        final stopwatch = Stopwatch()..start();
+        await expectLater(
+          sendBoundedRequest(
+            client: client,
+            request: http.AbortableRequest(
+              'GET',
+              Uri.parse('http://127.0.0.1:${server.port}/'),
+              abortTrigger: abort.future,
+            ),
+            abort: abort,
+            timeout: const Duration(milliseconds: 160),
+            responseTimeout: const Duration(seconds: 1),
+            idleTimeout: const Duration(milliseconds: 100),
+            maxResponseBytes: 64,
+          ),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(abort.isCompleted, isTrue);
+        expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+      },
+    );
   });
 }

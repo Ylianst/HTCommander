@@ -660,7 +660,7 @@
   "settingsWebServerPasswordHelp": "远程操控需要访问密码。请使用 HTTPS 进行远程访问，并设置至少 12 位密码。",
   "settingsWebServerPasswordRequired": "启用 Web 服务器前，请先设置至少 12 位密码。",
   "settingsPort": "端口：",
-  "settingsEnableAgwpeServer": "启用 AGWPE 服务器",
+  "settingsEnableAgwpeServer": "启用仅本机访问的 AGWPE 服务器",
   "settingsEnableSmtpServer": "启用本地 SMTP 服务器",
   "settingsEnablePop3Server": "启用本地 POP3 服务器",
   "settingsMailServerPassword": "邮件桥接密码",

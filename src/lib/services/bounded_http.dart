@@ -17,7 +17,10 @@ Future<http.Response> sendBoundedRequest({
   required http.BaseRequest request,
   required Completer<void> abort,
   required Duration timeout,
+  Duration? responseTimeout,
+  Duration? idleTimeout,
   required int maxResponseBytes,
+  void Function(int receivedBytes, int totalBytes)? onProgress,
 }) async {
   void abortRequest() {
     if (!abort.isCompleted) abort.complete();
@@ -28,10 +31,10 @@ Future<http.Response> sendBoundedRequest({
     final streamed = await client
         .send(request)
         .timeout(
-          timeout,
+          responseTimeout ?? timeout,
           onTimeout: () {
             abortRequest();
-            throw TimeoutException('HTTP 响应超时', timeout);
+            throw TimeoutException('HTTP 响应超时', responseTimeout ?? timeout);
           },
         );
     final length = streamed.contentLength;
@@ -50,9 +53,11 @@ Future<http.Response> sendBoundedRequest({
     var received = 0;
     Future<void> readBody() async {
       await for (final chunk in streamed.stream.timeout(
-        timeout,
+        idleTimeout ?? timeout,
         onTimeout: (sink) {
-          sink.addError(TimeoutException('HTTP 响应读取超时', timeout));
+          sink.addError(
+            TimeoutException('HTTP 响应读取超时', idleTimeout ?? timeout),
+          );
           sink.close();
         },
       )) {
@@ -62,6 +67,7 @@ Future<http.Response> sendBoundedRequest({
           throw HttpResponseTooLargeException(received, maxResponseBytes);
         }
         builder.add(chunk);
+        onProgress?.call(received, length ?? 0);
       }
     }
 
