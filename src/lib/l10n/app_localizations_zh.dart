@@ -5500,6 +5500,21 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged => '所选电台已更改，请重试。';
+
+  @override
+  String get meshErrorInvalidChannelIndex => '信道索引无效。';
+
+  @override
+  String get meshErrorNotPaired => '设备尚未配对。';
+
+  @override
+  String get meshErrorMessageNotRetryable => '该消息当前无法重发。';
+
+  @override
+  String get meshErrorHostAcceptTimeout => '等待主机接受消息超时。';
+
+  @override
   String get meshAdvertSent => '广播已发送。';
 
   @override

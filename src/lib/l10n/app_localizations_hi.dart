@@ -5673,6 +5673,24 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'चयनित रेडियो बदल गया है। फिर से प्रयास करें।';
+
+  @override
+  String get meshErrorInvalidChannelIndex => 'चैनल इंडेक्स अमान्य है।';
+
+  @override
+  String get meshErrorNotPaired => 'डिवाइस पेयर नहीं है।';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'यह संदेश अभी दोबारा नहीं भेजा जा सकता।';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'होस्ट द्वारा संदेश स्वीकार किए जाने की प्रतीक्षा का समय समाप्त हो गया।';
+
+  @override
   String get meshAdvertSent => 'घोषणा भेजी गई।';
 
   @override

@@ -5719,6 +5719,25 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'La radio seleccionada ha cambiado. Inténtalo de nuevo.';
+
+  @override
+  String get meshErrorInvalidChannelIndex =>
+      'El índice del canal no es válido.';
+
+  @override
+  String get meshErrorNotPaired => 'El dispositivo no está emparejado.';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'Este mensaje no se puede volver a enviar ahora.';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'Se agotó el tiempo de espera para que el host aceptara el mensaje.';
+
+  @override
   String get meshAdvertSent => 'Anuncio enviado.';
 
   @override

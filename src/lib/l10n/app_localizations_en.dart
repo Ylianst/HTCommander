@@ -5657,6 +5657,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'The selected radio changed. Try again.';
+
+  @override
+  String get meshErrorInvalidChannelIndex => 'The channel index is invalid.';
+
+  @override
+  String get meshErrorNotPaired => 'The device is not paired.';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'This message cannot be retried right now.';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'Timed out waiting for the host to accept the message.';
+
+  @override
   String get meshAdvertSent => 'Advert sent.';
 
   @override

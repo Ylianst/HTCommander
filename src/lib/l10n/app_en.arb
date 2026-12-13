@@ -2964,6 +2964,11 @@
     }
   },
   "meshActionFailed": "MeshCore: {error}",
+  "meshErrorSelectedRadioChanged": "The selected radio changed. Try again.",
+  "meshErrorInvalidChannelIndex": "The channel index is invalid.",
+  "meshErrorNotPaired": "The device is not paired.",
+  "meshErrorMessageNotRetryable": "This message cannot be retried right now.",
+  "meshErrorHostAcceptTimeout": "Timed out waiting for the host to accept the message.",
   "@meshActionFailed": {
     "description": "Error shown when a MeshCore action fails.",
     "placeholders": {

@@ -5567,6 +5567,21 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged => '選択した無線機が変更されました。もう一度お試しください。';
+
+  @override
+  String get meshErrorInvalidChannelIndex => 'チャンネルインデックスが無効です。';
+
+  @override
+  String get meshErrorNotPaired => 'デバイスがペアリングされていません。';
+
+  @override
+  String get meshErrorMessageNotRetryable => 'このメッセージは現在再送信できません。';
+
+  @override
+  String get meshErrorHostAcceptTimeout => 'ホストがメッセージを受け付けるまでの待ち時間が超過しました。';
+
+  @override
   String get meshAdvertSent => 'アドバートを送信しました。';
 
   @override

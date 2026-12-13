@@ -10180,6 +10180,36 @@ abstract class AppLocalizations {
   /// **'MeshCore: {error}'**
   String meshActionFailed(String error);
 
+  /// No description provided for @meshErrorSelectedRadioChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected radio changed. Try again.'**
+  String get meshErrorSelectedRadioChanged;
+
+  /// No description provided for @meshErrorInvalidChannelIndex.
+  ///
+  /// In en, this message translates to:
+  /// **'The channel index is invalid.'**
+  String get meshErrorInvalidChannelIndex;
+
+  /// No description provided for @meshErrorNotPaired.
+  ///
+  /// In en, this message translates to:
+  /// **'The device is not paired.'**
+  String get meshErrorNotPaired;
+
+  /// No description provided for @meshErrorMessageNotRetryable.
+  ///
+  /// In en, this message translates to:
+  /// **'This message cannot be retried right now.'**
+  String get meshErrorMessageNotRetryable;
+
+  /// No description provided for @meshErrorHostAcceptTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out waiting for the host to accept the message.'**
+  String get meshErrorHostAcceptTimeout;
+
   /// No description provided for @meshAdvertSent.
   ///
   /// In en, this message translates to:

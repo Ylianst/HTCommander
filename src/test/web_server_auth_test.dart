@@ -128,6 +128,53 @@ void main() {
   );
 
   test(
+    'bounds login rate-limit entries and preserves active lockouts',
+    () async {
+      final server = WebServer(
+        0,
+        'test-access-password-12',
+        maxLoginRateLimitEntries: 2,
+      );
+      expect(await server.start(), isTrue);
+      final port = server.boundPort!;
+      final body = Uri(
+        queryParameters: <String, String>{'password': 'wrong-password'},
+      ).query;
+      try {
+        for (final ip in <String>['2001:db8::1', '2001:db8::2']) {
+          for (var attempt = 0; attempt < 5; attempt++) {
+            final response = await _request(
+              port,
+              'POST',
+              '/remote-login',
+              forwardedProto: 'https',
+              forwardedFor: ip,
+              body: body,
+            );
+            expect(response.statusCode, HttpStatus.unauthorized);
+          }
+        }
+
+        final overflow = await _request(
+          port,
+          'POST',
+          '/remote-login',
+          forwardedProto: 'https',
+          forwardedFor: '2001:db8::3',
+          body: Uri(
+            queryParameters: <String, String>{
+              'password': 'test-access-password-12',
+            },
+          ).query,
+        );
+        expect(overflow.statusCode, HttpStatus.tooManyRequests);
+      } finally {
+        server.dispose();
+      }
+    },
+  );
+
+  test(
     'reports a readable Chinese diagnostic when the port cannot be bound',
     () async {
       final occupied = await ServerSocket.bind(InternetAddress.anyIPv4, 0);

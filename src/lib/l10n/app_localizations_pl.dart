@@ -5714,6 +5714,25 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'Wybrane radio zostało zmienione. Spróbuj ponownie.';
+
+  @override
+  String get meshErrorInvalidChannelIndex =>
+      'Indeks kanału jest nieprawidłowy.';
+
+  @override
+  String get meshErrorNotPaired => 'Urządzenie nie jest sparowane.';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'Nie można teraz ponowić wysłania tej wiadomości.';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'Przekroczono czas oczekiwania na zaakceptowanie wiadomości przez hosta.';
+
+  @override
   String get meshAdvertSent => 'Wysłano ogłoszenie.';
 
   @override

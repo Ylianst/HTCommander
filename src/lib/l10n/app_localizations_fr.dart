@@ -5720,6 +5720,25 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'La radio sélectionnée a changé. Réessayez.';
+
+  @override
+  String get meshErrorInvalidChannelIndex =>
+      'L’indice du canal n’est pas valide.';
+
+  @override
+  String get meshErrorNotPaired => 'L’appareil n’est pas jumelé.';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'Ce message ne peut pas être renvoyé pour le moment.';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'Délai dépassé en attendant que l’hôte accepte le message.';
+
+  @override
   String get meshAdvertSent => 'Annonce envoyée.';
 
   @override

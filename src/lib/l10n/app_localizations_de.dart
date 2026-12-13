@@ -5722,6 +5722,24 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'Das ausgewählte Funkgerät wurde geändert. Bitte erneut versuchen.';
+
+  @override
+  String get meshErrorInvalidChannelIndex => 'Der Kanalindex ist ungültig.';
+
+  @override
+  String get meshErrorNotPaired => 'Das Gerät ist nicht gekoppelt.';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'Diese Nachricht kann derzeit nicht erneut gesendet werden.';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'Zeitüberschreitung beim Warten auf die Annahme der Nachricht durch den Host.';
+
+  @override
   String get meshAdvertSent => 'Ankündigung gesendet.';
 
   @override

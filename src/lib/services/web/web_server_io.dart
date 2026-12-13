@@ -75,6 +75,7 @@ class WebSocketClient {
 class _LoginRateLimit {
   int failures = 0;
   DateTime? lockedUntil;
+  DateTime lastAttempt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 }
 
 /// Serves the Flutter web build over HTTP and bridges the radio over a
@@ -84,8 +85,12 @@ class WebServer {
     this.port,
     this._accessPassword, {
     Duration loginBodyTimeout = _defaultLoginBodyTimeout,
+    int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
   }) : _broker = DataBrokerClient(),
-       _loginBodyTimeout = loginBodyTimeout;
+       _loginBodyTimeout = loginBodyTimeout,
+       _maxLoginRateLimitEntries = maxLoginRateLimitEntries < 1
+           ? 1
+           : maxLoginRateLimitEntries;
 
   /// The WebSocket endpoint the browser connects to.
   static const String _webSocketPath = '/websocket.aspx';
@@ -97,7 +102,10 @@ class WebServer {
   static const Duration _sessionLifetime = Duration(hours: 12);
   static const int _maxLoginBodyBytes = 4096;
   static const Duration _defaultLoginBodyTimeout = Duration(seconds: 10);
+  static const int _defaultMaxLoginRateLimitEntries = 4096;
+  static const Duration _loginRateLimitEntryLifetime = Duration(hours: 1);
   final Duration _loginBodyTimeout;
+  final int _maxLoginRateLimitEntries;
   final Map<String, DateTime> _sessions = <String, DateTime>{};
   final Map<String, _LoginRateLimit> _loginRateLimits =
       <String, _LoginRateLimit>{};
@@ -305,6 +313,14 @@ class WebServer {
     return remote?.address ?? 'unknown';
   }
 
+  void _pruneLoginRateLimits(DateTime now) {
+    _loginRateLimits.removeWhere((_, rateLimit) {
+      if (rateLimit.lockedUntil?.isAfter(now) == true) return false;
+      return now.difference(rateLimit.lastAttempt) >
+          _loginRateLimitEntryLifetime;
+    });
+  }
+
   bool _constantTimePasswordEquals(String candidate) {
     final expectedBytes = utf8.encode(_accessPassword);
     final candidateBytes = utf8.encode(candidate);
@@ -332,11 +348,33 @@ class WebServer {
     }
 
     final rateLimitKey = _loginRateLimitKey(request);
-    final rateLimit = _loginRateLimits.putIfAbsent(
-      rateLimitKey,
-      _LoginRateLimit.new,
-    );
     final now = DateTime.now().toUtc();
+    _pruneLoginRateLimits(now);
+    var rateLimit = _loginRateLimits[rateLimitKey];
+    if (rateLimit == null) {
+      if (_loginRateLimits.length >= _maxLoginRateLimitEntries) {
+        final evictable =
+            _loginRateLimits.entries
+                .where((entry) => entry.value.lockedUntil?.isAfter(now) != true)
+                .toList()
+              ..sort(
+                (left, right) =>
+                    left.value.lastAttempt.compareTo(right.value.lastAttempt),
+              );
+        if (evictable.isNotEmpty) {
+          _loginRateLimits.remove(evictable.first.key);
+        }
+        if (_loginRateLimits.length >= _maxLoginRateLimitEntries) {
+          response.statusCode = HttpStatus.tooManyRequests;
+          response.headers.set(HttpHeaders.retryAfterHeader, '60');
+          await _sendLoginPage(request, message: '登录服务繁忙，请稍后再试。');
+          return;
+        }
+      }
+      rateLimit = _LoginRateLimit();
+      _loginRateLimits[rateLimitKey] = rateLimit;
+    }
+    rateLimit.lastAttempt = now;
     if (rateLimit.lockedUntil?.isAfter(now) == true) {
       response.statusCode = HttpStatus.tooManyRequests;
       response.headers.set(HttpHeaders.retryAfterHeader, '60');
