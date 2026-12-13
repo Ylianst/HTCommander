@@ -16,8 +16,9 @@ limitations under the License.
 
 //
 // iax2_network_io.dart - dart:io implementation of Iax2Network. Binds IPv4
-// and IPv6 UDP sockets; IAX2 replies return to the socket used for each call.
-// Host names are resolved once and cached by address family.
+// and IPv6 UDP sockets when available; IAX2 replies return to the socket used
+// for each call. Host names are resolved once and cached with all address
+// families.
 //
 
 import 'dart:async';
