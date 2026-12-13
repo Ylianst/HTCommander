@@ -1483,11 +1483,16 @@ class BleRadioTransport implements RadioTransport {
 
     try {
       _bleDevice = BluetoothDevice.fromId(device.id);
+      var gattLinkEstablished = false;
 
       // Listen for connection state changes
       _connectionSubscription = _bleDevice!.connectionState.listen((state) {
         _logInfo('连接状态：${state.name}');
-        if (state == BluetoothConnectionState.disconnected) {
+        // flutter_blue_plus can emit the current disconnected state when a
+        // listener is first attached. Ignore that initial snapshot until this
+        // connection attempt has actually completed its GATT connect call.
+        if (state == BluetoothConnectionState.disconnected &&
+            gattLinkEstablished) {
           _handleDisconnect();
         }
       });
@@ -1501,6 +1506,7 @@ class BleRadioTransport implements RadioTransport {
         timeout: _gattConnectionTimeout,
         autoConnect: false,
       );
+      gattLinkEstablished = true;
       if (connectionGeneration != _gattGeneration) return false;
       _logInfo('GATT 已连接，正在发现服务…');
 

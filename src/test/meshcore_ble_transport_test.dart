@@ -34,7 +34,7 @@ void main() {
             isA<MeshCoreException>().having(
               (e) => e.toString(),
               'message',
-              contains('not advertising'),
+              contains('未发现 MeshCore 设备广播'),
             ),
           ),
         );
@@ -89,7 +89,7 @@ void main() {
           isA<MeshCoreException>().having(
             (e) => e.toString(),
             'message',
-            contains('cancelled'),
+              contains('已取消'),
           ),
         ),
       );
