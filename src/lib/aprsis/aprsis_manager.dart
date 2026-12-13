@@ -718,6 +718,10 @@ class AprsIsManager {
     final passcode = AprsUtil.aprsValidationCode(callsign);
     final gen = ++_generation;
 
+    final network = DartIoAprsIsNetwork()
+      ..onDisconnectError = (Object error) {
+        _broker.logError('[APRS-IS] TCP 连接异常：$error');
+      };
     final client =
         AprsIsClient(
             callsign: callsign,
@@ -725,7 +729,7 @@ class AprsIsManager {
             softwareName: _softwareName,
             softwareVersion: _appVersion.isEmpty ? '0' : _appVersion,
             filter: _readFilter(),
-            network: DartIoAprsIsNetwork(),
+            network: network,
           )
           ..onPacketLine = _onServerPacketLine
           ..onLogin = _onLogin
