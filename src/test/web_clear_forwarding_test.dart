@@ -274,7 +274,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       expect(
-        messages.any((m) => m.contains('No shared radio available')),
+        messages.any((m) => m.contains('没有可用的共享电台')),
         isTrue,
       );
       expect(requests, hasLength(1));

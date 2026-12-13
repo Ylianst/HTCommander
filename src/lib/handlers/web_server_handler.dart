@@ -414,7 +414,7 @@ class WebServerHandler {
     try {
       client.sendText(_encodeAirplanes(airplanes));
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send airplanes: $ex');
+      _broker.logError('[WebServer] 发送飞机列表失败：$ex');
     }
   }
 
@@ -503,7 +503,7 @@ class WebServerHandler {
       if (safe.isEmpty) return;
       client.sendText('settings:${jsonEncode(safe)}');
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send settings: $ex');
+      _broker.logError('[WebServer] 发送设置失败：$ex');
     }
   }
 
@@ -556,7 +556,7 @@ class WebServerHandler {
       }
       _broker.dispatch(deviceId: 0, name: name, data: value, store: true);
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client setting: $ex');
+      _broker.logError('[WebServer] 应用远程客户端设置失败：$ex');
     }
   }
 
@@ -619,7 +619,7 @@ class WebServerHandler {
           break;
       }
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client mail op: $ex');
+      _broker.logError('[WebServer] 处理远程邮件操作失败：$ex');
     }
   }
 
@@ -649,7 +649,7 @@ class WebServerHandler {
         store: false,
       );
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client clear: $ex');
+      _broker.logError('[WebServer] 处理远程清理请求失败：$ex');
     }
   }
 
@@ -686,7 +686,7 @@ class WebServerHandler {
         );
       }
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client winlink sync: $ex');
+      _broker.logError('[WebServer] 处理远程 Winlink 同步失败：$ex');
     }
   }
 
@@ -695,7 +695,7 @@ class WebServerHandler {
     try {
       client.sendText(_encodeMailSnapshot());
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send mail: $ex');
+      _broker.logError('[WebServer] 发送邮件列表失败：$ex');
     }
   }
 
@@ -739,7 +739,7 @@ class WebServerHandler {
       if (payload.isEmpty) return;
       client.sendText('history:${jsonEncode(payload)}');
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send history: $ex');
+      _broker.logError('[WebServer] 发送历史记录失败：$ex');
     }
   }
 
@@ -751,12 +751,12 @@ class WebServerHandler {
         'StoredChatHistory',
       );
       if (history == null) {
-        throw StateError('Stored chat history is unavailable');
+        throw StateError('聊天历史记录暂不可用');
       }
       final page = await history.page(request);
       if (!_disposed) client.sendText('storedhistory:${jsonEncode(page)}');
     } catch (error) {
-      _broker.logError('[WebServer] Stored history request failed: $error');
+      _broker.logError('[WebServer] 获取已存储历史记录失败：$error');
       if (!_disposed) {
         client.sendText(
           'storedhistory:${jsonEncode({'requestId': request is Map ? request['requestId'] : null, 'error': '$error'})}',
@@ -780,7 +780,7 @@ class WebServerHandler {
             Map<String, dynamic>.from(op['message'] as Map),
           );
           if (request.policy.permitsRf && request.radioDeviceId <= 0) {
-            throw StateError('RF policy requires a selected shared radio');
+            throw StateError('射频发送策略需要选择一台共享电台');
           }
           final needsRadio =
               request.policy.permitsRf ||
@@ -792,7 +792,7 @@ class WebServerHandler {
           }
           final radioId = needsRadio ? _targetRadioDeviceId : -1;
           if (needsRadio && radioId < 0) {
-            throw StateError('No shared radio available');
+            throw StateError('没有可用的共享电台');
           }
           _broker.dispatch(
             deviceId: 1,
@@ -822,10 +822,10 @@ class WebServerHandler {
             store: false,
           );
         } else {
-          throw const FormatException('Invalid APRS operation');
+          throw const FormatException('APRS 操作无效');
         }
       } catch (error) {
-        _broker.logError('[WebServer] APRS request failed: $error');
+        _broker.logError('[WebServer] 处理 APRS 请求失败：$error');
         client.sendText(
           'aprserror:${jsonEncode({'reason': 'host', 'detail': '$error'})}',
         );
@@ -880,8 +880,7 @@ class WebServerHandler {
       case 'connect':
         if (target < 0) {
           client.sendText(
-            'log:No radio connected. Connect a radio from the desktop '
-            'HTCommander application.',
+            'log:没有已连接的电台。请先在桌面版 HTCommander 中连接电台。',
           );
         } else {
           // Already connected; resend status so the browser fetches state.
