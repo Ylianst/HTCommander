@@ -1375,6 +1375,14 @@ class Bbs {
     // Compressed mail blocks being received from the station.
     if (session.sessionState.containsKey('wlMailBinary')) {
       final blocks = session.sessionState['wlMailBinary'] as List<int>;
+      if (data.length > maxWinlinkCompressedMailBytes - blocks.length) {
+        final proposals = session.sessionState['wlMailProp'] as List<String>?;
+        final mid = proposals == null || proposals.isEmpty
+            ? '未知'
+            : (WinlinkProposal.parse(proposals.first)?.mid ?? '未知');
+        _failMailDecode(session, mid);
+        return;
+      }
       blocks.addAll(data);
       _dispatchControl(
         'Receiving mail, ${blocks.length}${blocks.length < 2 ? " byte" : " bytes"}',

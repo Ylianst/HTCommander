@@ -1176,6 +1176,15 @@ class WinlinkClient {
     // This is embedded mail sent in compressed format
     if (_sessionState.containsKey('wlMailBinary')) {
       final blocks = _sessionState['wlMailBinary'] as BytesBuilder;
+      if (data.length > maxWinlinkCompressedMailBytes - blocks.length) {
+        _broker.logError('[WinlinkClient] 收到的压缩邮件超过 12 MiB 上限');
+        _sessionState.remove('wlMailBinary');
+        _sessionState.remove('wlMailProp');
+        _sessionState['wlMailFailed'] = true;
+        _errorMessage('收到的 Winlink 邮件超过大小限制。');
+        _disconnectTransport();
+        return;
+      }
       blocks.add(data);
       _stateMessage('正在接收邮件，已收到 ${blocks.length} 字节');
       if (_extractMail(blocks)) {

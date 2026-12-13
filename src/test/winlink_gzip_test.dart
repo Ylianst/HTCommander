@@ -93,6 +93,19 @@ void main() {
       expect(fd.compression, WinlinkCompressionType.gzip);
       expect(WinlinkProposal.parse('FB EM ABCDEF123456 527 99 0'), isNull);
       expect(WinlinkProposal.parse('FD EM SHORT 527 99 0'), isNull);
+      expect(WinlinkProposal.parse('FC EM ABCDEF123456 0 99 0'), isNull);
+      expect(
+        WinlinkProposal.parse(
+          'FC EM ABCDEF123456 ${maxWinlinkUncompressedMailBytes + 1} 99 0',
+        ),
+        isNull,
+      );
+      expect(
+        WinlinkProposal.parse(
+          'FC EM ABCDEF123456 527 ${maxWinlinkCompressedMailBytes + 1} 0',
+        ),
+        isNull,
+      );
     });
   });
 
@@ -172,6 +185,26 @@ void main() {
         expectedSize: encoded.uncompressedSize,
       );
       expect(decoded.fail, isTrue);
+    });
+
+    test('rejects an LZHUF header that requests an oversized output buffer', () {
+      // The B2F payload contains a CRC followed by an untrusted 0x7fffffff
+      // uncompressed-size field. It must be rejected before allocating output.
+      final decoded = WinLinkMail.decodeBlocksToEmail(
+        _frame(const [0, 0, 0xFF, 0xFF, 0xFF, 0x7F]),
+      );
+      expect(decoded.fail, isTrue);
+      expect(decoded.mail, isNull);
+    });
+
+    test('rejects a GZIP proposal above the uncompressed mail limit', () {
+      final decoded = WinLinkMail.decodeBlocksToEmail(
+        _frame(const [0x1F, 0x8B, 0x08]),
+        compression: WinlinkCompressionType.gzip,
+        expectedSize: maxWinlinkUncompressedMailBytes + 1,
+      );
+      expect(decoded.fail, isTrue);
+      expect(decoded.mail, isNull);
     });
   });
 }
