@@ -90,7 +90,7 @@ class BluetoothClassicTransport implements RadioTransport {
         );
       }
     } catch (e) {
-      // Ignore errors enumerating paired devices.
+      _logError('枚举已配对的蓝牙经典设备失败：$e');
     }
   }
 

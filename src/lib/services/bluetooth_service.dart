@@ -1490,12 +1490,12 @@ class BleRadioTransport implements RadioTransport {
           for (final char in service.characteristics) {
             final charUuid = char.uuid.toString().toLowerCase();
             _logInfo(
-              '  char $charUuid '
-              '(write=${char.properties.write}, '
-              'writeNoResp=${char.properties.writeWithoutResponse}, '
-              'read=${char.properties.read}, '
-              'notify=${char.properties.notify}, '
-              'indicate=${char.properties.indicate})',
+              '  特征值 $charUuid '
+              '(可写=${char.properties.write}, '
+              '无响应写入=${char.properties.writeWithoutResponse}, '
+              '可读=${char.properties.read}, '
+              '通知=${char.properties.notify}, '
+              '指示=${char.properties.indicate})',
             );
 
             if (charUuid == _nordicUartTxCharUuid.toLowerCase() ||
@@ -1556,9 +1556,9 @@ class BleRadioTransport implements RadioTransport {
         return false;
       }
       _logInfo(
-        'Using TX ${_txCharacteristic!.uuid.toString().toLowerCase()}'
-        '${_altTxCharacteristic != null ? ', ALT-TX ${_altTxCharacteristic!.uuid.toString().toLowerCase()}' : ''}'
-        '${_rxCharacteristic != null ? ', RX ${_rxCharacteristic!.uuid.toString().toLowerCase()}' : ' (no RX/notify characteristic)'}.',
+        '发送特征值 TX=${_txCharacteristic!.uuid.toString().toLowerCase()}'
+        '${_altTxCharacteristic != null ? '，备用 TX=${_altTxCharacteristic!.uuid.toString().toLowerCase()}' : ''}'
+        '${_rxCharacteristic != null ? '，接收 RX=${_rxCharacteristic!.uuid.toString().toLowerCase()}' : '（没有接收/通知特征值）'}。',
       );
 
       _usingReferenceWebProfile =
@@ -1571,8 +1571,8 @@ class BleRadioTransport implements RadioTransport {
               _btRadioIndicateCharUuid.toLowerCase();
       if (_usingReferenceWebProfile) {
         _logInfo(
-          'Web reference profile active: TX=$_btRadioWriteCharUuid '
-          'RX=$_btRadioIndicateCharUuid',
+          '已启用网页参考配置：发送 TX=$_btRadioWriteCharUuid '
+          '接收 RX=$_btRadioIndicateCharUuid',
         );
       }
 
@@ -1733,8 +1733,8 @@ class BleRadioTransport implements RadioTransport {
           if (_txTraceCount < 20) {
             _txTraceCount++;
             _logInfo(
-              'TX[$_txTraceCount] mirror -> ${alt.uuid.toString().toLowerCase()} '
-              '${data.length} byte(s): ${_hexPreview(data)}',
+              '发送[$_txTraceCount] 镜像写入 -> ${alt.uuid.toString().toLowerCase()} '
+              '${data.length} 字节：${_hexPreview(data)}',
             );
           }
           await alt.write(
@@ -1753,8 +1753,8 @@ class BleRadioTransport implements RadioTransport {
       if (fallback != null) {
         try {
           _logInfo(
-            'Primary TX write failed (${_txCharacteristic!.uuid.toString().toLowerCase()}); '
-            'retrying on ALT-TX ${fallback.uuid.toString().toLowerCase()}.',
+            '主发送特征值写入失败（${_txCharacteristic!.uuid.toString().toLowerCase()}），'
+            '改用备用特征值 ${fallback.uuid.toString().toLowerCase()} 重试。',
           );
           await fallback.write(
             data.toList(),
@@ -1769,13 +1769,11 @@ class BleRadioTransport implements RadioTransport {
           _altTxCharacteristic = oldPrimary;
           return true;
         } catch (e2) {
-          debugPrint(
-            'BleRadioTransport: Error sending data (primary: $e1, alt: $e2)',
-          );
+          _logError('主、备用蓝牙特征值均发送失败（主：$e1；备用：$e2）');
           return false;
         }
       }
-      debugPrint('BleRadioTransport: Error sending data: $e1');
+      _logError('蓝牙数据发送失败：$e1');
       return false;
     }
   }
@@ -1787,7 +1785,7 @@ class BleRadioTransport implements RadioTransport {
     try {
       return await _bleDevice!.requestMtu(mtu);
     } catch (e) {
-      debugPrint('BleRadioTransport: Error requesting MTU: $e');
+      _logError('请求蓝牙 MTU 失败：$e');
       return 20;
     }
   }
