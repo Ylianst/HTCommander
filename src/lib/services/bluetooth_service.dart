@@ -14,6 +14,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../radio/bluetooth_classic_transport.dart';
+import '../radio/ble_generation_guard.dart';
 import '../radio/ble_write_queue.dart';
 import '../radio/radio.dart';
 import '../radio/radio_models.dart' show RadioState;
@@ -1627,9 +1628,15 @@ class BleRadioTransport implements RadioTransport {
       if (_rxCharacteristic != null) {
         // Subscribe first so values are not missed if they arrive immediately
         // after the CCCD change.
-        _notifySubscription = _rxCharacteristic!.onValueReceived.listen((data) {
-          _emitRxData(data);
-        });
+        // Some Windows Bluetooth stacks may deliver notifications already
+        // queued when the old GATT link was torn down. Discard events from
+        // that generation after a reconnect.
+        _notifySubscription = listenWithGenerationGuard(
+          _rxCharacteristic!.onValueReceived,
+          generation: connectionGeneration,
+          currentGeneration: () => _gattGeneration,
+          onData: _emitRxData,
+        );
 
         try {
           await _rxCharacteristic!.setNotifyValue(
