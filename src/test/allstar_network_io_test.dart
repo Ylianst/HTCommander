@@ -230,4 +230,59 @@ void main() {
       }
     },
   );
+
+  test('ignores a DNS result that arrives after the network closes', () async {
+    final RawDatagramSocket server = await RawDatagramSocket.bind(
+      InternetAddress.loopbackIPv4,
+      0,
+    );
+    final List<Datagram> received = <Datagram>[];
+    final Completer<Datagram> nextDatagram = Completer<Datagram>();
+    final StreamSubscription<RawSocketEvent> serverSub = server.listen((event) {
+      if (event != RawSocketEvent.read) return;
+      final Datagram? datagram = server.receive();
+      if (datagram == null) return;
+      received.add(datagram);
+      if (!nextDatagram.isCompleted) nextDatagram.complete(datagram);
+    });
+    final Completer<List<InternetAddress>> oldDns =
+        Completer<List<InternetAddress>>();
+    final Completer<List<InternetAddress>> newDns =
+        Completer<List<InternetAddress>>();
+    var lookups = 0;
+    final DartIoIax2Network network = DartIoIax2Network(
+      resolveHost: (_) {
+        lookups++;
+        return lookups == 1 ? oldDns.future : newDns.future;
+      },
+    );
+
+    try {
+      await network.open();
+      network.send('node.test', server.port, Uint8List.fromList(<int>[1]));
+      expect(lookups, 1);
+      await network.close();
+
+      await network.open();
+      oldDns.complete(<InternetAddress>[InternetAddress.loopbackIPv4]);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(received, isEmpty, reason: 'closed-session DNS must be discarded');
+
+      network.send('node.test', server.port, Uint8List.fromList(<int>[2]));
+      expect(lookups, 2, reason: 'the stale result must not populate the cache');
+      newDns.complete(<InternetAddress>[InternetAddress.loopbackIPv4]);
+      expect((await nextDatagram.future.timeout(const Duration(seconds: 2))).data,
+          <int>[2]);
+    } finally {
+      if (!oldDns.isCompleted) {
+        oldDns.complete(<InternetAddress>[InternetAddress.loopbackIPv4]);
+      }
+      if (!newDns.isCompleted) {
+        newDns.complete(<InternetAddress>[InternetAddress.loopbackIPv4]);
+      }
+      await network.close();
+      await serverSub.cancel();
+      server.close();
+    }
+  });
 }
