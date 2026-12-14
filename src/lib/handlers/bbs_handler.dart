@@ -668,7 +668,7 @@ class Bbs {
 
   void _onSessionError(BbsLink link, String error) {
     _broker.logError(
-      '[BBS/$_deviceId] Session error (${link.remoteCallsign}): $error',
+      '[BBS/$_deviceId] 电台 ${link.remoteCallsign} 的会话发生错误：$error',
     );
     _broker.dispatch(
       deviceId: 0,
