@@ -663,7 +663,7 @@ class Bbs {
 
   void _onSessionUiDataReceived(AX25Session sender, Uint8List data) {
     if (!enabled) return;
-    _broker.logInfo('[BBS/$_deviceId] Received UI data: ${data.length} bytes');
+    _broker.logInfo('[BBS/$_deviceId] 收到 UI 数据：${data.length} 字节');
   }
 
   void _onSessionError(BbsLink link, String error) {
@@ -1430,7 +1430,7 @@ class Bbs {
             value) {
           session.sessionState['wlAuth'] = 'OK';
           _dispatchControl('身份验证成功', session.remoteCallsign);
-          _broker.logInfo('[BBS/$_deviceId] Winlink Auth Success');
+          _broker.logInfo('[BBS/$_deviceId] Winlink 身份验证成功');
         } else {
           _dispatchControl('身份验证失败', session.remoteCallsign);
           _broker.logInfo('[BBS/$_deviceId] Winlink 身份验证失败');
@@ -1828,7 +1828,7 @@ class Bbs {
     if (_disposed) return;
     enabled = false;
     _disposed = true;
-    _broker.logInfo('[BBS/$_deviceId] BBS handler disposing');
+    _broker.logInfo('[BBS/$_deviceId] 正在关闭 BBS 服务');
 
     _broker.dispose();
   }
@@ -1893,7 +1893,7 @@ class BbsHandler {
       callback: _onBbsClearAllStats,
     );
 
-    _broker.logInfo('[BbsHandler] BBS Handler initialized');
+    _broker.logInfo('[BbsHandler] BBS 服务管理器已初始化');
   }
 
   // ---- create / remove ------------------------------------------------------
@@ -2165,7 +2165,7 @@ class BbsHandler {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _broker.logInfo('[BbsHandler] BBS Handler disposing');
+    _broker.logInfo('[BbsHandler] 正在关闭 BBS 服务管理器');
 
     _bbsInstances.forEach((radioDeviceId, bbs) {
       bbs.enabled = false;

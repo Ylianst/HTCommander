@@ -82,7 +82,7 @@ class MailServerHandler {
         (smtpEnabled && (smtpPort < 1 || smtpPort > 65535)) ||
         (popEnabled && (popPort < 1 || popPort > 65535)) ||
         (smtpEnabled && popEnabled && smtpPort == popPort)) {
-      _broker.logError('[MailServerHandler] Invalid mail server settings');
+      _broker.logError('[MailServerHandler] 邮件服务器设置无效');
       return;
     }
     if (smtpEnabled) {
