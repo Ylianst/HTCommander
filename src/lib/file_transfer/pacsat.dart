@@ -12,7 +12,7 @@ const pacsatPieceSize = 245;
 
 int _read(List<int> bytes, int offset, int size) {
   if (offset < 0 || offset + size > bytes.length) {
-    throw const FormatException('Truncated PACSAT integer');
+    throw const FormatException('PACSAT 整数数据不完整');
   }
   var value = 0;
   for (var i = 0; i < size; i++) {
@@ -23,7 +23,7 @@ int _read(List<int> bytes, int offset, int size) {
 
 List<int> _write(int value, int size) {
   if (value < 0 || value >= 1 << (8 * size)) {
-    throw const FormatException('PACSAT integer out of range');
+    throw const FormatException('PACSAT 整数超出允许范围');
   }
   return List.generate(size, (i) => (value >> (8 * i)) & 255);
 }
@@ -47,7 +47,7 @@ Uint8List _withCrc(List<int> bytes) {
 String normalizeFileCallsign(String value) {
   final call = value.trim().toUpperCase();
   if (!RegExp(r'^[A-Z0-9]{1,6}(?:-(?:[0-9]|1[0-5]))?$').hasMatch(call)) {
-    throw const FormatException('Invalid callsign or SSID');
+    throw const FormatException('呼号或 SSID 无效');
   }
   return call.endsWith('-0') ? call.substring(0, call.length - 2) : call;
 }
@@ -73,7 +73,7 @@ class PacsatRequest {
     if (command < 0 || command > 2 || pieceSize < 1 ||
         pieceSize > pacsatPieceSize || (command != 2 && holes.isNotEmpty) ||
         holes.length > 49) {
-      throw const FormatException('Invalid PACSAT request');
+      throw const FormatException('PACSAT 请求无效');
     }
     return Uint8List.fromList([
       0x10 | command, ..._write(fileId, 4), ..._write(pieceSize, 2),
@@ -86,20 +86,20 @@ class PacsatRequest {
   factory PacsatRequest.decode(Uint8List bytes) {
     if (bytes.length < 7 || bytes.length > 256 ||
         (bytes[0] & 0xfc) != 0x10 || (bytes[0] & 3) == 3) {
-      throw const FormatException('Invalid PACSAT request header');
+      throw const FormatException('PACSAT 请求头无效');
     }
     final command = bytes[0] & 3;
     final size = _read(bytes, 5, 2);
     if (size < 1 || size > pacsatPieceSize ||
         (command != 2 && bytes.length != 7) ||
         (bytes.length - 7) % 5 != 0) {
-      throw const FormatException('Invalid PACSAT request length or piece size');
+      throw const FormatException('PACSAT 请求长度或数据块大小无效');
     }
     final holes = <FileHole>[];
     for (var i = 7; i < bytes.length; i += 5) {
       final hole = FileHole(_read(bytes, i, 3), _read(bytes, i + 3, 2));
       if (hole.length == 0 || hole.end > 0x1000000) {
-        throw const FormatException('Invalid PACSAT hole');
+        throw const FormatException('PACSAT 缺失数据区间无效');
       }
       holes.add(hole);
     }
@@ -129,7 +129,7 @@ class PacsatPiece {
 
   Uint8List encode() {
     if (bytes.isEmpty || bytes.length > (directory ? 237 : pacsatPieceSize)) {
-      throw const FormatException('Invalid PACSAT piece length');
+      throw const FormatException('PACSAT 数据块长度无效');
     }
     return _withCrc([
       directory ? (last ? 0x60 : 0x40) : (last ? 0x22 : 0x02),
@@ -148,7 +148,7 @@ class PacsatPiece {
     if (bytes.length < headerSize + 3 || bytes.length > 256 ||
         pacsatCrc(bytes) != 0 ||
         (directory ? (bytes[0] & 0x9f) != 0 : (bytes[0] & 0xdf) != 2)) {
-      throw const FormatException('Invalid PACSAT piece, flags or CRC');
+      throw const FormatException('PACSAT 数据块、标志位或 CRC 校验无效');
     }
     return PacsatPiece(
       directory: directory, last: (bytes[0] & 0x20) != 0,
@@ -193,13 +193,13 @@ class PacsatFile {
       }
       offset += length;
     }
-    throw const FormatException('Missing PACSAT file header');
+    throw const FormatException('缺少 PACSAT 文件头');
   }
 
   factory PacsatFile.parse(Uint8List header) {
     if (header.length < 5 || header.length > 65535 ||
         header[0] != 0xaa || header[1] != 0x55) {
-      throw const FormatException('Invalid PACSAT file header');
+      throw const FormatException('PACSAT 文件头无效');
     }
     final items = <int, Uint8List>{};
     var offset = 2;
@@ -212,7 +212,7 @@ class PacsatFile {
       offset += 3;
       if (id == 0) {
         if (length != 0 || offset != header.length) {
-          throw const FormatException('Invalid PACSAT header terminator');
+          throw const FormatException('PACSAT 文件头结束标记无效');
         }
         terminated = true;
         break;
@@ -220,7 +220,7 @@ class PacsatFile {
       if (offset + length > header.length || items.containsKey(id) ||
           (previous < 0x0b && id != previous + 1) ||
           (id <= 0x0b && id <= previous)) {
-        throw const FormatException('Truncated, duplicate or unordered PFH item');
+        throw const FormatException('PACSAT PFH 项目不完整、重复或顺序错误');
       }
       if (id <= 0x0b) previous = id;
       items[id] = Uint8List.sublistView(header, offset, offset + length);
@@ -230,12 +230,12 @@ class PacsatFile {
     const widths = {1:4, 2:8, 3:3, 4:4, 5:4, 6:4, 7:1, 8:1, 9:2, 10:2, 11:2};
     for (final entry in widths.entries) {
       if (items[entry.key]?.length != entry.value) {
-        throw const FormatException('Missing or invalid mandatory PFH item');
+        throw const FormatException('PACSAT PFH 缺少必需项目或项目无效');
       }
     }
     if (!terminated || checksumOffset < 0 || items[0x14] == null ||
         items[0x8001]?.length != 32 || items[0x12]?.length != 4) {
-      throw const FormatException('Incomplete APRSConnect file header');
+      throw const FormatException('APRSConnect 文件头不完整');
     }
     var sum = 0;
     for (var i = 0; i < header.length; i++) {
@@ -243,30 +243,30 @@ class PacsatFile {
     }
     if ((sum & 65535) != _read(items[10]!, 0, 2) ||
         _read(items[11]!, 0, 2) != header.length) {
-      throw const FormatException('PFH checksum or body offset mismatch');
+      throw const FormatException('PFH 校验和或正文偏移不匹配');
     }
     final size = _read(items[4]!, 0, 4);
     if (size < header.length || size - header.length > pacsatMaxBody) {
-      throw const FormatException('File exceeds the PACSAT body limit');
+      throw const FormatException('文件超过 PACSAT 正文大小限制');
     }
     final compression = items[0x19];
     if (compression != null && compression.length != 1) {
-      throw const FormatException('Invalid compression item');
+      throw const FormatException('压缩标记无效');
     }
     final compressed = compression != null && compression[0] != 0;
     if (compressed && (compression[0] != 255 ||
         ascii.decode(items[0x25] ?? []) != 'gzip (RFC 1952)' ||
         items[0x8003]?.length != 4)) {
-      throw const FormatException('Unsupported PACSAT compression');
+      throw const FormatException('不支持的 PACSAT 压缩格式');
     }
     final original = compressed ? _read(items[0x8003]!, 0, 4) : size - header.length;
     if (original > pacsatMaxOriginal) {
-      throw const FormatException('Uncompressed file exceeds 50 MB');
+      throw const FormatException('解压后的文件超过 50 MB 限制');
     }
     final name = items[0x8002] != null
         ? utf8.decode(items[0x8002]!)
         : ascii.decode(items[0x26] ?? []).trim();
-    if (name.isEmpty) throw const FormatException('Missing file name');
+    if (name.isEmpty) throw const FormatException('缺少文件名');
     final dest = ascii.decode(items[0x14]!).trim().toUpperCase();
     return PacsatFile._(
       header: Uint8List.fromList(header), fileId: _read(items[1]!, 0, 4),
@@ -284,14 +284,14 @@ class PacsatFile {
   }) {
     if (content.length > pacsatMaxOriginal || utf8.encode(name).length > 255 ||
         name.isEmpty) {
-      throw const FormatException('File size or name exceeds the supported limit');
+      throw const FormatException('文件大小或文件名超出支持范围');
     }
     final packed = gzip.encode(content);
     final compressed = packed.length <= content.length - 64 &&
         20 * packed.length <= 19 * content.length;
     final body = compressed ? packed : content;
     if (body.length > pacsatMaxBody) {
-      throw const FormatException('Transmitted body exceeds 1,474,560 bytes');
+      throw const FormatException('待发送正文超过 1,474,560 字节');
     }
     final stamp = time.toUtc().millisecondsSinceEpoch ~/ 1000;
     final text = name.toLowerCase().endsWith('.txt');
@@ -330,12 +330,12 @@ class PacsatFile {
   Uint8List verify(Uint8List wholeFile) {
     if (wholeFile.length != size ||
         !listEquals(header, wholeFile.sublist(0, header.length))) {
-      throw const FormatException('File header or length mismatch');
+      throw const FormatException('文件头或文件长度不匹配');
     }
     final body = Uint8List.sublistView(wholeFile,header.length);
     if ((body.fold<int>(0,(a,b)=>a+b)&65535) != bodyChecksum ||
         !listEquals(digest,sha256.convert(body).bytes)) {
-      throw const FormatException('File checksum or SHA-256 mismatch');
+      throw const FormatException('文件校验和或 SHA-256 不匹配');
     }
     if (!compressed) return Uint8List.fromList(body);
     final output = _BoundedBytes(originalSize);
@@ -344,7 +344,7 @@ class PacsatFile {
     decoder.close();
     final decoded = output.bytes.takeBytes();
     if (decoded.length != originalSize) {
-      throw const FormatException('Inflated file length mismatch');
+      throw const FormatException('解压后的文件长度不匹配');
     }
     return decoded;
   }
@@ -357,7 +357,7 @@ class _BoundedBytes implements Sink<List<int>> {
   @override
   void add(List<int> data) {
     if (bytes.length + data.length > limit || bytes.length + data.length > pacsatMaxOriginal) {
-      throw const FormatException('Inflated file exceeds its advertised size');
+      throw const FormatException('解压后的文件超过声明大小');
     }
     bytes.add(data);
   }
@@ -382,12 +382,12 @@ class PacsatBuffer {
   void add(int offset, List<int> data) {
     final end = offset + data.length;
     if (offset < 0 || end > bytes.length) {
-      throw const FormatException('PACSAT piece outside file');
+      throw const FormatException('PACSAT 数据块超出文件范围');
     }
     for (var i=0;i<data.length;i++) {
       if (!missing.any((h)=>offset+i>=h.offset && offset+i<h.end) &&
           bytes[offset+i]!=data[i]) {
-        throw const FormatException('Conflicting PACSAT file bytes');
+        throw const FormatException('PACSAT 文件数据块内容冲突');
       }
     }
     final next = <FileHole>[];
@@ -399,7 +399,7 @@ class PacsatBuffer {
         if (h.end > end) next.add(FileHole(end,h.end-end));
       }
     }
-    if (next.length > 4096) throw const FormatException('Too many file holes');
+    if (next.length > 4096) throw const FormatException('文件缺失区间过多');
     bytes.setRange(offset,end,data);
     missing = next;
   }

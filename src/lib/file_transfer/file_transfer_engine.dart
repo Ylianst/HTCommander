@@ -119,7 +119,7 @@ class FileTransfer {
      ..lastOffer=DateTime.parse(json['lastOffer'] as String);
     if (json['data'] is String) {
       final data = base64Decode(json['data'] as String);
-      if (data.length != file.size) throw const FormatException('Invalid stored file size');
+      if (data.length != file.size) throw const FormatException('已保存文件的大小无效');
       final buffer = PacsatBuffer(file.size)..bytes.setAll(0,data);
       buffer.missing = [
         for (final raw in json['holes'] as List)
@@ -128,7 +128,7 @@ class FileTransfer {
       var end = 0;
       for (final hole in buffer.missing) {
         if (hole.offset < end || hole.length <= 0 || hole.end > file.size) {
-          throw const FormatException('Invalid stored file holes');
+          throw const FormatException('已保存文件的缺失区间无效');
         }
         end = hole.end;
       }
@@ -174,10 +174,10 @@ class FileTransferEngine {
 
   void addOutgoing(FileTransfer transfer) {
     if (transfer.file.destination=='ALL') {
-      throw StateError('This version sends files to one station at a time');
+      throw StateError('当前版本一次只能向一个电台发送文件');
     }
     if (transfers.where((t)=>t.outgoing && !t.terminal).length >= 5) {
-      throw StateError('The outgoing file queue is full');
+      throw StateError('待发送文件队列已满');
     }
     transfers.add(transfer);
     changed();
@@ -192,16 +192,16 @@ class FileTransferEngine {
 
   void act(String id, String action, DateTime now) {
     final t = _find(id);
-    if (t==null) throw StateError('File transfer no longer exists');
+    if (t==null) throw StateError('文件传输任务已不存在');
     switch(action) {
       case 'accept':
         if (t.outgoing || t.state!=FileTransferState.offering) {
-          throw StateError('This file offer is not awaiting acceptance');
+          throw StateError('此文件邀请当前无法接受');
         }
         if (transfers.where((v)=>!v.outgoing && v.accepted && !v.terminal).length>=4) {
-          throw StateError('Too many incoming transfers');
+          throw StateError('接收中的文件传输任务过多');
         }
-        if (!available(t.link)) throw StateError('Radio or transfer channel is unavailable');
+        if (!available(t.link)) throw StateError('电台或文件传输信道不可用');
         t.buffer = PacsatBuffer(t.file.size)..add(0,t.file.header);
         t.accepted=true;
         t.state=FileTransferState.receiving;
@@ -224,8 +224,8 @@ class FileTransferEngine {
         t.lastHeard=now;
         t.buffer=null;
       case 'resume':
-        if (!t.canResume || t.buffer==null) throw StateError('Transfer cannot be resumed');
-        if (!available(t.link)) throw StateError('Radio or transfer channel is unavailable');
+        if (!t.canResume || t.buffer==null) throw StateError('此传输任务无法恢复');
+        if (!available(t.link)) throw StateError('电台或文件传输信道不可用');
         t.error=null;
         t.nextAction=_requestTime(t,now);
         t.lastHeard=now;
@@ -242,7 +242,7 @@ class FileTransferEngine {
           t.state=FileTransferState.receiving;
         }
       default:
-        throw StateError('Unknown file transfer action');
+        throw StateError('未知的文件传输操作');
     }
     changed();
   }
@@ -279,7 +279,7 @@ class FileTransferEngine {
       final end=d.end;
       if (end==null || d.buffer.missing.any((h)=>h.offset<end)) return;
       final file=PacsatFile.parse(Uint8List.sublistView(d.buffer.bytes,0,end));
-      if (file.fileId!=piece.fileId) throw const FormatException('Directory file ID mismatch');
+      if (file.fileId!=piece.fileId) throw const FormatException('目录中的文件 ID 不匹配');
       if (file.destination!='ALL' && file.destination!=normalizeFileCallsign(local)) return;
       FileTransfer? t;
       for (final v in transfers) {
@@ -297,7 +297,7 @@ class FileTransferEngine {
         );
         transfers.add(t);
       } else if (!listEquals(t.file.header,file.header)) {
-        fail(t,'Conflicting file offer');
+        fail(t,'收到的文件邀请与已有记录冲突');
         return;
       }
       t.lastOffer=now;
@@ -329,7 +329,7 @@ class FileTransferEngine {
       }
       if (piece.fileType!=t.file.fileType ||
           (piece.last && piece.offset+piece.bytes.length!=t.file.size)) {
-        fail(t,'File piece type or final offset mismatch');
+        fail(t,'文件数据块类型或末尾偏移不匹配');
         return;
       }
       final count=t.buffer!.received;
@@ -395,7 +395,7 @@ class FileTransferEngine {
         return;
       }
       if (request.holes.any((h)=>h.end>t.file.size)) {
-        throw const FormatException('Requested hole outside file');
+        throw const FormatException('请求的缺失区间超出文件范围');
       }
       t.lastHeard=now;
       if (t.waiting && t.rateStarted!=null) {
@@ -443,7 +443,7 @@ class FileTransferEngine {
 
   bool _send(FileTransfer t, int pid, String to, Uint8List bytes, DateTime now) {
     if (!send(t,pid,to,bytes)) {
-      fail(t,'Radio did not accept the file packet');
+      fail(t,'电台未接受文件数据包');
       return false;
     }
     if (t.outgoing) {
@@ -496,7 +496,7 @@ class FileTransferEngine {
       if (!t.outgoing) {
         if (t.state==FileTransferState.receiving && !available(t.link)) {
           t.state=FileTransferState.paused;
-          t.error='Radio or transfer channel is unavailable';
+          t.error='电台或文件传输信道不可用';
           t.autoResumeUntil=now.add(const Duration(minutes:2));
           changed();
         }
@@ -554,7 +554,7 @@ class FileTransferEngine {
       if (!available(t.link)) {
         cancelPackets(t);
         t.state=FileTransferState.paused;
-        t.error='Radio, channel, callsign or transmit permission changed';
+        t.error='电台、信道、呼号或发射许可已更改';
         t.autoResumeUntil=now.add(const Duration(minutes:2));
         changed();
         continue;
@@ -607,7 +607,7 @@ class FileTransferEngine {
           if (t.missedCheckIns>=3) {
             t.state=FileTransferState.noResponse;
             t.lastHeard=now;
-            t.error='Three check-ins received no reply';
+            t.error='连续三次呼叫均未收到回应';
           } else {
             t.waiting=false;
           }
