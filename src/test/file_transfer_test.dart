@@ -1153,7 +1153,7 @@ void main() {
               store: false,
             );
             expect(result?['accepted'], false);
-            expect(result?['error'], contains('Enable the audio channel'));
+            expect(result?['error'], contains('请启用音频信道'));
             expect(DataBroker.getValueDynamic(1, 'FileTransfers'), isEmpty);
           } finally {
             listener.dispose();
