@@ -252,7 +252,7 @@ class AgwpeHandler {
         break;
       default:
         _broker.logInfo(
-          "[AgwpeHandler] Unknown data kind '${frame.dataKindChar}' "
+          "[AgwpeHandler] 未知数据类型 '${frame.dataKindChar}' "
           '(0x${frame.dataKind.toRadixString(16)})',
         );
         break;
@@ -281,7 +281,7 @@ class AgwpeHandler {
     final callsign = frame.callFrom.trim();
     if (callsign.isNotEmpty && !_isCallsignRegistered(callsign)) {
       state.registeredCallsigns.add(callsign);
-      _broker.logInfo("[AgwpeHandler] Registered callsign '$callsign'");
+      _broker.logInfo("[AgwpeHandler] 已注册呼号 '$callsign'");
       success = true;
     }
     server.sendFrameToClient(
@@ -298,7 +298,7 @@ class AgwpeHandler {
   void _handleUnregister(_AgwpeClientState state, AgwpeFrame frame) {
     final callsign = frame.callFrom.trim();
     if (callsign.isNotEmpty && state.registeredCallsigns.remove(callsign)) {
-      _broker.logInfo("[AgwpeHandler] Unregistered callsign '$callsign'");
+      _broker.logInfo("[AgwpeHandler] 已取消注册呼号 '$callsign'");
     }
   }
 
@@ -314,8 +314,8 @@ class AgwpeHandler {
     server.setClientMonitoring(clientId, enabled);
     _broker.logInfo(
       enabled
-          ? '[AgwpeHandler] Enabled monitoring for client $clientId'
-          : '[AgwpeHandler] Disabled monitoring for client $clientId',
+          ? '[AgwpeHandler] 已为客户端 $clientId 启用监视'
+          : '[AgwpeHandler] 已为客户端 $clientId 停用监视',
     );
   }
 
@@ -382,7 +382,7 @@ class AgwpeHandler {
         dest == null ||
         src == null ||
         state.session != null) {
-      _broker.logInfo('[AgwpeHandler] Rejecting connect request from $clientId');
+      _broker.logInfo('[AgwpeHandler] 已拒绝客户端 $clientId 的连接请求');
       server.sendFrameToClient(
         clientId,
         AgwpeFrame(
@@ -408,8 +408,8 @@ class AgwpeHandler {
     state.session = session;
 
     _broker.logInfo(
-      '[AgwpeHandler] Client $clientId connecting '
-      '${frame.callFrom} -> ${frame.callTo} on radio $radioDeviceId',
+      '[AgwpeHandler] 客户端 $clientId 正通过电台 $radioDeviceId 发起连接：'
+      '${frame.callFrom} → ${frame.callTo}',
     );
     session.connect(<AX25Address>[dest, src]);
   }
