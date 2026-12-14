@@ -500,7 +500,7 @@ class WinlinkClient {
       if (_winlinkLockApplied(radioId)) {
         t.cancel();
         _broker.logInfo(
-          '[WinlinkClient] XARA connect to $_remoteAddress via radio $radioId',
+          '[WinlinkClient] 正在通过电台 $radioId 建立 XARA 连接：$_remoteAddress',
         );
         _broker.dispatch(
           deviceId: radioId,
@@ -934,7 +934,7 @@ class WinlinkClient {
   }) async {
     if (_transportType != WinlinkTransportType.tcp) {
       _broker.logError(
-        '[WinlinkClient] ConnectTcp called with wrong transport type: ${_transportType.name}',
+        '[WinlinkClient] 当前传输方式不支持 TCP 连接：${_transportType.name}',
       );
       _errorMessage(
         '当前传输方式为 X.25，不能使用 TCP 连接。',
@@ -944,7 +944,7 @@ class WinlinkClient {
 
     if (_currentState != WinlinkConnectionState.disconnected) {
       _broker.logError(
-        '[WinlinkClient] ConnectTcp called while not disconnected: ${_currentState.name}',
+        '[WinlinkClient] 当前连接状态不允许重复连接：${_currentState.name}',
       );
       _errorMessage('已连接或正在连接，请勿重复连接。');
       return false;
