@@ -781,6 +781,12 @@ class Bbs {
       '${link.protocol == 'XARA' ? ' (XARA)' : ''}',
       link.remoteCallsign,
     );
+    // Control-message subscribers can synchronously disable the BBS or close
+    // this link. Do not start an outbound CMS connection after that callback
+    // has already aborted the session.
+    if (!_enabled || _disposed || !_links.contains(link) || !link.isConnected) {
+      return;
+    }
     if (cmsRelay && settings.winlinkGatewayEnabled) {
       unawaited(_attemptCmsRelayConnect(link, link.remoteAddress));
     } else {
