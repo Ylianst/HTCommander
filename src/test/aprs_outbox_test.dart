@@ -338,7 +338,16 @@ void main() {
       final invalidLegacy = handler.outgoingMessages.single.toJson()..remove('linkPolicy');
       invalidLegacy['radioDeviceId'] = -1;
       invalidLegacy['internet'] = false;
-      expect(() => AprsOutgoingMessage.fromJson(invalidLegacy), throwsFormatException);
+      expect(
+        () => AprsOutgoingMessage.fromJson(invalidLegacy),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('没有允许使用的链路'),
+          ),
+        ),
+      );
       expect(() => AprsSendMessageData.fromJson({'destination': 'W1AW', 'message': 'Hello',
         'radioDeviceId': radioId, 'policy': 'fallback'}), throwsArgumentError);
       bus.dispatch(deviceId: 1, name: 'SendAprsMessage', data: const AprsSendMessageData(

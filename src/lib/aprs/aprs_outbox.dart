@@ -154,14 +154,14 @@ class AprsOutgoingMessage {
   factory AprsOutgoingMessage.fromJson(Map<String, dynamic> json) {
     if (json['linkPolicy'] == null && (json['radioDeviceId'] as int) < 0 &&
         json['internet'] == false) {
-      throw const FormatException('Legacy APRS message has no permitted link');
+      throw const FormatException('旧版 APRS 消息没有允许使用的链路');
     }
     final policy = json['linkPolicy'] == null
         ? AprsLinkPolicy.automatic.resolve(radioDeviceId: json['radioDeviceId'] as int,
             internetEnabled: json['internet'] as bool)
         : AprsLinkPolicy.values.byName(json['linkPolicy'] as String);
     if (policy == AprsLinkPolicy.automatic) {
-      throw const FormatException('Stored APRS link policy must be resolved');
+      throw const FormatException('已保存的 APRS 链路策略尚未解析');
     }
     return AprsOutgoingMessage(
     id: json['id'] as String, source: json['source'] as String,
