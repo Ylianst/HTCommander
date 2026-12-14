@@ -171,4 +171,63 @@ void main() {
       }
     },
   );
+
+  test(
+    'coalesces IAX2 datagrams while the first DNS lookup is pending',
+    () async {
+      final RawDatagramSocket server = await RawDatagramSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final List<Datagram> received = <Datagram>[];
+      final Completer<Datagram> firstDatagram = Completer<Datagram>();
+      final StreamSubscription<RawSocketEvent> serverSub = server.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final Datagram? datagram = server.receive();
+        if (datagram == null) return;
+        received.add(datagram);
+        if (!firstDatagram.isCompleted) firstDatagram.complete(datagram);
+      });
+      final Completer<List<InternetAddress>> dns =
+          Completer<List<InternetAddress>>();
+      var lookups = 0;
+      final DartIoIax2Network network = DartIoIax2Network(
+        resolveHost: (_) {
+          lookups++;
+          return dns.future;
+        },
+      );
+
+      try {
+        await network.open();
+        network.send('node.test', server.port, Uint8List.fromList(<int>[1]));
+        network.send('node.test', server.port, Uint8List.fromList(<int>[2]));
+        network.send('node.test', server.port, Uint8List.fromList(<int>[3]));
+        expect(
+          lookups,
+          1,
+          reason: 'concurrent sends should share one DNS lookup',
+        );
+
+        dns.complete(<InternetAddress>[InternetAddress.loopbackIPv4]);
+        final Datagram datagram = await firstDatagram.future.timeout(
+          const Duration(seconds: 2),
+        );
+        expect(datagram.data, <int>[3]);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(
+          received,
+          hasLength(1),
+          reason: 'stale queued frames are coalesced',
+        );
+      } finally {
+        if (!dns.isCompleted) {
+          dns.complete(<InternetAddress>[InternetAddress.loopbackIPv4]);
+        }
+        await network.close();
+        await serverSub.cancel();
+        server.close();
+      }
+    },
+  );
 }

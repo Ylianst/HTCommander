@@ -54,9 +54,13 @@ class DartIoIax2Network implements Iax2Network {
   final Map<String, DateTime> _lookupRetryAt = <String, DateTime>{};
   final Map<String, Future<List<InternetAddress>?>> _lookupsInFlight =
       <String, Future<List<InternetAddress>?>>{};
+  final Map<String, _PendingIax2Datagram> _pendingDnsDatagrams =
+      <String, _PendingIax2Datagram>{};
+  final Set<String> _pendingDnsSends = <String>{};
   static const Duration _dnsTimeout = Duration(seconds: 8);
   static const Duration _dnsCacheTtl = Duration(minutes: 5);
   static const Duration _dnsRetryDelay = Duration(seconds: 30);
+  int _generation = 0;
 
   /// Optional sink for human-readable connection diagnostics (resolved IP
   /// addresses, DNS failures). Wired by the manager to the Debug tab.
@@ -126,8 +130,7 @@ class DartIoIax2Network implements Iax2Network {
       // DNS here makes every packet sent during the lookup queue up and then
       // arrive as a burst, which adds latency and can overflow radio buffers.
       _sendToResolvedAddress(addrs, port, data, host);
-      if (literal == null &&
-          _clock().difference(resolvedAt) >= _dnsCacheTtl) {
+      if (literal == null && _clock().difference(resolvedAt) >= _dnsCacheTtl) {
         unawaited(_resolveHostAddresses(host));
       }
       return;
@@ -140,13 +143,36 @@ class DartIoIax2Network implements Iax2Network {
       _sendToResolvedAddress(<InternetAddress>[literal], port, data, host);
       return;
     }
-    _resolveAndSend(host, port, data);
+    final DateTime? retryAt = _lookupRetryAt[host];
+    if (!_lookupsInFlight.containsKey(host) &&
+        retryAt != null &&
+        _clock().isBefore(retryAt)) {
+      return;
+    }
+    final String key = '$host:$port';
+    // Before the first DNS answer there can be no valid destination for the
+    // earlier datagrams. IAX2 retries the same reliable frame every second;
+    // retain the newest frame per host/port instead of releasing a stale burst
+    // when DNS eventually responds.
+    _pendingDnsDatagrams[key] = _PendingIax2Datagram(
+      port,
+      Uint8List.fromList(data),
+    );
+    if (_pendingDnsSends.add(key)) {
+      unawaited(_resolveAndSend(host, key, _generation));
+    }
   }
 
-  Future<void> _resolveAndSend(String host, int port, Uint8List data) async {
-    final List<InternetAddress>? addrs = await _resolveHostAddresses(host);
-    if (addrs == null) return;
-    _sendToResolvedAddress(addrs, port, data, host);
+  Future<void> _resolveAndSend(String host, String key, int generation) async {
+    try {
+      final List<InternetAddress>? addrs = await _resolveHostAddresses(host);
+      if (generation != _generation) return;
+      final _PendingIax2Datagram? pending = _pendingDnsDatagrams.remove(key);
+      if (addrs == null || pending == null) return;
+      _sendToResolvedAddress(addrs, pending.port, pending.data, host);
+    } finally {
+      if (generation == _generation) _pendingDnsSends.remove(key);
+    }
   }
 
   Future<List<InternetAddress>?> _resolveHostAddresses(String host) async {
@@ -156,10 +182,12 @@ class DartIoIax2Network implements Iax2Network {
       if (retryAt != null && _clock().isBefore(retryAt)) return null;
       _lookupRetryAt[host] = _clock().add(_dnsRetryDelay);
       lookup = () async {
+        final int generation = _generation;
         try {
           final List<InternetAddress> addrs = await _resolveHost(
             host,
           ).timeout(_dnsTimeout);
+          if (generation != _generation) return null;
           if (addrs.isEmpty) {
             onDiagnostic?.call('域名 $host 未解析到 IP 地址');
             return null;
@@ -210,6 +238,7 @@ class DartIoIax2Network implements Iax2Network {
 
   @override
   Future<void> close() async {
+    _generation++;
     for (final StreamSubscription<RawSocketEvent> sub in _subs.values) {
       await sub.cancel();
     }
@@ -220,6 +249,15 @@ class DartIoIax2Network implements Iax2Network {
     _sockets.clear();
     _lookupsInFlight.clear();
     _lookupRetryAt.clear();
+    _pendingDnsDatagrams.clear();
+    _pendingDnsSends.clear();
     if (!_in.isClosed) await _in.close();
   }
+}
+
+class _PendingIax2Datagram {
+  const _PendingIax2Datagram(this.port, this.data);
+
+  final int port;
+  final Uint8List data;
 }
