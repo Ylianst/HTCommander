@@ -225,7 +225,7 @@ class AprsHandler {
   int _getNextAprsMessageId(Set<int> reserved) {
     final used = {...reserved, for (final m in _outbox.values) for (final p in m.parts) p.wireId};
     for (var i = 0; used.contains(_nextAprsMessageId); i++) {
-      if (i >= 99999) throw StateError('APRS message IDs exhausted');
+      if (i >= 99999) throw StateError('APRS 消息编号已用尽');
       _nextAprsMessageId = _nextAprsMessageId % 99999 + 1;
     }
     final msgId = _nextAprsMessageId++;
@@ -413,7 +413,7 @@ class AprsHandler {
     for (final part in message.parts) {
       final packet = _makeOutboxPacket(message, part, displayOnly: true);
       final aprs = AprsPacket.parse(packet);
-      if (aprs == null) throw StateError('Unable to parse outgoing APRS message');
+      if (aprs == null) throw StateError('无法解析待发送的 APRS 消息');
       _aprsFrames.add(aprs);
       _trimFrames();
       _broker.dispatch(deviceId: 1, name: 'AprsFrame', data: AprsFrameEventArgs(aprs, packet, null), store: false);
@@ -579,9 +579,9 @@ class AprsHandler {
     if (data is! String) return;
     _run(() async {
       final message = _outbox[data];
-      if (message == null) throw StateError('APRS message no longer exists');
+      if (message == null) throw StateError('APRS 消息已不存在');
       if (name == 'RetryAprsMessage' && message.parts.any((p) => p.pending)) {
-        throw StateError('An active APRS message cannot be retried manually');
+        throw StateError('正在发送的 APRS 消息不能手动重试');
       }
       final parts = [
         for (final part in message.parts)
