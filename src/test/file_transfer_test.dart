@@ -855,8 +855,8 @@ void main() {
       await handler.init();
     });
     tearDown(() async {
-      handler.dispose();
       await handler.flush();
+      handler.dispose();
       bus.dispose();
       messenger.setMockMethodCallHandler(pathChannel, null);
       await directory.delete(recursive: true);
@@ -1087,6 +1087,13 @@ void main() {
             'receiving',
           );
           receive(bodyPacket, encoding: modem.value);
+          // Receiving the final block starts an asynchronous durable write on
+          // native platforms. Wait for that write instead of assuming a fixed
+          // polling window is long enough on every Windows runner.
+          expect(
+            await handler.flush().timeout(const Duration(seconds: 10)),
+            isTrue,
+          );
           Map? complete;
           for (var i = 0; i < 100; i++) {
             complete =
