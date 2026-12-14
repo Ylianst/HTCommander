@@ -121,7 +121,7 @@ abstract class MailSession {
         while (!closed) {
           final end = buffered.indexOf('\n');
           if (end < 0) break;
-          if (end > 65536) throw const FormatException('Mail line too long');
+          if (end > 65536) throw const FormatException('邮件行超过 64 KiB 上限');
           var line = buffered.substring(0, end);
           buffered = buffered.substring(end + 1);
           if (line.endsWith('\r')) line = line.substring(0, line.length - 1);
@@ -129,7 +129,7 @@ abstract class MailSession {
         }
         if (closed) break;
         if (buffered.length > 65536) {
-          throw const FormatException('Mail line too long');
+          throw const FormatException('邮件行超过 64 KiB 上限');
         }
       }
     } on SocketException catch (error) {

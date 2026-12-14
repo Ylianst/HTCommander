@@ -384,7 +384,7 @@ class ImapSession {
     _broker.dispatch(deviceId: 0, name: 'MailAdd', data: mail, store: false);
 
     _broker.logInfo(
-      '[ImapServer] Email appended to $_appendFolder - Subject: ${mail.subject}',
+      '[ImapServer] 已将邮件写入文件夹 $_appendFolder，主题：${mail.subject}',
     );
     _sendResponse(_appendTag, 'OK APPEND completed');
   }
