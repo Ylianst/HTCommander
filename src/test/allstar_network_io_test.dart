@@ -92,4 +92,83 @@ void main() {
       server.close();
     }
   });
+
+  test(
+    'keeps sending on the cached IP while an expired DNS entry refreshes',
+    () async {
+      final RawDatagramSocket server = await RawDatagramSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final List<Datagram> received = <Datagram>[];
+      final List<Completer<Datagram>> waiters = <Completer<Datagram>>[];
+      final StreamSubscription<RawSocketEvent> serverSub = server.listen((event) {
+        if (event != RawSocketEvent.read) return;
+        final Datagram? datagram = server.receive();
+        if (datagram == null) return;
+        if (waiters.isNotEmpty) {
+          waiters.removeAt(0).complete(datagram);
+        } else {
+          received.add(datagram);
+        }
+      });
+      Future<Datagram> nextDatagram() {
+        if (received.isNotEmpty) {
+          return Future<Datagram>.value(received.removeAt(0));
+        }
+        final Completer<Datagram> waiter = Completer<Datagram>();
+        waiters.add(waiter);
+        return waiter.future.timeout(const Duration(seconds: 2));
+      }
+
+      var now = DateTime.utc(2026, 1, 1);
+      var lookups = 0;
+      final Completer<List<InternetAddress>> refresh =
+          Completer<List<InternetAddress>>();
+      final DartIoIax2Network network = DartIoIax2Network(
+        clock: () => now,
+        resolveHost: (_) {
+          lookups++;
+          if (lookups == 1) {
+            return Future<List<InternetAddress>>.value(
+              <InternetAddress>[InternetAddress.loopbackIPv4],
+            );
+          }
+          return refresh.future;
+        },
+      );
+
+      try {
+        await network.open();
+        network.send('node.test', server.port, Uint8List.fromList(<int>[1]));
+        expect((await nextDatagram()).data, <int>[1]);
+
+        now = now.add(const Duration(minutes: 6));
+        network.send('node.test', server.port, Uint8List.fromList(<int>[2]));
+        expect((await nextDatagram()).data, <int>[2]);
+        expect(lookups, 2, reason: 'expired DNS should refresh in background');
+
+        network.send('node.test', server.port, Uint8List.fromList(<int>[3]));
+        expect((await nextDatagram()).data, <int>[3]);
+        refresh.completeError(const SocketException('DNS refresh failed'));
+        await Future<void>.delayed(Duration.zero);
+
+        network.send('node.test', server.port, Uint8List.fromList(<int>[4]));
+        expect((await nextDatagram()).data, <int>[4]);
+        expect(lookups, 2, reason: 'failed DNS refresh should be rate limited');
+
+        now = now.add(const Duration(seconds: 31));
+        network.send('node.test', server.port, Uint8List.fromList(<int>[5]));
+        expect((await nextDatagram()).data, <int>[5]);
+        expect(lookups, 3, reason: 'DNS refresh should retry after backoff');
+      } finally {
+        if (!refresh.isCompleted) {
+          refresh.complete(<InternetAddress>[InternetAddress.loopbackIPv4]);
+        }
+        await network.close();
+        await serverSub.cancel();
+        server.close();
+      }
+    },
+  );
 }

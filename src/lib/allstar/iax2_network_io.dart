@@ -30,16 +30,20 @@ import 'iax2_network.dart';
 typedef Iax2SocketBinder =
     Future<RawDatagramSocket> Function(InternetAddress address, int port);
 typedef Iax2HostResolver = Future<List<InternetAddress>> Function(String host);
+typedef Iax2Clock = DateTime Function();
 
 class DartIoIax2Network implements Iax2Network {
   DartIoIax2Network({
     Iax2SocketBinder? bindSocket,
     Iax2HostResolver? resolveHost,
+    Iax2Clock? clock,
   }) : _bindSocket = bindSocket ?? RawDatagramSocket.bind,
-      _resolveHost = resolveHost ?? InternetAddress.lookup;
+       _resolveHost = resolveHost ?? InternetAddress.lookup,
+       _clock = clock ?? DateTime.now;
 
   final Iax2SocketBinder _bindSocket;
   final Iax2HostResolver _resolveHost;
+  final Iax2Clock _clock;
   final Map<InternetAddressType, RawDatagramSocket> _sockets =
       <InternetAddressType, RawDatagramSocket>{};
   final Map<RawDatagramSocket, StreamSubscription<RawSocketEvent>> _subs =
@@ -47,10 +51,12 @@ class DartIoIax2Network implements Iax2Network {
   final Map<String, List<InternetAddress>> _resolved =
       <String, List<InternetAddress>>{};
   final Map<String, DateTime> _resolvedAt = <String, DateTime>{};
+  final Map<String, DateTime> _lookupRetryAt = <String, DateTime>{};
   final Map<String, Future<List<InternetAddress>?>> _lookupsInFlight =
       <String, Future<List<InternetAddress>?>>{};
   static const Duration _dnsTimeout = Duration(seconds: 8);
   static const Duration _dnsCacheTtl = Duration(minutes: 5);
+  static const Duration _dnsRetryDelay = Duration(seconds: 30);
 
   /// Optional sink for human-readable connection diagnostics (resolved IP
   /// addresses, DNS failures). Wired by the manager to the Debug tab.
@@ -111,19 +117,25 @@ class DartIoIax2Network implements Iax2Network {
   @override
   void send(String host, int port, Uint8List data) {
     if (_sockets.isEmpty) return;
+    final InternetAddress? literal = InternetAddress.tryParse(host);
     final List<InternetAddress>? addrs = _resolved[host];
     final DateTime? resolvedAt = _resolvedAt[host];
-    if (addrs != null &&
-        resolvedAt != null &&
-        DateTime.now().difference(resolvedAt) < _dnsCacheTtl) {
+    if (addrs != null && resolvedAt != null) {
+      // Keep live IAX2 control and audio packets moving on the last known
+      // address while refreshing expired DNS in the background. Waiting for
+      // DNS here makes every packet sent during the lookup queue up and then
+      // arrive as a burst, which adds latency and can overflow radio buffers.
       _sendToResolvedAddress(addrs, port, data, host);
+      if (literal == null &&
+          _clock().difference(resolvedAt) >= _dnsCacheTtl) {
+        unawaited(_resolveHostAddresses(host));
+      }
       return;
     }
     // Fast path for literal IPs; otherwise resolve and cache asynchronously.
-    final InternetAddress? literal = InternetAddress.tryParse(host);
     if (literal != null) {
       _resolved[host] = <InternetAddress>[literal];
-      _resolvedAt[host] = DateTime.now();
+      _resolvedAt[host] = _clock();
       onDiagnostic?.call('正在连接 ${literal.address}:$port');
       _sendToResolvedAddress(<InternetAddress>[literal], port, data, host);
       return;
@@ -132,8 +144,17 @@ class DartIoIax2Network implements Iax2Network {
   }
 
   Future<void> _resolveAndSend(String host, int port, Uint8List data) async {
+    final List<InternetAddress>? addrs = await _resolveHostAddresses(host);
+    if (addrs == null) return;
+    _sendToResolvedAddress(addrs, port, data, host);
+  }
+
+  Future<List<InternetAddress>?> _resolveHostAddresses(String host) async {
     Future<List<InternetAddress>?>? lookup = _lookupsInFlight[host];
     if (lookup == null) {
+      final DateTime? retryAt = _lookupRetryAt[host];
+      if (retryAt != null && _clock().isBefore(retryAt)) return null;
+      _lookupRetryAt[host] = _clock().add(_dnsRetryDelay);
       lookup = () async {
         try {
           final List<InternetAddress> addrs = await _resolveHost(
@@ -144,7 +165,8 @@ class DartIoIax2Network implements Iax2Network {
             return null;
           }
           _resolved[host] = List<InternetAddress>.unmodifiable(addrs);
-          _resolvedAt[host] = DateTime.now();
+          _resolvedAt[host] = _clock();
+          _lookupRetryAt.remove(host);
           onDiagnostic?.call(
             '域名 $host 已解析为 ${addrs.map((InternetAddress addr) => addr.address).join('、')}',
           );
@@ -165,8 +187,7 @@ class DartIoIax2Network implements Iax2Network {
         _lookupsInFlight.remove(host);
       }
     }
-    if (addrs == null) return;
-    _sendToResolvedAddress(addrs, port, data, host);
+    return addrs;
   }
 
   bool _sendToResolvedAddress(
@@ -198,6 +219,7 @@ class DartIoIax2Network implements Iax2Network {
     }
     _sockets.clear();
     _lookupsInFlight.clear();
+    _lookupRetryAt.clear();
     if (!_in.isClosed) await _in.close();
   }
 }
