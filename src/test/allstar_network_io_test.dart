@@ -306,4 +306,32 @@ void main() {
       await network.close();
     }
   });
+
+  test('suppresses repeated missing-route diagnostics for UDP sends', () async {
+    final List<String> diagnostics = <String>[];
+    final DartIoIax2Network network = DartIoIax2Network(
+      bindSocket: (InternetAddress address, int port) {
+        if (address.type == InternetAddressType.IPv6) {
+          throw const SocketException('IPv6 disabled for missing-route test');
+        }
+        return RawDatagramSocket.bind(address, port);
+      },
+      resolveHost: (_) async => <InternetAddress>[InternetAddress.loopbackIPv6],
+    )..onDiagnostic = diagnostics.add;
+
+    try {
+      await network.open();
+      for (var i = 0; i < 50; i++) {
+        network.send('node-v6.test', 4567, Uint8List.fromList(<int>[i]));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(
+        diagnostics.where((message) => message.contains('没有可用的 IP 地址族')),
+        hasLength(1),
+      );
+    } finally {
+      await network.close();
+    }
+  });
 }
