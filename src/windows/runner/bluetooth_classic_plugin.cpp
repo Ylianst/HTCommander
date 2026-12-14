@@ -32,6 +32,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstddef>
 #include <future>
 #include <map>
 #include <memory>
@@ -329,16 +330,53 @@ class BtStreamHandler
   BtStreamHandler() = default;
   ~BtStreamHandler() override { DestroyMessageWindow(); }
 
-  void Send(const flutter::EncodableValue& value) {
+  bool Send(const flutter::EncodableValue& value) {
     HWND hwnd = nullptr;
+    bool accepted = true;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      pending_events_.push_back(value);
-      if (!sink_) return;
-      hwnd = message_hwnd_;
+      const size_t event_bytes = EstimateEventBytes(value);
+      if (pending_events_.size() >= kMaxPendingEvents ||
+          event_bytes > kMaxPendingBytes - pending_bytes_) {
+        // RFCOMM is a byte stream: dropping a middle chunk would corrupt all
+        // following frames. Replace the backlog with a disconnect event and
+        // let the reader close the socket, so memory stays bounded and Dart
+        // resets its frame parser before reconnecting.
+        pending_events_.clear();
+        pending_bytes_ = 0;
+        const auto* event_map = std::get_if<flutter::EncodableMap>(&value);
+        if (event_map) {
+          const auto address_it = event_map->find(
+              flutter::EncodableValue("address"));
+          const auto address = address_it == event_map->end()
+              ? nullptr
+              : std::get_if<std::string>(&address_it->second);
+          if (address) {
+            flutter::EncodableMap disconnected;
+            disconnected[flutter::EncodableValue("event")] =
+                flutter::EncodableValue(std::string("disconnected"));
+            disconnected[flutter::EncodableValue("address")] =
+                flutter::EncodableValue(*address);
+            pending_events_.emplace_back(std::move(disconnected));
+            pending_bytes_ = kDisconnectEventBytes;
+          }
+        }
+        accepted = false;
+      } else {
+        pending_events_.push_back(value);
+        pending_bytes_ += event_bytes;
+      }
+      if (sink_ && !pending_events_.empty() && !drain_posted_) {
+        drain_posted_ = true;
+        hwnd = message_hwnd_;
+      }
     }
 
-    if (hwnd) ::PostMessageW(hwnd, kDrainMessage, 0, 0);
+    if (hwnd && !::PostMessageW(hwnd, kDrainMessage, 0, 0)) {
+      std::lock_guard<std::mutex> lock(mutex_);
+      drain_posted_ = false;
+    }
+    return accepted;
   }
 
  protected:
@@ -368,16 +406,36 @@ class BtStreamHandler
     std::lock_guard<std::mutex> lock(mutex_);
     sink_ = nullptr;
     pending_events_.clear();
+    pending_bytes_ = 0;
+    drain_posted_ = false;
     return nullptr;
   }
 
  private:
   static constexpr UINT kDrainMessage = WM_USER + 0x42;
+  static constexpr size_t kMaxPendingEvents = 4096;
+  static constexpr size_t kMaxPendingBytes = 4 * 1024 * 1024;
+  static constexpr size_t kDisconnectEventBytes = 128;
 
   std::mutex mutex_;
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> sink_;
   std::vector<flutter::EncodableValue> pending_events_;
+  size_t pending_bytes_ = 0;
   HWND message_hwnd_ = nullptr;
+  bool drain_posted_ = false;
+
+  static size_t EstimateEventBytes(const flutter::EncodableValue& value) {
+    // Event metadata is small; count it generously and include RFCOMM payload
+    // bytes so the cap remains meaningful without re-encoding the event.
+    size_t bytes = 128;
+    const auto* event_map = std::get_if<flutter::EncodableMap>(&value);
+    if (!event_map) return bytes;
+    const auto data_it = event_map->find(flutter::EncodableValue("data"));
+    if (data_it == event_map->end()) return bytes;
+    const auto* data = std::get_if<std::vector<uint8_t>>(&data_it->second);
+    if (data) bytes += data->size();
+    return bytes;
+  }
 
   void DrainQueue() {
     // Platform-thread-only sink access; never block the Bluetooth reader while
@@ -385,8 +443,13 @@ class BtStreamHandler
     std::vector<flutter::EncodableValue> events;
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      if (!sink_) return;
+      if (!sink_) {
+        drain_posted_ = false;
+        return;
+      }
       events.swap(pending_events_);
+      pending_bytes_ = 0;
+      drain_posted_ = false;
     }
     for (const auto& ev : events) {
       if (!sink_) break;
@@ -531,7 +594,7 @@ struct BluetoothClassicPlugin::Impl {
   void ReadLoop(std::shared_ptr<RfcommConn> conn, bool is_audio);
 
   // Thread-safe event dispatch.
-  void SendEvent(bool is_audio,
+  bool SendEvent(bool is_audio,
                  const std::string& type,
                  const std::string& address,
                  const std::vector<uint8_t>* data = nullptr);
@@ -898,13 +961,13 @@ void BluetoothClassicPlugin::Impl::HandleMethodCall(
 // ---------------------------------------------------------------------------
 // SendEvent — thread-safe dispatch through an EventChannel sink
 // ---------------------------------------------------------------------------
-void BluetoothClassicPlugin::Impl::SendEvent(
+bool BluetoothClassicPlugin::Impl::SendEvent(
     bool is_audio,
     const std::string& type,
     const std::string& address,
     const std::vector<uint8_t>* data) {
 
-  if (shutdown.load()) return;
+  if (shutdown.load()) return false;
 
   flutter::EncodableMap event;
   event[flutter::EncodableValue("event")]   = flutter::EncodableValue(type);
@@ -914,10 +977,11 @@ void BluetoothClassicPlugin::Impl::SendEvent(
   }
   auto ev = flutter::EncodableValue(std::move(event));
   if (is_audio) {
-    if (audio_handler) audio_handler->Send(ev);
+    if (audio_handler) return audio_handler->Send(ev);
   } else {
-    if (data_handler) data_handler->Send(ev);
+    if (data_handler) return data_handler->Send(ev);
   }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -1060,6 +1124,7 @@ void BluetoothClassicPlugin::Impl::ReadLoop(
     std::shared_ptr<RfcommConn> conn, bool is_audio) {
   winrt::init_apartment(winrt::apartment_type::multi_threaded);
   AudioThreadPriority priority(is_audio);
+  bool event_queue_overflow = false;
 
   while (conn->running.load()) {
     try {
@@ -1082,7 +1147,11 @@ void BluetoothClassicPlugin::Impl::ReadLoop(
       if (is_audio && conn->playback) {
         conn->playback->Receive(buf.data(), buf.size());
       }
-      SendEvent(is_audio, "data", conn->address, &buf);
+      if (!SendEvent(is_audio, "data", conn->address, &buf)) {
+        event_queue_overflow = true;
+        try { conn->socket.Close(); } catch (...) {}
+        break;
+      }
     } catch (...) {
       break;  // Socket closed or error.
     }
@@ -1094,7 +1163,9 @@ void BluetoothClassicPlugin::Impl::ReadLoop(
   conn->audio_wake.notify_all();
   try { conn->socket.Close(); } catch (...) {}
   if (was_running) {
-    SendEvent(is_audio, "disconnected", conn->address);
+    if (!event_queue_overflow) {
+      SendEvent(is_audio, "disconnected", conn->address);
+    }
     std::lock_guard<std::mutex> lock(conn_mutex);
     auto& map = is_audio ? audio_connections : connections;
     auto it = map.find(conn->address);
