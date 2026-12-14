@@ -188,6 +188,38 @@ void main() {
     }
   });
 
+  test('closes a WebSocket client when its outbound queue is full', () async {
+    final server = WebServer(
+      0,
+      'test-access-password-12',
+      maxWebSocketQueuedBytes: 10,
+    );
+    expect(await server.start(), isTrue);
+
+    try {
+      final cookie = await loginWebServerForTest(
+        server.boundPort!,
+        'test-access-password-12',
+      );
+      final socket = await WebSocket.connect(
+        'ws://127.0.0.1:${server.boundPort}/websocket.aspx',
+        headers: <String, dynamic>{'cookie': cookie},
+      );
+      final closed = socket.listen((_) {}).asFuture<void>();
+
+      // Queue both frames in one event turn so the second frame exceeds the
+      // deliberately small per-client budget deterministically.
+      server.broadcastBinary(Uint8List(6));
+      server.broadcastBinary(Uint8List(6));
+
+      await closed.timeout(const Duration(seconds: 3));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(server.clientCount, 0);
+    } finally {
+      server.dispose();
+    }
+  });
+
   test('caps active sessions without invalidating existing sessions', () async {
     final server = WebServer(0, 'test-access-password-12', maxSessions: 1);
     expect(await server.start(), isTrue);

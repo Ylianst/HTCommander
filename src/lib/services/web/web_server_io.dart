@@ -40,33 +40,64 @@ typedef WebSocketBinaryCallback =
 
 /// A single connected WebSocket client.
 class WebSocketClient {
-  WebSocketClient(this.id, this._socket);
+  WebSocketClient(
+    this.id,
+    this._socket, {
+    int maxQueuedBytes = defaultMaxQueuedBytes,
+  }) : _maxQueuedBytes = maxQueuedBytes < 1 ? 1 : maxQueuedBytes;
+
+  /// Maximum outbound data retained while a remote client is slow to read.
+  static const int defaultMaxQueuedBytes = 4 * 1024 * 1024;
 
   /// Monotonically increasing client identifier.
   final int id;
   final WebSocket _socket;
+  final int _maxQueuedBytes;
+  Future<void> _outbound = Future<void>.value();
+  int _queuedBytes = 0;
+  bool _closing = false;
 
   Duration? get pingInterval => _socket.pingInterval;
 
+  /// Approximate bytes waiting to be written to this client.
+  int get queuedBytes => _queuedBytes;
+
   /// Sends a text frame to this client.
   void sendText(String message) {
-    try {
-      _socket.add(message);
-    } catch (_) {
-      // Client likely disconnected; ignore.
-    }
+    _enqueue(message, utf8.encode(message).length);
   }
 
   /// Sends a binary frame to this client.
   void sendBinary(List<int> data) {
-    try {
-      _socket.add(data);
-    } catch (_) {
-      // Client likely disconnected; ignore.
+    _enqueue(Uint8List.fromList(data), data.length);
+  }
+
+  void _enqueue(Object message, int byteCount) {
+    if (_closing) return;
+    if (byteCount > _maxQueuedBytes - _queuedBytes) {
+      _closing = true;
+      _close(
+        WebSocketStatus.policyViolation,
+        '客户端接收过慢，已断开以保护主机资源',
+      );
+      return;
     }
+    _queuedBytes += byteCount;
+    _outbound = _outbound
+        .then((_) async {
+          if (_closing) return;
+          await _socket.addStream(Stream<Object>.value(message));
+        })
+        .catchError((Object _) {
+          _close();
+        })
+        .whenComplete(() {
+          _queuedBytes -= byteCount;
+        });
   }
 
   void _close([int? code, String? reason]) {
+    _closing = true;
     try {
       _socket.close(code, reason);
     } catch (_) {
@@ -97,6 +128,7 @@ class WebServer {
     int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
     int maxSessions = _defaultMaxSessions,
     int maxWebSocketClients = _defaultMaxWebSocketClients,
+    int maxWebSocketQueuedBytes = WebSocketClient.defaultMaxQueuedBytes,
   }) : _broker = DataBrokerClient(),
        _loginBodyTimeout = loginBodyTimeout,
        _maxLoginRateLimitEntries = maxLoginRateLimitEntries < 1
@@ -105,7 +137,10 @@ class WebServer {
        _maxSessions = maxSessions < 1 ? 1 : maxSessions,
        _maxWebSocketClients = maxWebSocketClients < 1
            ? 1
-           : maxWebSocketClients;
+           : maxWebSocketClients,
+       _maxWebSocketQueuedBytes = maxWebSocketQueuedBytes < 1
+           ? 1
+           : maxWebSocketQueuedBytes;
 
   /// The WebSocket endpoint the browser connects to.
   static const String _webSocketPath = '/websocket.aspx';
@@ -126,6 +161,7 @@ class WebServer {
   final int _maxLoginRateLimitEntries;
   final int _maxSessions;
   final int _maxWebSocketClients;
+  final int _maxWebSocketQueuedBytes;
   final Map<String, DateTime> _sessions = <String, DateTime>{};
   final Map<String, _LoginRateLimit> _loginRateLimits =
       <String, _LoginRateLimit>{};
@@ -603,7 +639,11 @@ class WebServer {
     socket.pingInterval = webSocketPingInterval;
 
     final clientId = _nextClientId++;
-    final client = WebSocketClient(clientId, socket);
+    final client = WebSocketClient(
+      clientId,
+      socket,
+      maxQueuedBytes: _maxWebSocketQueuedBytes,
+    );
     _clients[clientId] = client;
     _broker.logInfo('[WebServer] WebSocket 客户端 $clientId 已连接');
     onClientConnected?.call(client);
