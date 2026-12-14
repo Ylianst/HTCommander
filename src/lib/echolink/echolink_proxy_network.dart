@@ -310,13 +310,10 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     final _DirOp? op = _dirOp;
     if (op == null || op.completer.isCompleted) return;
     final remaining = op.maxBytes - op.collected.length;
-    if (remaining <= 0) {
-      op.completer.complete(op.collected.toBytes());
-      return;
-    }
-    if (data.length >= remaining) {
-      op.collected.add(data.sublist(0, remaining));
-      op.completer.complete(op.collected.toBytes());
+    if (remaining <= 0 || data.length > remaining) {
+      op.completer.completeError(
+        StateError('EchoLink 目录响应超过 ${op.maxBytes} 字节上限'),
+      );
       return;
     }
     op.collected.add(data);

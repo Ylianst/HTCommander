@@ -170,9 +170,8 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
     final buffer = BytesBuilder(copy: false);
     await for (final chunk in socket.timeout(directoryTimeout)) {
       final remaining = maxBytes - buffer.length;
-      if (chunk.length >= remaining) {
-        if (remaining > 0) buffer.add(chunk.sublist(0, remaining));
-        return buffer.takeBytes();
+      if (chunk.length > remaining) {
+        throw StateError('EchoLink 目录响应超过 ${maxBytes} 字节上限');
       }
       buffer.add(chunk);
     }
