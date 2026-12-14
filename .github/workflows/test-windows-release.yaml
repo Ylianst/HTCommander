@@ -44,7 +44,11 @@ jobs:
 
       - name: Run tests and analysis
         working-directory: src
+        shell: pwsh
         run: |
+          $brotliDll = Get-ChildItem "$env:LOCALAPPDATA/Pub/Cache/hosted/pub.dev/es_compression-*/lib/src/brotli/blobs/esbrotli-win64.dll" | Select-Object -First 1
+          if (-not $brotliDll) { throw 'es_compression Brotli Windows library was not found in the Pub cache' }
+          $env:BROTLI_LIBRARY_PATH = $brotliDll.FullName
           flutter analyze
           flutter test --concurrency=1
 
@@ -57,6 +61,9 @@ jobs:
           flutter build windows --release
           flutter build web --base-href / --dart-define=HTC_HOSTED=true --no-wasm-dry-run
           $release = 'build/windows/x64/runner/Release'
+          $brotliDll = Get-ChildItem "$env:LOCALAPPDATA/Pub/Cache/hosted/pub.dev/es_compression-*/lib/src/brotli/blobs/esbrotli-win64.dll" | Select-Object -First 1
+          if (-not $brotliDll) { throw 'es_compression Brotli Windows library was not found in the Pub cache' }
+          Copy-Item $brotliDll.FullName $release -Force
           $web = Join-Path $release 'web_app'
           if (Test-Path $web) { Remove-Item -Recurse -Force $web }
           New-Item -ItemType Directory -Force -Path $web | Out-Null
