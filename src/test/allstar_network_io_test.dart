@@ -285,4 +285,25 @@ void main() {
       server.close();
     }
   });
+
+  test('logs a stable UDP route once instead of once per packet', () async {
+    final List<String> diagnostics = <String>[];
+    final DartIoIax2Network network = DartIoIax2Network()
+      ..onDiagnostic = diagnostics.add;
+
+    try {
+      await network.open();
+      final String host = InternetAddress.loopbackIPv4.address;
+      for (var i = 0; i < 50; i++) {
+        network.send(host, 9, Uint8List.fromList(<int>[i]));
+      }
+
+      expect(
+        diagnostics.where((message) => message.contains('正在通过')),
+        hasLength(1),
+      );
+    } finally {
+      await network.close();
+    }
+  });
 }

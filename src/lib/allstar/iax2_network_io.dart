@@ -52,6 +52,8 @@ class DartIoIax2Network implements Iax2Network {
       <String, List<InternetAddress>>{};
   final Map<String, DateTime> _resolvedAt = <String, DateTime>{};
   final Map<String, DateTime> _lookupRetryAt = <String, DateTime>{};
+  final Map<String, String> _lastRouteByEndpoint = <String, String>{};
+  final Set<String> _reportedUnavailableEndpoints = <String>{};
   final Map<String, Future<List<InternetAddress>?>> _lookupsInFlight =
       <String, Future<List<InternetAddress>?>>{};
   final Map<String, _PendingIax2Datagram> _pendingDnsDatagrams =
@@ -224,15 +226,25 @@ class DartIoIax2Network implements Iax2Network {
     Uint8List data,
     String host,
   ) {
+    final String endpoint = '$host:$port';
     for (final InternetAddress addr in addrs) {
       final RawDatagramSocket? socket = _sockets[addr.type];
       if (socket == null) continue;
-      onDiagnostic?.call(
-        '正在通过 ${addr.type.name} 连接 $host（${addr.address}:$port）',
-      );
-      if (socket.send(data, addr, port) > 0) return true;
+      if (socket.send(data, addr, port) > 0) {
+        _reportedUnavailableEndpoints.remove(endpoint);
+        final String route = '${addr.type.name}:${addr.address}';
+        if (_lastRouteByEndpoint[endpoint] != route) {
+          _lastRouteByEndpoint[endpoint] = route;
+          onDiagnostic?.call(
+            '正在通过 ${addr.type.name} 连接 $host（${addr.address}:$port）',
+          );
+        }
+        return true;
+      }
     }
-    onDiagnostic?.call('本机没有可用的 IP 地址族套接字，无法发送到 $host:$port');
+    if (_reportedUnavailableEndpoints.add(endpoint)) {
+      onDiagnostic?.call('本机没有可用的 IP 地址族套接字，无法发送到 $host:$port');
+    }
     return false;
   }
 
@@ -251,6 +263,8 @@ class DartIoIax2Network implements Iax2Network {
     _lookupRetryAt.clear();
     _pendingDnsDatagrams.clear();
     _pendingDnsSends.clear();
+    _lastRouteByEndpoint.clear();
+    _reportedUnavailableEndpoints.clear();
     if (!_in.isClosed) await _in.close();
   }
 }
