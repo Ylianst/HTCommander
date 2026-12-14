@@ -642,7 +642,11 @@ class FmStation {
   }
 
   void _drainAt(int now) {
-    if (_pending.isNotEmpty && _session.state != FmState.listen) {
+    // Keep data queued while a connect handshake is still in progress. In
+    // particular, an answering station enters AwaitGo before it is connected;
+    // sending its buffered payload then can collide with the remaining setup
+    // control exchange on high-latency radio paths.
+    if (_pending.isNotEmpty && _session.connected) {
       final List<int> d = List<int>.of(_pending);
       _pending.clear();
       _session.send(now, d);

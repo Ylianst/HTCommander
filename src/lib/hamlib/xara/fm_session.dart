@@ -185,6 +185,9 @@ class FmSession {
   late int _keyD;
   late int _keyU;
   late bool _connected;
+
+  /// Whether the ARQ handshake has completed and session data may be sent.
+  bool get connected => _connected;
   late bool _registered;
   late bool _firstTurn;
 
