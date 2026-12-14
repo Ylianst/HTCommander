@@ -30,6 +30,10 @@ Map<String, String> recentMessages(AppLocalizations l10n) => {
   'settingsRepeaterBookTokenFailure': l10n.settingsRepeaterBookTokenFailure(
     'network error',
   ),
+  'rpbSearchProgress': l10n.rpbSearchProgress,
+  'rpbNoResults': l10n.rpbNoResults,
+  'rpbSearchTitle': l10n.rpbSearchTitle,
+  'rpbWriteCount': l10n.rpbWriteCount(2),
   'terminalBusy': l10n.terminalBusy,
   'terminalXaraRequiresAudio': l10n.terminalXaraRequiresAudio,
   'terminalXaraNoAnswer': l10n.terminalXaraNoAnswer,
@@ -113,7 +117,7 @@ void main() {
           await AppLocalizations.delegate.load(const Locale('en')),
         );
         final messages = recentMessages(l10n);
-        expect(messages, hasLength(28));
+        expect(messages, hasLength(32));
         for (final entry in messages.entries) {
           expect(entry.value, isNotEmpty, reason: entry.key);
           // "Token" is also the local term in several languages.

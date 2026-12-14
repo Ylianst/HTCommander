@@ -3088,6 +3088,54 @@
   "@vfoDialogNameTitle": {
     "description": "Title of the prompt that names a saved frequency."
   },
+  "rpbFailedToLoad": "Failed to load recording.",
+  "rpbSearchProgress": "Searching RepeaterBook…",
+  "rpbSearchFailed": "RepeaterBook search failed: {details}",
+  "@rpbSearchFailed": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "rpbNoResults": "No open, on-air repeaters found for that search.",
+  "rpbSearchButton": "Search",
+  "rpbChooseArea": "Tap Search to choose an area.",
+  "rpbSearchListHint": "Search to list repeaters.",
+  "rpbSearchMapHint": "Search to see stations on the map.",
+  "rpbToggleMap": "Show stations on map",
+  "rpbToggleList": "Show channel imports",
+  "rpbCourtesy": "Data courtesy of RepeaterBook.com",
+  "rpbWriteCount": "Write to radio ({count})",
+  "@rpbWriteCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rpbConnectRadioHelp": "Connect a radio to program channels.",
+  "rpbResultsHeader": "RepeaterBook ({count})",
+  "@rpbResultsHeader": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rpbAssign": "Assign selected repeater to selected slot",
+  "rpbSearchTitle": "Search RepeaterBook",
+  "rpbCountry": "Country",
+  "rpbCountryName": "Country name",
+  "rpbCountryExample": "e.g. Switzerland",
+  "rpbStateProvince": "State / Province",
+  "rpbStateExample": "e.g. Virginia or VA",
+  "rpbCityOptional": "City (optional)",
+  "rpbEnterCountry": "Enter a country.",
+  "rpbEnterStateOrCity": "Enter a state/province, or a city.",
+  "rpbOtherCountry": "Other",
+  "rpbRepeater": "Repeater",
+  "rpbDragToRadioChannel": "Drag a repeater onto a radio channel to stage it.",
   "vfoDialogNameLabel": "Name",
   "@vfoDialogNameLabel": {
     "description": "Label of the saved frequency name input."

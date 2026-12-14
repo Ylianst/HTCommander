@@ -2192,16 +2192,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsTestFailed => 'Échec';
 
   @override
-  String get settingsRepeaterBookTokenRequired => "Saisissez un jeton RepeaterBook pour le tester.";
+  String get settingsRepeaterBookTokenRequired =>
+      'Saisissez un jeton RepeaterBook pour le tester.';
 
   @override
   String settingsRepeaterBookTokenSuccess(int count) {
-    return "Le jeton RepeaterBook fonctionne. $count relais renvoyés.";
+    return 'Le jeton RepeaterBook fonctionne. $count relais renvoyés.';
   }
 
   @override
   String settingsRepeaterBookTokenFailure(String details) {
-    return "Échec du test RepeaterBook : $details";
+    return 'Échec du test RepeaterBook : $details';
   }
 
   @override
@@ -5888,6 +5889,96 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => 'Nom de la fréquence';
+
+  @override
+  String get rpbSearchProgress => 'Recherche sur RepeaterBook…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'Échec de la recherche RepeaterBook : $details';
+  }
+
+  @override
+  String get rpbNoResults =>
+      'Aucun relais ouvert et actif trouvé pour cette recherche.';
+
+  @override
+  String get rpbSearchButton => 'Rechercher';
+
+  @override
+  String get rpbChooseArea => 'Touchez Rechercher pour choisir une zone.';
+
+  @override
+  String get rpbSearchListHint => 'Recherchez pour afficher les relais.';
+
+  @override
+  String get rpbSearchMapHint =>
+      'Recherchez pour afficher les stations sur la carte.';
+
+  @override
+  String get rpbToggleMap => 'Afficher les stations sur la carte';
+
+  @override
+  String get rpbToggleList => 'Afficher les canaux importés';
+
+  @override
+  String get rpbCourtesy => 'Données fournies par RepeaterBook.com';
+
+  @override
+  String rpbWriteCount(int count) {
+    return 'Écrire dans la radio ($count)';
+  }
+
+  @override
+  String get rpbConnectRadioHelp =>
+      'Connectez une radio pour programmer les canaux.';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook ($count)';
+  }
+
+  @override
+  String get rpbAssign =>
+      'Attribuer le relais sélectionné à l\'emplacement choisi';
+
+  @override
+  String get rpbSearchTitle => 'Rechercher sur RepeaterBook';
+
+  @override
+  String get rpbCountry => 'Pays';
+
+  @override
+  String get rpbCountryName => 'Nom du pays';
+
+  @override
+  String get rpbCountryExample => 'ex. : Suisse';
+
+  @override
+  String get rpbStateProvince => 'État / province';
+
+  @override
+  String get rpbStateExample => 'ex. : Virginie ou VA';
+
+  @override
+  String get rpbCityOptional => 'Ville (facultatif)';
+
+  @override
+  String get rpbEnterCountry => 'Saisissez un pays.';
+
+  @override
+  String get rpbEnterStateOrCity =>
+      'Saisissez un état/une province ou une ville.';
+
+  @override
+  String get rpbOtherCountry => 'Autre';
+
+  @override
+  String get rpbRepeater => 'Relais';
+
+  @override
+  String get rpbDragToRadioChannel =>
+      'Faites glisser un relais sur un canal radio pour le préparer.';
 
   @override
   String get vfoDialogNameLabel => 'Nom';

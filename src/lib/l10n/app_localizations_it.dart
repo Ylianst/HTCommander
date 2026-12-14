@@ -2193,16 +2193,17 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsTestFailed => 'Non riuscita';
 
   @override
-  String get settingsRepeaterBookTokenRequired => "Inserisci un token RepeaterBook per provarlo.";
+  String get settingsRepeaterBookTokenRequired =>
+      'Inserisci un token RepeaterBook per provarlo.';
 
   @override
   String settingsRepeaterBookTokenSuccess(int count) {
-    return "Il token RepeaterBook funziona. Restituiti $count ripetitori.";
+    return 'Il token RepeaterBook funziona. Restituiti $count ripetitori.';
   }
 
   @override
   String settingsRepeaterBookTokenFailure(String details) {
-    return "Test RepeaterBook non riuscito: $details";
+    return 'Test RepeaterBook non riuscito: $details';
   }
 
   @override
@@ -5882,6 +5883,95 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => 'Nome frequenza';
+
+  @override
+  String get rpbSearchProgress => 'Ricerca su RepeaterBook…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'Ricerca RepeaterBook non riuscita: $details';
+  }
+
+  @override
+  String get rpbNoResults =>
+      'Nessun ripetitore aperto e attivo trovato per questa ricerca.';
+
+  @override
+  String get rpbSearchButton => 'Cerca';
+
+  @override
+  String get rpbChooseArea => 'Tocca Cerca per scegliere un\'area.';
+
+  @override
+  String get rpbSearchListHint => 'Cerca per elencare i ripetitori.';
+
+  @override
+  String get rpbSearchMapHint => 'Cerca per vedere le stazioni sulla mappa.';
+
+  @override
+  String get rpbToggleMap => 'Mostra le stazioni sulla mappa';
+
+  @override
+  String get rpbToggleList => 'Mostra i canali importati';
+
+  @override
+  String get rpbCourtesy => 'Dati forniti da RepeaterBook.com';
+
+  @override
+  String rpbWriteCount(int count) {
+    return 'Scrivi sulla radio ($count)';
+  }
+
+  @override
+  String get rpbConnectRadioHelp =>
+      'Collega una radio per programmare i canali.';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook ($count)';
+  }
+
+  @override
+  String get rpbAssign =>
+      'Assegna il ripetitore selezionato allo slot selezionato';
+
+  @override
+  String get rpbSearchTitle => 'Cerca su RepeaterBook';
+
+  @override
+  String get rpbCountry => 'Paese';
+
+  @override
+  String get rpbCountryName => 'Nome del paese';
+
+  @override
+  String get rpbCountryExample => 'es. Svizzera';
+
+  @override
+  String get rpbStateProvince => 'Stato / provincia';
+
+  @override
+  String get rpbStateExample => 'es. Virginia o VA';
+
+  @override
+  String get rpbCityOptional => 'Città (facoltativa)';
+
+  @override
+  String get rpbEnterCountry => 'Inserisci un paese.';
+
+  @override
+  String get rpbEnterStateOrCity =>
+      'Inserisci uno stato/una provincia o una città.';
+
+  @override
+  String get rpbOtherCountry => 'Altro';
+
+  @override
+  String get rpbRepeater => 'Ripetitore';
+
+  @override
+  String get rpbDragToRadioChannel =>
+      'Trascina un ripetitore su un canale radio per selezionarlo.';
 
   @override
   String get vfoDialogNameLabel => 'Nome';

@@ -2126,16 +2126,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsTestFailed => '失敗';
 
   @override
-  String get settingsRepeaterBookTokenRequired => "テストする RepeaterBook トークンを入力してください。";
+  String get settingsRepeaterBookTokenRequired =>
+      'テストする RepeaterBook トークンを入力してください。';
 
   @override
   String settingsRepeaterBookTokenSuccess(int count) {
-    return "RepeaterBook トークンは有効です。中継局が $count 件返されました。";
+    return 'RepeaterBook トークンは有効です。中継局が $count 件返されました。';
   }
 
   @override
   String settingsRepeaterBookTokenFailure(String details) {
-    return "RepeaterBook のテストに失敗しました: $details";
+    return 'RepeaterBook のテストに失敗しました: $details';
   }
 
   @override
@@ -5729,6 +5730,90 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => '周波数名';
+
+  @override
+  String get rpbSearchProgress => 'RepeaterBook を検索中…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'RepeaterBook の検索に失敗しました：$details';
+  }
+
+  @override
+  String get rpbNoResults => '検索条件に一致する運用中の公開中継局はありません。';
+
+  @override
+  String get rpbSearchButton => '検索';
+
+  @override
+  String get rpbChooseArea => '検索をタップして地域を選択してください。';
+
+  @override
+  String get rpbSearchListHint => '検索すると中継局が一覧表示されます。';
+
+  @override
+  String get rpbSearchMapHint => '検索すると地図上に局が表示されます。';
+
+  @override
+  String get rpbToggleMap => '地図に局を表示';
+
+  @override
+  String get rpbToggleList => 'インポートしたチャンネルを表示';
+
+  @override
+  String get rpbCourtesy => 'データ提供：RepeaterBook.com';
+
+  @override
+  String rpbWriteCount(int count) {
+    return '無線機に書き込む（$count）';
+  }
+
+  @override
+  String get rpbConnectRadioHelp => 'チャンネルを設定するには無線機を接続してください。';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook（$count）';
+  }
+
+  @override
+  String get rpbAssign => '選択した中継局を選択スロットに割り当てる';
+
+  @override
+  String get rpbSearchTitle => 'RepeaterBook を検索';
+
+  @override
+  String get rpbCountry => '国';
+
+  @override
+  String get rpbCountryName => '国名';
+
+  @override
+  String get rpbCountryExample => '例：スイス';
+
+  @override
+  String get rpbStateProvince => '州／県';
+
+  @override
+  String get rpbStateExample => '例：Virginia または VA';
+
+  @override
+  String get rpbCityOptional => '都市（任意）';
+
+  @override
+  String get rpbEnterCountry => '国を入力してください。';
+
+  @override
+  String get rpbEnterStateOrCity => '州／県または都市を入力してください。';
+
+  @override
+  String get rpbOtherCountry => 'その他';
+
+  @override
+  String get rpbRepeater => '中継局';
+
+  @override
+  String get rpbDragToRadioChannel => 'リピーターを無線チャンネルにドラッグして登録します。';
 
   @override
   String get vfoDialogNameLabel => '名前';

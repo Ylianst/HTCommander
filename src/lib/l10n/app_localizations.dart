@@ -3940,13 +3940,22 @@ abstract class AppLocalizations {
   /// **'Failed'**
   String get settingsTestFailed;
 
-  /// Prompt shown when the RepeaterBook token field is empty.
+  /// No description provided for @settingsRepeaterBookTokenRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a RepeaterBook token to test.'**
   String get settingsRepeaterBookTokenRequired;
 
-  /// Confirms the RepeaterBook token and reports the number of results.
+  /// No description provided for @settingsRepeaterBookTokenSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'The RepeaterBook token works. {count} repeater(s) returned.'**
   String settingsRepeaterBookTokenSuccess(int count);
 
-  /// Reports the reason a RepeaterBook token test failed.
+  /// No description provided for @settingsRepeaterBookTokenFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'RepeaterBook test failed: {details}'**
   String settingsRepeaterBookTokenFailure(String details);
 
   /// No description provided for @settingsTestConnectionFailedTitle.
@@ -10476,6 +10485,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Frequency Name'**
   String get vfoDialogNameTitle;
+
+  /// No description provided for @rpbSearchProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching RepeaterBook…'**
+  String get rpbSearchProgress;
+
+  /// No description provided for @rpbSearchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'RepeaterBook search failed: {details}'**
+  String rpbSearchFailed(String details);
+
+  /// No description provided for @rpbNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No open, on-air repeaters found for that search.'**
+  String get rpbNoResults;
+
+  /// No description provided for @rpbSearchButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get rpbSearchButton;
+
+  /// No description provided for @rpbChooseArea.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Search to choose an area.'**
+  String get rpbChooseArea;
+
+  /// No description provided for @rpbSearchListHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search to list repeaters.'**
+  String get rpbSearchListHint;
+
+  /// No description provided for @rpbSearchMapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search to see stations on the map.'**
+  String get rpbSearchMapHint;
+
+  /// No description provided for @rpbToggleMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Show stations on map'**
+  String get rpbToggleMap;
+
+  /// No description provided for @rpbToggleList.
+  ///
+  /// In en, this message translates to:
+  /// **'Show channel imports'**
+  String get rpbToggleList;
+
+  /// No description provided for @rpbCourtesy.
+  ///
+  /// In en, this message translates to:
+  /// **'Data courtesy of RepeaterBook.com'**
+  String get rpbCourtesy;
+
+  /// No description provided for @rpbWriteCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Write to radio ({count})'**
+  String rpbWriteCount(int count);
+
+  /// No description provided for @rpbConnectRadioHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a radio to program channels.'**
+  String get rpbConnectRadioHelp;
+
+  /// No description provided for @rpbResultsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'RepeaterBook ({count})'**
+  String rpbResultsHeader(int count);
+
+  /// No description provided for @rpbAssign.
+  ///
+  /// In en, this message translates to:
+  /// **'Assign selected repeater to selected slot'**
+  String get rpbAssign;
+
+  /// No description provided for @rpbSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search RepeaterBook'**
+  String get rpbSearchTitle;
+
+  /// No description provided for @rpbCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Country'**
+  String get rpbCountry;
+
+  /// No description provided for @rpbCountryName.
+  ///
+  /// In en, this message translates to:
+  /// **'Country name'**
+  String get rpbCountryName;
+
+  /// No description provided for @rpbCountryExample.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Switzerland'**
+  String get rpbCountryExample;
+
+  /// No description provided for @rpbStateProvince.
+  ///
+  /// In en, this message translates to:
+  /// **'State / Province'**
+  String get rpbStateProvince;
+
+  /// No description provided for @rpbStateExample.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Virginia or VA'**
+  String get rpbStateExample;
+
+  /// No description provided for @rpbCityOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'City (optional)'**
+  String get rpbCityOptional;
+
+  /// No description provided for @rpbEnterCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a country.'**
+  String get rpbEnterCountry;
+
+  /// No description provided for @rpbEnterStateOrCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a state/province, or a city.'**
+  String get rpbEnterStateOrCity;
+
+  /// No description provided for @rpbOtherCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get rpbOtherCountry;
+
+  /// No description provided for @rpbRepeater.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater'**
+  String get rpbRepeater;
+
+  /// No description provided for @rpbDragToRadioChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag a repeater onto a radio channel to stage it.'**
+  String get rpbDragToRadioChannel;
 
   /// Label of the saved frequency name input.
   ///

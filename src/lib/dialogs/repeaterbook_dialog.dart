@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../aprs/weather_data.dart';
 import '../callsign/callsign_record.dart';
+import '../l10n/app_localizations.dart';
 import '../radio/radio_models.dart';
 import '../radio/repeaterbook_client.dart';
 import '../services/data_broker.dart';
@@ -157,8 +158,12 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
 
     // Restore the last-used search so reopening the dialog is pre-filled.
     _country =
-        DataBroker.getValue<String>(0, 'RepeaterBookCountry', 'United States') ??
-            'United States';
+        DataBroker.getValue<String>(
+          0,
+          'RepeaterBookCountry',
+          'United States',
+        ) ??
+        'United States';
     _state = DataBroker.getValue<String>(0, 'RepeaterBookState', '') ?? '';
     _city = DataBroker.getValue<String>(0, 'RepeaterBookCity', '') ?? '';
     _showMap =
@@ -187,6 +192,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   // --- Search ----------------------------------------------------------------
 
   Future<void> _search() async {
+    final l10n = AppLocalizations.of(context);
     FocusScope.of(context).unfocus();
     final country = _country.trim();
     final state = _state.trim();
@@ -199,7 +205,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
             country == 'Canada' ||
             country == 'Mexico')) {
       setState(() {
-        _status = 'Enter a state/province (or a city) to search.';
+        _status = l10n.rpbEnterStateOrCity;
         _statusIsError = true;
       });
       return;
@@ -215,13 +221,17 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
     );
 
     // Remember the inputs so the dialog is pre-filled next time.
-    DataBroker.dispatch(deviceId: 0, name: 'RepeaterBookCountry', data: country);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'RepeaterBookCountry',
+      data: country,
+    );
     DataBroker.dispatch(deviceId: 0, name: 'RepeaterBookState', data: state);
     DataBroker.dispatch(deviceId: 0, name: 'RepeaterBookCity', data: city);
 
     setState(() {
       _searching = true;
-      _status = 'Searching RepeaterBook…';
+      _status = l10n.rpbSearchProgress;
       _statusIsError = false;
       _results = const [];
     });
@@ -250,17 +260,18 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
       }
 
       if (_hasLocation) {
-        mapped.sort((a, b) => (a.distanceKm ?? double.infinity)
-            .compareTo(b.distanceKm ?? double.infinity));
+        mapped.sort(
+          (a, b) => (a.distanceKm ?? double.infinity).compareTo(
+            b.distanceKm ?? double.infinity,
+          ),
+        );
       }
 
       setState(() {
         _results = mapped;
         _searching = false;
         _selectedResultIndex = null;
-        _status = mapped.isEmpty
-            ? 'No open, on-air repeaters found for that search.'
-            : '';
+        _status = mapped.isEmpty ? l10n.rpbNoResults : '';
         _statusIsError = false;
       });
 
@@ -279,7 +290,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
       if (!mounted) return;
       setState(() {
         _searching = false;
-        _status = 'RepeaterBook search failed: $e';
+        _status = l10n.rpbSearchFailed(e.toString());
         _statusIsError = true;
       });
     }
@@ -426,9 +437,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
           ? null
           : Row(
               children: [
-                Expanded(
-                  child: Text(title, overflow: TextOverflow.ellipsis),
-                ),
+                Expanded(child: Text(title, overflow: TextOverflow.ellipsis)),
                 _buildToggleButton(),
               ],
             ),
@@ -451,7 +460,9 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
                   _status,
                   style: TextStyle(
                     fontSize: 12,
-                    color: _statusIsError ? scheme.error : scheme.onSurfaceVariant,
+                    color: _statusIsError
+                        ? scheme.error
+                        : scheme.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -479,6 +490,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   /// the Cancel / Write buttons on the right. Sharing one row leaves the map
   /// as much vertical space as possible.
   Widget _buildBottomBar(bool compact) {
+    final l10n = AppLocalizations.of(context);
     return Row(
       children: [
         Expanded(
@@ -490,9 +502,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
                 mode: LaunchMode.externalApplication,
               ),
               child: Text(
-                compact
-                    ? 'Courtesy of RepeaterBook'
-                    : 'Data courtesy of RepeaterBook.com',
+                l10n.rpbCourtesy,
                 style: DialogStyles.linkStyle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -504,13 +514,13 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: DialogStyles.secondaryButtonStyle(context),
-          child: const Text('Cancel'),
+          child: Text(l10n.commonCancel),
         ),
         const SizedBox(width: 8),
         ElevatedButton(
           onPressed: _staged.isEmpty ? null : _onOk,
           style: DialogStyles.primaryButtonStyle(context),
-          child: Text('Write to radio (${_staged.length})'),
+          child: Text(l10n.rpbWriteCount(_staged.length)),
         ),
       ],
     );
@@ -544,6 +554,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   /// The radio's channels shown next to the map. Reuses the vertical slot list
   /// when wide, and a compact 3-wide grid when narrow. Both are drag targets.
   Widget _buildMapRadioChannels(bool compact) {
+    final l10n = AppLocalizations.of(context);
     if (!compact) return _buildRadioColumn();
     // Compact: drop the header to give the channel grid all the space.
     if (_slots.isEmpty) {
@@ -551,10 +562,11 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Text(
-            'Connect a radio to program channels.',
+            l10n.rpbConnectRadioHelp,
             textAlign: TextAlign.center,
             style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       );
@@ -576,6 +588,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   }
 
   Widget _buildSearchHeader() {
+    final l10n = AppLocalizations.of(context);
     return Row(
       children: [
         SizedBox(
@@ -590,7 +603,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.search, size: 18),
-            label: const Text('Search'),
+            label: Text(l10n.rpbSearchButton),
           ),
         ),
         const SizedBox(width: 12),
@@ -613,32 +626,34 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   }
 
   Widget _buildToggleButton() {
+    final l10n = AppLocalizations.of(context);
     return IconButton(
-      tooltip: _showMap ? 'Show channel imports' : 'Show stations on map',
+      tooltip: _showMap ? l10n.rpbToggleList : l10n.rpbToggleMap,
       icon: Icon(_showMap ? Icons.view_list_outlined : Icons.map_outlined),
       onPressed: _toggleMap,
     );
   }
 
   String _criteriaSummary() {
+    final l10n = AppLocalizations.of(context);
     final parts = <String>[
       if (_country.trim().isNotEmpty) _country.trim(),
       if (_state.trim().isNotEmpty) _state.trim(),
       if (_city.trim().isNotEmpty) _city.trim(),
     ];
-    return parts.isEmpty ? 'Tap Search to choose an area.' : parts.join('  •  ');
+    return parts.isEmpty ? l10n.rpbChooseArea : parts.join('  •  ');
   }
 
   Future<void> _openSearchParams() async {
     final result =
         await showDialog<({String country, String state, String city})>(
-      context: context,
-      builder: (context) => _SearchParamsDialog(
-        country: _country,
-        state: _state,
-        city: _city,
-      ),
-    );
+          context: context,
+          builder: (context) => _SearchParamsDialog(
+            country: _country,
+            state: _state,
+            city: _city,
+          ),
+        );
     if (result == null || !mounted) return;
     setState(() {
       _country = result.country;
@@ -655,7 +670,10 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
     // Remember the view so it is restored the next time the dialog (or app)
     // opens, even if the dialog is cancelled.
     DataBroker.dispatch(
-        deviceId: 0, name: 'RepeaterBookMapView', data: _showMap);
+      deviceId: 0,
+      name: 'RepeaterBookMapView',
+      data: _showMap,
+    );
     // The map is (re)built with an initial camera fit, but refit once it has a
     // size in case results changed while it was hidden.
     if (_showMap) {
@@ -745,6 +763,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   }
 
   Widget _buildMap() {
+    final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
 
     // Station locations with at least one radio-tunable channel. A station can
@@ -795,8 +814,8 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
     final initialCenter = _resultPoints.isNotEmpty
         ? _resultPoints.first
         : (_hasLocation
-            ? LatLng(widget.currentLat!, widget.currentLon!)
-            : const LatLng(20, 0));
+              ? LatLng(widget.currentLat!, widget.currentLon!)
+              : const LatLng(20, 0));
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(4),
@@ -854,16 +873,16 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
           if (markers.isEmpty)
             Center(
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: scheme.surface.withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
-                  _searching
-                      ? 'Searching…'
-                      : 'Search to see stations on the map.',
+                  _searching ? l10n.rpbSearchProgress : l10n.rpbSearchMapHint,
                   style: TextStyle(color: scheme.onSurface),
                 ),
               ),
@@ -879,6 +898,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   /// A small banner shown over the map naming the tapped station.
   Widget _buildMapInfoCard(_ResultChannel rc) {
     final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context);
     final compact = MediaQuery.of(context).size.width < 600;
     final channel = rc.channel;
     final name = channel.name.isNotEmpty ? channel.name : rc.source.callsign;
@@ -910,7 +930,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
                     Row(
                       children: [
                         Text(
-                          name.isEmpty ? 'Repeater' : name,
+                          name.isEmpty ? l10n.rpbRepeater : name,
                           style: const TextStyle(fontWeight: FontWeight.bold),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -943,7 +963,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
                 ),
               ),
               IconButton(
-                tooltip: 'Details',
+                tooltip: l10n.importChannelDetails,
                 icon: const Icon(Icons.info_outline, size: 20),
                 onPressed: () => showChannelDetailsDialog(
                   context,
@@ -955,7 +975,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
               // explicit close button is redundant.
               if (!compact)
                 IconButton(
-                  tooltip: 'Close',
+                  tooltip: l10n.commonClose,
                   icon: const Icon(Icons.close, size: 20),
                   onPressed: () => setState(() => _selectedResultIndex = null),
                 ),
@@ -974,12 +994,12 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
     final palette = ChannelPalette.of(context);
     final label = channel.name.isNotEmpty ? channel.name : 'RPT';
     Widget tile({bool dragging = false}) => _channelTile(
-          label: label,
-          freqHz: channel.rxFreq,
-          background: dragging ? palette.selected : palette.base,
-          highlight: dragging,
-          width: _tileWidth,
-        );
+      label: label,
+      freqHz: channel.rxFreq,
+      background: dragging ? palette.selected : palette.base,
+      highlight: dragging,
+      width: _tileWidth,
+    );
     // Unsupported repeaters are greyed out and not draggable from the map card.
     if (!_isChannelSupported(channel)) {
       return Opacity(opacity: 0.4, child: tile());
@@ -997,14 +1017,16 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   }
 
   Widget _buildResultsColumn() {
+    final l10n = AppLocalizations.of(context);
     return _buildColumnFrame(
-      header: 'RepeaterBook (${_results.length})',
+      header: l10n.rpbResultsHeader(_results.length),
       child: _results.isEmpty
           ? Center(
               child: Text(
-                _searching ? '' : 'Search to list repeaters.',
+                _searching ? '' : l10n.rpbSearchListHint,
                 style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             )
           : SingleChildScrollView(
@@ -1024,17 +1046,19 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
   }
 
   Widget _buildRadioColumn() {
+    final l10n = AppLocalizations.of(context);
     return _buildColumnFrame(
-      header: 'Radio channels (${_slots.length})',
+      header: l10n.importRadioChannelsHeader(_slots.length),
       child: _slots.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Text(
-                  'Connect a radio to program channels.',
+                  l10n.rpbConnectRadioHelp,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             )
@@ -1065,10 +1089,14 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerHighest,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(3),
+              ),
             ),
-            child: Text(header,
-                style: const TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(
+              header,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
           Expanded(
             // Give the tiles a Material to paint their ink on.
@@ -1087,7 +1115,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           IconButton(
-            tooltip: 'Assign selected repeater to selected slot',
+            tooltip: AppLocalizations.of(context).rpbAssign,
             icon: const Icon(Icons.arrow_forward),
             onPressed: canMove ? _moveSelected : null,
             style: IconButton.styleFrom(
@@ -1106,8 +1134,9 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
     final selected = _selectedResultIndex == index;
     final palette = ChannelPalette.of(context);
     final label = channel.name.isNotEmpty ? channel.name : 'RPT';
-    final distance =
-        rc.distanceKm != null ? _formatDistance(rc.distanceKm!) : null;
+    final distance = rc.distanceKm != null
+        ? _formatDistance(rc.distanceKm!)
+        : null;
     final supported = _isChannelSupported(channel);
 
     // The info button only appears when the tile is wide enough to leave the
@@ -1133,8 +1162,11 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
             context: context,
             globalPosition: pos,
             channel: channel,
-            onDetails: () => showChannelDetailsDialog(context,
-                channel: channel, callsign: rc.source.callsign),
+            onDetails: () => showChannelDetailsDialog(
+              context,
+              channel: channel,
+              callsign: rc.source.callsign,
+            ),
           ),
         );
 
@@ -1144,8 +1176,11 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
             if (showInfo)
               _infoButton(
                 palette,
-                () => showChannelDetailsDialog(context,
-                    channel: channel, callsign: rc.source.callsign),
+                () => showChannelDetailsDialog(
+                  context,
+                  channel: channel,
+                  callsign: rc.source.callsign,
+                ),
               ),
           ],
         );
@@ -1213,7 +1248,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
             child: MouseRegion(
               cursor: SystemMouseCursors.grab,
               child: Tooltip(
-                message: 'Drag to a radio channel',
+                message: AppLocalizations.of(context).rpbDragToRadioChannel,
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -1238,15 +1273,18 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
 
   /// Full-height, touch-sized Details button pinned to the right edge of a tile
   /// ([offset] shifts it left to make room for another button).
-  Widget _infoButton(ChannelPalette palette, VoidCallback onPressed,
-      {double offset = 0}) {
+  Widget _infoButton(
+    ChannelPalette palette,
+    VoidCallback onPressed, {
+    double offset = 0,
+  }) {
     return Positioned(
       top: 0,
       right: offset,
       bottom: 0,
       width: _infoButtonWidth,
       child: IconButton(
-        tooltip: 'Details',
+        tooltip: AppLocalizations.of(context).importChannelDetails,
         padding: EdgeInsets.zero,
         iconSize: 24,
         icon: Icon(Icons.info_outline, color: palette.onChannel),
@@ -1260,8 +1298,9 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
     final isStaged = staged != null;
     final selected = _selectedSlotId == slot.channelId;
     final channel = staged ?? slot;
-    final detailsChannel =
-        isStaged ? channel.copyWith(channelId: slot.channelId) : slot;
+    final detailsChannel = isStaged
+        ? channel.copyWith(channelId: slot.channelId)
+        : slot;
     final detailsTitle = isStaged ? 'Pending: ${_slotLabel(slot)}' : null;
 
     return DragTarget<RadioChannelInfo>(
@@ -1273,21 +1312,20 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
         return LayoutBuilder(
           builder: (context, constraints) {
             final buttons = isStaged ? 2 : 1;
-            final showButtons = constraints.maxWidth >=
+            final showButtons =
+                constraints.maxWidth >=
                 _slotMinTextWidth + buttons * _infoButtonWidth;
             void showDetails() => showChannelDetailsDialog(
-                  context,
-                  channel: detailsChannel,
-                  title: detailsTitle,
-                );
+              context,
+              channel: detailsChannel,
+              title: detailsTitle,
+            );
             final tile = _channelTile(
               label: _slotLabel(slot),
               freqHz: channel.rxFreq,
               background: isStaged
                   ? palette.pending
-                  : (selected || hovering
-                      ? palette.selected
-                      : palette.base),
+                  : (selected || hovering ? palette.selected : palette.base),
               highlight: selected || hovering || isStaged,
               textRightInset: showButtons ? buttons * _infoButtonWidth : 30,
               onTap: () => setState(() => _selectedSlotId = slot.channelId),
@@ -1316,16 +1354,21 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
                     bottom: 0,
                     width: _infoButtonWidth,
                     child: IconButton(
-                      tooltip: 'Clear',
+                      tooltip: AppLocalizations.of(context).importClearTooltip,
                       padding: EdgeInsets.zero,
                       iconSize: 24,
-                      icon: Icon(Icons.cancel_outlined,
-                          color: palette.onChannel),
+                      icon: Icon(
+                        Icons.cancel_outlined,
+                        color: palette.onChannel,
+                      ),
                       onPressed: () => _clearStaged(slot.channelId),
                     ),
                   ),
-                _infoButton(palette, showDetails,
-                    offset: isStaged ? _infoButtonWidth : 0),
+                _infoButton(
+                  palette,
+                  showDetails,
+                  offset: isStaged ? _infoButtonWidth : 0,
+                ),
               ],
             );
           },
@@ -1418,7 +1461,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
                   iconSize: 16,
-                  tooltip: 'Clear',
+                  tooltip: AppLocalizations.of(context).importClearTooltip,
                   icon: Icon(Icons.cancel, color: palette.onChannel),
                   onPressed: onClear,
                 ),
@@ -1481,23 +1524,24 @@ class _SearchParamsDialogState extends State<_SearchParamsDialog> {
   }
 
   void _onOk() {
+    final l10n = AppLocalizations.of(context);
     final isOther = _country == 'Other';
-    final country =
-        isOther ? _otherCountryController.text.trim() : _country;
+    final country = isOther ? _otherCountryController.text.trim() : _country;
     final state = isOther ? '' : _stateController.text.trim();
     final city = _cityController.text.trim();
-    final isNa = country == 'United States' ||
+    final isNa =
+        country == 'United States' ||
         country == 'Canada' ||
         country == 'Mexico';
 
     if (country.isEmpty) {
-      setState(() => _error = 'Enter a country.');
+      setState(() => _error = l10n.rpbEnterCountry);
       return;
     }
     if (isNa &&
         RepeaterBookClient.resolveStateId(state).isEmpty &&
         city.isEmpty) {
-      setState(() => _error = 'Enter a state/province, or a city.');
+      setState(() => _error = l10n.rpbEnterStateOrCity);
       return;
     }
     Navigator.of(context).pop((country: country, state: state, city: city));
@@ -1505,9 +1549,10 @@ class _SearchParamsDialogState extends State<_SearchParamsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final isOther = _country == 'Other';
     return AlertDialog(
-      title: const Text('Search RepeaterBook'),
+      title: Text(l10n.rpbSearchTitle),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -1517,11 +1562,16 @@ class _SearchParamsDialogState extends State<_SearchParamsDialog> {
             DropdownButtonFormField<String>(
               initialValue: _country,
               isExpanded: true,
-              decoration:
-                  DialogStyles.inputDecoration(context, labelText: 'Country'),
+              decoration: DialogStyles.inputDecoration(
+                context,
+                labelText: l10n.rpbCountry,
+              ),
               items: [
                 for (final c in _countries)
-                  DropdownMenuItem(value: c, child: Text(c)),
+                  DropdownMenuItem(
+                    value: c,
+                    child: Text(c == 'Other' ? l10n.rpbOtherCountry : c),
+                  ),
               ],
               onChanged: (v) => setState(() {
                 _country = v ?? 'United States';
@@ -1534,8 +1584,8 @@ class _SearchParamsDialogState extends State<_SearchParamsDialog> {
                 controller: _otherCountryController,
                 decoration: DialogStyles.inputDecoration(
                   context,
-                  labelText: 'Country name',
-                  hintText: 'e.g. Switzerland',
+                  labelText: l10n.rpbCountryName,
+                  hintText: l10n.rpbCountryExample,
                 ),
               )
             else
@@ -1543,8 +1593,8 @@ class _SearchParamsDialogState extends State<_SearchParamsDialog> {
                 controller: _stateController,
                 decoration: DialogStyles.inputDecoration(
                   context,
-                  labelText: 'State / Province',
-                  hintText: 'e.g. Virginia or VA',
+                  labelText: l10n.rpbStateProvince,
+                  hintText: l10n.rpbStateExample,
                 ),
               ),
             const SizedBox(height: 12),
@@ -1553,7 +1603,7 @@ class _SearchParamsDialogState extends State<_SearchParamsDialog> {
               onSubmitted: (_) => _onOk(),
               decoration: DialogStyles.inputDecoration(
                 context,
-                labelText: 'City (optional)',
+                labelText: l10n.rpbCityOptional,
               ),
             ),
             if (_error != null) ...[
@@ -1573,12 +1623,12 @@ class _SearchParamsDialogState extends State<_SearchParamsDialog> {
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           style: DialogStyles.secondaryButtonStyle(context),
-          child: const Text('Cancel'),
+          child: Text(l10n.commonCancel),
         ),
         ElevatedButton(
           onPressed: _onOk,
           style: DialogStyles.primaryButtonStyle(context),
-          child: const Text('OK'),
+          child: Text(l10n.commonOk),
         ),
       ],
     );

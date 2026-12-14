@@ -2100,16 +2100,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTestFailed => '失败';
 
   @override
-  String get settingsRepeaterBookTokenRequired => "请输入 RepeaterBook 令牌后再测试。";
+  String get settingsRepeaterBookTokenRequired => '请输入 RepeaterBook 令牌后再测试。';
 
   @override
   String settingsRepeaterBookTokenSuccess(int count) {
-    return "RepeaterBook 令牌有效，返回了 $count 个中继台。";
+    return 'RepeaterBook 令牌有效，返回了 $count 个中继台。';
   }
 
   @override
   String settingsRepeaterBookTokenFailure(String details) {
-    return "RepeaterBook 测试失败：$details";
+    return 'RepeaterBook 测试失败：$details';
   }
 
   @override
@@ -5662,6 +5662,90 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => '频率名称';
+
+  @override
+  String get rpbSearchProgress => '正在搜索 RepeaterBook…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'RepeaterBook 搜索失败：$details';
+  }
+
+  @override
+  String get rpbNoResults => '没有找到开放且在用的中继台。';
+
+  @override
+  String get rpbSearchButton => '搜索';
+
+  @override
+  String get rpbChooseArea => '点击“搜索”选择区域。';
+
+  @override
+  String get rpbSearchListHint => '搜索以列出中继台。';
+
+  @override
+  String get rpbSearchMapHint => '搜索以在地图上查看台站。';
+
+  @override
+  String get rpbToggleMap => '在地图上显示台站';
+
+  @override
+  String get rpbToggleList => '显示信道导入列表';
+
+  @override
+  String get rpbCourtesy => '数据来源：RepeaterBook.com';
+
+  @override
+  String rpbWriteCount(int count) {
+    return '写入电台（$count）';
+  }
+
+  @override
+  String get rpbConnectRadioHelp => '连接电台后即可写入信道。';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook（$count）';
+  }
+
+  @override
+  String get rpbAssign => '将所选中继台分配到所选信道';
+
+  @override
+  String get rpbSearchTitle => '搜索 RepeaterBook';
+
+  @override
+  String get rpbCountry => '国家/地区';
+
+  @override
+  String get rpbCountryName => '国家/地区名称';
+
+  @override
+  String get rpbCountryExample => '例如：Switzerland';
+
+  @override
+  String get rpbStateProvince => '州/省';
+
+  @override
+  String get rpbStateExample => '例如：Virginia 或 VA';
+
+  @override
+  String get rpbCityOptional => '城市（可选）';
+
+  @override
+  String get rpbEnterCountry => '请输入国家/地区。';
+
+  @override
+  String get rpbEnterStateOrCity => '请输入州/省或城市。';
+
+  @override
+  String get rpbOtherCountry => '其他';
+
+  @override
+  String get rpbRepeater => '中继台';
+
+  @override
+  String get rpbDragToRadioChannel => '将中继台拖到电台信道上以暂存。';
 
   @override
   String get vfoDialogNameLabel => '名称';

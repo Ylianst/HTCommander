@@ -2170,16 +2170,17 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsTestFailed => 'विफल';
 
   @override
-  String get settingsRepeaterBookTokenRequired => "जाँचने के लिए RepeaterBook टोकन दर्ज करें।";
+  String get settingsRepeaterBookTokenRequired =>
+      'जाँचने के लिए RepeaterBook टोकन दर्ज करें।';
 
   @override
   String settingsRepeaterBookTokenSuccess(int count) {
-    return "RepeaterBook टोकन काम करता है। $count रिपीटर लौटाए गए।";
+    return 'RepeaterBook टोकन काम करता है। $count रिपीटर लौटाए गए।';
   }
 
   @override
   String settingsRepeaterBookTokenFailure(String details) {
-    return "RepeaterBook जाँच विफल: $details";
+    return 'RepeaterBook जाँच विफल: $details';
   }
 
   @override
@@ -5840,6 +5841,93 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => 'फ़्रीक्वेंसी का नाम';
+
+  @override
+  String get rpbSearchProgress => 'RepeaterBook पर खोज जारी है…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'RepeaterBook खोज विफल: $details';
+  }
+
+  @override
+  String get rpbNoResults =>
+      'इस खोज के लिए कोई खुला और सक्रिय रिपीटर नहीं मिला।';
+
+  @override
+  String get rpbSearchButton => 'खोजें';
+
+  @override
+  String get rpbChooseArea => 'क्षेत्र चुनने के लिए खोजें दबाएँ।';
+
+  @override
+  String get rpbSearchListHint => 'रिपीटर की सूची देखने के लिए खोजें।';
+
+  @override
+  String get rpbSearchMapHint => 'मानचित्र पर स्टेशन देखने के लिए खोजें।';
+
+  @override
+  String get rpbToggleMap => 'मानचित्र पर स्टेशन दिखाएँ';
+
+  @override
+  String get rpbToggleList => 'आयातित चैनल दिखाएँ';
+
+  @override
+  String get rpbCourtesy => 'डेटा RepeaterBook.com से';
+
+  @override
+  String rpbWriteCount(int count) {
+    return 'रेडियो में लिखें ($count)';
+  }
+
+  @override
+  String get rpbConnectRadioHelp =>
+      'चैनल प्रोग्राम करने के लिए रेडियो कनेक्ट करें।';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook ($count)';
+  }
+
+  @override
+  String get rpbAssign => 'चुने गए रिपीटर को चुने गए स्लॉट में असाइन करें';
+
+  @override
+  String get rpbSearchTitle => 'RepeaterBook खोजें';
+
+  @override
+  String get rpbCountry => 'देश';
+
+  @override
+  String get rpbCountryName => 'देश का नाम';
+
+  @override
+  String get rpbCountryExample => 'उदा. स्विट्ज़रलैंड';
+
+  @override
+  String get rpbStateProvince => 'राज्य / प्रांत';
+
+  @override
+  String get rpbStateExample => 'उदा. Virginia या VA';
+
+  @override
+  String get rpbCityOptional => 'शहर (वैकल्पिक)';
+
+  @override
+  String get rpbEnterCountry => 'देश दर्ज करें।';
+
+  @override
+  String get rpbEnterStateOrCity => 'राज्य/प्रांत या शहर दर्ज करें।';
+
+  @override
+  String get rpbOtherCountry => 'अन्य';
+
+  @override
+  String get rpbRepeater => 'रिपीटर';
+
+  @override
+  String get rpbDragToRadioChannel =>
+      'तैयार करने के लिए रिपीटर को रेडियो चैनल पर खींचें।';
 
   @override
   String get vfoDialogNameLabel => 'नाम';
