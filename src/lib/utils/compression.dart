@@ -4,6 +4,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -140,18 +141,32 @@ class Compression {
 
   /// Decompresses a tagged payload whose first byte is the [TorrentCompression]
   /// value (as produced by [tagAndPack]). Returns the original bytes.
-  static Uint8List decompressTagged(Uint8List tagged) {
+  static Uint8List decompressTagged(Uint8List tagged, {int? maxOutputBytes}) {
     if (tagged.isEmpty) return Uint8List(0);
     final compression = CompressionWire.fromWireByte(tagged[0]);
-    switch (compression) {
-      case TorrentCompression.deflate:
-        return decompressDeflate(tagged, 1, tagged.length - 1);
-      case TorrentCompression.brotli:
-        return decompressBrotli(tagged, 1, tagged.length - 1);
-      case TorrentCompression.none:
-      case TorrentCompression.unknown:
-        return Uint8List.sublistView(tagged, 1);
+    final input = Uint8List.sublistView(tagged, 1);
+    if (maxOutputBytes != null && maxOutputBytes < 0) {
+      throw ArgumentError.value(maxOutputBytes, 'maxOutputBytes');
     }
+    if (compression == TorrentCompression.none ||
+        compression == TorrentCompression.unknown) {
+      if (maxOutputBytes != null && input.length > maxOutputBytes) {
+        throw const FormatException('Decompressed payload exceeds limit');
+      }
+      return input;
+    }
+    if (maxOutputBytes != null) {
+      final output = _LimitedBytesSink(maxOutputBytes);
+      final decoder = compression == TorrentCompression.deflate
+          ? _rawDeflate.decoder.startChunkedConversion(output)
+          : BrotliDecoder().startChunkedConversion(output);
+      decoder.add(input);
+      decoder.close();
+      return output.takeBytes();
+    }
+    return compression == TorrentCompression.deflate
+        ? decompressDeflate(tagged, 1, tagged.length - 1)
+        : decompressBrotli(tagged, 1, tagged.length - 1);
   }
 
   /// Prepends the 1-byte compression tag to [data], producing the on-air /
@@ -162,4 +177,30 @@ class Compression {
     out.setRange(1, out.length, data);
     return out;
   }
+}
+
+/// Collects decompressed bytes while enforcing the limit before retaining a
+/// chunk, so compressed input cannot expand without bound in memory.
+class _LimitedBytesSink extends ByteConversionSink {
+  _LimitedBytesSink(this.maxBytes);
+
+  final int maxBytes;
+  final BytesBuilder _builder = BytesBuilder(copy: false);
+
+  @override
+  void add(List<int> chunk) => addSlice(chunk, 0, chunk.length, false);
+
+  @override
+  void addSlice(List<int> chunk, int start, int end, bool isLast) {
+    RangeError.checkValidRange(start, end, chunk.length);
+    if (end - start > maxBytes - _builder.length) {
+      throw const FormatException('Decompressed payload exceeds limit');
+    }
+    _builder.add(chunk.sublist(start, end));
+  }
+
+  @override
+  void close() {}
+
+  Uint8List takeBytes() => _builder.takeBytes();
 }
