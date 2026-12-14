@@ -341,4 +341,39 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('invalid saved map URL is logged in the active locale', (
+    tester,
+  ) async {
+    DataBroker.dispatch(deviceId: 0, name: customMapEnabledKey, data: 1);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: customMapUrlKey,
+      data: 'invalid-map-url',
+    );
+    final logs = <String>[];
+    final broker = DataBrokerClient();
+    broker.subscribe(
+      deviceId: 1,
+      name: 'LogError',
+      callback: (_, _, data) => logs.add(data! as String),
+    );
+    addTearDown(broker.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: MapTab()),
+      ),
+    );
+    await tester.pump();
+
+    expect(logs, hasLength(1));
+    expect(logs.single, contains('请输入有效的 HTTP/HTTPS 栅格 XYZ URL'));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }
