@@ -163,7 +163,7 @@ void main() {
       expect(xara.text, contains('[WL2K-5.0-B2FWIHJMG\$]'));
       expect(bbs.links.firstOrNull?.remoteCallsign, 'N1ABC-5');
       expect(bbs.links.firstOrNull?.remoteAddress, 'N1ABC');
-      expect(control, contains('Connected to N1ABC-5 (XARA)'));
+      expect(control, contains('已连接 N1ABC-5 (XARA)'));
       expect(stats.last.protocol, 'XARA');
 
       xara.receive('S\r');
@@ -171,7 +171,7 @@ void main() {
       xara.receive('D\r');
       expect(await waitFor(() => xara.disconnects == 1), isTrue);
       expect(bbs.links.firstOrNull, isNull);
-      expect(control.last, 'Disconnected');
+      expect(control.last, '已断开连接');
     } finally {
       bbs.dispose();
       xara.dispose();
@@ -403,7 +403,7 @@ void main() {
         expect(await waitFor(() => bbs.links.firstOrNull != null), isTrue);
         xara.event({'evt': 'timedOut'});
         expect(bbs.links.firstOrNull, isNull);
-        expect(control.last, 'Disconnected');
+        expect(control.last, '已断开连接');
 
         xara.connectFrom('N1ABC');
         expect(await waitFor(() => xara.text.contains('[M] for menu')), isTrue);

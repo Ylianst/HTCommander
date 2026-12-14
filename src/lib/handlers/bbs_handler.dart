@@ -517,7 +517,7 @@ class Bbs {
     );
 
     _broker.logInfo(
-      '[BBS/$_deviceId] BBS handler created for device $_deviceId',
+      '[BBS/$_deviceId] 已为电台 $_deviceId 创建 BBS 服务',
     );
   }
 
@@ -651,11 +651,11 @@ class Bbs {
         _onLinkDisconnected(link);
         break;
       case AX25ConnectionState.connecting:
-        _dispatchControl('Connecting...', link.remoteCallsign);
+        _dispatchControl('正在连接…', link.remoteCallsign);
         break;
       case AX25ConnectionState.disconnecting:
         if (_links.contains(link)) {
-          _dispatchControl('Disconnecting...', link.remoteCallsign);
+          _dispatchControl('正在断开连接…', link.remoteCallsign);
         }
         break;
     }
@@ -711,8 +711,8 @@ class Bbs {
         final link = _XaraBbsLink(_deviceId, _broker, caller);
         _xaraLink = link;
         _broker.logInfo(
-          '[BBS/$_deviceId] XARA link from $caller'
-          '${data['wide'] == true ? ' (wide)' : ' (narrow)'}',
+          '[BBS/$_deviceId] 收到来自 $caller 的 XARA 连接'
+          '${data['wide'] == true ? '（宽频）' : '（窄频）'}',
         );
         _onLinkConnected(link);
       case 'disconnected':
@@ -743,10 +743,10 @@ class Bbs {
     final settings = BbsSettings.load();
     if (checkAccess && !settings.isStationAllowed(link.remoteCallsign)) {
       _broker.logInfo(
-        '[BBS/$_deviceId] Access denied for ${link.remoteCallsign}',
+        '[BBS/$_deviceId] 已拒绝 ${link.remoteCallsign} 的连接',
       );
       _dispatchControl(
-        'Access denied for ${link.remoteCallsign}',
+        '拒绝 ${link.remoteCallsign} 接入',
         link.remoteCallsign,
       );
       link.send(Uint8List.fromList(utf8.encode(BbsMenu.accessDenied)));
@@ -755,7 +755,7 @@ class Bbs {
     }
     if (_links.length >= maxLinks) {
       _dispatchControl(
-        'Busy, rejecting ${link.remoteCallsign}',
+        '电台忙，拒绝 ${link.remoteCallsign} 接入',
         link.remoteCallsign,
       );
       link.send(
@@ -777,7 +777,7 @@ class Bbs {
       link.protocol,
     );
     _dispatchControl(
-      'Connected to ${link.remoteCallsign}'
+      '已连接 ${link.remoteCallsign}'
       '${link.protocol == 'XARA' ? ' (XARA)' : ''}',
       link.remoteCallsign,
     );
@@ -792,7 +792,7 @@ class Bbs {
     if (!_links.remove(link)) return;
     _cleanupCmsRelay(link);
     _yapps.remove(link)?.dispose();
-    _dispatchControl('Disconnected', link.remoteCallsign);
+    _dispatchControl('已断开连接', link.remoteCallsign);
     BbsMonitor.instance.sessionEnded(_deviceId, link.remoteCallsign);
   }
 
@@ -834,7 +834,7 @@ class Bbs {
       link.sessionState.clear();
     }
     for (final link in served) {
-      _dispatchControl('Disconnected', link.remoteCallsign);
+      _dispatchControl('已断开连接', link.remoteCallsign);
       BbsMonitor.instance.sessionEnded(_deviceId, link.remoteCallsign);
     }
   }
@@ -937,7 +937,7 @@ class Bbs {
 
       if (connected && relay.isConnected) {
         _broker.logInfo(
-          '[BBS/$_deviceId] CMS relay connected for $call, relay mode active',
+          '[BBS/$_deviceId] CMS 中继已连接至 $call，已启用中继模式',
         );
         _dispatchControl('已连接 Winlink 网关（中继模式）', call);
 
@@ -1011,9 +1011,9 @@ class Bbs {
     if (!enabled || _disposed || !_links.contains(session)) return;
     if (!session.isConnected) return;
 
-    _broker.logInfo('[BBS/$_deviceId] CMS->${session.remoteCallsign}: $line');
+    _broker.logInfo('[BBS/$_deviceId] 网关→电台 ${session.remoteCallsign}：$line');
     _dispatchControl(
-      'Gateway->Radio: ${utf8.encode(line).length} bytes',
+      '网关→电台：${utf8.encode(line).length} 字节',
       session.remoteCallsign,
     );
 
@@ -1043,11 +1043,11 @@ class Bbs {
     if (!session.isConnected) return;
 
     _broker.logInfo(
-      '[BBS/$_deviceId] CMS->${session.remoteCallsign}: '
-      '${data.length} binary bytes',
+      '[BBS/$_deviceId] 网关→电台 ${session.remoteCallsign}：'
+      '${data.length} 字节（二进制）',
     );
     _dispatchControl(
-      'Gateway->Radio: ${data.length} bytes (binary)',
+      '网关→电台：${data.length} 字节（二进制）',
       session.remoteCallsign,
     );
     _updateStats(
@@ -1064,7 +1064,7 @@ class Bbs {
   void _onCmsRelayDisconnected(BbsLink session) {
     if (!enabled || _disposed || !_links.contains(session)) return;
     _broker.logInfo(
-      '[BBS/$_deviceId] CMS relay disconnected for ${session.remoteCallsign}',
+      '[BBS/$_deviceId] 与 ${session.remoteCallsign} 的 CMS 中继已断开',
     );
     _dispatchControl('Winlink 网关连接已断开', session.remoteCallsign);
 
@@ -1112,7 +1112,7 @@ class Bbs {
         // has no YAPP support. Drop the offer silently and carry on.
         yapp.reset();
         yapp.enableAutoReceive();
-        _dispatchControl('Download not accepted', session.remoteCallsign);
+        _dispatchControl('文件下载请求未被接受', session.remoteCallsign);
         final queued = session.sessionState.remove('bbsQueue');
         _sessionSend(session, 'Download cancelled.\r');
         if (queued is List<_BbsLine> && queued.isNotEmpty) {
@@ -1195,10 +1195,10 @@ class Bbs {
         // First command is not a Winlink SID — they want BBS features, so
         // drop the CMS relay and continue locally.
         _broker.logInfo(
-          '[BBS/$_deviceId] ${session.remoteCallsign} sent a BBS command, disconnecting Winlink gateway relay',
+          '[BBS/$_deviceId] ${session.remoteCallsign} 已发送 BBS 命令，正在断开 Winlink 网关中继',
         );
         _dispatchControl(
-          'Disconnecting Winlink gateway (BBS mode)',
+          '正在断开 Winlink 网关（切换到 BBS 模式）',
           session.remoteCallsign,
         );
         session.sessionState['wlRelayMode'] = false;
@@ -1291,7 +1291,7 @@ class Bbs {
         final refusal = menu.files.checkUpload(size);
         // Refusals are reported through onError.
         if (refusal == null) {
-          _dispatchControl('Receiving file $name ($size bytes)', call);
+          _dispatchControl('正在接收文件 $name（$size 字节）', call);
         }
         return refusal;
       }
@@ -1302,7 +1302,10 @@ class Bbs {
             ? 'Upload of $name failed: ${result.error}.\r'
             : 'Received ${file.name} (${data.length} bytes), '
                   'saved as file #${file.id}.\r';
-        _dispatchControl(message.trim(), call);
+        final status = file == null
+            ? '文件 $name 上传失败：${result.error}'
+            : '已接收文件 ${file.name}（${data.length} 字节），保存为文件 #${file.id}';
+        _dispatchControl(status, call);
         final pending = link.sessionState['yappMessages'];
         if (pending is List<String>) {
           pending.add(message);
@@ -1318,11 +1321,11 @@ class Bbs {
         }
       }
       ..onSendComplete = (name) {
-        _dispatchControl('Sent file $name', call);
+        _dispatchControl('文件 $name 已发送', call);
         _endTransfer(link, 'Transfer complete.\r');
       }
       ..onError = (message) {
-        _dispatchControl('File transfer failed: $message', call);
+        _dispatchControl('文件传输失败：$message', call);
         link.sessionState.remove('yappMessages');
         _endTransfer(link, 'File transfer failed: $message.\r');
       }
@@ -1338,7 +1341,7 @@ class Bbs {
       return;
     }
     _dispatchControl(
-      'Sending file ${file.name} (${data.length} bytes)',
+      '正在发送文件 ${file.name}（${data.length} 字节）',
       session.remoteCallsign,
     );
     if (!yapp.sendFile(file.name, data)) {
@@ -1385,7 +1388,7 @@ class Bbs {
       }
       blocks.addAll(data);
       _dispatchControl(
-        'Receiving mail, ${blocks.length}${blocks.length < 2 ? " byte" : " bytes"}',
+        '正在接收邮件，已收到 ${blocks.length} 字节',
         session.remoteCallsign,
       );
       if (_extractMail(session, blocks)) {
@@ -1473,7 +1476,7 @@ class Bbs {
                 session.sessionState['wlMailProp'] = proposals2;
               }
             } else {
-              _dispatchControl('Checksum Failed', session.remoteCallsign);
+              _dispatchControl('校验和验证失败', session.remoteCallsign);
               session.disconnect();
             }
           }
@@ -1510,32 +1513,32 @@ class Bbs {
             }
             if (sentMails == 1) {
               _dispatchControl(
-                'Sending mail, $totalSize bytes...',
+                '正在发送邮件，共 $totalSize 字节…',
                 session.remoteCallsign,
               );
             } else if (sentMails > 1) {
               _dispatchControl(
-                'Sending $sentMails mails, $totalSize bytes...',
+                '正在发送 $sentMails 封邮件，共 $totalSize 字节…',
                 session.remoteCallsign,
               );
             } else {
               _updateEmails(session);
               _dispatchControl(
-                'No emails to transfer.',
+                '没有待传输的邮件。',
                 session.remoteCallsign,
               );
               _sessionSend(session, 'FQ');
             }
           } else {
             _dispatchControl(
-              'Incorrect proposal response.',
+              '邮件提议响应不正确。',
               session.remoteCallsign,
             );
             _sessionSend(session, 'FQ');
           }
         } else {
           _dispatchControl(
-            'Unexpected proposal response.',
+            '收到意外的邮件提议响应。',
             session.remoteCallsign,
           );
           _sessionSend(session, 'FQ');
@@ -1557,7 +1560,7 @@ class Bbs {
         '[BBS/$_deviceId] Radio->CMS (binary): ${data.length} bytes',
       );
       _dispatchControl(
-        'Radio->Gateway: ${data.length} bytes (binary)',
+        '电台→网关：${data.length} 字节（二进制）',
         session.remoteCallsign,
       );
       relay.sendBinary(data);
@@ -1574,7 +1577,7 @@ class Bbs {
 
     // Text mode: parse lines and forward to CMS.
     _dispatchControl(
-      'Radio->Gateway: ${data.length} bytes',
+      '电台→网关：${data.length} 字节',
       session.remoteCallsign,
     );
     final dataStr = utf8.decode(data, allowMalformed: true);
@@ -1585,7 +1588,7 @@ class Bbs {
     for (final str in dataStrs) {
       if (str.isEmpty) continue;
       _dispatchTraffic(session.remoteCallsign, false, str.trim());
-      _broker.logInfo('[BBS/$_deviceId] Radio->CMS: $str');
+      _broker.logInfo('[BBS/$_deviceId] 电台→网关：$str');
 
       String key = str.toUpperCase();
       final i = str.indexOf(' ');
@@ -1663,7 +1666,7 @@ class Bbs {
         }
         mailSendCount++;
         _broker.logInfo(
-          '[BBS/$_deviceId] Proposing mail ${mail.mid} for ${mail.to} to $connectedCallsign',
+          '[BBS/$_deviceId] 向 $connectedCallsign 提议发送邮件 ${mail.mid}（收件人 ${mail.to}）',
         );
       }
     }
@@ -1674,7 +1677,7 @@ class Bbs {
       session.sessionState['OutMails'] = proposedMails;
       session.sessionState['OutMailBlocks'] = proposedMailsBinary;
       _broker.logInfo(
-        '[BBS/$_deviceId] Proposing $mailSendCount mail(s) to $connectedCallsign, checksum: ${_hex2(checksum)}',
+        '[BBS/$_deviceId] 向 $connectedCallsign 提议发送 $mailSendCount 封邮件，校验和：${_hex2(checksum)}',
       );
     } else {
       sb.write(lastExchange ? 'FQ\r' : 'FF\r');
@@ -1753,17 +1756,17 @@ class Bbs {
     if (isForUs) {
       NotificationService.instance.showMessage(
         title: (mail.from != null && mail.from!.isNotEmpty)
-            ? 'Winlink mail from ${mail.from}'
-            : 'New Winlink mail',
+            ? '来自 ${mail.from} 的 Winlink 邮件'
+            : '收到新的 Winlink 邮件',
         body: (mail.subject != null && mail.subject!.isNotEmpty)
             ? mail.subject!
-            : 'You have new mail.',
+            : '你收到一封新邮件。',
         payload: 'mail',
       );
     }
-    _dispatchControl('Got mail for ${mail.to}.', session.remoteCallsign);
+    _dispatchControl('收到发给 ${mail.to} 的邮件。', session.remoteCallsign);
     _broker.logInfo(
-      '[BBS/$_deviceId] Received mail ${mail.mid} for ${mail.to}',
+      '[BBS/$_deviceId] 已收到邮件 ${mail.mid}（收件人 ${mail.to}）',
     );
 
     return proposals.isEmpty;
@@ -1908,14 +1911,14 @@ class BbsHandler {
 
     if (_bbsInstances.containsKey(radioDeviceId)) {
       _broker.logError(
-        '[BbsHandler] BBS instance already exists for radio $radioDeviceId',
+        '[BbsHandler] 电台 $radioDeviceId 已有运行中的 BBS 服务',
       );
       _broker.dispatch(
         deviceId: _bbsDeviceId,
         name: 'BbsCreateFailed',
         data: BbsErrorData(
           radioDeviceId: radioDeviceId,
-          error: 'BBS instance already exists for this radio',
+          error: '该电台已有运行中的 BBS 服务',
         ),
         store: false,
       );
@@ -1939,7 +1942,7 @@ class BbsHandler {
     _bbsInstances[radioDeviceId] = bbsInstance;
 
     _broker.logInfo(
-      '[BbsHandler] Created BBS instance for radio $radioDeviceId on channel $channelId, region $regionId',
+      '[BbsHandler] 已为电台 $radioDeviceId 创建 BBS 服务（信道 $channelId，区域 $regionId）',
     );
 
     _broker.dispatch(
@@ -1965,14 +1968,14 @@ class BbsHandler {
     final bbsInstance = _bbsInstances[radioDeviceId];
     if (bbsInstance == null) {
       _broker.logError(
-        '[BbsHandler] No BBS instance exists for radio $radioDeviceId',
+        '[BbsHandler] 电台 $radioDeviceId 没有运行中的 BBS 服务',
       );
       _broker.dispatch(
         deviceId: _bbsDeviceId,
         name: 'BbsRemoveFailed',
         data: BbsErrorData(
           radioDeviceId: radioDeviceId,
-          error: 'No BBS instance exists for this radio',
+          error: '该电台没有运行中的 BBS 服务',
         ),
         store: false,
       );
@@ -1984,7 +1987,7 @@ class BbsHandler {
     _bbsInstances.remove(radioDeviceId);
 
     _broker.logInfo(
-      '[BbsHandler] Removed BBS instance for radio $radioDeviceId',
+      '[BbsHandler] 已移除电台 $radioDeviceId 的 BBS 服务',
     );
 
     // Unlock the radio.
@@ -2118,7 +2121,7 @@ class BbsHandler {
     final bbsInstance = _bbsInstances[deviceId];
     if (bbsInstance != null) {
       _broker.logInfo(
-        '[BbsHandler] Radio $deviceId disconnected, removing BBS instance',
+        '[BbsHandler] 电台 $deviceId 已断开，正在移除 BBS 服务',
       );
       bbsInstance.enabled = false;
       bbsInstance.dispose();
