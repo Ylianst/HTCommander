@@ -176,7 +176,7 @@ class SoftwareBeaconHandler {
         ? _config.routeAddresses
         : [AX25Address.parse('APRS')!];
     if (route == null) {
-      _broker.logError('[SoftwareBeacon] Invalid RF destination or path');
+      _broker.logError('[SoftwareBeacon] 射频目标地址或路径无效');
       return failNotConfigured;
     }
 
