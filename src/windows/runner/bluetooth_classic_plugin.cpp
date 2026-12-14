@@ -33,6 +33,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <deque>
 #include <future>
 #include <map>
 #include <memory>
@@ -357,6 +358,8 @@ class BtStreamHandler
                 flutter::EncodableValue(std::string("disconnected"));
             disconnected[flutter::EncodableValue("address")] =
                 flutter::EncodableValue(*address);
+            disconnected[flutter::EncodableValue("reason")] =
+                flutter::EncodableValue(std::string("receive_queue_overflow"));
             pending_events_.emplace_back(std::move(disconnected));
             pending_bytes_ = kDisconnectEventBytes;
           }
@@ -416,10 +419,11 @@ class BtStreamHandler
   static constexpr size_t kMaxPendingEvents = 4096;
   static constexpr size_t kMaxPendingBytes = 4 * 1024 * 1024;
   static constexpr size_t kDisconnectEventBytes = 128;
+  static constexpr size_t kDrainBatchEvents = 128;
 
   std::mutex mutex_;
   std::unique_ptr<flutter::EventSink<flutter::EncodableValue>> sink_;
-  std::vector<flutter::EncodableValue> pending_events_;
+  std::deque<flutter::EncodableValue> pending_events_;
   size_t pending_bytes_ = 0;
   HWND message_hwnd_ = nullptr;
   bool drain_posted_ = false;
@@ -438,18 +442,28 @@ class BtStreamHandler
   }
 
   void DrainQueue() {
-    // Platform-thread-only sink access; never block the Bluetooth reader while
-    // delivering a backlog to Flutter.
+    // Deliver a bounded batch so a busy radio stream cannot monopolize the
+    // Windows platform thread and make the entire Flutter window unresponsive.
     std::vector<flutter::EncodableValue> events;
+    HWND hwnd = nullptr;
     {
       std::lock_guard<std::mutex> lock(mutex_);
       if (!sink_) {
         drain_posted_ = false;
         return;
       }
-      events.swap(pending_events_);
-      pending_bytes_ = 0;
-      drain_posted_ = false;
+      const size_t count = std::min(kDrainBatchEvents, pending_events_.size());
+      events.reserve(count);
+      for (size_t i = 0; i < count; ++i) {
+        pending_bytes_ -= EstimateEventBytes(pending_events_.front());
+        events.emplace_back(std::move(pending_events_.front()));
+        pending_events_.pop_front();
+      }
+      if (pending_events_.empty()) {
+        drain_posted_ = false;
+      } else {
+        hwnd = message_hwnd_;
+      }
     }
     for (const auto& ev : events) {
       if (!sink_) break;
@@ -458,6 +472,10 @@ class BtStreamHandler
       } catch (...) {
         // Ignore errors; sink might be invalidated.
       }
+    }
+    if (hwnd && !::PostMessageW(hwnd, kDrainMessage, 0, 0)) {
+      std::lock_guard<std::mutex> lock(mutex_);
+      drain_posted_ = false;
     }
   }
 

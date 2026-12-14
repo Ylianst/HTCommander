@@ -125,7 +125,16 @@ class BluetoothClassicMacOS {
               );
               break;
             case 'disconnected':
-              _logInfo('蓝牙控制通道已断开：$address');
+              final reason = event['reason'] as String?;
+              if (reason == null || reason.isEmpty) {
+                _logInfo('蓝牙控制通道已断开：$address');
+              } else if (reason == 'receive_queue_overflow') {
+                _logError(
+                  '蓝牙控制通道接收队列过载，已断开以避免解析不完整的数据：$address',
+                );
+              } else {
+                _logError('蓝牙控制通道异常断开：$address；原因：$reason');
+              }
               _connectionController.add(
                 BluetoothClassicEvent(
                   type: BluetoothClassicEventType.disconnected,
@@ -177,7 +186,16 @@ class BluetoothClassicMacOS {
               );
               break;
             case 'disconnected':
-              _logInfo('蓝牙音频通道已断开：$address');
+              final reason = event['reason'] as String?;
+              if (reason == null || reason.isEmpty) {
+                _logInfo('蓝牙音频通道已断开：$address');
+              } else if (reason == 'receive_queue_overflow') {
+                _logError(
+                  '蓝牙音频通道接收队列过载，已断开以避免解析不完整的数据：$address',
+                );
+              } else {
+                _logError('蓝牙音频通道异常断开：$address；原因：$reason');
+              }
               _audioConnectionController.add(
                 BluetoothClassicEvent(
                   type: BluetoothClassicEventType.disconnected,
