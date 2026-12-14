@@ -6,6 +6,23 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('reports missing RepeaterBook token in Chinese', () async {
+    final mockClient = MockClient((_) async => http.Response('{}', 200));
+    final client = RepeaterBookClient(httpClient: mockClient);
+    addTearDown(mockClient.close);
+
+    await expectLater(
+      client.search(RepeaterBookQuery(), '  '),
+      throwsA(
+        isA<RepeaterBookException>().having(
+          (error) => error.message,
+          'message',
+          contains('缺少 RepeaterBook API 令牌'),
+        ),
+      ),
+    );
+  });
+
   test('reports malformed RepeaterBook responses in Chinese', () {
     expect(
       () => RepeaterBookClient.parse('not valid JSON'),
@@ -65,6 +82,41 @@ void main() {
       ),
     );
   });
+
+  test(
+    'bounds RepeaterBook response bodies and cancels oversized downloads',
+    () async {
+      for (final streamedResponse in [
+        http.StreamedResponse(const Stream.empty(), 200, contentLength: 9),
+        http.StreamedResponse(Stream.value(List.filled(9, 1)), 200),
+      ]) {
+        var aborted = false;
+        final mockClient = MockClient.streaming((request, _) async {
+          final abortTrigger = (request as http.AbortableRequest).abortTrigger!;
+          unawaited(abortTrigger.then((_) => aborted = true));
+          return streamedResponse;
+        });
+        final client = RepeaterBookClient(
+          httpClient: mockClient,
+          maxResponseBytes: 8,
+        );
+        addTearDown(mockClient.close);
+
+        await expectLater(
+          client.search(RepeaterBookQuery(), 'test-token'),
+          throwsA(
+            isA<RepeaterBookException>().having(
+              (error) => error.message,
+              'message',
+              contains('响应过大'),
+            ),
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(aborted, isTrue);
+      }
+    },
+  );
 }
 
 class _StalledBodyClient extends http.BaseClient {

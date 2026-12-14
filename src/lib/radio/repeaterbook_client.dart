@@ -12,6 +12,7 @@ import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
+import '../services/bounded_http.dart';
 import 'radio_models.dart';
 
 /// Which RepeaterBook directory to query.
@@ -166,10 +167,16 @@ class RepeaterBookClient {
 
   final http.Client _http;
   final Duration _requestTimeout;
+  final int _maxResponseBytes;
 
-  RepeaterBookClient({http.Client? httpClient, Duration? requestTimeout})
-    : _http = httpClient ?? http.Client(),
-      _requestTimeout = requestTimeout ?? const Duration(seconds: 15);
+  RepeaterBookClient({
+    http.Client? httpClient,
+    Duration? requestTimeout,
+    int? maxResponseBytes,
+  }) : _http = httpClient ?? http.Client(),
+       _requestTimeout = requestTimeout ?? const Duration(seconds: 15),
+       _maxResponseBytes = maxResponseBytes ?? 16 * 1024 * 1024,
+       assert((maxResponseBytes ?? 16 * 1024 * 1024) > 0);
 
   /// Runs a search. Throws [RepeaterBookException] on HTTP failure (incl. 429).
   Future<List<RepeaterBookResult>> search(
@@ -177,9 +184,7 @@ class RepeaterBookClient {
     String appToken,
   ) async {
     if (appToken.trim().isEmpty) {
-      throw RepeaterBookException(
-        'No RepeaterBook API token — set one in Settings.',
-      );
+      throw RepeaterBookException('缺少 RepeaterBook API 令牌，请先在设置中填写。');
     }
     // A pasted token often carries a trailing newline → auth_invalid.
     final token = appToken.trim();
@@ -193,29 +198,17 @@ class RepeaterBookClient {
         url,
         abortTrigger: abort.future,
       )..headers.addAll({'User-Agent': userAgent, 'X-RB-App-Token': token});
-      try {
-        final streamed = await _http
-            .send(request)
-            .timeout(
-              _requestTimeout,
-              onTimeout: () {
-                if (!abort.isCompleted) abort.complete();
-                throw TimeoutException('RepeaterBook 请求超时', _requestTimeout);
-              },
-            );
-        resp = await http.Response.fromStream(streamed).timeout(
-          _requestTimeout,
-          onTimeout: () {
-            if (!abort.isCompleted) abort.complete();
-            throw TimeoutException('RepeaterBook 响应读取超时', _requestTimeout);
-          },
-        );
-      } catch (_) {
-        if (!abort.isCompleted) abort.complete();
-        rethrow;
-      }
+      resp = await sendBoundedRequest(
+        client: _http,
+        request: request,
+        abort: abort,
+        timeout: _requestTimeout,
+        maxResponseBytes: _maxResponseBytes,
+      );
     } on TimeoutException catch (e) {
       throw RepeaterBookException('RepeaterBook 请求超时，请检查网络后重试：$e');
+    } on HttpResponseTooLargeException catch (e) {
+      throw RepeaterBookException('RepeaterBook 响应过大，已停止下载：$e');
     } catch (e) {
       throw RepeaterBookException('连接 RepeaterBook 失败：$e');
     }
