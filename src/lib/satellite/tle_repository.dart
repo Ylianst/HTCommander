@@ -56,7 +56,7 @@ class TleRepository {
       try {
         if (await cache.exists()) text = await cache.readAsString();
       } catch (e) {
-        debugPrint('TleRepository: failed to read cache: $e');
+        debugPrint('TLE 数据库：读取缓存失败：$e');
       }
     }
 
@@ -99,7 +99,7 @@ class TleRepository {
       // a loop; log and keep the existing data. See CelesTrak usage policy.
       if (response.statusCode < 200 || response.statusCode >= 300) {
         debugPrint(
-          'TleRepository: 获取 TLE 失败，HTTP ${response.statusCode}；保留现有缓存。',
+          'TLE 数据库：下载失败，HTTP ${response.statusCode}；保留现有缓存。',
         );
         return false;
       }
@@ -107,7 +107,7 @@ class TleRepository {
       final body = response.body;
       final parsed = SatelliteTle.parseThreeLine(body);
       if (parsed.isEmpty) {
-        debugPrint('TleRepository: 下载结果中没有有效的 TLE 数据。');
+        debugPrint('TLE 数据库：下载结果中没有有效的 TLE 数据。');
         return false;
       }
 
@@ -117,7 +117,7 @@ class TleRepository {
         ..addAll(parsed);
       return true;
     } catch (e) {
-      debugPrint('TleRepository: 更新 TLE 失败：$e');
+      debugPrint('TLE 数据库：更新失败：$e');
       return false;
     } finally {
       client?.close();
@@ -135,7 +135,7 @@ class TleRepository {
       if (!await dir.exists()) await dir.create(recursive: true);
       _cacheFile = File('${dir.path}${Platform.pathSeparator}amateur.tle');
     } catch (e) {
-      debugPrint('TleRepository: failed to resolve cache dir: $e');
+      debugPrint('TLE 数据库：无法定位缓存目录：$e');
       _cacheFile = null;
     }
   }
@@ -158,7 +158,7 @@ class TleRepository {
     try {
       await cache.writeAsString(text, flush: true);
     } catch (e) {
-      debugPrint('TleRepository: failed to write cache: $e');
+      debugPrint('TLE 数据库：写入缓存失败：$e');
     }
   }
 
@@ -166,7 +166,7 @@ class TleRepository {
     try {
       return await rootBundle.loadString(_seedAsset);
     } catch (e) {
-      debugPrint('TleRepository: failed to load seed asset: $e');
+      debugPrint('TLE 数据库：读取内置初始数据失败：$e');
       return '';
     }
   }
