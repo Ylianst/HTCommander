@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -194,6 +195,10 @@ void main() {
       'test-access-password-12',
       maxWebSocketQueuedBytes: 10,
     );
+    final connected = Completer<void>();
+    server.onClientConnected = (_) {
+      if (!connected.isCompleted) connected.complete();
+    };
     expect(await server.start(), isTrue);
 
     try {
@@ -205,6 +210,7 @@ void main() {
         'ws://127.0.0.1:${server.boundPort}/websocket.aspx',
         headers: <String, dynamic>{'cookie': cookie},
       );
+      await connected.future.timeout(const Duration(seconds: 3));
       final closed = socket.listen((_) {}).asFuture<void>();
 
       // Queue both frames in one event turn so the second frame exceeds the
