@@ -46,6 +46,8 @@ class WebSocketClient {
   final int id;
   final WebSocket _socket;
 
+  Duration? get pingInterval => _socket.pingInterval;
+
   /// Sends a text frame to this client.
   void sendText(String message) {
     try {
@@ -85,6 +87,7 @@ class WebServer {
   /// Largest inbound WebSocket message accepted from a hosted-web client.
   /// Radio commands and file-transfer chunks are much smaller than this cap.
   static const int maxWebSocketMessageBytes = 64 * 1024;
+  static const Duration webSocketPingInterval = Duration(seconds: 30);
 
   WebServer(
     this.port,
@@ -594,6 +597,10 @@ class WebServer {
     } finally {
       _pendingWebSocketUpgrades--;
     }
+
+    // Keep mobile and reverse-proxy paths alive through idle periods, and let
+    // dart:io close sessions whose peer has silently disappeared.
+    socket.pingInterval = webSocketPingInterval;
 
     final clientId = _nextClientId++;
     final client = WebSocketClient(clientId, socket);

@@ -17,6 +17,8 @@ void main() {
       'test-access-password-12',
       maxWebSocketClients: 1,
     );
+    WebSocketClient? connectedClient;
+    server.onClientConnected = (client) => connectedClient = client;
     expect(await server.start(), isTrue);
     final port = server.boundPort!;
 
@@ -126,6 +128,7 @@ void main() {
       );
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(server.clientCount, 1);
+      expect(connectedClient?.pingInterval, WebServer.webSocketPingInterval);
 
       await expectLater(
         WebSocket.connect(
