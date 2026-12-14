@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../services/data_broker.dart';
 import '../services/weather_radar_service.dart';
+import '../services/weather_radar_tile_client.dart';
 import 'tab_visibility.dart';
 
 const weatherRadarEnabledKey = 'MapWeatherRadarEnabled';
@@ -101,7 +102,7 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
     _loading = false;
     if (!active) return;
     _client = http.Client();
-    _tileClient = http.Client();
+    _tileClient = WeatherRadarTileClient(http.Client());
     unawaited(_refresh());
     _refreshTimer = Timer.periodic(
       const Duration(minutes: 5),
@@ -184,6 +185,9 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
 
   String _describeWeatherError(Object error) {
     if (error is TimeoutException) return '请求超时';
+    if (error is WeatherRadarTileTooLargeException) {
+      return '雷达瓦片超过大小限制';
+    }
     if (error is WeatherRadarHttpException) {
       return '服务器返回 HTTP ${error.statusCode}';
     }

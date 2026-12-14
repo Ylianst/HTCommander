@@ -10,6 +10,7 @@ import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/host_bridge.dart';
 import 'package:htcommander/services/weather_radar_service.dart';
+import 'package:htcommander/services/weather_radar_tile_client.dart';
 import 'package:htcommander/widgets/tab_visibility.dart';
 import 'package:htcommander/widgets/weather_radar_layer.dart';
 import 'package:latlong2/latlong.dart';
@@ -182,6 +183,108 @@ void main() {
         ),
         throwsFormatException,
       );
+    },
+  );
+
+  test(
+    'radar tiles enforce total timeout and streamed response size',
+    () async {
+      final stalledBody = StreamController<List<int>>();
+      var aborted = false;
+      final stalledInner = MockClient.streaming((request, _) async {
+        final abortTrigger = (request as http.AbortableRequest).abortTrigger!;
+        unawaited(abortTrigger.then((_) => aborted = true));
+        return http.StreamedResponse(stalledBody.stream, 200);
+      });
+      final stalledClient = WeatherRadarTileClient(
+        stalledInner,
+        requestTimeout: const Duration(milliseconds: 30),
+        maxResponseBytes: 8,
+      );
+      addTearDown(() async {
+        await stalledBody.close();
+        stalledClient.close();
+      });
+
+      final stalledResponse = await stalledClient.send(
+        http.AbortableRequest('GET', Uri.https('tiles.example', '/0/0/0.png')),
+      );
+      await expectLater(
+        stalledResponse.stream.toList(),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(aborted, isTrue);
+
+      final declaredOversizedClient = WeatherRadarTileClient(
+        MockClient.streaming((_, _) async {
+          return http.StreamedResponse(
+            const Stream.empty(),
+            200,
+            contentLength: 9,
+          );
+        }),
+        maxResponseBytes: 8,
+      );
+      addTearDown(declaredOversizedClient.close);
+      await expectLater(
+        declaredOversizedClient.send(
+          http.Request('GET', Uri.https('tiles.example', '/0/0/0.png')),
+        ),
+        throwsA(isA<WeatherRadarTileTooLargeException>()),
+      );
+
+      final chunkedClient = WeatherRadarTileClient(
+        MockClient.streaming((_, _) async {
+          return http.StreamedResponse(Stream.value(List.filled(9, 1)), 200);
+        }),
+        maxResponseBytes: 8,
+      );
+      addTearDown(chunkedClient.close);
+      final chunkedResponse = await chunkedClient.send(
+        http.Request('GET', Uri.https('tiles.example', '/0/0/0.png')),
+      );
+      await expectLater(
+        chunkedResponse.stream.toList(),
+        throwsA(isA<WeatherRadarTileTooLargeException>()),
+      );
+
+      final callerAbort = Completer<void>();
+      var callerCancellationForwarded = false;
+      final cancellableClient = WeatherRadarTileClient(
+        MockClient.streaming((request, _) async {
+          final forwardedAbort =
+              (request as http.AbortableRequest).abortTrigger!;
+          unawaited(
+            forwardedAbort.then((_) => callerCancellationForwarded = true),
+          );
+          return http.StreamedResponse(
+            Stream<List<int>>.multi((controller) {
+              unawaited(
+                forwardedAbort.then((_) {
+                  controller.addError(http.RequestAbortedException());
+                  controller.close();
+                }),
+              );
+            }),
+            200,
+          );
+        }),
+        requestTimeout: const Duration(seconds: 1),
+      );
+      addTearDown(cancellableClient.close);
+      final cancellableResponse = await cancellableClient.send(
+        http.AbortableRequest(
+          'GET',
+          Uri.https('tiles.example', '/0/0/0.png'),
+          abortTrigger: callerAbort.future,
+        ),
+      );
+      callerAbort.complete();
+      await expectLater(
+        cancellableResponse.stream.toList(),
+        throwsA(isA<http.RequestAbortedException>()),
+      );
+      expect(callerCancellationForwarded, isTrue);
     },
   );
 
