@@ -626,7 +626,10 @@ class WebServer {
     WebSocket socket;
     _pendingWebSocketUpgrades++;
     try {
-      socket = await WebSocketTransformer.upgrade(request);
+      socket = await WebSocketTransformer.upgrade(
+        request,
+        maxPayloadLength: maxWebSocketMessageBytes,
+      );
     } catch (error) {
       _broker.logError('[WebServer] WebSocket 升级失败：$error');
       return;

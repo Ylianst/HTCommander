@@ -179,6 +179,7 @@ void main() {
         final closed = socket.listen((_) {}).asFuture<void>();
         socket.add(payload);
         await closed.timeout(const Duration(seconds: 3));
+        expect(socket.closeCode, WebSocketStatus.protocolError);
         await Future<void>.delayed(const Duration(milliseconds: 20));
         expect(server.clientCount, 0);
       }
