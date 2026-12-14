@@ -249,9 +249,7 @@ void main() {
       deviceId: 0,
       name: 'BbsControlMessage',
       callback: (_, _, data) {
-        if ((data! as BbsControlMessageData).message.startsWith(
-          'Connected to',
-        )) {
+        if ((data! as BbsControlMessageData).message.startsWith('已连接')) {
           bbs.enabled = false;
         }
       },
