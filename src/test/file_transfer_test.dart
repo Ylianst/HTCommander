@@ -855,8 +855,7 @@ void main() {
       await handler.init();
     });
     tearDown(() async {
-      await handler.flush();
-      handler.dispose();
+      await handler.dispose();
       bus.dispose();
       messenger.setMockMethodCallHandler(pathChannel, null);
       await directory.delete(recursive: true);

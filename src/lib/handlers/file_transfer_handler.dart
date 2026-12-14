@@ -32,6 +32,7 @@ class FileTransferHandler {
   Completer<void>? _saveDone;
   bool _lastSaveSucceeded = true;
   bool _disposed = false;
+  Future<void>? _disposeFuture;
   final Set<Future<void>> _pendingReceiveWrites = <Future<void>>{};
   final Map<String, String> _reportedErrors = {};
   final Map<String, DateTime> _duplicates = {};
@@ -552,9 +553,14 @@ class FileTransferHandler {
       if (_pendingReceiveWrites.isNotEmpty) {
         await Future.wait<void>(List<Future<void>>.from(_pendingReceiveWrites));
       }
-      final saved = await _persist();
-      if (!saved) return false;
-      if (_pendingReceiveWrites.isEmpty && !_dirty) return true;
+      if (_saving) await _saveDone!.future;
+      if (_dirty) {
+        if (!await _persist()) return false;
+        continue;
+      }
+      if (_pendingReceiveWrites.isEmpty && !_saving) {
+        return _lastSaveSucceeded;
+      }
     }
   }
 
@@ -604,14 +610,16 @@ class FileTransferHandler {
     }
   }
 
-  void dispose() {
+  Future<void> dispose() => _disposeFuture ??= _dispose();
+
+  Future<void> _dispose() async {
     if (_disposed) return;
     _timer?.cancel();
     if (!kIsWeb) {
       _engine.dispose();
-      unawaited(_persist());
     }
-    _disposed = true;
     _broker.dispose();
+    if (!kIsWeb) await flush();
+    _disposed = true;
   }
 }
