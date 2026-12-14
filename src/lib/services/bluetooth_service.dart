@@ -988,7 +988,7 @@ class BluetoothService {
       try {
         newId = await connectToRadio(macAddress, friendlyName);
       } catch (error) {
-        (log ?? debugPrint)('Firmware reconnect failed: $error');
+        (log ?? debugPrint)('固件更新后重连失败：$error');
         newId = null;
       }
       if (newId != null) {
@@ -1286,12 +1286,12 @@ class BleRadioTransport implements RadioTransport {
   /// These verbose BLE connection diagnostics are intentionally kept out of
   /// the user-facing Debug tab to avoid cluttering it (especially on web).
   void _logInfo(String msg) {
-    debugPrint('BleRadioTransport: $msg');
+    debugPrint('BLE 电台传输：$msg');
   }
 
   /// Logs an error diagnostic both to the console and the Debug tab.
   void _logError(String msg) {
-    debugPrint('BleRadioTransport: $msg');
+    debugPrint('BLE 电台传输：$msg');
     _broker.logError('[BLE] $msg');
   }
 
@@ -1680,7 +1680,7 @@ class BleRadioTransport implements RadioTransport {
         '$e（错误类型：${e.runtimeType}）',
       );
       await disconnect();
-      debugPrint('BleRadioTransport: connect stack trace:\n$stack');
+      debugPrint('BLE 电台传输：连接堆栈：\n$stack');
       return false;
     }
   }
