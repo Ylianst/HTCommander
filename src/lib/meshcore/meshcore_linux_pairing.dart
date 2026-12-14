@@ -68,7 +68,7 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
   try {
     await client.connect().timeout(
       _bluezConnectTimeout,
-      onTimeout: () => throw const TimeoutException('连接 BlueZ 超时。'),
+      onTimeout: () => throw TimeoutException('连接 BlueZ 超时。'),
     );
     final device = _find(client, address);
     // Unknown to BlueZ (not scanned yet) or already bonded: let the GATT
@@ -85,14 +85,14 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
           )
           .timeout(
             _bluezAgentTimeout,
-            onTimeout: () => throw const TimeoutException('注册蓝牙配对代理超时。'),
+            onTimeout: () => throw TimeoutException('注册蓝牙配对代理超时。'),
           );
       try {
         await client
             .requestDefaultAgent()
             .timeout(
               _bluezAgentTimeout,
-              onTimeout: () => throw const TimeoutException('设置蓝牙配对代理超时。'),
+              onTimeout: () => throw TimeoutException('设置蓝牙配对代理超时。'),
             );
       } catch (_) {
         // Another default agent is fine; BlueZ still asks the registering one.
