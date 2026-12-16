@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/aprs/aprs_auth.dart';
 import 'package:htcommander/aprs/aprs_events.dart';
@@ -387,6 +389,49 @@ void main() {
       await handler.processOutbox();
       expect(transmissions, hasLength(3));
       expect(handler.outgoingMessages.single.state, AprsDelivery.failed);
+    });
+
+    test('stale v4 label preserves the outbox and allows new sends', () async {
+      final dir = await Directory.systemTemp.createTemp('aprs_upgrade_');
+      final path = '${dir.path}${Platform.pathSeparator}history.db';
+      addTearDown(() async {
+        await AppDatabase.close();
+        await dir.delete(recursive: true);
+      });
+      final db = await AppDatabase.openFileForTesting(path);
+      await send();
+      final original = handler.outgoingMessages.single.id;
+      handler.dispose();
+      await handler.ready;
+
+      // A v9 database with a stale version label still needs the v10+ upgrades.
+      await db.db.execute('DROP INDEX idx_meshcore_radio_time');
+      await db.db.execute('DROP TABLE meshcore_radios');
+      await db.db.execute('DROP TABLE meshcore_read_state');
+      for (final column in [
+        'radio_key', 'retry_count', 'round_trip_ms', 'error',
+        'path_bytes', 'path_hash_width', 'repeat_count',
+      ]) {
+        await db.db.execute('ALTER TABLE meshcore_messages DROP COLUMN $column');
+      }
+      await db.db.execute('PRAGMA user_version = 4');
+      await AppDatabase.openFileForTesting(path);
+      handler = AprsHandler(clock: () => now)..init();
+      await handler.ready;
+      expect(handler.outgoingMessages.single.id, original);
+      expect(handler.outgoingMessages.single.state, AprsDelivery.paused);
+      expect(transmissions, hasLength(1));
+      now = now.add(const Duration(seconds: 1));
+      await send('After upgrade');
+      expect(transmissions, hasLength(2));
+      handler.dispose();
+      await handler.ready;
+      // Replaying the upgrade on the now-current schema must also be safe.
+      await AppDatabase.instance!.db.execute('PRAGMA user_version = 4');
+      await AppDatabase.openFileForTesting(path);
+      expect((await AprsOutboxStore().load()).map((m) => m.text), [
+        'Hello', 'After upgrade',
+      ]);
     });
 
     test('restart pauses and resume preserves the remaining budget', () async {
