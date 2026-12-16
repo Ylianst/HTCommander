@@ -87,22 +87,27 @@ class MeshCoreDao {
   }
 
   static Future<void> addRadioIdentity(DatabaseExecutor db) async {
-    await db.execute(
-      "ALTER TABLE $_table ADD COLUMN radio_key TEXT NOT NULL DEFAULT ''",
-    );
-    await db.execute(
-      'ALTER TABLE $_table ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0',
-    );
-    await db.execute('ALTER TABLE $_table ADD COLUMN round_trip_ms INTEGER');
-    await db.execute('ALTER TABLE $_table ADD COLUMN error TEXT');
-    await db.execute('ALTER TABLE $_table ADD COLUMN path_bytes TEXT');
-    await db.execute('ALTER TABLE $_table ADD COLUMN path_hash_width INTEGER');
+    await _addColumnIfMissing(db, 'radio_key', "TEXT NOT NULL DEFAULT ''");
+    await _addColumnIfMissing(db, 'retry_count', 'INTEGER NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db, 'round_trip_ms', 'INTEGER');
+    await _addColumnIfMissing(db, 'error', 'TEXT');
+    await _addColumnIfMissing(db, 'path_bytes', 'TEXT');
+    await _addColumnIfMissing(db, 'path_hash_width', 'INTEGER');
     await _createRadioIndex(db);
   }
 
-  static Future<void> addRepeatCount(DatabaseExecutor db) => db.execute(
-    'ALTER TABLE $_table ADD COLUMN repeat_count INTEGER NOT NULL DEFAULT 0',
-  );
+  static Future<void> addRepeatCount(DatabaseExecutor db) =>
+      _addColumnIfMissing(db, 'repeat_count', 'INTEGER NOT NULL DEFAULT 0');
+
+  static Future<void> _addColumnIfMissing(
+    DatabaseExecutor db,
+    String name,
+    String declaration,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info($_table)');
+    if (columns.any((column) => column['name'] == name)) return;
+    await db.execute('ALTER TABLE $_table ADD COLUMN $name $declaration');
+  }
 
   static Future<void> _createRadioIndex(DatabaseExecutor db) => db.execute(
     'CREATE INDEX IF NOT EXISTS idx_meshcore_radio_time '

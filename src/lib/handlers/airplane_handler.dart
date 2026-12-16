@@ -8,10 +8,12 @@ Ported from the C# `HTCommander.Airplanes.AirplaneHandler` class.
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpException;
 
 import 'package:http/http.dart' as http;
 
 import '../models/aircraft.dart';
+import '../services/bounded_http.dart';
 import '../services/data_broker_client.dart';
 
 /// Data Broker handler that polls a Dump1090 endpoint for airplane data.
@@ -23,6 +25,9 @@ import '../services/data_broker_client.dart';
 class AirplaneHandler {
   /// Device id that owns persisted application settings.
   static const int _settingsDeviceId = 0;
+  static const Duration _requestTimeout = Duration(seconds: 10);
+  static const int _maxResponseBytes = 2 * 1024 * 1024;
+  static const int _maxAircraft = 10000;
 
   final DataBrokerClient _broker = DataBrokerClient();
 
@@ -31,6 +36,8 @@ class AirplaneHandler {
   bool _showOnMap = false;
   bool _polling = false;
   bool _disposed = false;
+  bool _aircraftCapWarned = false;
+  Completer<void>? _activePollAbort;
 
   /// Initializes the handler: subscribes to broker events and applies the
   /// current settings. Safe to call once at startup.
@@ -110,45 +117,95 @@ class AirplaneHandler {
   /// request before issuing the next one.
   Future<void> _pollLoop(String url) async {
     final uri = Uri.parse(url);
+    var failureDelay = const Duration(seconds: 2);
 
     while (_polling && !_disposed && _currentUrl == url) {
       final client = _httpClient;
       if (client == null) break;
 
+      var pollSucceeded = false;
+      final abort = Completer<void>();
+      _activePollAbort = abort;
       try {
-        final response = await client
-            .get(uri)
-            .timeout(const Duration(seconds: 10));
+        final request = http.AbortableRequest(
+          'GET',
+          uri,
+          abortTrigger: abort.future,
+        );
+        final response = await sendBoundedRequest(
+          client: client,
+          request: request,
+          abort: abort,
+          timeout: _requestTimeout,
+          maxResponseBytes: _maxResponseBytes,
+        );
 
         // Bail out if the settings changed while the request was in flight.
         if (!_polling || _disposed || _currentUrl != url) break;
 
-        if (response.statusCode >= 200 && response.statusCode < 300) {
-          final decoded = jsonDecode(response.body);
-          if (decoded is Map && decoded['aircraft'] is List) {
-            final aircraft = (decoded['aircraft'] as List)
-                .whereType<Map>()
-                .map((e) => Aircraft.fromJson(Map<String, dynamic>.from(e)))
-                .toList();
-            _broker.dispatch(
-              deviceId: _settingsDeviceId,
-              name: 'Airplanes',
-              data: aircraft,
-              store: false,
-            );
-          }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw HttpException('HTTP ${response.statusCode}', uri: uri);
         }
-      } catch (_) {
-        // Ignore poll errors (network, timeout, bad JSON) and retry.
+        final decoded = jsonDecode(response.body);
+        if (decoded is! Map || decoded['aircraft'] is! List) {
+          throw const FormatException('飞机数据格式无效');
+        }
+        final rawAircraft = decoded['aircraft'] as List;
+        final aircraft = rawAircraft
+            .whereType<Map>()
+            .take(_maxAircraft)
+            .map((e) => Aircraft.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        if (rawAircraft.length > _maxAircraft) {
+          if (!_aircraftCapWarned) {
+            _broker.logError(
+              '[飞机数据] 返回数量超过 $_maxAircraft 架，已截取前 $_maxAircraft 架。',
+            );
+            _aircraftCapWarned = true;
+          }
+        } else {
+          _aircraftCapWarned = false;
+        }
+        _broker.dispatch(
+          deviceId: _settingsDeviceId,
+          name: 'Airplanes',
+          data: aircraft,
+          store: false,
+        );
+        pollSucceeded = true;
+        failureDelay = const Duration(seconds: 2);
+      } catch (e) {
+        if (_polling && !_disposed && _currentUrl == url) {
+          _broker.logError('[飞机数据] ${_pollErrorMessage(e)}，稍后重试。');
+        }
+      } finally {
+        if (identical(_activePollAbort, abort)) _activePollAbort = null;
       }
 
       if (!_polling || _disposed || _currentUrl != url) break;
-      await Future.delayed(const Duration(seconds: 1));
+      final delay = pollSucceeded ? const Duration(seconds: 1) : failureDelay;
+      if (!pollSucceeded) {
+        failureDelay = Duration(
+          seconds: (failureDelay.inSeconds * 2).clamp(2, 60),
+        );
+      }
+      await Future.delayed(delay);
     }
+  }
+
+  String _pollErrorMessage(Object error) {
+    if (error is TimeoutException) return '请求超时';
+    if (error is HttpResponseTooLargeException) return '服务器返回数据超过 2 MiB';
+    if (error is HttpException) return error.message;
+    if (error is FormatException) return '服务器返回的数据格式无效';
+    return '网络连接失败（${error.runtimeType}）';
   }
 
   void _stopPolling() {
     _polling = false;
+    final abort = _activePollAbort;
+    if (abort != null && !abort.isCompleted) abort.complete();
+    _activePollAbort = null;
     _httpClient?.close();
     _httpClient = null;
   }

@@ -221,9 +221,19 @@ class TorrentFile {
   Uint8List? getFileData() {
     final tagged = getRawBlocks();
     if (tagged == null) return null;
-    final decompressed = Compression.decompressTagged(tagged);
-    if (decompressed.isEmpty) return null;
+    if (tagged.length > 1000000) return null;
+    final Uint8List decompressed;
+    try {
+      decompressed = Compression.decompressTagged(
+        tagged,
+        maxOutputBytes: 10000101,
+      );
+    } on FormatException {
+      return null;
+    }
+    if (decompressed.isEmpty || decompressed.length > 10000101) return null;
     final nameLen = decompressed[0];
+    if (nameLen > 100) return null;
     if (decompressed.length < 1 + nameLen) return null;
     return Uint8List.sublistView(decompressed, 1 + nameLen);
   }

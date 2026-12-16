@@ -804,14 +804,28 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       return;
     }
     if (data['ok'] != true) {
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context).meshActionFailed('${data['error']}'),
+            l10n.meshActionFailed(_localizedMeshError(l10n, data['error'])),
           ),
         ),
       );
     }
+  }
+
+  String _localizedMeshError(AppLocalizations l10n, Object? error) {
+    final message = error?.toString() ?? '';
+    return switch (message) {
+      'The selected radio changed' => l10n.meshErrorSelectedRadioChanged,
+      'Invalid channel index' => l10n.meshErrorInvalidChannelIndex,
+      'Not paired' => l10n.meshErrorNotPaired,
+      'Message is not available for retry' => l10n.meshErrorMessageNotRetryable,
+      'Timed out waiting for the host to accept the message' =>
+        l10n.meshErrorHostAcceptTimeout,
+      _ => message,
+    };
   }
 
   Future<void> _addMeshConversation(bool group) async {
@@ -1100,7 +1114,9 @@ class _MeshCoreTabState extends State<MeshCoreTab>
           },
         );
         if (result['ok'] != true) {
-          _showMeshActionFailure(result['error'] ?? 'Unexpected MeshCore reply');
+          _showMeshActionFailure(
+            result['error'] ?? 'Unexpected MeshCore reply',
+          );
         }
       case 'resend':
         _broker.dispatch(

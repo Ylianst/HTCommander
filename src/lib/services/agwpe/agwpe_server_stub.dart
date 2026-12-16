@@ -28,6 +28,8 @@ class AgwpeServer {
   AgwpeFrameCallback? onFrameReceived;
 
   bool get isRunning => false;
+  String? get boundAddress => null;
+  int? get boundPort => null;
 
   Future<bool> start() async => false;
 

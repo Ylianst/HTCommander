@@ -38,7 +38,7 @@ enum _ProxyState { disconnected, waitingForDigest, connected }
 /// Tracks one in-flight directory-server request tunnelled through the proxy.
 class _DirOp {
   final Uint8List request;
-  final int? maxBytes;
+  final int maxBytes;
   final BytesBuilder collected = BytesBuilder();
   final Completer<Uint8List> completer = Completer<Uint8List>();
   bool tcpOpened = false;
@@ -88,8 +88,11 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
   @override
   Future<void> open() async {
     if (_state != _ProxyState.disconnected) return;
-    final Socket sock = await Socket.connect(proxyHost, proxyPort,
-        timeout: connectTimeout);
+    final Socket sock = await Socket.connect(
+      proxyHost,
+      proxyPort,
+      timeout: connectTimeout,
+    );
     _sock = sock;
     _state = _ProxyState.waitingForDigest;
     final Completer<void> opened = Completer<void>();
@@ -97,7 +100,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     _sub = sock.listen(
       _onData,
       onError: (Object e) => _onSocketDown(e),
-      onDone: () => _onSocketDown(const SocketException('Proxy closed')),
+      onDone: () => _onSocketDown(const SocketException('EchoLink 代理连接已关闭')),
       cancelOnError: true,
     );
     // Writes via sock.add() are buffered; a failing write (e.g. the socket was
@@ -108,41 +111,62 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     // The proxy is silent on success (no explicit ACK); it only speaks up with a
     // SYSTEM error on a bad password/ACL. Complete once the nonce arrives and we
     // have sent our credentials, but fail if the handshake never gets that far.
-    await opened.future.timeout(connectTimeout, onTimeout: () {
-      _onSocketDown(TimeoutException('Proxy handshake timed out'));
-      throw _fatalError ?? TimeoutException('Proxy handshake timed out');
-    });
+    await opened.future.timeout(
+      connectTimeout,
+      onTimeout: () {
+        _onSocketDown(TimeoutException('EchoLink 代理握手超时'));
+        throw _fatalError ?? TimeoutException('EchoLink 代理握手超时');
+      },
+    );
   }
 
   @override
   void sendAudio(String host, Uint8List data) {
-    _sendMessage(encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.udpData,
-        ip: host, data: data));
+    _sendMessage(
+      encodeEchoLinkProxyMessage(
+        EchoLinkProxyMsgType.udpData,
+        ip: host,
+        data: data,
+      ),
+    );
   }
 
   @override
   void sendControl(String host, Uint8List data) {
-    _sendMessage(encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.udpControl,
-        ip: host, data: data));
+    _sendMessage(
+      encodeEchoLinkProxyMessage(
+        EchoLinkProxyMsgType.udpControl,
+        ip: host,
+        data: data,
+      ),
+    );
   }
 
   @override
-  Future<Uint8List> directoryExchange(List<String> servers, Uint8List request,
-      {int? maxBytes}) async {
+  Future<Uint8List> directoryExchange(
+    List<String> servers,
+    Uint8List request, {
+    int? maxBytes,
+  }) async {
     if (_state != _ProxyState.connected) {
-      throw StateError('EchoLink proxy not connected');
+      throw StateError('EchoLink 代理尚未连接');
     }
     Object? lastError = _fatalError;
+    final responseLimit = (maxBytes ?? 512 * 1024)
+        .clamp(1, 1024 * 1024)
+        .toInt();
     for (final String server in servers) {
       _DirOp? op;
       try {
         final String ip = await _resolveIpv4(server);
-        op = _DirOp(request, maxBytes);
+        op = _DirOp(request, responseLimit);
         _dirOp = op;
-        _sendMessage(encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.tcpOpen,
-            ip: ip));
-        final Uint8List resp =
-            await op.completer.future.timeout(directoryTimeout);
+        _sendMessage(
+          encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.tcpOpen, ip: ip),
+        );
+        final Uint8List resp = await op.completer.future.timeout(
+          directoryTimeout,
+        );
         return resp;
       } catch (e) {
         lastError = e;
@@ -151,13 +175,14 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
           // Ask the proxy to tear down the tunnelled TCP connection.
           if (op != null && op.tcpOpened) {
             _sendMessage(
-                encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.tcpClose));
+              encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.tcpClose),
+            );
           }
           _dirOp = null;
         }
       }
     }
-    throw StateError('Directory exchange via proxy failed: $lastError');
+    throw StateError('通过 EchoLink 代理交换目录数据失败：$lastError');
   }
 
   @override
@@ -167,7 +192,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     _sub = null;
     _sock?.destroy();
     _sock = null;
-    _failPending(const SocketException('Proxy closed'));
+    _failPending(const SocketException('EchoLink 代理连接已关闭'));
     if (!_audioIn.isClosed) await _audioIn.close();
     if (!_controlIn.isClosed) await _controlIn.close();
   }
@@ -189,11 +214,15 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
 
     if (_state == _ProxyState.waitingForDigest) {
       if (_rx.length < echoLinkProxyNonceSize) return;
-      final Uint8List nonce =
-          Uint8List.fromList(_rx.sublist(0, echoLinkProxyNonceSize));
+      final Uint8List nonce = Uint8List.fromList(
+        _rx.sublist(0, echoLinkProxyNonceSize),
+      );
       _rx.removeRange(0, echoLinkProxyNonceSize);
-      final Uint8List authResp =
-          echoLinkProxyAuthResponse(callsign, password, nonce);
+      final Uint8List authResp = echoLinkProxyAuthResponse(
+        callsign,
+        password,
+        nonce,
+      );
       _state = _ProxyState.connected;
       try {
         _sock?.add(authResp);
@@ -206,11 +235,17 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     }
 
     if (_rx.isEmpty) return;
-    final EchoLinkProxyParseResult res =
-        parseEchoLinkProxyMessages(Uint8List.fromList(_rx));
+    final EchoLinkProxyParseResult res = parseEchoLinkProxyMessages(
+      Uint8List.fromList(_rx),
+    );
     if (res.consumed > 0) _rx.removeRange(0, res.consumed);
     for (final EchoLinkProxyMessage msg in res.messages) {
       _handleMessage(msg);
+    }
+    if (res.hasOversizedMessage) {
+      _onSocketDown(
+        StateError('EchoLink 代理帧超过 ${echoLinkProxyMaxPayloadBytes} 字节限制'),
+      );
     }
   }
 
@@ -223,8 +258,9 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
         break;
       case EchoLinkProxyMsgType.udpControl:
         if (!_controlIn.isClosed) {
-          _controlIn
-              .add(EchoLinkDatagram(msg.ip, echoLinkControlPort, msg.data));
+          _controlIn.add(
+            EchoLinkDatagram(msg.ip, echoLinkControlPort, msg.data),
+          );
         }
         break;
       case EchoLinkProxyMsgType.tcpStatus:
@@ -247,7 +283,8 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
   void _onTcpStatus(Uint8List data) {
     final _DirOp? op = _dirOp;
     if (op == null) return;
-    final bool ok = data.length >= 4 &&
+    final bool ok =
+        data.length >= 4 &&
         data[0] == 0 &&
         data[1] == 0 &&
         data[2] == 0 &&
@@ -255,23 +292,31 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     if (!ok) {
       if (!op.completer.isCompleted) {
         op.completer.completeError(
-            StateError('Proxy could not reach the directory server'));
+        StateError('EchoLink 代理无法连接目录服务器'),
+        );
       }
       return;
     }
     op.tcpOpened = true;
-    _sendMessage(encodeEchoLinkProxyMessage(EchoLinkProxyMsgType.tcpData,
-        data: op.request));
+    _sendMessage(
+      encodeEchoLinkProxyMessage(
+        EchoLinkProxyMsgType.tcpData,
+        data: op.request,
+      ),
+    );
   }
 
   void _onTcpData(Uint8List data) {
     final _DirOp? op = _dirOp;
-    if (op == null) return;
-    op.collected.add(data);
-    final int? max = op.maxBytes;
-    if (max != null && op.collected.length >= max && !op.completer.isCompleted) {
-      op.completer.complete(op.collected.toBytes());
+    if (op == null || op.completer.isCompleted) return;
+    final remaining = op.maxBytes - op.collected.length;
+    if (remaining <= 0 || data.length > remaining) {
+      op.completer.completeError(
+        StateError('EchoLink 目录响应超过 ${op.maxBytes} 字节上限'),
+      );
+      return;
     }
+    op.collected.add(data);
   }
 
   void _onTcpClose() {
@@ -285,10 +330,10 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
   void _onSystem(Uint8List data) {
     final int code = data.isNotEmpty ? data[0] : 0;
     final String reason = code == echoLinkProxySystemBadPassword
-        ? 'Proxy rejected the password'
+        ? 'EchoLink 代理拒绝了密码'
         : code == echoLinkProxySystemAccessDenied
-            ? 'Proxy denied access to this callsign'
-            : 'Proxy reported an error ($code)';
+        ? 'EchoLink 代理拒绝了此呼号的访问'
+        : 'EchoLink 代理返回错误（代码 $code）';
     _onSocketDown(StateError(reason));
   }
 
@@ -312,10 +357,12 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
   }
 
   Future<String> _resolveIpv4(String host) async {
-    final List<InternetAddress> addrs =
-        await InternetAddress.lookup(host, type: InternetAddressType.IPv4);
+    final List<InternetAddress> addrs = await InternetAddress.lookup(
+      host,
+      type: InternetAddressType.IPv4,
+    ).timeout(directoryTimeout);
     if (addrs.isEmpty) {
-      throw StateError('Could not resolve directory server $host');
+      throw StateError('未能解析 EchoLink 目录服务器 $host');
     }
     return addrs.first.address;
   }

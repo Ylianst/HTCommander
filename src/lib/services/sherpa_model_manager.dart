@@ -102,6 +102,10 @@ class SttModelStatus {
 class SherpaModelManager {
   SherpaModelManager._();
 
+  // The largest catalog entry is about 1 GB. Leave room for future models,
+  // while preventing an unexpected response from consuming unbounded disk.
+  static const int _maxModelArchiveBytes = 2 * 1024 * 1024 * 1024;
+
   static const String _releaseBase =
       'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/';
   static Future<void>? _vadDownload;
@@ -295,7 +299,7 @@ class SherpaModelManager {
       final dir = await _modelDir(modelById(modelId));
       if (await dir.exists()) await dir.delete(recursive: true);
     } catch (e) {
-      debugPrint('[SherpaModelManager] delete failed: $e');
+      debugPrint('[SherpaModelManager] 删除语音模型失败：$e');
     }
     n.value = const SttModelStatus(SttModelState.notInstalled);
   }
@@ -334,7 +338,7 @@ class SherpaModelManager {
             dir.path,
             n,
           )) {
-            throw StateError('Model extraction failed');
+            throw StateError('语音模型解压失败');
           }
         } finally {
           if (await archiveFile.exists()) await archiveFile.delete();
@@ -351,7 +355,7 @@ class SherpaModelManager {
       if (!await _isInstalledIn(model, dir)) {
         n.value = const SttModelStatus(
           SttModelState.error,
-          message: 'Model installation failed',
+          message: '语音模型安装失败',
         );
         return null;
       }
@@ -365,7 +369,7 @@ class SherpaModelManager {
       );
       return _resolve(model, dir);
     } catch (e) {
-      debugPrint('[SherpaModelManager] Failed to prepare ${model.id}: $e');
+      debugPrint('[SherpaModelManager] 准备语音模型 ${model.id} 失败：$e');
       n.value = SttModelStatus(SttModelState.error, message: '$e');
       return null;
     }
@@ -382,7 +386,7 @@ class SherpaModelManager {
         onDownloadProgress?.call(received, total);
       });
       if (await part.length() <= 600 * 1024) {
-        throw StateError('VAD download is truncated');
+        throw StateError('语音活动检测模型下载不完整');
       }
       await part.rename(file.path);
     } finally {
@@ -488,31 +492,56 @@ class SherpaModelManager {
     final client = context == null
         ? HttpClient()
         : HttpClient(context: context);
+    client.connectionTimeout = const Duration(seconds: 30);
     try {
       final request = await client.getUrl(Uri.parse(url));
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) {
-        throw HttpException(
-          'Download failed (HTTP ${response.statusCode})',
-          uri: Uri.parse(url),
-        );
-      }
-
-      final total = response.contentLength;
-      var received = 0;
-      final sink = dest.openWrite();
+      final overallDeadline = Timer(const Duration(hours: 2), () {
+        request.abort(TimeoutException('模型下载超过 2 小时'));
+      });
       try {
-        await for (final chunk in response) {
-          sink.add(chunk);
-          received += chunk.length;
-          onProgress(received, total);
+        final response = await request.close().timeout(
+          const Duration(seconds: 30),
+          onTimeout: () {
+            request.abort(TimeoutException('语音模型服务器响应超时'));
+            throw TimeoutException('语音模型服务器响应超时');
+          },
+        );
+        if (response.statusCode != HttpStatus.ok) {
+          throw HttpException('语音模型下载失败（HTTP ${response.statusCode}）');
         }
-        await sink.flush();
+
+        final total = response.contentLength;
+        if (total > _maxModelArchiveBytes) {
+          request.abort(StateError('语音模型文件超过 2 GiB 上限'));
+          throw StateError('语音模型文件超过 2 GiB 上限');
+        }
+        var received = 0;
+        final sink = dest.openWrite();
+        try {
+          await for (final chunk in response.timeout(
+            const Duration(seconds: 60),
+            onTimeout: (sink) {
+              sink.addError(TimeoutException('语音模型下载停滞超过 60 秒'));
+              sink.close();
+            },
+          )) {
+            received += chunk.length;
+            if (received > _maxModelArchiveBytes) {
+              request.abort(StateError('语音模型文件超过 2 GiB 上限'));
+              throw StateError('语音模型文件超过 2 GiB 上限');
+            }
+            sink.add(chunk);
+            onProgress(received, total);
+          }
+          await sink.flush();
+        } finally {
+          await sink.close();
+        }
       } finally {
-        await sink.close();
+        overallDeadline.cancel();
       }
     } finally {
-      client.close();
+      client.close(force: true);
     }
   }
 }

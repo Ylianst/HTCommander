@@ -77,7 +77,7 @@ Future<int> downloadTilesInBounds({
           });
           if (cancel.value) return downloaded;
           if (bytes == null) {
-            throw const FileSystemException('Unable to download map tile.');
+            throw const FileSystemException('无法下载地图瓦片。');
           }
           try {
             await file.writeAsBytes(bytes);
@@ -85,7 +85,7 @@ Future<int> downloadTilesInBounds({
             DataBroker.dispatch(
               deviceId: 1,
               name: 'LogError',
-              data: 'Map: unable to save downloaded tiles to the local cache.',
+              data: '地图：无法将下载的瓦片保存到本地缓存。',
               store: false,
             );
             rethrow;

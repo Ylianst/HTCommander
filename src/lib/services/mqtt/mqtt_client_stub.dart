@@ -43,7 +43,7 @@ class MqttClientFacade {
   void Function()? onConnected;
 
   Future<MqttConnectResult> connect() async =>
-      const MqttConnectResult(ok: false, error: 'MQTT is not supported on web');
+      const MqttConnectResult(ok: false, error: '网页版本不支持 MQTT 连接');
 
   void disconnect() {}
 
@@ -61,5 +61,5 @@ class MqttClientFacade {
     String? password,
     Duration timeout = const Duration(seconds: 10),
   }) async =>
-      const MqttConnectResult(ok: false, error: 'MQTT is not supported on web');
+      const MqttConnectResult(ok: false, error: '网页版本不支持 MQTT 连接');
 }

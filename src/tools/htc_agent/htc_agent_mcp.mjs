@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // MCP server (stdio) that lets an AI agent observe and drive one or more
-// HTCommander stations through their agent API. Zero dependencies; Node 22+.
+// HTCommander stations through their agent API. Node 22+; install tools/htc_agent deps.
 //
 //   HTC_STATIONS="bbs=ws://192.168.1.20:8080/websocket.aspx,term=ws://192.168.1.21:8080/websocket.aspx"
 //   HTC_TOKEN_BBS=...  HTC_TOKEN_TERM=...

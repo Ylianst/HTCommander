@@ -5,6 +5,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 */
 
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -21,15 +22,20 @@ import 'map_tile_source.dart';
 TileProvider createMapTileProvider({
   required bool offline,
   MapTileSource source = const MapTileSource.openStreetMap(),
-}) => source.isCustom ? _CustomWebTileProvider(source) : NetworkTileProvider();
+  Duration requestTimeout = const Duration(seconds: 12),
+}) => source.isCustom
+    ? _CustomWebTileProvider(source, requestTimeout)
+    : NetworkTileProvider();
 
 // Browser HTTP caching remains in charge. Avoid network image diagnostics that
 // include the full custom URL, which may contain an API key.
 class _CustomWebTileProvider extends TileProvider {
-  _CustomWebTileProvider(this.source);
+  _CustomWebTileProvider(this.source, this._requestTimeout);
 
   final MapTileSource source;
+  final Duration _requestTimeout;
   final _client = http.Client();
+  static const _maxTileBytes = 4 * 1024 * 1024;
   String? _lastStatus;
   bool _disposed = false;
 
@@ -44,28 +50,87 @@ class _CustomWebTileProvider extends TileProvider {
   ) => _CustomWebTileImage(this, coordinates, cancelLoading);
 
   Future<Uint8List> fetch(TileCoordinates tile, Future<void> cancel) async {
+    final abort = Completer<void>();
+    var timedOut = false;
+    void abortRequest() {
+      if (!abort.isCompleted) abort.complete();
+    }
+
+    unawaited(cancel.then((_) => abortRequest()));
+    final stopwatch = Stopwatch()..start();
+    final timeout = Timer(_requestTimeout, () {
+      timedOut = true;
+      abortRequest();
+    });
     try {
       final request = http.AbortableRequest(
         'GET',
         Uri.parse(source.tileUrl(tile.z, tile.x, tile.y)),
-        abortTrigger: cancel,
+        abortTrigger: abort.future,
       );
-      final response = await _client.send(request);
-      final bytes = await response.stream.toBytes();
-      if (response.statusCode != 200 || bytes.isEmpty) {
-        _report('HTTP ${response.statusCode} or empty response', isError: true);
+      final response = await _client
+          .send(request)
+          .timeout(
+            _requestTimeout,
+            onTimeout: () {
+              timedOut = true;
+              abortRequest();
+              throw TimeoutException('地图瓦片请求超时');
+            },
+          );
+      if (response.statusCode != 200) {
+        abortRequest();
+        _report('服务器返回 HTTP ${response.statusCode}', isError: true);
         return TileProvider.transparentImage;
       }
-      _report('tiles are loading normally', isError: false);
+
+      final remaining = _requestTimeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        abortRequest();
+        throw TimeoutException('地图瓦片请求超时');
+      }
+      final builder = BytesBuilder(copy: false);
+      var received = 0;
+      await response.stream
+          .forEach((chunk) {
+            received += chunk.length;
+            if (received > _maxTileBytes) {
+              abortRequest();
+              throw const FormatException('地图瓦片响应超过大小上限');
+            }
+            builder.add(chunk);
+          })
+          .timeout(
+            remaining,
+            onTimeout: () {
+              timedOut = true;
+              abortRequest();
+              throw TimeoutException('地图瓦片响应超时');
+            },
+          );
+      final bytes = builder.takeBytes();
+      if (bytes.isEmpty) {
+        _report('服务器返回了空瓦片', isError: true);
+        return TileProvider.transparentImage;
+      }
+      _report('地图瓦片加载正常', isError: false);
       return bytes;
     } on http.RequestAbortedException {
+      if (timedOut) {
+        _report('地图瓦片请求超时（${_requestTimeout.inSeconds} 秒）', isError: true);
+      }
+      return TileProvider.transparentImage;
+    } on TimeoutException {
+      _report('地图瓦片请求超时（${_requestTimeout.inSeconds} 秒）', isError: true);
+      return TileProvider.transparentImage;
+    } on FormatException {
+      _report('服务器返回的地图瓦片超过大小限制', isError: true);
       return TileProvider.transparentImage;
     } on http.ClientException {
-      _report(
-        'tile request failed; check connectivity and CORS',
-        isError: true,
-      );
+      _report('网络请求失败，请检查连接和跨域设置', isError: true);
       return TileProvider.transparentImage;
+    } finally {
+      timeout.cancel();
     }
   }
 
@@ -75,7 +140,7 @@ class _CustomWebTileProvider extends TileProvider {
     DataBroker.dispatch(
       deviceId: 1,
       name: isError ? 'LogError' : 'LogInfo',
-      data: 'Map: ${source.label}: $status.',
+      data: '地图：${source.label}：$status。',
       store: false,
     );
   }

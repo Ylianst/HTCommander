@@ -1974,6 +1974,28 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsEnableWebServer => 'वेब सर्वर सक्षम करें';
 
   @override
+  String get settingsWebServerPassword => 'वेब एक्सेस पासवर्ड';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'मौजूदा पासवर्ड रखने के लिए खाली छोड़ें';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'रिमोट कंट्रोल के लिए आवश्यक। HTTPS और कम से कम 12 अक्षरों का पासवर्ड इस्तेमाल करें।';
+
+  @override
+  String get settingsWebServerLocalOnly => 'केवल इस PC से उपलब्ध';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'इस PC पर चल रहे HTTPS गेटवे के साथ इसका उपयोग करें। LAN के अन्य डिवाइस सीधे कनेक्ट नहीं कर पाएँगे; स्थानीय गेटवे अनुरोध आगे भेज सकता है।';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'वेब सर्वर चालू करने से पहले कम से कम 12 अक्षरों का पासवर्ड सेट करें।';
+
+  @override
   String get settingsEnableAgentApi =>
       'परीक्षण एजेंटों को अनुमति दें (ऑटोमेशन API)';
 
@@ -2146,6 +2168,20 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsTestFailed => 'विफल';
+
+  @override
+  String get settingsRepeaterBookTokenRequired =>
+      'जाँचने के लिए RepeaterBook टोकन दर्ज करें।';
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return 'RepeaterBook टोकन काम करता है। $count रिपीटर लौटाए गए।';
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return 'RepeaterBook जाँच विफल: $details';
+  }
 
   @override
   String get settingsTestConnectionFailedTitle => 'कनेक्शन परीक्षण विफल';
@@ -5658,6 +5694,24 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'चयनित रेडियो बदल गया है। फिर से प्रयास करें।';
+
+  @override
+  String get meshErrorInvalidChannelIndex => 'चैनल इंडेक्स अमान्य है।';
+
+  @override
+  String get meshErrorNotPaired => 'डिवाइस पेयर नहीं है।';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'यह संदेश अभी दोबारा नहीं भेजा जा सकता।';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'होस्ट द्वारा संदेश स्वीकार किए जाने की प्रतीक्षा का समय समाप्त हो गया।';
+
+  @override
   String get meshAdvertSent => 'घोषणा भेजी गई।';
 
   @override
@@ -5787,6 +5841,93 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => 'फ़्रीक्वेंसी का नाम';
+
+  @override
+  String get rpbSearchProgress => 'RepeaterBook पर खोज जारी है…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'RepeaterBook खोज विफल: $details';
+  }
+
+  @override
+  String get rpbNoResults =>
+      'इस खोज के लिए कोई खुला और सक्रिय रिपीटर नहीं मिला।';
+
+  @override
+  String get rpbSearchButton => 'खोजें';
+
+  @override
+  String get rpbChooseArea => 'क्षेत्र चुनने के लिए खोजें दबाएँ।';
+
+  @override
+  String get rpbSearchListHint => 'रिपीटर की सूची देखने के लिए खोजें।';
+
+  @override
+  String get rpbSearchMapHint => 'मानचित्र पर स्टेशन देखने के लिए खोजें।';
+
+  @override
+  String get rpbToggleMap => 'मानचित्र पर स्टेशन दिखाएँ';
+
+  @override
+  String get rpbToggleList => 'आयातित चैनल दिखाएँ';
+
+  @override
+  String get rpbCourtesy => 'डेटा RepeaterBook.com से';
+
+  @override
+  String rpbWriteCount(int count) {
+    return 'रेडियो में लिखें ($count)';
+  }
+
+  @override
+  String get rpbConnectRadioHelp =>
+      'चैनल प्रोग्राम करने के लिए रेडियो कनेक्ट करें।';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook ($count)';
+  }
+
+  @override
+  String get rpbAssign => 'चुने गए रिपीटर को चुने गए स्लॉट में असाइन करें';
+
+  @override
+  String get rpbSearchTitle => 'RepeaterBook खोजें';
+
+  @override
+  String get rpbCountry => 'देश';
+
+  @override
+  String get rpbCountryName => 'देश का नाम';
+
+  @override
+  String get rpbCountryExample => 'उदा. स्विट्ज़रलैंड';
+
+  @override
+  String get rpbStateProvince => 'राज्य / प्रांत';
+
+  @override
+  String get rpbStateExample => 'उदा. Virginia या VA';
+
+  @override
+  String get rpbCityOptional => 'शहर (वैकल्पिक)';
+
+  @override
+  String get rpbEnterCountry => 'देश दर्ज करें।';
+
+  @override
+  String get rpbEnterStateOrCity => 'राज्य/प्रांत या शहर दर्ज करें।';
+
+  @override
+  String get rpbOtherCountry => 'अन्य';
+
+  @override
+  String get rpbRepeater => 'रिपीटर';
+
+  @override
+  String get rpbDragToRadioChannel =>
+      'तैयार करने के लिए रिपीटर को रेडियो चैनल पर खींचें।';
 
   @override
   String get vfoDialogNameLabel => 'नाम';

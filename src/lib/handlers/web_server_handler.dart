@@ -3,9 +3,9 @@ Copyright 2026 Ylian Saint-Hilaire
 Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 
-Owns the [WebServer] and starts / stops it based on the `webServerEnabled` /
-`webServerPort` settings (DataBroker device 0). Beyond serving the Flutter web
-build, it bridges the browser to the radio over a WebSocket:
+Owns the [WebServer] and starts / stops it based on the `webServerEnabled`,
+`webServerPort`, and `webServerLocalOnly` settings (DataBroker device 0). Beyond
+serving the Flutter web build, it bridges the browser to the radio over a WebSocket:
 
   * Raw radio response frames (`RawCommandRx`) are forwarded to all browsers as
     binary messages, which the Flutter web client decodes with the same radio
@@ -56,6 +56,8 @@ class WebServerHandler {
   WebServer? _server;
   bool _enabled = false;
   int _port = 8080;
+  bool _localOnly = false;
+  String _accessPassword = '';
   bool _disposed = false;
 
   /// Credential names last sent to browsers (see
@@ -95,11 +97,22 @@ class WebServerHandler {
   void init() {
     _enabled = (_broker.getValue<int>(0, 'webServerEnabled', 0) ?? 0) == 1;
     _port = _broker.getValue<int>(0, 'webServerPort', 8080) ?? 8080;
+    _localOnly =
+        (_broker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) == 1;
+    _accessPassword =
+        _broker.getValue<String>(0, 'webServerPassword', '') ?? '';
 
     _refreshConnectedRadios();
-    _broker.subscribeMultiple(deviceId: 1,
-      names: const ['AprsOutbox', 'AprsSendError', 'AprsMessageQueued', 'AprsAuthenticatedDestinations',
-        'AprsObservations', 'AprsObservationError'],
+    _broker.subscribeMultiple(
+      deviceId: 1,
+      names: const [
+        'AprsOutbox',
+        'AprsSendError',
+        'AprsMessageQueued',
+        'AprsAuthenticatedDestinations',
+        'AprsObservations',
+        'AprsObservationError',
+      ],
       callback: (_, name, data) {
         final prefix = switch (name) {
           'AprsOutbox' => 'aprsoutbox',
@@ -110,14 +123,20 @@ class WebServerHandler {
           _ => 'aprserror',
         };
         _server?.broadcastText('$prefix:${jsonEncode(data)}');
-      });
+      },
+    );
     _agent.init();
     _selectedRadioDeviceId =
         _broker.getValue<int>(1, 'SelectedRadioDeviceId', -1) ?? -1;
 
     _broker.subscribeMultiple(
       deviceId: 0,
-      names: <String>['webServerEnabled', 'webServerPort'],
+      names: <String>[
+        'webServerEnabled',
+        'webServerPort',
+        'webServerLocalOnly',
+        'webServerPassword',
+      ],
       callback: _onSettingChanged,
     );
     _broker.subscribe(
@@ -214,6 +233,22 @@ class WebServerHandler {
       if (port == _port) return;
       _port = port;
       // Rebind on the new port if currently running.
+      if (_enabled) {
+        _stopServer();
+        _startServer();
+      }
+    } else if (name == 'webServerPassword') {
+      final password = data is String ? data : '';
+      if (password == _accessPassword) return;
+      _accessPassword = password;
+      if (_enabled) {
+        _stopServer();
+        _startServer();
+      }
+    } else if (name == 'webServerLocalOnly') {
+      final localOnly = (data is int ? data : 0) == 1;
+      if (localOnly == _localOnly) return;
+      _localOnly = localOnly;
       if (_enabled) {
         _stopServer();
         _startServer();
@@ -347,10 +382,18 @@ class WebServerHandler {
     _sendSettingsTo(client);
     // Seed the browser's Comms/APRS tabs with the host's stored history.
     _sendHistoryTo(client);
-    client.sendText('aprsoutbox:${jsonEncode(_broker.getValueDynamic(1, 'AprsOutbox', []))}');
-    client.sendText('aprsobservations:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservations', []))}');
-    client.sendText('aprsobservationerror:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservationError'))}');
-    client.sendText('aprsauth:${jsonEncode(_broker.getValueDynamic(1, 'AprsAuthenticatedDestinations', []))}');
+    client.sendText(
+      'aprsoutbox:${jsonEncode(_broker.getValueDynamic(1, 'AprsOutbox', []))}',
+    );
+    client.sendText(
+      'aprsobservations:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservations', []))}',
+    );
+    client.sendText(
+      'aprsobservationerror:${jsonEncode(_broker.getValueDynamic(1, 'AprsObservationError'))}',
+    );
+    client.sendText(
+      'aprsauth:${jsonEncode(_broker.getValueDynamic(1, 'AprsAuthenticatedDestinations', []))}',
+    );
     final aprsError = _broker.getValueDynamic(1, 'AprsSendError');
     if (aprsError is Map) client.sendText('aprserror:${jsonEncode(aprsError)}');
     // Send the host's authoritative Winlink mail so the browser's mail tab
@@ -387,7 +430,7 @@ class WebServerHandler {
     try {
       client.sendText(_encodeAirplanes(airplanes));
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send airplanes: $ex');
+      _broker.logError('[WebServer] 发送飞机列表失败：$ex');
     }
   }
 
@@ -476,7 +519,7 @@ class WebServerHandler {
       if (safe.isEmpty) return;
       client.sendText('settings:${jsonEncode(safe)}');
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send settings: $ex');
+      _broker.logError('[WebServer] 发送设置失败：$ex');
     }
   }
 
@@ -492,16 +535,24 @@ class WebServerHandler {
 
   /// Applies a device-0 setting change pushed by a browser, persisting it on the
   /// host (which also re-broadcasts it to the other clients).
-  void _applyClientSetting(String json) {
+  void _applyClientSetting(WebSocketClient client, String json) {
     try {
       final data = jsonDecode(json);
       if (data is! Map) return;
       final name = data['name'];
-      if (name is! String ||
-          !HostBridge.isSyncedSetting(name) ||
-          name == HostBridge.hostCredentialsValue) {
+      if (name is! String || name == HostBridge.hostCredentialsValue) {
         return;
       }
+      if (HostBridge.hostOnlySettings.contains(name)) {
+        // Keep the client display aligned with the operator's authoritative
+        // setting without allowing remote clients to change host policy.
+        final current = DataBroker.getValueDynamic(0, name);
+        client.sendText(
+          'setting:${jsonEncode(<String, Object?>{'name': name, 'value': current})}',
+        );
+        return;
+      }
+      if (!HostBridge.isSyncedSetting(name)) return;
       Object? value = data['value'];
       if (value is List && value.every((e) => e is String)) {
         value = value.cast<String>();
@@ -521,7 +572,7 @@ class WebServerHandler {
       }
       _broker.dispatch(deviceId: 0, name: name, data: value, store: true);
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client setting: $ex');
+      _broker.logError('[WebServer] 应用远程客户端设置失败：$ex');
     }
   }
 
@@ -584,7 +635,7 @@ class WebServerHandler {
           break;
       }
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client mail op: $ex');
+      _broker.logError('[WebServer] 处理远程邮件操作失败：$ex');
     }
   }
 
@@ -614,7 +665,7 @@ class WebServerHandler {
         store: false,
       );
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client clear: $ex');
+      _broker.logError('[WebServer] 处理远程清理请求失败：$ex');
     }
   }
 
@@ -651,7 +702,7 @@ class WebServerHandler {
         );
       }
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to apply client winlink sync: $ex');
+      _broker.logError('[WebServer] 处理远程 Winlink 同步失败：$ex');
     }
   }
 
@@ -660,7 +711,7 @@ class WebServerHandler {
     try {
       client.sendText(_encodeMailSnapshot());
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send mail: $ex');
+      _broker.logError('[WebServer] 发送邮件列表失败：$ex');
     }
   }
 
@@ -704,7 +755,7 @@ class WebServerHandler {
       if (payload.isEmpty) return;
       client.sendText('history:${jsonEncode(payload)}');
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to send history: $ex');
+      _broker.logError('[WebServer] 发送历史记录失败：$ex');
     }
   }
 
@@ -716,12 +767,12 @@ class WebServerHandler {
         'StoredChatHistory',
       );
       if (history == null) {
-        throw StateError('Stored chat history is unavailable');
+        throw StateError('聊天历史记录暂不可用');
       }
       final page = await history.page(request);
       if (!_disposed) client.sendText('storedhistory:${jsonEncode(page)}');
     } catch (error) {
-      _broker.logError('[WebServer] Stored history request failed: $error');
+      _broker.logError('[WebServer] 获取已存储历史记录失败：$error');
       if (!_disposed) {
         client.sendText(
           'storedhistory:${jsonEncode({'requestId': request is Map ? request['requestId'] : null, 'error': '$error'})}',
@@ -736,30 +787,64 @@ class WebServerHandler {
     if (_agent.handle(client, message)) return;
     if (message.startsWith('aprsop:')) {
       try {
-        final op = jsonDecode(message.substring('aprsop:'.length)) as Map<String, dynamic>;
+        final op =
+            jsonDecode(message.substring('aprsop:'.length))
+                as Map<String, dynamic>;
         final name = op['op'];
         if (name == 'SendAprsMessage') {
-          final request = AprsSendMessageData.fromJson(Map<String, dynamic>.from(op['message'] as Map));
+          final request = AprsSendMessageData.fromJson(
+            Map<String, dynamic>.from(op['message'] as Map),
+          );
           if (request.policy.permitsRf && request.radioDeviceId <= 0) {
-            throw StateError('RF policy requires a selected shared radio');
+            throw StateError('射频发送策略需要选择一台共享电台');
           }
-          final needsRadio = request.policy.permitsRf ||
-            (request.policy == AprsLinkPolicy.automatic && request.radioDeviceId >= 0);
+          final needsRadio =
+              request.policy.permitsRf ||
+              (request.policy == AprsLinkPolicy.automatic &&
+                  request.radioDeviceId >= 0);
+          if (needsRadio &&
+              (DataBroker.getValue<int>(0, 'AllowTransmit', 0) ?? 0) != 1) {
+            throw StateError('主机未允许远程射频发射，已拒绝该请求');
+          }
           final radioId = needsRadio ? _targetRadioDeviceId : -1;
-          if (needsRadio && radioId < 0) throw StateError('No shared radio available');
-          _broker.dispatch(deviceId: 1, name: 'SendAprsMessage',
-            data: AprsSendMessageData(destination: request.destination, message: request.message,
-              radioDeviceId: radioId, route: request.route, policy: request.policy), store: false);
+          if (needsRadio && radioId < 0) {
+            throw StateError('没有可用的共享电台');
+          }
+          _broker.dispatch(
+            deviceId: 1,
+            name: 'SendAprsMessage',
+            data: AprsSendMessageData(
+              destination: request.destination,
+              message: request.message,
+              radioDeviceId: radioId,
+              route: request.route,
+              policy: request.policy,
+            ),
+            store: false,
+          );
         } else if (name == 'RequestAprsObservations') {
-          _broker.dispatch(deviceId: 1, name: 'RequestAprsObservations', data: null, store: false);
-        } else if ((name == 'RetryAprsMessage' || name == 'StopAprsMessage') && op['id'] is String) {
-          _broker.dispatch(deviceId: 1, name: name as String, data: op['id'], store: false);
+          _broker.dispatch(
+            deviceId: 1,
+            name: 'RequestAprsObservations',
+            data: null,
+            store: false,
+          );
+        } else if ((name == 'RetryAprsMessage' || name == 'StopAprsMessage') &&
+            op['id'] is String) {
+          _broker.dispatch(
+            deviceId: 1,
+            name: name as String,
+            data: op['id'],
+            store: false,
+          );
         } else {
-          throw const FormatException('Invalid APRS operation');
+          throw const FormatException('APRS 操作无效');
         }
       } catch (error) {
-        _broker.logError('[WebServer] APRS request failed: $error');
-        client.sendText('aprserror:${jsonEncode({'reason': 'host', 'detail': '$error'})}');
+        _broker.logError('[WebServer] 处理 APRS 请求失败：$error');
+        client.sendText(
+          'aprserror:${jsonEncode({'reason': 'host', 'detail': '$error'})}',
+        );
       }
       return;
     }
@@ -770,7 +855,7 @@ class WebServerHandler {
       return;
     }
     if (message.startsWith('setsetting:')) {
-      _applyClientSetting(message.substring('setsetting:'.length));
+      _applyClientSetting(client, message.substring('setsetting:'.length));
       return;
     }
     if (message.startsWith('selectradio:')) {
@@ -811,8 +896,7 @@ class WebServerHandler {
       case 'connect':
         if (target < 0) {
           client.sendText(
-            'log:No radio connected. Connect a radio from the desktop '
-            'HTCommander application.',
+            'log:没有已连接的电台。请先在桌面版 HTCommander 中连接电台。',
           );
         } else {
           // Already connected; resend status so the browser fetches state.
@@ -832,6 +916,17 @@ class WebServerHandler {
     if (_disposed) return;
     final target = _targetRadioDeviceId;
     if (target < 0 || data.length < 4) return;
+    // GAIA basic command 31 (HT_SEND_DATA) queues data for radio transmission.
+    // Enforce the host's local AllowTransmit switch here because authenticated
+    // WebSocket clients can otherwise bypass the browser UI and send raw GATT.
+    if (data[0] == 0 &&
+        data[1] == 2 &&
+        data[2] == 0 &&
+        data[3] == 31 &&
+        (DataBroker.getValue<int>(0, 'AllowTransmit', 0) ?? 0) != 1) {
+      client.sendText('log:主机未允许远程射频发射，已阻止射频数据发送。');
+      return;
+    }
     // The browser sends raw GATT command frames; hand them to the radio.
     _broker.dispatch(
       deviceId: target,
@@ -847,7 +942,11 @@ class WebServerHandler {
 
   void _startServer() {
     if (_server != null) return;
-    final server = WebServer(_port);
+    final server = WebServer(
+      _port,
+      _accessPassword,
+      loopbackOnly: _localOnly,
+    );
     server.onClientConnected = _onClientConnected;
     server.onClientDisconnected = _onClientDisconnected;
     server.onTextMessage = _onTextMessage;

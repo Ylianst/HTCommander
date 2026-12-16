@@ -26,8 +26,8 @@ typedef AgwpeClientCallback = void Function(int clientId);
 typedef AgwpeFrameCallback = void Function(int clientId, AgwpeFrame frame);
 
 /// A TCP server that listens for AGWPE clients, frames the protocol, and
-/// broadcasts monitoring frames. Bound to all interfaces (`anyIPv4`) to match
-/// the C# `IPAddress.Any` behaviour.
+/// broadcasts monitoring frames. AGWPE has no authentication, so it is bound
+/// to IPv4 loopback and is available only to applications on this computer.
 class AgwpeServer {
   AgwpeServer(this.port) : _broker = DataBrokerClient();
 
@@ -50,12 +50,14 @@ class AgwpeServer {
 
   /// Whether the server is currently listening.
   bool get isRunning => _running;
+  String? get boundAddress => _listener?.address.address;
+  int? get boundPort => _listener?.port;
 
   /// Starts the AGWPE server. Returns `true` on success.
   Future<bool> start() async {
     if (_running) return true;
     try {
-      _listener = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+      _listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
       _running = true;
       _listener!.listen(
         _onConnection,
@@ -63,10 +65,10 @@ class AgwpeServer {
           // Ignore accept errors while running.
         },
       );
-      _broker.logInfo('[AgwpeServer] Started on port $port');
+      _broker.logInfo('[AgwpeServer] 已在 127.0.0.1:$port 启动（仅本机可访问）');
       return true;
     } catch (ex) {
-      _broker.logError('[AgwpeServer] Failed to start on port $port: $ex');
+      _broker.logError('[AgwpeServer] 无法在端口 $port 启动：$ex');
       _running = false;
       return false;
     }
@@ -82,7 +84,7 @@ class AgwpeServer {
     _clients[clientId] = client;
     client.run();
     _broker.logInfo(
-      '[AgwpeServer] Client $clientId connected: '
+      '[AgwpeServer] 客户端 $clientId 已连接：'
       '${socket.remoteAddress.address}:${socket.remotePort}',
     );
     onClientConnected?.call(clientId);
@@ -99,7 +101,7 @@ class AgwpeServer {
       client.close();
     }
     _clients.clear();
-    _broker.logInfo('[AgwpeServer] Stopped');
+    _broker.logInfo('[AgwpeServer] 已停止');
   }
 
   void dispose() {
@@ -133,7 +135,7 @@ class AgwpeServer {
 
   void _removeClient(int clientId) {
     if (_clients.remove(clientId) != null) {
-      _broker.logInfo('[AgwpeServer] Client $clientId disconnected');
+      _broker.logInfo('[AgwpeServer] 客户端 $clientId 已断开');
       onClientDisconnected?.call(clientId);
     }
   }
@@ -176,14 +178,17 @@ class _AgwpeClient {
       _rx = combined;
     }
 
-    // Parse as many complete frames as are available.
-    while (true) {
-      final result = AgwpeFrame.tryParse(_rx);
-      if (result == null) break;
-      _rx = Uint8List.fromList(
-        Uint8List.sublistView(_rx, result.consumed),
-      );
-      _server._onFrame(id, result.frame);
+    // Parse as many complete frames as are available. Invalid oversized
+    // payload declarations close the client instead of retaining more bytes.
+    try {
+      while (true) {
+        final result = AgwpeFrame.tryParse(_rx);
+        if (result == null) break;
+        _rx = Uint8List.fromList(Uint8List.sublistView(_rx, result.consumed));
+        _server._onFrame(id, result.frame);
+      }
+    } on FormatException {
+      close();
     }
   }
 

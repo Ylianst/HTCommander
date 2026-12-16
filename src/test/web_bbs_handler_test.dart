@@ -85,7 +85,11 @@ void main() {
       final res = await req.close();
       final body = await res.transform(utf8.decoder).join();
       expect(res.statusCode, 200);
-      expect(body, contains('Handy-Talky Commander BBS'));
+      expect(body, contains('HTCommander BBS'));
+      expect(body, contains('连接到 BBS'));
+      expect(body, contains('输入命令并按回车'));
+      expect(body, contains('正在连接…'));
+      expect(body, contains('>中 &#9662;</button>'));
       expect(res.headers.value('content-security-policy'), isNotNull);
 
       final missing = await (await client.get('127.0.0.1', port, '/x')).close();
@@ -98,7 +102,7 @@ void main() {
       final ws = await connect('NOTACALL');
       await ws.drain<void>();
       expect(ws.closeCode, 4001);
-      expect(ws.closeReason, 'Invalid callsign');
+      expect(ws.closeReason, '呼号无效');
     });
 
     test('runs the BBS menu and disconnects on D', () async {

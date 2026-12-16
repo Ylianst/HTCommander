@@ -10,6 +10,7 @@ import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/host_bridge.dart';
 import 'package:htcommander/services/weather_radar_service.dart';
+import 'package:htcommander/services/weather_radar_tile_client.dart';
 import 'package:htcommander/widgets/tab_visibility.dart';
 import 'package:htcommander/widgets/weather_radar_layer.dart';
 import 'package:latlong2/latlong.dart';
@@ -63,6 +64,13 @@ Widget _app({bool enabled = true, bool offline = false, bool visible = true}) =>
         ),
       ),
     );
+
+Future<void> _settleAsyncNetwork(WidgetTester tester) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 25)),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUp(DataBroker.reset);
@@ -134,6 +142,152 @@ void main() {
     },
   );
 
+  test('metadata request parses a successful streamed response', () async {
+    final now = DateTime.now().toUtc();
+    final client = MockClient((_) async => http.Response(_metadata(now), 200));
+    addTearDown(client.close);
+    final frame = await fetchWeatherRadarFrame(client, now: now);
+    expect(frame.layerName, contains('ridge::USCOMP-N0Q-'));
+  });
+
+  test(
+    'metadata download aborts a stalled body and rejects oversized data',
+    () async {
+      final stalledBody = StreamController<List<int>>();
+      final stalledClient = MockClient.streaming((_, _) async {
+        return http.StreamedResponse(stalledBody.stream, 200);
+      });
+      addTearDown(() async {
+        await stalledBody.close();
+        stalledClient.close();
+      });
+
+      await expectLater(
+        fetchWeatherRadarFrame(
+          stalledClient,
+          now: DateTime.now(),
+          requestTimeout: const Duration(milliseconds: 30),
+        ),
+        throwsA(isA<TimeoutException>()),
+      );
+
+      final oversizedClient = MockClient(
+        (_) async => http.Response('x' * 65, 200),
+      );
+      addTearDown(oversizedClient.close);
+      await expectLater(
+        fetchWeatherRadarFrame(
+          oversizedClient,
+          now: DateTime.now(),
+          maxResponseBytes: 64,
+        ),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
+    'radar tiles enforce total timeout and streamed response size',
+    () async {
+      final stalledBody = StreamController<List<int>>();
+      var aborted = false;
+      final stalledInner = MockClient.streaming((request, _) async {
+        final abortTrigger = (request as http.AbortableRequest).abortTrigger!;
+        unawaited(abortTrigger.then((_) => aborted = true));
+        return http.StreamedResponse(stalledBody.stream, 200);
+      });
+      final stalledClient = WeatherRadarTileClient(
+        stalledInner,
+        requestTimeout: const Duration(milliseconds: 30),
+        maxResponseBytes: 8,
+      );
+      addTearDown(() async {
+        await stalledBody.close();
+        stalledClient.close();
+      });
+
+      final stalledResponse = await stalledClient.send(
+        http.AbortableRequest('GET', Uri.https('tiles.example', '/0/0/0.png')),
+      );
+      await expectLater(
+        stalledResponse.stream.toList(),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(aborted, isTrue);
+
+      final declaredOversizedClient = WeatherRadarTileClient(
+        MockClient.streaming((_, _) async {
+          return http.StreamedResponse(
+            const Stream.empty(),
+            200,
+            contentLength: 9,
+          );
+        }),
+        maxResponseBytes: 8,
+      );
+      addTearDown(declaredOversizedClient.close);
+      await expectLater(
+        declaredOversizedClient.send(
+          http.Request('GET', Uri.https('tiles.example', '/0/0/0.png')),
+        ),
+        throwsA(isA<WeatherRadarTileTooLargeException>()),
+      );
+
+      final chunkedClient = WeatherRadarTileClient(
+        MockClient.streaming((_, _) async {
+          return http.StreamedResponse(Stream.value(List.filled(9, 1)), 200);
+        }),
+        maxResponseBytes: 8,
+      );
+      addTearDown(chunkedClient.close);
+      final chunkedResponse = await chunkedClient.send(
+        http.Request('GET', Uri.https('tiles.example', '/0/0/0.png')),
+      );
+      await expectLater(
+        chunkedResponse.stream.toList(),
+        throwsA(isA<WeatherRadarTileTooLargeException>()),
+      );
+
+      final callerAbort = Completer<void>();
+      var callerCancellationForwarded = false;
+      final cancellableClient = WeatherRadarTileClient(
+        MockClient.streaming((request, _) async {
+          final forwardedAbort =
+              (request as http.AbortableRequest).abortTrigger!;
+          unawaited(
+            forwardedAbort.then((_) => callerCancellationForwarded = true),
+          );
+          return http.StreamedResponse(
+            Stream<List<int>>.multi((controller) {
+              unawaited(
+                forwardedAbort.then((_) {
+                  controller.addError(http.RequestAbortedException());
+                  controller.close();
+                }),
+              );
+            }),
+            200,
+          );
+        }),
+        requestTimeout: const Duration(seconds: 1),
+      );
+      addTearDown(cancellableClient.close);
+      final cancellableResponse = await cancellableClient.send(
+        http.AbortableRequest(
+          'GET',
+          Uri.https('tiles.example', '/0/0/0.png'),
+          abortTrigger: callerAbort.future,
+        ),
+      );
+      callerAbort.complete();
+      await expectLater(
+        cancellableResponse.stream.toList(),
+        throwsA(isA<http.RequestAbortedException>()),
+      );
+      expect(callerCancellationForwarded, isTrue);
+    },
+  );
+
   test('radar preferences stay local to the host or browser', () {
     for (final key in [weatherRadarEnabledKey, weatherRadarOpacityKey]) {
       expect(HostBridge.isLocalOnlySetting(key), isTrue);
@@ -156,6 +310,11 @@ void main() {
 
         await tester.pumpWidget(_app());
         await tester.pumpAndSettle();
+        // The streamed HTTP response completes outside the fake frame clock.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
         expect(metadataRequests, 1);
         expect(tileRequests, greaterThan(0));
         expect(find.byType(TileLayer), findsOneWidget);
@@ -186,7 +345,7 @@ void main() {
         expect(metadataRequests, 1);
 
         await tester.pump(const Duration(minutes: 5));
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(metadataRequests, 2);
 
         await tester.pumpWidget(_app(offline: true));
@@ -204,7 +363,7 @@ void main() {
         expect(find.byType(TileLayer), findsNothing);
 
         await tester.pumpWidget(_app());
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(metadataRequests, 3);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
         tester.binding.scheduleForcedFrame();
@@ -215,7 +374,7 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(metadataRequests, 4);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -238,7 +397,7 @@ void main() {
     await http.runWithClient(
       () async {
         await tester.pumpWidget(_app());
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         final provider = tester
             .widget<TileLayer>(find.byType(TileLayer))
             .tileProvider;
@@ -311,7 +470,7 @@ void main() {
         expect(requests, 1);
         await tester.pumpWidget(_app(enabled: false));
         pending.complete(http.Response(_metadata(DateTime.now().toUtc()), 200));
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(find.byType(TileLayer), findsNothing);
         expect(find.byType(Slider), findsNothing);
         expect(requests, 1);
@@ -332,7 +491,7 @@ void main() {
     await http.runWithClient(
       () async {
         await tester.pumpWidget(_app());
-        await tester.pumpAndSettle();
+        await _settleAsyncNetwork(tester);
         expect(find.text('Radar is 15+ minutes old; hidden'), findsOneWidget);
         expect(find.byType(TileLayer), findsNothing);
         expect(tiles, 0);
@@ -357,14 +516,14 @@ void main() {
       await http.runWithClient(
         () async {
           await tester.pumpWidget(_app());
-          await tester.pumpAndSettle();
+          await _settleAsyncNetwork(tester);
           expect(
             find.text('Radar unavailable; retrying every 5 minutes'),
             findsOneWidget,
           );
           expect(find.byType(TileLayer), findsNothing);
           await tester.pump(const Duration(minutes: 5));
-          await tester.pumpAndSettle();
+          await _settleAsyncNetwork(tester);
           expect(find.byType(TileLayer), findsOneWidget);
           expect(find.textContaining('Observed:'), findsOneWidget);
           expect(tester.takeException(), isNull);

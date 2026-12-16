@@ -105,6 +105,35 @@ int _framedPayloadLength(Uint8List framed) {
 }
 
 void main() {
+  test('bounds a stalled Winlink TLS connection attempt', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    Socket? stalledPeer;
+    final serverSubscription = server.listen((socket) {
+      stalledPeer = socket;
+      // Accept TCP but never answer the TLS ClientHello.
+    });
+    final client = WinlinkClient(
+      tcpConnectTimeout: const Duration(milliseconds: 150),
+    );
+    final stopwatch = Stopwatch()..start();
+    try {
+      expect(
+        await client.connectTcp(
+          InternetAddress.loopbackIPv4.address,
+          server.port,
+          useTls: true,
+        ),
+        isFalse,
+      );
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 2)));
+    } finally {
+      client.dispose();
+      await serverSubscription.cancel();
+      stalledPeer?.destroy();
+      await server.close();
+    }
+  });
+
   test('a failed sync keeps its error but clears the busy status', () {
     final broker = DataBrokerClient();
     final client = WinlinkClient();

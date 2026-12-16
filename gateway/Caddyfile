@@ -1,0 +1,16 @@
+{
+	# Windows may reserve port 80 for HTTP.sys. This gateway uses the ACME
+	# TLS-ALPN challenge on port 443 and does not need an HTTP listener on port 80.
+	auto_https disable_redirects
+}
+
+# Replace this hostname with a DNS name whose AAAA record points to this PC's
+# current public IPv6 address.
+bi4apf.asia {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	reverse_proxy 127.0.0.1:18080
+}

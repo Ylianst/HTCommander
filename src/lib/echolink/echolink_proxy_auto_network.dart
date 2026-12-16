@@ -39,8 +39,8 @@ import 'echolink_proxy_network.dart';
 typedef ProxyListProvider = Future<List<EchoLinkProxyListEntry>> Function();
 
 /// Builds a transport for a chosen proxy (injected so tests avoid real sockets).
-typedef ProxyNetworkFactory = EchoLinkNetwork Function(
-    EchoLinkProxyListEntry entry);
+typedef ProxyNetworkFactory =
+    EchoLinkNetwork Function(EchoLinkProxyListEntry entry);
 
 class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
   final String callsign;
@@ -75,16 +75,17 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
     ProxyListProvider? listProvider,
     ProxyNetworkFactory? proxyFactory,
     Random? random,
-  })  : _listProvider = listProvider ?? fetchEchoLinkProxyList,
-        _proxyFactory = proxyFactory ??
-            ((EchoLinkProxyListEntry e) => EchoLinkProxyNetwork(
-                  proxyHost: e.host,
-                  proxyPort: e.port,
-                  callsign: callsign,
-                  password: password,
-                  connectTimeout: perAttemptTimeout,
-                )),
-        _random = random ?? Random();
+  }) : _listProvider = listProvider ?? fetchEchoLinkProxyList,
+       _proxyFactory =
+           proxyFactory ??
+           ((EchoLinkProxyListEntry e) => EchoLinkProxyNetwork(
+             proxyHost: e.host,
+             proxyPort: e.port,
+             callsign: callsign,
+             password: password,
+             connectTimeout: perAttemptTimeout,
+           )),
+       _random = random ?? Random();
 
   /// The proxy that was ultimately connected, if any (for logging/UI).
   EchoLinkProxyListEntry? get connectedProxy => _activeEntry;
@@ -99,19 +100,23 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
   Future<void> open() async {
     if (_active != null) return;
 
-    final List<EchoLinkProxyListEntry> ready =
-        readyEchoLinkProxies(await _listProvider());
+    final List<EchoLinkProxyListEntry> ready = readyEchoLinkProxies(
+      await _listProvider(),
+    );
     if (ready.isEmpty) {
-      throw StateError('No Ready public EchoLink proxies are available');
+      throw StateError('当前没有可用的 EchoLink 公共代理');
     }
     ready.shuffle(_random);
-    final int attempts = ready.length < maxAttempts ? ready.length : maxAttempts;
+    final int attempts = ready.length < maxAttempts
+        ? ready.length
+        : maxAttempts;
 
     Object? lastError;
     for (int i = 0; i < attempts; i++) {
       final EchoLinkProxyListEntry entry = ready[i];
-      onDiagnostic
-          ?.call('Trying EchoLink proxy ${entry.name} (${entry.host}:${entry.port})');
+      onDiagnostic?.call(
+        '正在尝试 EchoLink 代理 ${entry.name}（${entry.host}:${entry.port}）',
+      );
       final EchoLinkNetwork delegate = _proxyFactory(entry);
       try {
         await delegate.open();
@@ -119,7 +124,7 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
         _activeEntry = entry;
         _audioSub = delegate.audioIn.listen(_audioIn.add);
         _controlSub = delegate.controlIn.listen(_controlIn.add);
-        onDiagnostic?.call('Connected to EchoLink proxy ${entry.name}');
+        onDiagnostic?.call('已连接 EchoLink 代理 ${entry.name}');
         return;
       } catch (e) {
         lastError = e;
@@ -128,8 +133,7 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
         } catch (_) {}
       }
     }
-    throw StateError(
-        'Could not connect to any public EchoLink proxy (tried $attempts): $lastError');
+    throw StateError('无法连接任何 EchoLink 公共代理（已尝试 $attempts 个）：$lastError');
   }
 
   @override
@@ -140,11 +144,14 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
       _active?.sendControl(host, data);
 
   @override
-  Future<Uint8List> directoryExchange(List<String> servers, Uint8List request,
-      {int? maxBytes}) {
+  Future<Uint8List> directoryExchange(
+    List<String> servers,
+    Uint8List request, {
+    int? maxBytes,
+  }) {
     final EchoLinkNetwork? active = _active;
     if (active == null) {
-      throw StateError('EchoLink proxy not connected');
+      throw StateError('EchoLink 代理尚未连接');
     }
     return active.directoryExchange(servers, request, maxBytes: maxBytes);
   }

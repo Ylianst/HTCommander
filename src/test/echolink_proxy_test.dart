@@ -117,6 +117,24 @@ void main() {
       expect(res.consumed, 0);
     });
 
+    test('rejects a frame that declares an oversized payload', () {
+      final Uint8List header = Uint8List(echoLinkProxyHeaderSize)
+        ..[0] = EchoLinkProxyMsgType.tcpData.code
+        ..[5] = 1
+        ..[6] = 0
+        ..[7] = 16
+        ..[8] = 0;
+
+      final EchoLinkProxyParseResult result = parseEchoLinkProxyMessages(
+        header,
+        maxPayloadBytes: 1024,
+      );
+
+      expect(result.hasOversizedMessage, isTrue);
+      expect(result.consumed, 0);
+      expect(result.messages, isEmpty);
+    });
+
     test('skips unknown message types but still advances', () {
       // Hand-craft a message with an unknown type code (99), 0-length payload,
       // followed by a valid tcpClose.

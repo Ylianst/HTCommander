@@ -30,6 +30,9 @@ import 'echolink_directory.dart';
 import 'echolink_qso.dart';
 import 'echolink_network.dart';
 
+typedef EchoLinkDatagramBinder =
+    Future<RawDatagramSocket> Function(InternetAddress address, int port);
+
 class DartIoEchoLinkNetwork implements EchoLinkNetwork {
   RawDatagramSocket? _audioSock;
   RawDatagramSocket? _controlSock;
@@ -43,10 +46,14 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
 
   /// Timeout for the directory TCP exchange.
   final Duration directoryTimeout;
+  final int directoryPort;
+  final EchoLinkDatagramBinder _bindDatagram;
 
   DartIoEchoLinkNetwork({
     this.directoryTimeout = const Duration(seconds: 15),
-  });
+    this.directoryPort = directoryServerPort,
+    EchoLinkDatagramBinder? bindDatagram,
+  }) : _bindDatagram = bindDatagram ?? RawDatagramSocket.bind;
 
   @override
   Stream<EchoLinkDatagram> get audioIn => _audioIn.stream;
@@ -56,26 +63,54 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
 
   @override
   Future<void> open() async {
-    final RawDatagramSocket audioSock =
-        await RawDatagramSocket.bind(InternetAddress.anyIPv4, echoLinkAudioPort);
-    final RawDatagramSocket controlSock = await RawDatagramSocket.bind(
-        InternetAddress.anyIPv4, echoLinkControlPort);
-    _audioSock = audioSock;
-    _controlSock = controlSock;
+    RawDatagramSocket? audioSock;
+    RawDatagramSocket? controlSock;
+    late final RawDatagramSocket boundAudioSock;
+    late final RawDatagramSocket boundControlSock;
+    try {
+      boundAudioSock = await _bindDatagram(
+        InternetAddress.anyIPv4,
+        echoLinkAudioPort,
+      );
+      audioSock = boundAudioSock;
+      boundControlSock = await _bindDatagram(
+        InternetAddress.anyIPv4,
+        echoLinkControlPort,
+      );
+      controlSock = boundControlSock;
+    } catch (_) {
+      // Treat the two UDP listeners as one resource: if the second bind fails,
+      // release the first immediately so a retry can recover without restart.
+      audioSock?.close();
+      controlSock?.close();
+      rethrow;
+    }
+    _audioSock = boundAudioSock;
+    _controlSock = boundControlSock;
 
-    _audioSub =
-        audioSock.listen((RawSocketEvent e) => _onRead(audioSock, _audioIn, e));
-    _controlSub = controlSock
-        .listen((RawSocketEvent e) => _onRead(controlSock, _controlIn, e));
+    _audioSub = boundAudioSock.listen(
+      (RawSocketEvent e) => _onRead(boundAudioSock, _audioIn, e),
+    );
+    _controlSub = boundControlSock.listen(
+      (RawSocketEvent e) => _onRead(boundControlSock, _controlIn, e),
+    );
   }
 
-  void _onRead(RawDatagramSocket sock, StreamController<EchoLinkDatagram> out,
-      RawSocketEvent e) {
+  void _onRead(
+    RawDatagramSocket sock,
+    StreamController<EchoLinkDatagram> out,
+    RawSocketEvent e,
+  ) {
     if (e != RawSocketEvent.read) return;
     final Datagram? dg = sock.receive();
     if (dg == null) return;
-    out.add(EchoLinkDatagram(
-        dg.address.address, dg.port, Uint8List.fromList(dg.data)));
+    out.add(
+      EchoLinkDatagram(
+        dg.address.address,
+        dg.port,
+        Uint8List.fromList(dg.data),
+      ),
+    );
   }
 
   @override
@@ -95,31 +130,52 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
 
   @override
   Future<Uint8List> directoryExchange(
-      List<String> servers, Uint8List request,
-      {int? maxBytes}) async {
+    List<String> servers,
+    Uint8List request, {
+    int? maxBytes,
+  }) async {
+    final responseLimit = (maxBytes ?? 512 * 1024)
+        .clamp(1, 1024 * 1024)
+        .toInt();
     Object? lastError;
     for (final String server in servers) {
       Socket? socket;
       try {
-        socket = await Socket.connect(server, directoryServerPort,
-            timeout: directoryTimeout);
+        socket = await Socket.connect(
+          server,
+          directoryPort,
+          timeout: directoryTimeout,
+        );
         socket.add(request);
         await socket.flush();
 
-        final BytesBuilder buf = BytesBuilder();
-        await for (final List<int> chunk
-            in socket.timeout(directoryTimeout)) {
-          buf.add(chunk);
-          if (maxBytes != null && buf.length >= maxBytes) break;
-        }
-        return buf.toBytes();
+        final response = _readDirectoryResponse(socket, responseLimit).timeout(
+          const Duration(seconds: 30),
+          onTimeout: () {
+            socket?.destroy();
+            throw TimeoutException('EchoLink 目录服务器响应总超时');
+          },
+        );
+        return await response;
       } catch (e) {
         lastError = e;
       } finally {
         socket?.destroy();
       }
     }
-    throw StateError('Directory exchange failed: $lastError');
+    throw StateError('EchoLink 目录连接失败：$lastError');
+  }
+
+  Future<Uint8List> _readDirectoryResponse(Socket socket, int maxBytes) async {
+    final buffer = BytesBuilder(copy: false);
+    await for (final chunk in socket.timeout(directoryTimeout)) {
+      final remaining = maxBytes - buffer.length;
+      if (chunk.length > remaining) {
+        throw StateError('EchoLink 目录响应超过 ${maxBytes} 字节上限');
+      }
+      buffer.add(chunk);
+    }
+    return buffer.takeBytes();
   }
 
   @override

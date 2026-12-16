@@ -27,11 +27,19 @@ class ImapServer {
   ServerSocket? _listener;
   bool _running = false;
   final List<ImapSession> _sessions = <ImapSession>[];
+  static const int maxSessions = 8;
+
+  bool get isRunning => _running;
+  String? get boundAddress => _listener?.address.address;
+  int? get boundPort => _listener?.port;
 
   /// Starts the IMAP server. Returns true on success.
   Future<bool> start() async {
+    if (_running) return true;
     try {
-      _listener = await ServerSocket.bind(InternetAddress.anyIPv4, port);
+      // Authentication is not implemented yet, so keep this server strictly
+      // local until authenticated access is available.
+      _listener = await ServerSocket.bind(InternetAddress.loopbackIPv4, port);
       _running = true;
       _listener!.listen(
         _onConnection,
@@ -39,16 +47,18 @@ class ImapServer {
           // Ignore accept errors while running.
         },
       );
-      _broker.logInfo('[ImapServer] Started on port $port');
+      _broker.logInfo(
+        '[IMAP 服务器] 已在 127.0.0.1:$boundPort 启动（仅本机可访问）',
+      );
       return true;
     } catch (ex) {
-      _broker.logError('[ImapServer] Failed to start: $ex');
+      _broker.logError('[IMAP 服务器] 启动失败：$ex');
       return false;
     }
   }
 
   void _onConnection(Socket socket) {
-    if (!_running) {
+    if (!_running || _sessions.length >= maxSessions) {
       socket.destroy();
       return;
     }
@@ -67,7 +77,7 @@ class ImapServer {
       session.close();
     }
     _sessions.clear();
-    _broker.logInfo('[ImapServer] Stopped');
+    _broker.logInfo('[IMAP 服务器] 已停止');
   }
 
   void removeSession(ImapSession session) {
@@ -149,10 +159,15 @@ class ImapSession {
     'Dec',
   ];
 
+  static const int _maxCommandBytes = 64 * 1024;
+  static const int _maxAppendBytes = 10 * 1024 * 1024;
+  static const int _receiveChunkBytes = 8 * 1024;
+  static const Duration _idleTimeout = Duration(minutes: 5);
+
   void run() {
     try {
       _writeLine('* OK HTCommander IMAP Server Ready');
-      _socket.listen(
+      _socket.timeout(_idleTimeout).listen(
         _onData,
         onError: (Object _) => close(),
         onDone: close,
@@ -165,8 +180,12 @@ class ImapSession {
 
   void _onData(Uint8List data) {
     if (_closed) return;
-    _buf.addAll(data);
-    _process();
+    for (var offset = 0; offset < data.length; offset += _receiveChunkBytes) {
+      final end = min(offset + _receiveChunkBytes, data.length);
+      _buf.addAll(data.sublist(offset, end));
+      _process();
+      if (_closed) return;
+    }
   }
 
   void _process() {
@@ -184,7 +203,14 @@ class ImapSession {
       }
 
       final nl = _buf.indexOf(0x0A);
-      if (nl < 0) return;
+      if (nl < 0) {
+        if (_buf.length > _maxCommandBytes) close();
+        return;
+      }
+      if (nl > _maxCommandBytes) {
+        close();
+        return;
+      }
       final lineBytes = _buf.sublist(0, nl);
       _buf.removeRange(0, nl + 1);
       var line = utf8.decode(
@@ -327,7 +353,9 @@ class ImapSession {
     // Parse size {396}
     final sizeStr = parts[2].replaceAll('{', '').replaceAll('}', '').trim();
     final messageSize = int.tryParse(sizeStr);
-    if (messageSize == null) {
+    if (messageSize == null ||
+        messageSize < 0 ||
+        messageSize > _maxAppendBytes) {
       _sendResponse(tag, 'BAD Invalid message size');
       return;
     }
@@ -356,7 +384,7 @@ class ImapSession {
     _broker.dispatch(deviceId: 0, name: 'MailAdd', data: mail, store: false);
 
     _broker.logInfo(
-      '[ImapServer] Email appended to $_appendFolder - Subject: ${mail.subject}',
+      '[ImapServer] 已将邮件写入文件夹 $_appendFolder，主题：${mail.subject}',
     );
     _sendResponse(_appendTag, 'OK APPEND completed');
   }

@@ -225,7 +225,7 @@ class AprsHandler {
   int _getNextAprsMessageId(Set<int> reserved) {
     final used = {...reserved, for (final m in _outbox.values) for (final p in m.parts) p.wireId};
     for (var i = 0; used.contains(_nextAprsMessageId); i++) {
-      if (i >= 99999) throw StateError('APRS message IDs exhausted');
+      if (i >= 99999) throw StateError('APRS 消息编号已用尽');
       _nextAprsMessageId = _nextAprsMessageId % 99999 + 1;
     }
     final msgId = _nextAprsMessageId++;
@@ -274,7 +274,7 @@ class AprsHandler {
     if (data is! AprsSendMessageData) return;
     if (HostBridge.isHosted) return; // The bridge forwards the command to its host.
     _run(() async {
-      if (!_outboxReady) throw StateError('APRS outbox is unavailable');
+      if (!_outboxReady) throw StateError('APRS 发件箱暂不可用');
       final policy = data.policy.resolve(radioDeviceId: data.radioDeviceId,
         internetEnabled: (_broker.getValue<int>(0, 'AprsIsEnabled', 0) ?? 0) != 0);
       if (policy.permitsRf && data.radioDeviceId <= 0) {
@@ -323,7 +323,7 @@ class AprsHandler {
       try {
         await action();
       } catch (error) {
-        _broker.logError('APRS outbox: $error');
+        _broker.logError('[APRS 发件箱] 处理失败：$error');
         if (!_disposed) {
           _broker.dispatch(deviceId: 1, name: 'AprsSendError', data: {
             'reason': error is AprsComposeException ? error.reason.name : 'storage',
@@ -386,7 +386,9 @@ class AprsHandler {
 
   AX25Packet _makeOutboxPacket(AprsOutgoingMessage message, AprsOutboxPart part, {bool displayOnly = false}) {
     final auth = _auth.addAprsAuth(message.source, message.destination, part.text, part.wireId, _clock());
-    if (!displayOnly && auth.applied != message.authenticated) throw StateError('APRS authentication configuration changed');
+    if (!displayOnly && auth.applied != message.authenticated) {
+      throw StateError('APRS 身份验证设置已更改');
+    }
     final route = message.route;
     final names = [route != null && route.length >= 2 ? route[1] : 'APRS', message.source,
       if (route != null && route.length > 2) ...route.skip(2).where((s) => s.isNotEmpty)];
@@ -411,7 +413,7 @@ class AprsHandler {
     for (final part in message.parts) {
       final packet = _makeOutboxPacket(message, part, displayOnly: true);
       final aprs = AprsPacket.parse(packet);
-      if (aprs == null) throw StateError('Unable to parse outgoing APRS message');
+      if (aprs == null) throw StateError('无法解析待发送的 APRS 消息');
       _aprsFrames.add(aprs);
       _trimFrames();
       _broker.dispatch(deviceId: 1, name: 'AprsFrame', data: AprsFrameEventArgs(aprs, packet, null), store: false);
@@ -459,9 +461,9 @@ class AprsHandler {
         if (radioId == null && !internet) continue;
         if (_auth.authenticates(message.destination) != message.authenticated) {
           final parts = [...message.parts];
-          parts[index] = part.update(state: AprsDelivery.paused, error: 'APRS authentication configuration changed');
+          parts[index] = part.update(state: AprsDelivery.paused, error: 'APRS 身份验证设置已更改');
           await _commit(message.withParts(parts));
-          _broker.logError('APRS outbox paused: authentication configuration changed');
+          _broker.logError('[APRS 发件箱] 身份验证设置已更改，已暂停发送');
           continue;
         }
         final attempts = part.attempts + 1;
@@ -577,9 +579,9 @@ class AprsHandler {
     if (data is! String) return;
     _run(() async {
       final message = _outbox[data];
-      if (message == null) throw StateError('APRS message no longer exists');
+      if (message == null) throw StateError('APRS 消息已不存在');
       if (name == 'RetryAprsMessage' && message.parts.any((p) => p.pending)) {
-        throw StateError('An active APRS message cannot be retried manually');
+        throw StateError('正在发送的 APRS 消息不能手动重试');
       }
       final parts = [
         for (final part in message.parts)

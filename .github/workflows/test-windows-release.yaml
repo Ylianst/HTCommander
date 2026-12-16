@@ -1,0 +1,121 @@
+name: Windows test release
+
+on:
+  push:
+    branches:
+      - feature/network-routing-zh-rebuild
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install unzip for Flutter setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+          }
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            throw 'Could not install the unzip utility required by Flutter setup'
+          }
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+
+      - name: Install dependencies
+        working-directory: src
+        run: flutter pub get
+
+      - name: Install agent dependencies
+        working-directory: src/tools/htc_agent
+        run: npm ci
+
+      - name: Run tests and analysis
+        working-directory: src
+        shell: pwsh
+        run: |
+          $packageConfig = Get-Content '.dart_tool/package_config.json' -Raw | ConvertFrom-Json
+          $esCompression = $packageConfig.packages | Where-Object name -eq 'es_compression'
+          if (-not $esCompression) { throw 'es_compression package was not found in package_config.json' }
+          $packageRoot = ([Uri]$esCompression.rootUri).LocalPath
+          $brotliDll = Join-Path $packageRoot 'lib/src/brotli/blobs/esbrotli-win64.dll'
+          if (-not (Test-Path $brotliDll)) { throw "Brotli Windows library was not found: $brotliDll" }
+          $env:BROTLI_LIBRARY_PATH = $brotliDll
+          flutter analyze
+          flutter test --concurrency=1
+
+      - name: Build Windows app and hosted web UI
+        working-directory: src
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        shell: pwsh
+        run: |
+          flutter build windows --release
+          flutter build web --base-href / --dart-define=HTC_HOSTED=true --no-wasm-dry-run
+          $release = 'build/windows/x64/runner/Release'
+          $packageConfig = Get-Content '.dart_tool/package_config.json' -Raw | ConvertFrom-Json
+          $esCompression = $packageConfig.packages | Where-Object name -eq 'es_compression'
+          if (-not $esCompression) { throw 'es_compression package was not found in package_config.json' }
+          $packageRoot = ([Uri]$esCompression.rootUri).LocalPath
+          $brotliDll = Join-Path $packageRoot 'lib/src/brotli/blobs/esbrotli-win64.dll'
+          if (-not (Test-Path $brotliDll)) { throw "Brotli Windows library was not found: $brotliDll" }
+          Copy-Item $brotliDll $release -Force
+          $web = Join-Path $release 'web_app'
+          if (Test-Path $web) { Remove-Item -Recurse -Force $web }
+          New-Item -ItemType Directory -Force -Path $web | Out-Null
+          Copy-Item -Recurse -Force build/web/* $web
+          $duplicateAssets = Join-Path $web 'assets/assets'
+          if (Test-Path $duplicateAssets) { Remove-Item -Recurse -Force $duplicateAssets }
+
+      - name: Package test build
+        shell: pwsh
+        run: |
+          $release = 'src/build/windows/x64/runner/Release'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -property installationPath
+          if (-not $vsPath) { throw 'Visual Studio installation not found' }
+          $redist = Join-Path $vsPath 'VC/Redist/MSVC'
+          $version = Get-ChildItem $redist -Directory | Where-Object Name -Match '^\d+\.\d+' | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+          $crt = Get-ChildItem (Join-Path $version.FullName 'x64') -Directory -Filter 'Microsoft.VC*.CRT' | Select-Object -First 1
+          if (-not $crt) { throw 'Visual C++ runtime files not found' }
+          Copy-Item (Join-Path $crt.FullName '*.dll') $release -Force
+
+          $stage = 'package/HTCommander-Network-ZH'
+          if (Test-Path package) { Remove-Item -Recurse -Force package }
+          New-Item -ItemType Directory -Force -Path "$stage/HTCommander", "$stage/docs", "$stage/gateway" | Out-Null
+          Copy-Item -Recurse -Force "$release/*" "$stage/HTCommander"
+          Copy-Item docs/remote-access-windows-zh.md "$stage/docs/"
+          Copy-Item gateway/Caddyfile "$stage/gateway/"
+          @"
+          HTCommander network and Chinese localization test build
+          Commit: $env:GITHUB_SHA
+          Build date (UTC): $(Get-Date -AsUTC -Format 'yyyy-MM-dd HH:mm:ss')
+          Windows: x64 Release
+          Start HTCommander/htcommander.exe. The hosted phone UI is in HTCommander/web_app.
+          IPv6 HTTPS instructions: docs/remote-access-windows-zh.md
+          This is an unsigned test build. Verify local configuration before connecting a radio.
+          No real RF/PTT or beacon tests are performed by this workflow.
+          "@ | Set-Content "$stage/BUILD-INFO.txt" -Encoding UTF8
+          $archive = 'HTCommander-Windows-x64-network-zh-test.zip'
+          Compress-Archive -Path "$stage/*" -DestinationPath $archive -CompressionLevel Optimal
+          "ARCHIVE=$archive" >> $env:GITHUB_ENV
+
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "test-windows-$env:GITHUB_RUN_ID"
+          gh release create $tag $env:ARCHIVE --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Windows test build $env:GITHUB_RUN_NUMBER" --notes "Automated Windows x64 test build from commit $env:GITHUB_SHA. This is a prerelease for testing." --prerelease

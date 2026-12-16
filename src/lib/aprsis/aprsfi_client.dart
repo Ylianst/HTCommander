@@ -22,9 +22,12 @@ limitations under the License.
 // https://aprs.fi/page/api for the API description.
 //
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+
+import '../services/bounded_http.dart';
 
 /// A single APRS message returned by the aprs.fi `what=msg` query.
 class AprsFiMessage {
@@ -59,11 +62,7 @@ class AprsFiResult {
   final String? error;
   final List<AprsFiMessage> messages;
 
-  const AprsFiResult({
-    required this.ok,
-    this.error,
-    this.messages = const [],
-  });
+  const AprsFiResult({required this.ok, this.error, this.messages = const []});
 
   factory AprsFiResult.failure(String error) =>
       AprsFiResult(ok: false, error: error);
@@ -73,6 +72,8 @@ class AprsFiResult {
 /// call performs one HTTP request and decodes the JSON response.
 class AprsFiClient {
   AprsFiClient._();
+
+  static const int _maxResponseBytes = 1024 * 1024;
 
   /// Queries aprs.fi for the most recent messages addressed to [dstCallsign].
   ///
@@ -88,8 +89,12 @@ class AprsFiClient {
   }) async {
     final key = apiKey.trim();
     final dst = dstCallsign.trim();
-    if (key.isEmpty) return AprsFiResult.failure('Missing API key');
-    if (dst.isEmpty) return AprsFiResult.failure('Missing destination callsign');
+    if (key.isEmpty) {
+      return AprsFiResult.failure('缺少 APRS.fi API 密钥');
+    }
+    if (dst.isEmpty) {
+      return AprsFiResult.failure('缺少目标呼号');
+    }
 
     final uri = Uri.https('api.aprs.fi', '/api/get', {
       'what': 'msg',
@@ -101,14 +106,29 @@ class AprsFiClient {
     final ownsClient = client == null;
     final http.Client httpClient = client ?? http.Client();
     try {
-      final response = await httpClient
-          .get(uri, headers: {'User-Agent': userAgent}).timeout(timeout);
+      final abort = Completer<void>();
+      final request = http.AbortableRequest(
+        'GET',
+        uri,
+        abortTrigger: abort.future,
+      )..headers['User-Agent'] = userAgent;
+      final response = await sendBoundedRequest(
+        client: httpClient,
+        request: request,
+        abort: abort,
+        timeout: timeout,
+        maxResponseBytes: _maxResponseBytes,
+      );
       if (response.statusCode != 200) {
-        return AprsFiResult.failure('HTTP ${response.statusCode}');
+        return AprsFiResult.failure('服务器返回 HTTP ${response.statusCode}');
       }
       return _parseResponse(response.body);
+    } on TimeoutException {
+      return AprsFiResult.failure('连接 APRS.fi 超时');
+    } on HttpResponseTooLargeException {
+      return AprsFiResult.failure('APRS.fi 返回的数据超过 1 MiB');
     } catch (e) {
-      return AprsFiResult.failure(e.toString());
+      return AprsFiResult.failure('连接 APRS.fi 失败（${e.runtimeType}）');
     } finally {
       if (ownsClient) httpClient.close();
     }
@@ -120,16 +140,16 @@ class AprsFiClient {
     try {
       decoded = jsonDecode(body);
     } catch (_) {
-      return AprsFiResult.failure('Invalid response');
+      return AprsFiResult.failure('APRS.fi 响应格式无效');
     }
-    if (decoded is! Map) return AprsFiResult.failure('Invalid response');
+    if (decoded is! Map) return AprsFiResult.failure('APRS.fi 响应格式无效');
 
     final result = decoded['result']?.toString();
     if (result != 'ok') {
       // aprs.fi reports errors in the "description" field.
       final desc = decoded['description']?.toString();
       return AprsFiResult.failure(
-        desc != null && desc.isNotEmpty ? desc : 'aprs.fi request failed',
+        desc != null && desc.isNotEmpty ? desc : 'APRS.fi 请求失败',
       );
     }
 
@@ -141,15 +161,17 @@ class AprsFiClient {
         final message = entry['message']?.toString() ?? '';
         if (message.isEmpty) continue;
         final seconds = int.tryParse(entry['time']?.toString() ?? '') ?? 0;
-        messages.add(AprsFiMessage(
-          messageId: entry['messageid']?.toString() ?? '',
-          time: seconds > 0
-              ? DateTime.fromMillisecondsSinceEpoch(seconds * 1000)
-              : DateTime.now(),
-          srcCall: (entry['srccall']?.toString() ?? '').toUpperCase(),
-          dst: (entry['dst']?.toString() ?? '').toUpperCase(),
-          message: message,
-        ));
+        messages.add(
+          AprsFiMessage(
+            messageId: entry['messageid']?.toString() ?? '',
+            time: seconds > 0
+                ? DateTime.fromMillisecondsSinceEpoch(seconds * 1000)
+                : DateTime.now(),
+            srcCall: (entry['srccall']?.toString() ?? '').toUpperCase(),
+            dst: (entry['dst']?.toString() ?? '').toUpperCase(),
+            message: message,
+          ),
+        );
       }
     }
     return AprsFiResult(ok: true, messages: _dedupeKeepOldest(messages));

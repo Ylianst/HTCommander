@@ -50,7 +50,7 @@ class AprsIsHistoryStore {
     try {
       return await dao.recent(_maxEntries);
     } catch (e) {
-      debugPrint('AprsIsHistoryStore: init failed: $e');
+      debugPrint('APRS-IS 历史记录：初始化失败：$e');
       return const [];
     }
   }
@@ -64,7 +64,7 @@ class AprsIsHistoryStore {
       dao
           .insert(time, tnc2Line)
           .catchError(
-            (Object e) => debugPrint('AprsIsHistoryStore: append failed: $e'),
+            (Object e) => debugPrint('APRS-IS 历史记录：追加失败：$e'),
           ),
     );
   }
@@ -76,7 +76,7 @@ class AprsIsHistoryStore {
     if (dao == null) return;
     unawaited(
       dao.clear().catchError(
-        (Object e) => debugPrint('AprsIsHistoryStore: clear failed: $e'),
+        (Object e) => debugPrint('APRS-IS 历史记录：清空失败：$e'),
       ),
     );
   }
@@ -88,7 +88,7 @@ class AprsIsHistoryStore {
     if (dao == null) return;
     unawaited(
       dao.deleteWhere(match).catchError((Object e) {
-        debugPrint('AprsIsHistoryStore: delete failed: $e');
+        debugPrint('APRS-IS 历史记录：删除失败：$e');
         return 0;
       }),
     );

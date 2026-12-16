@@ -38,6 +38,16 @@ class TorrentHandler {
   static const int _pidControl = 162;
   static const int _pidData = 163;
   static const int _maxRequestBlocks = 30;
+  static const int _maxTorrentBlocks = (1000000 + 169) ~/ 170;
+  static const int _maxAx25DataBlockBytes = 170;
+  static const int _maxControlRecords = 512;
+  static const int _maxControlFrameBytes = 4096;
+  static const int _maxManifestRecords = 1024;
+  static const int _maxStationManifestBytes = 1000000;
+  static const int _maxStationFiles = 256;
+  static const int _maxTrackedStations = 256;
+  static const int _maxTrackedRemoteFiles = 1024;
+  static const int _maxTotalAdvertisedBlocks = 65536;
   static const Duration _advertisementInterval = Duration(seconds: 30);
 
   final DataBrokerClient _broker = DataBrokerClient();
@@ -413,11 +423,20 @@ class TorrentHandler {
     }
     final payload = p.data;
     if (payload == null) return;
+    if (p.pid == _pidControl && payload.length > _maxControlFrameBytes) {
+      return;
+    }
 
-    if (p.pid == _pidControl) {
-      _processControlFrame(p, payload, radioId);
-    } else {
-      _processDataBlock(p, payload, radioId);
+    try {
+      if (p.pid == _pidControl) {
+        _processControlFrame(p, payload, radioId);
+      } else {
+        _processDataBlock(p, payload, radioId);
+      }
+    } on FormatException {
+      // Malformed peer input is discarded at the frame boundary.
+    } on RangeError {
+      // Keep malformed frames from escaping into the radio event loop.
     }
   }
 
@@ -450,7 +469,9 @@ class TorrentHandler {
       '(${payload.length} bytes)',
     );
 
+    var recordCount = 0;
     while (reader.hasMore) {
+      if (++recordCount > _maxControlRecords) return;
       final recordType = reader.u8();
       switch (recordType) {
         case 1: // Version
@@ -474,12 +495,15 @@ class TorrentHandler {
         case 4: // Advertised Files
           final sId = reader.bytes(12);
           final sblockCount = reader.u16le();
+          if (sblockCount == 0 || sblockCount > _maxTorrentBlocks) return;
           var sFile = _findStationFile(callsign, stationId);
           if (sFile != null && !_bytesEqual(sFile.id, sId)) {
+            if (!_hasStationCapacity(sblockCount, replacing: sFile)) return;
             stations.remove(sFile);
             sFile = null;
           }
           if (sFile == null) {
+            if (!_hasStationCapacity(sblockCount)) return;
             sFile = TorrentFile()
               ..id = sId
               ..callsign = callsign
@@ -542,7 +566,12 @@ class TorrentHandler {
 
   void _respondToRequest(TorrentFile file, int blockNumber, int blockCount) {
     final blocks = file.blocks;
-    if (blocks == null) return;
+    if (blocks == null ||
+        blockCount == 0 ||
+        blockNumber >= blocks.length ||
+        blockNumber >= _maxTorrentBlocks) {
+      return;
+    }
     final shortId = file.shortId;
     final end = (blockNumber + blockCount < blocks.length)
         ? blockNumber + blockCount
@@ -569,7 +598,9 @@ class TorrentHandler {
   }
 
   void _processDataBlock(AX25Packet p, Uint8List payload, int? radioId) {
-    if (payload.length < 8) return;
+    if (payload.length < 8 || payload.length > 8 + _maxAx25DataBlockBytes) {
+      return;
+    }
     final callsign = p.addresses[0].address;
     final stationId = p.addresses[0].ssid;
 
@@ -579,6 +610,7 @@ class TorrentHandler {
     final isStationFile = (payload[5] & 0x02) != 0;
     blockShortId[5] = blockShortId[5] & 0xFE;
     final blockNumber = (payload[6] << 8) + payload[7];
+    if (blockNumber >= _maxTorrentBlocks) return;
     final block = Uint8List.fromList(payload.sublist(8));
 
     _broker.logInfo(
@@ -630,7 +662,7 @@ class TorrentHandler {
       if (blocks == null || blockNumber >= blocks.length) return;
       if (blocks[blockNumber] == null) {
         blocks[blockNumber] = block;
-        file.receivedLastBlock = lastBlock;
+        file.receivedLastBlock = file.receivedLastBlock || lastBlock;
         final r = file.isCompleted();
         _broker.logInfo(
           '[Torrent] Stored station block $blockNumber for '
@@ -663,6 +695,17 @@ class TorrentHandler {
     );
   }
 
+  bool _hasStationCapacity(int incomingBlocks, {TorrentFile? replacing}) {
+    final stationCount = stations.length - (replacing == null ? 0 : 1);
+    if (stationCount >= _maxTrackedStations) return false;
+    var trackedBlocks = 0;
+    for (final station in stations) {
+      trackedBlocks += station.blocks?.length ?? 0;
+    }
+    trackedBlocks -= replacing?.blocks?.length ?? 0;
+    return trackedBlocks + incomingBlocks <= _maxTotalAdvertisedBlocks;
+  }
+
   void _storeFileBlock(
     String callsign,
     int stationId,
@@ -681,18 +724,19 @@ class TorrentHandler {
       }
     }
     if (mfile == null || mfile.completed) return;
+    if (blockNumber >= _maxTorrentBlocks) return;
 
     var blocks = mfile.blocks;
     if (blocks == null) {
       blocks = List<Uint8List?>.filled(
-        blockNumber + (lastBlock ? 1 : 40),
+        _expandedBlockCount(blockNumber, lastBlock),
         null,
         growable: true,
       );
       mfile.blocks = blocks;
     }
     if (blocks.length <= blockNumber) {
-      final newLen = blockNumber + (lastBlock ? 1 : 40);
+      final newLen = _expandedBlockCount(blockNumber, lastBlock);
       while (blocks.length < newLen) {
         blocks.add(null);
       }
@@ -709,7 +753,7 @@ class TorrentHandler {
     }
     if (blocks[blockNumber] == null) {
       blocks[blockNumber] = block;
-      mfile.receivedLastBlock = lastBlock;
+      mfile.receivedLastBlock = mfile.receivedLastBlock || lastBlock;
       final r = mfile.isCompleted();
       if (r == 1) {
         mfile.completed = true;
@@ -729,6 +773,11 @@ class TorrentHandler {
             : 'Receiving ${mfile.fileName}: $percent%',
       );
     }
+  }
+
+  int _expandedBlockCount(int blockNumber, bool lastBlock) {
+    final requested = blockNumber + (lastBlock ? 1 : 40);
+    return requested > _maxTorrentBlocks ? _maxTorrentBlocks : requested;
   }
 
   // ---------------------------------------------------------------------------
@@ -820,8 +869,7 @@ class TorrentHandler {
           if (requestBlockIndex == -1) requestBlockIndex = i;
           requestBlockCount++;
           totalRequestCount++;
-          if (requestBlockCount > _maxRequestBlocks ||
-              totalRequestCount > _maxRequestBlocks) {
+          if (requestBlockCount >= _maxRequestBlocks) {
             requests.add(
               _Request(
                 file.callsign,
@@ -833,7 +881,7 @@ class TorrentHandler {
             );
             requestBlockIndex = -1;
             requestBlockCount = 0;
-            if (totalRequestCount > _maxRequestBlocks) return requests;
+            if (totalRequestCount >= _maxRequestBlocks) return requests;
           }
         } else {
           if (requestBlockIndex != -1) {
@@ -848,7 +896,7 @@ class TorrentHandler {
             );
             requestBlockIndex = -1;
             requestBlockCount = 0;
-            if (totalRequestCount > _maxRequestBlocks) return requests;
+            if (totalRequestCount >= _maxRequestBlocks) return requests;
           }
         }
       }
@@ -924,7 +972,16 @@ class TorrentHandler {
     if (!stationFile.completed) return;
     final tagged = stationFile.getRawBlocks();
     if (tagged == null) return;
-    final bytes = Compression.decompressTagged(tagged);
+    if (tagged.length > _maxStationManifestBytes) return;
+    final Uint8List bytes;
+    try {
+      bytes = Compression.decompressTagged(
+        tagged,
+        maxOutputBytes: _maxStationManifestBytes,
+      );
+    } on FormatException {
+      return;
+    }
     if (bytes.isEmpty) return;
 
     _broker.logInfo(
@@ -940,7 +997,10 @@ class TorrentHandler {
     String? xdescription;
     var xstationId = 0;
 
+    var recordCount = 0;
+    var advertisedBlockTotal = 0;
     while (reader.hasMore) {
+      if (++recordCount > _maxManifestRecords) return;
       final recordType = reader.u8();
       switch (recordType) {
         case 1: // Version
@@ -949,22 +1009,29 @@ class TorrentHandler {
           break;
         case 2: // Callsign
           final len = reader.u8();
-          xcallsign = utf8.decode(reader.bytes(len));
+          xcallsign = utf8.decode(reader.bytes(len), allowMalformed: false);
           break;
         case 3: // Station Id
           xstationId = reader.u8();
           break;
         case 4: // Filename
           final len = reader.u8();
-          xfilename = utf8.decode(reader.bytes(len));
+          xfilename = utf8.decode(reader.bytes(len), allowMalformed: false);
           break;
         case 5: // Description
           final len = reader.u8();
-          xdescription = utf8.decode(reader.bytes(len));
+          xdescription = utf8.decode(reader.bytes(len), allowMalformed: false);
           break;
         case 6: // ID + Block Count
           final id = reader.bytes(12);
           final blockCount = reader.u16le();
+          if (blockCount == 0 ||
+              blockCount > _maxTorrentBlocks ||
+              updated.length >= _maxStationFiles) {
+            return;
+          }
+          advertisedBlockTotal += blockCount;
+          if (advertisedBlockTotal > _maxTotalAdvertisedBlocks) return;
           if (xcallsign != null && xfilename != null) {
             final tFile = TorrentFile()
               ..id = id
@@ -1009,6 +1076,7 @@ class TorrentHandler {
         }
       }
       if (!found) {
+        if (!_hasRemoteFileCapacity(tFile)) continue;
         files.add(tFile);
         _persistFile(tFile);
         changed = true;
@@ -1021,6 +1089,24 @@ class TorrentHandler {
     );
 
     if (changed) _publishFilesUpdate();
+  }
+
+  bool _hasRemoteFileCapacity(TorrentFile incoming) {
+    final localCallsign =
+        _broker.getValue<String>(0, 'CallSign', 'NOCALL') ?? 'NOCALL';
+    final localStationId = _broker.getValue<int>(0, 'StationId', 0) ?? 0;
+    var remoteFileCount = 0;
+    var remoteBlockCount = 0;
+    for (final file in files) {
+      if (file.callsign == localCallsign && file.stationId == localStationId) {
+        continue;
+      }
+      remoteFileCount++;
+      remoteBlockCount += file.blocks?.length ?? 0;
+    }
+    return remoteFileCount < _maxTrackedRemoteFiles &&
+        remoteBlockCount + (incoming.blocks?.length ?? 0) <=
+            _maxTotalAdvertisedBlocks;
   }
 
   void _updateAdvertised() {
@@ -1043,18 +1129,28 @@ class TorrentHandler {
     }
 
     var filecount = 0;
+    var totalAdvertisedBlocks = 0;
     for (final file in files) {
       if (file.callsign == callsign &&
           file.stationId == stationId &&
           file.id != null &&
-          file.id!.length == 12) {
+          file.id!.length == 12 &&
+          (file.blocks?.length ?? 0) > 0 &&
+          (file.blocks?.length ?? 0) <= _maxTorrentBlocks) {
+        if (filecount >= _maxStationFiles) break;
         final nameBuf = utf8.encode(file.fileName);
+        if (nameBuf.length > 100) continue;
+        final descBuf = utf8.encode(file.description);
+        if (descBuf.length > 200) continue;
+        final fileBlocks = file.blocks!.length;
+        if (totalAdvertisedBlocks + fileBlocks > _maxTotalAdvertisedBlocks) {
+          continue;
+        }
         writer.u8(4); // Filename
         writer.u8(nameBuf.length);
         writer.bytes(nameBuf);
 
-        if (file.description.isNotEmpty) {
-          final descBuf = utf8.encode(file.description);
+        if (descBuf.isNotEmpty) {
           writer.u8(5); // Description
           writer.u8(descBuf.length);
           writer.bytes(descBuf);
@@ -1064,6 +1160,7 @@ class TorrentHandler {
         writer.bytes(file.id!);
         writer.u16le(file.blocks?.length ?? 0);
         filecount++;
+        totalAdvertisedBlocks += fileBlocks;
       }
     }
 
@@ -1073,6 +1170,10 @@ class TorrentHandler {
     }
 
     final raw = writer.toBytes();
+    if (raw.length > _maxStationManifestBytes) {
+      advertised = null;
+      return;
+    }
     final best = Compression.chooseBest(raw);
     final tagged = Compression.tagAndPack(best.compression, best.data);
 
@@ -1235,15 +1336,26 @@ class _BinReader {
 
   bool get hasMore => _p < _d.length;
 
-  int u8() => _d[_p++];
+  void _require(int count) {
+    if (count < 0 || count > _d.length - _p) {
+      throw const FormatException('Truncated torrent record');
+    }
+  }
+
+  int u8() {
+    _require(1);
+    return _d[_p++];
+  }
 
   int u16le() {
+    _require(2);
     final v = _d[_p] | (_d[_p + 1] << 8);
     _p += 2;
     return v;
   }
 
   Uint8List bytes(int n) {
+    _require(n);
     final r = Uint8List.fromList(_d.sublist(_p, _p + n));
     _p += n;
     return r;

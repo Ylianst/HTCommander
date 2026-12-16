@@ -354,7 +354,7 @@ class RadioAudio {
       _configureNativePlayback(enabled: _running || _connecting).catchError((
         Object error,
       ) {
-        _debug('Native playback control error: $error');
+        _debug('原生蓝牙播放控制失败：$error');
       }),
     );
   }
@@ -363,9 +363,9 @@ class RadioAudio {
     try {
       final stats = await BluetoothClassicMacOS.instance
           .getNativeAudioPlaybackStats(macAddress);
-      _debug('Native RX playback: $stats');
+      _debug('原生蓝牙接收播放统计：$stats');
     } catch (error) {
-      _debug('Native playback statistics error: $error');
+      _debug('读取原生蓝牙播放统计失败：$error');
     }
   }
 
@@ -497,7 +497,7 @@ class RadioAudio {
   void _onTransmitVoicePCM(int deviceId, String name, Object? data) {
     if (data == null) return;
     if (!_running) {
-      _debug('TransmitVoicePCM ignored: audio is not enabled.');
+      _debug('已忽略语音 PCM：音频接收尚未启用。');
       return;
     }
 
@@ -579,9 +579,24 @@ class RadioAudio {
       // Opening the audio RFCOMM channel can transiently fail right after the
       // control channel connects, so retry a few times before giving up.
       const maxAudioAttempts = 3;
+      const audioConnectTimeout = Duration(seconds: 40);
       bool ok = false;
       for (var attempt = 1; attempt <= maxAudioAttempts; attempt++) {
-        ok = await BluetoothClassicMacOS.instance.connectAudio(macAddress);
+        ok = await BluetoothClassicMacOS.instance
+            .connectAudio(macAddress)
+            .timeout(audioConnectTimeout);
+        if (!_connecting) {
+          if (ok) {
+            try {
+              await BluetoothClassicMacOS.instance
+                  .disconnectAudio(macAddress)
+                  .timeout(const Duration(seconds: 7));
+            } catch (_) {}
+          }
+          await _audioConnSub?.cancel();
+          _audioConnSub = null;
+          return;
+        }
         if (ok) break;
 
         // Audio was disabled (stop() called) while we were connecting; abort
@@ -593,8 +608,7 @@ class RadioAudio {
         }
 
         _debug(
-          'Failed to open audio RFCOMM channel '
-          '(attempt $attempt/$maxAudioAttempts).',
+          '打开音频 RFCOMM 通道失败（第 $attempt/$maxAudioAttempts 次尝试）。',
         );
 
         if (attempt < maxAudioAttempts) {
@@ -621,8 +635,7 @@ class RadioAudio {
         if (radio.htStatus?.isPowerOn == false) {
           _audioPendingPowerOn = true;
           _debug(
-            'Radio is powered off; audio channel unavailable. Staying '
-            'connected — audio will start when the radio is powered on.',
+            '电台已关机，暂时无法打开音频通道。保持控制连接；电台开机后将启动音频。',
           );
           return;
         }
@@ -632,10 +645,9 @@ class RadioAudio {
         // linger unusable; the BluetoothService transport watcher then tears
         // down all connection state (maps, radio and audio) cleanly.
         _debug(
-          'Audio RFCOMM channel failed after $maxAudioAttempts attempts; '
-          'disconnecting radio to avoid a half-connected state.',
+          '音频 RFCOMM 通道连续 $maxAudioAttempts 次连接失败，正在断开电台，避免连接状态不完整。',
         );
-        radio.disconnect('Audio RFCOMM channel failed to open');
+        radio.disconnect('音频 RFCOMM 通道无法打开');
         return;
       }
 
@@ -649,7 +661,7 @@ class RadioAudio {
           .listen(
             _onAudioData,
             onError: (Object e) {
-              _debug('Audio data stream error: $e');
+              _debug('蓝牙音频数据流错误：$e');
             },
           );
 
@@ -658,9 +670,16 @@ class RadioAudio {
       _audioPendingPowerOn = false;
       _dispatchAudioStateChanged(true);
     } catch (e) {
-      _debug('Audio start error: $e');
+      _debug('启动蓝牙音频失败：$e');
       _running = false;
       _connecting = false;
+      try {
+        await BluetoothClassicMacOS.instance
+            .disconnectAudio(macAddress)
+            .timeout(const Duration(seconds: 7));
+      } catch (_) {}
+      await _audioConnSub?.cancel();
+      _audioConnSub = null;
       if (_nativeRxPlayback) {
         _syncNativePlayback();
         _nativeRxPlayback = false;
@@ -679,7 +698,7 @@ class RadioAudio {
         await _configureNativePlayback(enabled: false);
         await _reportNativePlaybackStats();
       } catch (error) {
-        _debug('Native playback stop error: $error');
+        _debug('停止原生蓝牙播放失败：$error');
       }
       _nativeRxPlayback = false;
     }
@@ -694,7 +713,9 @@ class RadioAudio {
     _sendToEngine(<String, Object?>{'cmd': 'stopAudio'});
 
     try {
-      await BluetoothClassicMacOS.instance.disconnectAudio(macAddress);
+      await BluetoothClassicMacOS.instance
+          .disconnectAudio(macAddress)
+          .timeout(const Duration(seconds: 7));
     } catch (_) {}
 
     // Release the playback device so the next enable re-opens a fresh output
@@ -724,7 +745,7 @@ class RadioAudio {
     final ourAddr = macAddress.toUpperCase().replaceAll('-', ':');
     if (eventAddr != ourAddr) return;
     if (event.type == BluetoothClassicEventType.disconnected) {
-      _debug('Audio channel disconnected by remote.');
+      _debug('蓝牙音频通道已被远端断开。');
       stop();
     }
   }
@@ -743,9 +764,12 @@ class RadioAudio {
 
   Future<void> _sendAudio(Uint8List data) async {
     try {
-      await BluetoothClassicMacOS.instance.sendAudio(macAddress, data);
+      final sent = await BluetoothClassicMacOS.instance
+          .sendAudio(macAddress, data)
+          .timeout(const Duration(seconds: 7));
+      if (!sent) _debug('蓝牙音频帧发送失败，链路已断开或写入未完成。');
     } catch (e) {
-      _debug('sendAudio error: $e');
+      _debug('蓝牙音频发送异常：$e');
     }
   }
 
@@ -817,7 +841,7 @@ class RadioAudio {
     try {
       await _pcm.feed(pcm);
     } catch (e) {
-      _debug('PCM feed error: $e');
+      _debug('向音频输出设备送入 PCM 数据失败：$e');
     }
   }
 

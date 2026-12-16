@@ -7,7 +7,6 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -19,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../winlink/winlink_gateway.dart';
 import '../winlink/winlink_gateway_database.dart';
+import 'bounded_http.dart';
 import 'data_broker.dart';
 import 'data_broker_client.dart';
 import 'tls_ca_bundle.dart';
@@ -82,6 +82,11 @@ enum WinlinkUpdateResult { upToDate, updated }
 class WinlinkGatewayService {
   WinlinkGatewayService._();
 
+  static const Duration _httpRequestTimeout = Duration(seconds: 20);
+  static const Duration _httpStreamIdleTimeout = Duration(seconds: 30);
+  static const Duration _httpDownloadTimeout = Duration(minutes: 5);
+  static const int _maxDirectoryDownloadBytes = 64 * 1024 * 1024;
+
   static final WinlinkGatewayService instance = WinlinkGatewayService._();
 
   /// DataBroker device id used for Winlink directory state.
@@ -144,7 +149,11 @@ class WinlinkGatewayService {
 
   set autoDownload(bool value) {
     _broker.dispatch(
-        deviceId: deviceId, name: autoUpdateKey, data: value, store: true);
+      deviceId: deviceId,
+      name: autoUpdateKey,
+      data: value,
+      store: true,
+    );
     if (value) unawaited(_maybeAutoUpdate());
   }
 
@@ -164,7 +173,7 @@ class WinlinkGatewayService {
         _notifyUpdated();
       }
     } catch (e) {
-      debugPrint('WinlinkGatewayService: failed to load cached directory: $e');
+      debugPrint('WinlinkGatewayService：无法加载缓存的 Winlink 网关目录：$e');
     }
     unawaited(_maybeAutoUpdate());
   }
@@ -179,8 +188,7 @@ class WinlinkGatewayService {
     double minLon,
     double maxLat,
     double maxLon,
-  ) =>
-      _db?.withinBounds(minLat, minLon, maxLat, maxLon) ?? const [];
+  ) => _db?.withinBounds(minLat, minLon, maxLat, maxLon) ?? const [];
 
   /// Fetches the hosted [WinlinkDbManifest]. Throws on network/parse errors.
   Future<WinlinkDbManifest> fetchManifest() async {
@@ -199,10 +207,10 @@ class WinlinkGatewayService {
     WinlinkDownloadProgress? progress,
   }) async {
     if (!isSupported) {
-      throw StateError('Winlink directory is not supported on this platform');
+      throw StateError('此平台不支持 Winlink 网关目录');
     }
     if (manifest.url.isEmpty) {
-      throw const FormatException('Winlink manifest has no download URL');
+      throw const FormatException('Winlink 网关清单缺少下载地址');
     }
     final installedRecordsMd5 =
         DataBroker.getValue<String>(deviceId, _recordsMd5Key, '') ?? '';
@@ -218,7 +226,8 @@ class WinlinkGatewayService {
       final got = md5.convert(downloaded).toString();
       if (got != manifest.md5) {
         throw StateError(
-            'Winlink directory MD5 mismatch (expected ${manifest.md5}, got $got)');
+          'Winlink 网关目录 MD5 校验失败（预期 ${manifest.md5}，实际 $got）',
+        );
       }
     }
     final raw = manifest.compressed
@@ -237,22 +246,29 @@ class WinlinkGatewayService {
 
     _db = parsed;
     _broker.dispatch(
-        deviceId: deviceId, name: _versionKey, data: manifest.version, store: true);
+      deviceId: deviceId,
+      name: _versionKey,
+      data: manifest.version,
+      store: true,
+    );
     _broker.dispatch(
-        deviceId: deviceId,
-        name: _sourceDateKey,
-        data: manifest.sourceDate,
-        store: true);
+      deviceId: deviceId,
+      name: _sourceDateKey,
+      data: manifest.sourceDate,
+      store: true,
+    );
     _broker.dispatch(
-        deviceId: deviceId,
-        name: _recordsMd5Key,
-        data: manifest.recordsMd5,
-        store: true);
+      deviceId: deviceId,
+      name: _recordsMd5Key,
+      data: manifest.recordsMd5,
+      store: true,
+    );
     _broker.dispatch(
-        deviceId: deviceId,
-        name: _gatewayCountKey,
-        data: parsed.gatewayCount,
-        store: true);
+      deviceId: deviceId,
+      name: _gatewayCountKey,
+      data: parsed.gatewayCount,
+      store: true,
+    );
     _notifyUpdated();
     return WinlinkUpdateResult.updated;
   }
@@ -280,12 +296,20 @@ class WinlinkGatewayService {
       final result = await checkForUpdate();
       // Only record a completed check when we actually reached the server.
       _broker.dispatch(
-          deviceId: deviceId, name: _lastCheckKey, data: now, store: true);
+        deviceId: deviceId,
+        name: _lastCheckKey,
+        data: now,
+        store: true,
+      );
       if (result == WinlinkUpdateResult.updated) {
-        debugPrint('WinlinkGatewayService: directory updated ($installedVersion).');
+        debugPrint(
+          'WinlinkGatewayService：已更新网关目录（$installedVersion）',
+        );
       }
     } catch (e) {
-      debugPrint('WinlinkGatewayService: background refresh failed: $e');
+      debugPrint(
+        'WinlinkGatewayService：后台刷新网关目录失败（${e.runtimeType}）：$e',
+      );
     } finally {
       _updating = false;
     }
@@ -294,14 +318,17 @@ class WinlinkGatewayService {
   Future<bool> _connectionAllowsUpdate() async {
     try {
       final results = await Connectivity().checkConnectivity();
-      if (results.isEmpty || results.every((r) => r == ConnectivityResult.none)) {
+      if (results.isEmpty ||
+          results.every((r) => r == ConnectivityResult.none)) {
         return false;
       }
       // Refresh over wifi/ethernet/vpn; skip cellular-only to spare mobile data.
-      return results.any((r) =>
-          r == ConnectivityResult.wifi ||
-          r == ConnectivityResult.ethernet ||
-          r == ConnectivityResult.vpn);
+      return results.any(
+        (r) =>
+            r == ConnectivityResult.wifi ||
+            r == ConnectivityResult.ethernet ||
+            r == ConnectivityResult.vpn,
+      );
     } catch (_) {
       return false;
     }
@@ -309,7 +336,11 @@ class WinlinkGatewayService {
 
   void _notifyUpdated() {
     _broker.dispatch(
-        deviceId: deviceId, name: updatedEvent, data: now(), store: false);
+      deviceId: deviceId,
+      name: updatedEvent,
+      data: now(),
+      store: false,
+    );
   }
 
   int now() => DateTime.now().millisecondsSinceEpoch;
@@ -333,11 +364,23 @@ class WinlinkGatewayService {
 
   static Future<String> _getWith(SecurityContext? context, String url) async {
     final client = _clientFor(context);
+    final abort = Completer<void>();
     try {
-      final response = await client.get(Uri.parse(url));
+      final response = await sendBoundedRequest(
+        client: client,
+        request: http.AbortableRequest(
+          'GET',
+          Uri.parse(url),
+          abortTrigger: abort.future,
+        ),
+        abort: abort,
+        timeout: _httpRequestTimeout,
+        maxResponseBytes: 1024 * 1024,
+      );
       if (response.statusCode != 200) {
         throw http.ClientException(
-            'Manifest download failed (${response.statusCode})');
+          'Winlink 网关清单下载失败（HTTP ${response.statusCode}）',
+        );
       }
       return response.body;
     } finally {
@@ -346,7 +389,9 @@ class WinlinkGatewayService {
   }
 
   static Future<Uint8List> _fetch(
-      String url, WinlinkDownloadProgress? progress) async {
+    String url,
+    WinlinkDownloadProgress? progress,
+  ) async {
     try {
       return await _fetchWith(null, url, progress);
     } on HandshakeException {
@@ -362,21 +407,29 @@ class WinlinkGatewayService {
     WinlinkDownloadProgress? progress,
   ) async {
     final client = _clientFor(context);
+    final abort = Completer<void>();
     try {
-      final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request);
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(url),
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: _httpDownloadTimeout,
+        responseTimeout: _httpRequestTimeout,
+        idleTimeout: _httpStreamIdleTimeout,
+        maxResponseBytes: _maxDirectoryDownloadBytes,
+        onProgress: progress,
+      );
       if (response.statusCode != 200) {
-        throw http.ClientException('Download failed (${response.statusCode}) for $url');
+        throw http.ClientException(
+          'Winlink 目录下载失败（HTTP ${response.statusCode}）',
+        );
       }
-      final total = response.contentLength ?? 0;
-      final builder = BytesBuilder(copy: false);
-      int received = 0;
-      await for (final chunk in response.stream) {
-        builder.add(chunk);
-        received += chunk.length;
-        progress?.call(received, total);
-      }
-      return builder.toBytes();
+      return response.bodyBytes;
     } finally {
       client.close();
     }

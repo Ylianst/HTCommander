@@ -44,6 +44,11 @@ const int echoLinkProxyNonceSize = 8;
 /// Fixed proxy message header: 1 byte type + 4 byte address + 4 byte length.
 const int echoLinkProxyHeaderSize = 1 + 4 + 4;
 
+/// Maximum payload accepted in one proxy frame. Directory replies are capped
+/// at 1 MiB by the network layer; applying the same bound here prevents a
+/// corrupt or hostile length field from retaining an unbounded partial frame.
+const int echoLinkProxyMaxPayloadBytes = 1024 * 1024;
+
 /// SYSTEM message data byte: the client provided the wrong password.
 const int echoLinkProxySystemBadPassword = 1;
 
@@ -95,7 +100,13 @@ class EchoLinkProxyMessage {
 class EchoLinkProxyParseResult {
   final List<EchoLinkProxyMessage> messages;
   final int consumed;
-  const EchoLinkProxyParseResult(this.messages, this.consumed);
+  final bool hasOversizedMessage;
+
+  const EchoLinkProxyParseResult(
+    this.messages,
+    this.consumed, {
+    this.hasOversizedMessage = false,
+  });
 }
 
 /// Encodes a single proxy message block. [ip] is the remote peer address in
@@ -125,7 +136,10 @@ Uint8List encodeEchoLinkProxyMessage(
 }
 
 /// Parses as many complete proxy message blocks as [buf] contains.
-EchoLinkProxyParseResult parseEchoLinkProxyMessages(Uint8List buf) {
+EchoLinkProxyParseResult parseEchoLinkProxyMessages(
+  Uint8List buf, {
+  int maxPayloadBytes = echoLinkProxyMaxPayloadBytes,
+}) {
   final List<EchoLinkProxyMessage> messages = <EchoLinkProxyMessage>[];
   int off = 0;
   while (buf.length - off >= echoLinkProxyHeaderSize) {
@@ -136,7 +150,10 @@ EchoLinkProxyParseResult parseEchoLinkProxyMessages(Uint8List buf) {
         (buf[off + 6] << 8) |
         (buf[off + 7] << 16) |
         (buf[off + 8] << 24);
-    if (len < 0 || buf.length - off - echoLinkProxyHeaderSize < len) {
+    if (len < 0 || len > maxPayloadBytes) {
+      return EchoLinkProxyParseResult(messages, off, hasOversizedMessage: true);
+    }
+    if (buf.length - off - echoLinkProxyHeaderSize < len) {
       break; // Incomplete payload; wait for more bytes.
     }
     final int dataStart = off + echoLinkProxyHeaderSize;

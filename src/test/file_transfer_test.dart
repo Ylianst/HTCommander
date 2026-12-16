@@ -22,6 +22,21 @@ import 'package:htcommander/dialogs/file_transfer_dialog.dart';
 import 'package:htcommander/widgets/file_transfer_card.dart';
 
 final epoch = DateTime.fromMillisecondsSinceEpoch(1700000000000, isUtc: true);
+
+Future<String> _readManifestWithSharingRetry(File file) async {
+  FileSystemException? lastSharingError;
+  for (var attempt = 0; attempt < 20; attempt++) {
+    try {
+      return await file.readAsString();
+    } on FileSystemException catch (error) {
+      if (error.osError?.errorCode != 32) rethrow;
+      lastSharingError = error;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+  throw lastSharingError ?? const FileSystemException('Manifest stayed locked');
+}
+
 const linkA = FileTransferLink(
   deviceId: 100,
   radioMac: 'A',
@@ -840,8 +855,7 @@ void main() {
       await handler.init();
     });
     tearDown(() async {
-      handler.dispose();
-      await handler.flush();
+      await handler.dispose();
       bus.dispose();
       messenger.setMockMethodCallHandler(pathChannel, null);
       await directory.delete(recursive: true);
@@ -1072,6 +1086,13 @@ void main() {
             'receiving',
           );
           receive(bodyPacket, encoding: modem.value);
+          // Receiving the final block starts an asynchronous durable write on
+          // native platforms. Wait for that write instead of assuming a fixed
+          // polling window is long enough on every Windows runner.
+          expect(
+            await handler.flush().timeout(const Duration(seconds: 10)),
+            isTrue,
+          );
           Map? complete;
           for (var i = 0; i < 100; i++) {
             complete =
@@ -1104,7 +1125,8 @@ void main() {
             '${directory.path}${Platform.pathSeparator}file-transfers${Platform.pathSeparator}transfers.json',
           );
           expect(
-            (jsonDecode(await archive.readAsString()) as List).single['state'],
+            (jsonDecode(await _readManifestWithSharingRetry(archive)) as List)
+                .single['state'],
             'completed',
           );
         },
@@ -1137,7 +1159,7 @@ void main() {
               store: false,
             );
             expect(result?['accepted'], false);
-            expect(result?['error'], contains('Enable the audio channel'));
+            expect(result?['error'], contains('请启用音频信道'));
             expect(DataBroker.getValueDynamic(1, 'FileTransfers'), isEmpty);
           } finally {
             listener.dispose();

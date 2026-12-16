@@ -38,6 +38,7 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:http/http.dart' as http;
 
 import '../aprs/aprs_util.dart';
+import 'bounded_http.dart';
 import 'data_broker_client.dart';
 
 /// Background isolate handler for FCM messages received while the app is not in
@@ -78,6 +79,7 @@ class AprsCloudService {
 
   /// Network timeout for a single request.
   static const Duration _requestTimeout = Duration(seconds: 20);
+  static const int _maxResponseBytes = 1024 * 1024;
 
   final DataBrokerClient _broker = DataBrokerClient();
   final http.Client _http = http.Client();
@@ -86,6 +88,7 @@ class AprsCloudService {
   bool _firebaseReady = false;
   bool _listenersReady = false;
   bool _reconciling = false;
+  bool _reconcilePending = false;
 
   /// Identity currently registered with the server, used to detect changes and
   /// to unregister cleanly when settings change.
@@ -110,6 +113,8 @@ class AprsCloudService {
 
   Timer? _debounce;
   Timer? _heartbeat;
+  Timer? _retryTimer;
+  Duration _retryDelay = const Duration(seconds: 2);
 
   /// Whether the platform can run the cloud push client.
   static bool get _supported =>
@@ -142,7 +147,21 @@ class AprsCloudService {
   /// is saved into a single reconcile.
   void _scheduleReconcile() {
     _debounce?.cancel();
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryDelay = const Duration(seconds: 2);
     _debounce = Timer(const Duration(milliseconds: 500), () {
+      unawaited(_reconcile());
+    });
+  }
+
+  /// Retries a failed registration with a capped delay while offline.
+  void _scheduleRetry() {
+    if (_retryTimer?.isActive ?? false) return;
+    final delay = _retryDelay;
+    _retryDelay = Duration(seconds: (_retryDelay.inSeconds * 2).clamp(2, 60));
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
       unawaited(_reconcile());
     });
   }
@@ -231,17 +250,25 @@ class AprsCloudService {
 
   /// Applies the current settings: registers, updates or unregisters as needed.
   Future<void> _reconcile() async {
-    if (!_supported || _reconciling) return;
+    if (!_supported) return;
+    if (_reconciling) {
+      _reconcilePending = true;
+      return;
+    }
     _reconciling = true;
     try {
       if (!_shouldRegister) {
+        _retryTimer?.cancel();
+        _retryTimer = null;
+        _retryDelay = const Duration(seconds: 2);
         await _unregister();
         return;
       }
 
       await _ensureFirebase();
       if (_pushToken == null || _pushToken!.isEmpty) {
-        _broker.logError('[APRS-Cloud] No push token; cannot register.');
+        _broker.logError('[APRS-Cloud] 未取得推送令牌，稍后重试注册。');
+        _scheduleRetry();
         return;
       }
 
@@ -266,15 +293,28 @@ class AprsCloudService {
         // without a full re-registration.
         if (_avatarHash != _confirmedAvatarHash) await _sendHeartbeat();
         _startHeartbeat();
+        _retryDelay = const Duration(seconds: 2);
         return;
       }
 
       await _register(callsign: callsign, ssid: ssid);
-      _startHeartbeat();
+      if (_registeredCallsign == callsign &&
+          _registeredSsid == ssid &&
+          _registeredToken == _pushToken) {
+        _retryDelay = const Duration(seconds: 2);
+        _startHeartbeat();
+      } else {
+        _scheduleRetry();
+      }
     } catch (e) {
-      _broker.logError('[APRS-Cloud] Reconcile failed: $e');
+      _broker.logError('[APRS-Cloud] 注册同步失败，将稍后重试：$e');
+      _scheduleRetry();
     } finally {
       _reconciling = false;
+      if (_reconcilePending) {
+        _reconcilePending = false;
+        scheduleMicrotask(() => unawaited(_reconcile()));
+      }
     }
   }
 
@@ -349,14 +389,14 @@ class AprsCloudService {
     final resp = await _post('/v1/register', body);
     if (resp == null) return;
     if (resp['error'] != null) {
-      _broker.logError('[APRS-Cloud] Register rejected: ${resp['error']}');
+      _broker.logError('[APRS-Cloud] 云端拒绝注册：${resp['error']}');
       return;
     }
 
     _registeredCallsign = callsign;
     _registeredSsid = ssid;
     _registeredToken = _pushToken;
-    _broker.logInfo('[APRS-Cloud] Registered $callsign-$ssid for push.');
+    _broker.logInfo('[APRS-Cloud] 已注册 $callsign-$ssid 推送服务。');
 
     _handleAvatarResponse(resp);
     _injectMessages(resp['messages']);
@@ -422,7 +462,7 @@ class AprsCloudService {
         'ssid': ssid,
         'auth': AprsUtil.aprsValidationCode(callsign),
       });
-      _broker.logInfo('[APRS-Cloud] Unregistered $callsign-$ssid.');
+      _broker.logInfo('[APRS-Cloud] 已注销 $callsign-$ssid 推送服务。');
     } catch (_) {
       // Best-effort; the server prunes stale tokens on its own.
     }
@@ -458,7 +498,8 @@ class AprsCloudService {
       // pulls, or a copy already delivered by the live APRS-IS connection).
       // Direction is part of the key so a sent and a received copy of the same
       // text between the same peers are never conflated.
-      final key = '$direction\u0000$peer\u0000$seqId\u0000$text'
+      final key =
+          '$direction\u0000$peer\u0000$seqId\u0000$text'
           '\u0000${time.millisecondsSinceEpoch}';
       if (!_markInjected(key)) continue;
 
@@ -713,16 +754,25 @@ class AprsCloudService {
     String path,
     Map<String, Object?> body,
   ) async {
+    final abort = Completer<void>();
     try {
-      final resp = await _http
-          .post(
-            Uri.parse('$_baseUrl$path'),
-            headers: const {'content-type': 'application/json'},
-            body: jsonEncode(body),
-          )
-          .timeout(_requestTimeout);
+      final request =
+          http.AbortableRequest(
+              'POST',
+              Uri.parse('$_baseUrl$path'),
+              abortTrigger: abort.future,
+            )
+            ..headers['content-type'] = 'application/json'
+            ..body = jsonEncode(body);
+      final resp = await sendBoundedRequest(
+        client: _http,
+        request: request,
+        abort: abort,
+        timeout: _requestTimeout,
+        maxResponseBytes: _maxResponseBytes,
+      );
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        _broker.logError('[APRS-Cloud] $path -> HTTP ${resp.statusCode}');
+        _broker.logError('[APRS-Cloud] $path 返回 HTTP ${resp.statusCode}。');
         // Still try to decode an error body for callers to inspect.
       }
       if (resp.body.isEmpty) return <String, Object?>{};
@@ -731,7 +781,7 @@ class AprsCloudService {
           ? decoded
           : (decoded is Map ? decoded.cast<String, Object?>() : null);
     } catch (e) {
-      _broker.logError('[APRS-Cloud] $path failed: $e');
+      _broker.logError('[APRS-Cloud] $path 请求失败：$e');
       return null;
     }
   }
@@ -740,6 +790,7 @@ class AprsCloudService {
   Future<void> dispose() async {
     _debounce?.cancel();
     _heartbeat?.cancel();
+    _retryTimer?.cancel();
     _broker.dispose();
     _http.close();
   }

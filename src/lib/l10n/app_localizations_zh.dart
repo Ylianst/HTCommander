@@ -1915,6 +1915,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsEnableWebServer => '启用 Web 服务器';
 
   @override
+  String get settingsWebServerPassword => '网页访问密码';
+
+  @override
+  String get settingsWebServerPasswordHint => '留空则保留当前密码';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      '远程操控需要访问密码。请使用 HTTPS 进行远程访问，并设置至少 12 位密码。';
+
+  @override
+  String get settingsWebServerLocalOnly => '仅允许本机访问';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      '适用于运行在本机的 HTTPS 网关。其他局域网设备将无法直连，但本机网关仍可转发请求。';
+
+  @override
+  String get settingsWebServerPasswordRequired => '启用 Web 服务器前，请先设置至少 12 位密码。';
+
+  @override
   String get settingsEnableAgentApi => '允许测试代理（自动化 API）';
 
   @override
@@ -1960,7 +1980,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPort => '端口：';
 
   @override
-  String get settingsEnableAgwpeServer => '启用 AGWPE 服务器';
+  String get settingsEnableAgwpeServer => '启用仅本机访问的 AGWPE 服务器';
 
   @override
   String get settingsEnableSmtpServer => '启用本地 SMTP 服务器';
@@ -2078,6 +2098,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsTestFailed => '失败';
+
+  @override
+  String get settingsRepeaterBookTokenRequired => '请输入 RepeaterBook 令牌后再测试。';
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return 'RepeaterBook 令牌有效，返回了 $count 个中继台。';
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return 'RepeaterBook 测试失败：$details';
+  }
 
   @override
   String get settingsTestConnectionFailedTitle => '连接测试失败';
@@ -5487,6 +5520,21 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged => '所选电台已更改，请重试。';
+
+  @override
+  String get meshErrorInvalidChannelIndex => '信道索引无效。';
+
+  @override
+  String get meshErrorNotPaired => '设备尚未配对。';
+
+  @override
+  String get meshErrorMessageNotRetryable => '该消息当前无法重发。';
+
+  @override
+  String get meshErrorHostAcceptTimeout => '等待主机接受消息超时。';
+
+  @override
   String get meshAdvertSent => '广播已发送。';
 
   @override
@@ -5614,6 +5662,90 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => '频率名称';
+
+  @override
+  String get rpbSearchProgress => '正在搜索 RepeaterBook…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'RepeaterBook 搜索失败：$details';
+  }
+
+  @override
+  String get rpbNoResults => '没有找到开放且在用的中继台。';
+
+  @override
+  String get rpbSearchButton => '搜索';
+
+  @override
+  String get rpbChooseArea => '点击“搜索”选择区域。';
+
+  @override
+  String get rpbSearchListHint => '搜索以列出中继台。';
+
+  @override
+  String get rpbSearchMapHint => '搜索以在地图上查看台站。';
+
+  @override
+  String get rpbToggleMap => '在地图上显示台站';
+
+  @override
+  String get rpbToggleList => '显示信道导入列表';
+
+  @override
+  String get rpbCourtesy => '数据来源：RepeaterBook.com';
+
+  @override
+  String rpbWriteCount(int count) {
+    return '写入电台（$count）';
+  }
+
+  @override
+  String get rpbConnectRadioHelp => '连接电台后即可写入信道。';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook（$count）';
+  }
+
+  @override
+  String get rpbAssign => '将所选中继台分配到所选信道';
+
+  @override
+  String get rpbSearchTitle => '搜索 RepeaterBook';
+
+  @override
+  String get rpbCountry => '国家/地区';
+
+  @override
+  String get rpbCountryName => '国家/地区名称';
+
+  @override
+  String get rpbCountryExample => '例如：Switzerland';
+
+  @override
+  String get rpbStateProvince => '州/省';
+
+  @override
+  String get rpbStateExample => '例如：Virginia 或 VA';
+
+  @override
+  String get rpbCityOptional => '城市（可选）';
+
+  @override
+  String get rpbEnterCountry => '请输入国家/地区。';
+
+  @override
+  String get rpbEnterStateOrCity => '请输入州/省或城市。';
+
+  @override
+  String get rpbOtherCountry => '其他';
+
+  @override
+  String get rpbRepeater => '中继台';
+
+  @override
+  String get rpbDragToRadioChannel => '将中继台拖到电台信道上以暂存。';
 
   @override
   String get vfoDialogNameLabel => '名称';

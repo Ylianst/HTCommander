@@ -214,7 +214,7 @@ class AppDatabase {
   }
 
   static Future<void> _createAprsOutbox(Database db) => db.execute('''
-    CREATE TABLE aprs_outbox (
+    CREATE TABLE IF NOT EXISTS aprs_outbox (
       id TEXT PRIMARY KEY,
       created_ms INTEGER NOT NULL,
       active INTEGER NOT NULL,
@@ -223,7 +223,7 @@ class AppDatabase {
   ''');
 
   static Future<void> _createAprsObservations(Database db) => db.execute('''
-    CREATE TABLE aprs_observations (
+    CREATE TABLE IF NOT EXISTS aprs_observations (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,
       id TEXT UNIQUE NOT NULL,
       payload TEXT NOT NULL

@@ -174,13 +174,13 @@ class MeshCoreManager {
       final saved = _broker.getValueDynamic(0, 'MeshCoreBlockedStations');
       if (saved != null) {
         if (saved is! String) {
-          throw const FormatException('Invalid saved block list');
+          throw const FormatException('已保存的屏蔽列表无效');
         }
         _blocks = MeshCoreBlockList.fromJson(jsonDecode(saved));
       }
     } on FormatException catch (e) {
       _blockLoadError = e.toString();
-      _logError('Unable to load blocked stations: $e');
+      _logError('无法加载已屏蔽电台列表：$e');
     }
     _publishBlocks();
 
@@ -369,7 +369,7 @@ class MeshCoreManager {
         allowEmpty: true,
       );
     } catch (e) {
-      _logError('Unable to restore radio snapshot: $e');
+      _logError('无法恢复电台状态快照：$e');
     }
   }
 
@@ -418,7 +418,7 @@ class MeshCoreManager {
       await dao.saveSnapshot(_radioKey, snapshot);
       return true;
     } catch (e) {
-      _logError('Unable to save radio snapshot: $e');
+      _logError('无法保存电台状态快照：$e');
       return false;
     }
   }
@@ -427,7 +427,7 @@ class MeshCoreManager {
     final radio = _radioKey;
     await _snapshotLoading;
     if (_disposed || radio != _radioKey) {
-      throw const MeshCoreException('The selected radio changed');
+      throw const MeshCoreException('所选电台已更改');
     }
     if (_hiddenConversations.contains(key) == hidden) return;
     if (hidden) {
@@ -438,12 +438,12 @@ class MeshCoreManager {
     }
     final saved = await _saveSnapshot();
     if (_disposed || radio != _radioKey) {
-      throw const MeshCoreException('The selected radio changed');
+      throw const MeshCoreException('所选电台已更改');
     }
     if (!saved) {
       if (hidden) _hiddenConversations.remove(key);
       _publishHiddenConversations();
-      throw const MeshCoreException('Unable to save chat visibility');
+      throw const MeshCoreException('无法保存会话显示状态');
     }
     _publishHiddenConversations();
   }
@@ -461,7 +461,7 @@ class MeshCoreManager {
           peer.isEmpty ||
           hidden is! bool) {
         throw const MeshCoreException(
-          'Invalid conversation visibility request',
+          '会话显示状态请求无效',
         );
       }
       await _setChatHidden('$kind:$peer', hidden);
@@ -503,7 +503,7 @@ class MeshCoreManager {
         data: {'radioKey': radio, 'counts': counts},
       );
     } catch (e) {
-      _logError('Unable to read unread counts: $e');
+      _logError('无法读取未读消息数量：$e');
     }
   }
 
@@ -519,7 +519,7 @@ class MeshCoreManager {
       _result(
         'markRead',
         false,
-        'Invalid conversation read marker',
+        '会话已读标记无效',
         requestId: requestId,
       );
       return;
@@ -533,7 +533,7 @@ class MeshCoreManager {
             );
       if (!valid) {
         throw const MeshCoreException(
-          'Read marker does not belong to this conversation',
+          '已读标记不属于当前会话',
         );
       }
       if (radio != _radioKey || _disposed) return;
@@ -569,7 +569,7 @@ class MeshCoreManager {
               (cursor is! Map ||
                   cursor['time'] is! int ||
                   cursor['id'] is! int))) {
-        throw const MeshCoreException('Invalid history query');
+        throw const MeshCoreException('历史记录查询参数无效');
       }
       final beforeTime = cursor is Map ? cursor['time'] as int : null;
       final beforeId = cursor is Map ? cursor['id'] as int : null;
@@ -646,7 +646,7 @@ class MeshCoreManager {
       _result(
         op,
         false,
-        'MeshCore radio is not connected',
+        'MeshCore 电台尚未连接',
         requestId: requestId,
       );
       return;
@@ -663,7 +663,7 @@ class MeshCoreManager {
           _blockedBookKeys.remove(contact.publicKeyHex);
         } else {
           if (!link.startsWith('meshcore://')) {
-            throw const FormatException('Invalid MeshCore advert link');
+            throw const FormatException('MeshCore 通告链接无效');
           }
           await client.importContact(
             hexToBytes(link.substring('meshcore://'.length)),
@@ -673,11 +673,11 @@ class MeshCoreManager {
         }
       } else {
         final key = normalizePublicKeyHex(map['key']?.toString() ?? '');
-        if (key == null) throw const FormatException('Invalid public key');
+        if (key == null) throw const FormatException('公钥无效');
         final contact = _contacts[key];
         if (op == 'removeContact') {
           if (contact == null || !_onDevice.contains(key)) {
-            throw const MeshCoreException('Unknown radio contact');
+            throw const MeshCoreException('电台联系人不存在');
           }
           removingKey = key;
           previouslyBlocked = _blockedBookKeys.contains(key);
@@ -696,11 +696,11 @@ class MeshCoreManager {
           }.where((m) => m.peer == contact.prefixHex).toList();
           _directQueue.removeWhere((m) => m.peer == contact.prefixHex);
           for (final m in cancelled) {
-            _failDirect(m, 'Contact was removed from this radio');
+            _failDirect(m, '该联系人已从电台中移除');
           }
         } else if (op == 'shareContact') {
           if (contact == null || !_onDevice.contains(key)) {
-            throw const MeshCoreException('Unknown radio contact');
+            throw const MeshCoreException('电台联系人不存在');
           }
           await client.shareContact(contact.publicKey);
         } else {
@@ -711,7 +711,7 @@ class MeshCoreManager {
               type is! int ||
               type < 1 ||
               type > 4) {
-            throw const FormatException('Invalid contact name or type');
+            throw const FormatException('联系人名称或类型无效');
           }
           final updated = MeshCoreContact.fromJson({
             if (contact != null) ...contact.toJson(),
@@ -759,7 +759,7 @@ class MeshCoreManager {
       _result(
         'discover',
         false,
-        'Nearby discovery requires a connected, supported radio',
+        '请连接支持此功能的电台后再搜索附近节点',
         requestId: requestId,
       );
       return;
@@ -768,7 +768,7 @@ class MeshCoreManager {
       _result(
         'discover',
         false,
-        'Discovery is already running',
+        '节点搜索已在运行',
         requestId: requestId,
       );
       return;
@@ -841,7 +841,7 @@ class MeshCoreManager {
       });
       if (history.length > 20) history.removeAt(0);
     } on FormatException catch (e) {
-      _logError('Invalid contact route: $e');
+      _logError('联系人路由无效：$e');
     }
   }
 
@@ -852,20 +852,20 @@ class MeshCoreManager {
     final client = _client;
     final gen = _generation;
     if (map['radioKey'] != _radioKey || _radioKey.isEmpty) {
-      _result(op, false, 'The selected radio changed', requestId: requestId);
+      _result(op, false, '所选电台已更改', requestId: requestId);
       return;
     }
     try {
       if (name == 'MeshCorePacketCapture') {
         if (map['enabled'] is! bool ||
             (map['clear'] != null && map['clear'] is! bool)) {
-          throw const FormatException('Invalid packet capture request');
+          throw const FormatException('数据包捕获请求无效');
         }
         if (map['enabled'] == true &&
             (client == null ||
                 _state != MeshCoreState.connected ||
                 !_enabled)) {
-          throw const MeshCoreException('MeshCore radio is not connected');
+          throw const MeshCoreException('MeshCore 电台尚未连接');
         }
         _capturePackets = map['enabled'] == true;
         if (map['clear'] == true) _packets.clear();
@@ -876,7 +876,7 @@ class MeshCoreManager {
       final key = normalizePublicKeyHex('${map['key'] ?? ''}');
       if (name == 'MeshCoreRouting' && map['mode'] == null) {
         if (key == null || !_contacts.containsKey(key)) {
-          throw const MeshCoreException('Unknown contact');
+          throw const MeshCoreException('联系人不存在');
         }
         _result(
           op,
@@ -894,7 +894,7 @@ class MeshCoreManager {
         return;
       }
       if (client == null || _state != MeshCoreState.connected || !_enabled) {
-        throw const MeshCoreException('MeshCore radio is not connected');
+        throw const MeshCoreException('MeshCore 电台尚未连接');
       }
       final capabilities = MeshCoreCapabilities(
         _device?.firmwareVersionCode ?? 0,
@@ -908,7 +908,7 @@ class MeshCoreManager {
             : null;
         final battery = await client.getBattery();
         if (battery == null) {
-          throw const MeshCoreException('Invalid battery response');
+        throw const MeshCoreException('电台返回的电池信息无效');
         }
         final core = capabilities.radioStats ? await client.getStats(0) : null;
         final radio = capabilities.radioStats ? await client.getStats(1) : null;
@@ -917,7 +917,7 @@ class MeshCoreManager {
             : null;
         if (gen != _generation || _client != client) return;
         if (self.publicKeyHex != _radioKey) {
-          throw const MeshCoreException('Radio identity changed');
+          throw const MeshCoreException('电台身份已更改');
         }
         _self = self;
         _device = device;
@@ -954,19 +954,19 @@ class MeshCoreManager {
       } else {
         if (_radioSettingsBusy || _transmitting) {
           throw const MeshCoreException(
-            'Wait for pending transmissions or radio settings',
+          '请等待当前发射任务或电台设置操作完成',
           );
         }
         _radioSettingsBusy = true;
         try {
           if (name == 'MeshCoreRouting') {
             if (key == null || !_onDevice.contains(key)) {
-              throw const MeshCoreException('Unknown radio contact');
+              throw const MeshCoreException('电台联系人不存在');
             }
             final route = MeshCoreRoute.fromJson(map);
             if (route.width > 1 && !capabilities.pathHashMode) {
               throw const MeshCoreException(
-                'Multi-byte paths require firmware code 10+',
+                '多字节路径需要固件代码 10 或更高版本',
               );
             }
             final contact = _contacts[key]!;
@@ -974,7 +974,7 @@ class MeshCoreManager {
                 _routeOverrides.containsKey(key) &&
                 !_routeBaselines.containsKey(key)) {
               throw const MeshCoreException(
-                'Saved learned route is unavailable',
+                '已保存的学习路由不可用',
               );
             }
             final baseline = _routeBaselines[key] ?? _contactRoute(contact);
@@ -991,7 +991,7 @@ class MeshCoreManager {
                   bytesToHex(stored.pathBytes ?? []) !=
                       bytesToHex(updated.pathBytes ?? [])) {
                 throw const MeshCoreException(
-                  'The radio did not store the route',
+            '电台未能保存该路由',
                 );
               }
               _contacts[key] = stored;
@@ -1059,7 +1059,7 @@ class MeshCoreManager {
         lon is! num ||
         telemetry is! int ||
         location is! int) {
-      throw const FormatException('Invalid radio settings');
+      throw const FormatException('电台设置无效');
     }
     MeshCoreCommands.setName(name);
     MeshCoreCommands.radioParams(freq.toDouble(), bw.toDouble(), sf, cr);
@@ -1067,22 +1067,22 @@ class MeshCoreManager {
     MeshCoreCommands.otherParams(telemetry, location, self.multiAcks);
     if (mode != null) {
       if (mode is! int || !caps.pathHashMode) {
-        throw const FormatException('Unsupported path hash mode');
+        throw const FormatException('不支持此路径哈希模式');
       }
       MeshCoreCommands.pathHashMode(mode);
     }
     if (autoAdd != null) {
       if (autoAdd is! int || !caps.autoAddConfig) {
-        throw const FormatException('Unsupported auto-add configuration');
+        throw const FormatException('不支持此自动添加配置');
       }
       MeshCoreCommands.autoAdd(autoAdd);
     }
     if (gps != null && (gps is! bool || await client.getGpsEnabled() == null)) {
-      throw const FormatException('GPS is not supported by this radio');
+      throw const FormatException('此电台不支持 GPS');
     }
     Future<void> step(Future<void> Function() action) async {
       if (gen != _generation || _client != client) {
-        throw const MeshCoreException('The selected radio changed');
+        throw const MeshCoreException('所选电台已更改');
       }
       await action();
     }
@@ -1113,7 +1113,7 @@ class MeshCoreManager {
       final readGps = gps == null ? null : await client.getGpsEnabled();
       if (gen != _generation || _client != client) return;
       if (readBack.publicKeyHex != _radioKey) {
-        throw const MeshCoreException('Radio identity changed');
+        throw const MeshCoreException('电台身份已更改');
       }
       _self = readBack;
       _device = device;
@@ -1136,7 +1136,7 @@ class MeshCoreManager {
           (gps != null && readGps != gps) ||
           (autoAdd != null && readFlags != autoAdd)) {
         throw const MeshCoreException(
-          'Radio settings readback did not match; refresh before retrying',
+            '电台设置回读结果不一致，请刷新后重试',
         );
       }
     } catch (e) {
@@ -1145,14 +1145,14 @@ class MeshCoreManager {
           final current = await client.appStart();
           if (gen == _generation && _client == client) {
             if (current.publicKeyHex != _radioKey) {
-              throw const MeshCoreException('Radio identity changed');
+              throw const MeshCoreException('电台身份已更改');
             }
             _self = current;
             _publishInfo();
           }
         } catch (readError) {
           _logError(
-            'Unable to refresh partially applied radio settings: $readError',
+            '部分电台设置已应用，但重新读取设置失败：$readError',
           );
         }
       }
@@ -1200,7 +1200,7 @@ class MeshCoreManager {
       _ => name,
     };
     if (map['radioKey'] != null && map['radioKey'] != _radioKey) {
-      _result(op, false, 'The selected radio changed', requestId: requestId);
+      _result(op, false, '所选电台已更改', requestId: requestId);
       return;
     }
     if (name == 'MeshCoreSetStationBlocked') {
@@ -1221,7 +1221,7 @@ class MeshCoreManager {
         _result(
           op,
           false,
-          'MeshCore support is disabled',
+          'MeshCore 功能未启用。',
           requestId: requestId,
         );
         return;
@@ -1230,7 +1230,7 @@ class MeshCoreManager {
         _result(
           name == 'MeshCoreSendDirect' ? 'sendDirect' : 'sendGroup',
           false,
-          'MeshCore support is disabled',
+          'MeshCore 功能未启用。',
           requestId: map['requestId']?.toString(),
         );
       }
@@ -1250,7 +1250,7 @@ class MeshCoreManager {
       _result(
         op,
         false,
-        'The selected radio changed',
+        '所选电台已更改',
         requestId: map['requestId']?.toString(),
       );
       return;
@@ -1268,7 +1268,7 @@ class MeshCoreManager {
       case 'MeshCoreChannelDetails':
         final index = map['index'];
         if (index is! int || index < 0 || index > 255) {
-          _result(op, false, 'Invalid channel index', requestId: requestId);
+          _result(op, false, '信道序号无效', requestId: requestId);
           return;
         }
         final channel = _channels
@@ -1280,7 +1280,7 @@ class MeshCoreManager {
           _result(
             op,
             false,
-            'Not connected or unknown channel',
+            '电台未连接或信道不存在',
             requestId: requestId,
           );
         } else {
@@ -1300,7 +1300,7 @@ class MeshCoreManager {
       case 'MeshCoreUpdateChannel':
         final index = map['index'];
         if (index is! int || index < 0 || index > 255) {
-          _result(op, false, 'Invalid channel index', requestId: requestId);
+          _result(op, false, '信道序号无效', requestId: requestId);
           return;
         }
         unawaited(
@@ -1422,7 +1422,7 @@ class MeshCoreManager {
       case MeshCoreTransportKind.tcp:
         final target = parseMeshCoreTcpTarget(id);
         if (target == null) {
-          throw MeshCoreException('Invalid address "$id"');
+          throw MeshCoreException('地址“$id”无效');
         }
         return MeshCoreTcpTransport.connect(target.host, target.port);
       default:
@@ -1496,7 +1496,7 @@ class MeshCoreManager {
       _self = self;
       final radioKey = normalizePublicKeyHex(_self!.publicKeyHex);
       if (radioKey == null) {
-        throw const MeshCoreException('Invalid radio identity');
+        throw const MeshCoreException('电台身份无效');
       }
       if (radioKey != _radioKey) {
         _radioKey = radioKey;
@@ -1531,7 +1531,7 @@ class MeshCoreManager {
       try {
         await client.syncTime();
       } catch (e) {
-        _log('Clock sync failed: $e');
+        _log('电台时钟同步失败：$e');
       }
       await _syncContacts(client);
       final channels = await client.getChannels();
@@ -1543,7 +1543,7 @@ class MeshCoreManager {
       if (dao != null) {
         final int claimed = await dao.claimLegacyHistory(radioKey);
         if (claimed > 0) {
-          _log('Assigned $claimed legacy message(s) to $radioKey');
+          _log('已将 $claimed 条旧消息关联到电台 $radioKey');
         }
       }
       if (gen != _generation) return;
@@ -1573,9 +1573,9 @@ class MeshCoreManager {
       await _syncAddressBook();
       if (gen != _generation) return;
       _log(
-        'Connected to ${_self!.name} (${_device!.model} ${_device!.version}), '
-        '${_contacts.length} contact(s), '
-        '${_channels.where((c) => !c.isEmpty).length} channel(s)',
+        '已连接到 ${_self!.name}（${_device!.model} ${_device!.version}），'
+        '${_contacts.length} 个联系人，'
+        '${_channels.where((c) => !c.isEmpty).length} 个频道',
       );
       _batteryTimer = Timer.periodic(const Duration(minutes: 5), (_) async {
         final c = _client;
@@ -1588,7 +1588,7 @@ class MeshCoreManager {
       await client.drainMessages();
     } catch (e) {
       if (gen != _generation) return;
-      _logError('Connection failed: $e');
+      _logError('连接失败：$e');
       await _teardown();
       if (gen != _generation) return;
       _setState(MeshCoreState.error, error: e.toString());
@@ -1643,7 +1643,7 @@ class MeshCoreManager {
     }
     _retries.clear();
     for (final message in pending) {
-      message.error = 'Connection closed before delivery';
+      message.error = '连接已关闭，消息尚未送达';
       _updateState(message, MeshCoreDelivery.failed);
     }
     for (final timer in _lateAckTimers.values) {
@@ -1659,7 +1659,7 @@ class MeshCoreManager {
       try {
         await client.close();
       } catch (e) {
-        _logError('Unable to close connection: $e');
+        _logError('关闭连接失败：$e');
       }
     }
   }
@@ -1709,7 +1709,7 @@ class MeshCoreManager {
         _onDevice.remove(key);
         _publishContacts();
       case MeshCoreContactsFullEvent():
-        _logError('The MeshCore contact table is full');
+          _logError('MeshCore 联系人列表已满');
       case MeshCoreFrameEvent(:final frame):
         if (frame[0] == MeshCorePush.logRxData &&
             (_capturePackets || _groupEchoes.isNotEmpty)) {
@@ -1723,7 +1723,7 @@ class MeshCoreManager {
               });
             }
           } on FormatException catch (e) {
-            _logError('Invalid received MeshCore packet: $e');
+            _logError('收到的 MeshCore 数据包无效：$e');
             if (_capturePackets) {
               _packets.add({
                 'raw': bytesToHex(frame),
@@ -1750,12 +1750,12 @@ class MeshCoreManager {
       case MeshCoreSendConfirmedEvent(:final confirmation):
         _onDelivered(confirmation.ackTag, confirmation.roundTripMs);
       case MeshCoreDisconnectedEvent():
-        _logError('Connection to $_deviceName lost');
+        _logError('与 $_deviceName 的连接已中断');
         final gen = ++_generation;
         unawaited(
           _teardown().then((_) {
             if (gen != _generation) return;
-            _setState(MeshCoreState.disconnected, error: 'Connection lost');
+            _setState(MeshCoreState.disconnected, error: '连接已中断');
             _scheduleReconnect();
           }),
         );
@@ -1789,7 +1789,7 @@ class MeshCoreManager {
       await _syncAddressBook();
       await client.drainMessages();
     } catch (e) {
-      _logError('Refresh failed: $e');
+      _logError('刷新设备信息失败：$e');
     }
   }
 
@@ -1850,7 +1850,7 @@ class MeshCoreManager {
                 (m.kind == MeshCoreKind.user &&
                     m.state == MeshCoreDelivery.sent))) {
           m.state = MeshCoreDelivery.failed;
-          m.error = 'Delivery was not confirmed before the connection closed';
+          m.error = '连接关闭前未收到消息送达确认';
           unawaited(_safeUpdate(dao, m));
         }
         if (!m.outgoing) {
@@ -1864,7 +1864,7 @@ class MeshCoreManager {
       _publishMessageList();
       unawaited(_publishUnread());
     } catch (e) {
-      _logError('Unable to load message history: $e');
+      _logError('无法加载消息历史记录：$e');
     }
   }
 
@@ -1915,7 +1915,7 @@ class MeshCoreManager {
       if (!await _store(msg)) return;
     } catch (e) {
       if (msg.radioKey == _radioKey) _seen.remove(dedupeKey);
-      _logError('Unable to store incoming message: $e');
+      _logError('无法保存收到的消息：$e');
       return;
     }
     if (msg.radioKey != _radioKey || !_messages.contains(msg)) return;
@@ -1981,7 +1981,7 @@ class MeshCoreManager {
       _result(
         'sendDirect',
         false,
-        'Unknown or ambiguous contact',
+        '联系人不存在或无法唯一识别',
         requestId: requestId,
       );
       return;
@@ -2005,13 +2005,13 @@ class MeshCoreManager {
       _result(
         'sendDirect',
         false,
-        'Unable to store message: $e',
+        '无法保存消息：$e',
         requestId: requestId,
       );
       return;
     }
     if (gen != _generation || _disposed) {
-      msg.error = 'Connection changed before sending';
+      msg.error = '发送前连接已更改';
       _updateState(msg, MeshCoreDelivery.failed);
       _result('sendDirect', false, msg.error, requestId: requestId);
       return;
@@ -2020,7 +2020,7 @@ class MeshCoreManager {
       _result(
         'sendDirect',
         false,
-        'Conversation was cleared before sending',
+        '对话已清除，无法发送',
         requestId: requestId,
       );
       return;
@@ -2032,14 +2032,14 @@ class MeshCoreManager {
   }
 
   String? _sendError(String peer, String text, String? radioKey, int maxBytes) {
-    if (_radioSettingsBusy) return 'Wait for radio settings to finish';
+    if (_radioSettingsBusy) return '请等待电台设置操作完成';
     if (_state != MeshCoreState.connected ||
         _client == null ||
         _radioKey.isEmpty) {
-      return 'MeshCore radio is not connected';
+      return 'MeshCore 电台尚未连接';
     }
     if (radioKey != null && radioKey != _radioKey) {
-      return 'The selected radio changed';
+      return '所选电台已更改';
     }
     if (peer.isEmpty || text.isEmpty) {
       return 'Contact and message must not be empty';
@@ -2072,7 +2072,7 @@ class MeshCoreManager {
     if (client == null ||
         msg.radioKey != _radioKey ||
         !_activeDirect.contains(msg)) {
-      _failDirect(msg, 'Connection changed before delivery');
+    _failDirect(msg, '送达前连接已更改');
       return;
     }
     if (contact == null) {
@@ -2099,7 +2099,7 @@ class MeshCoreManager {
         try {
           await client.resetPath(contact.publicKey);
         } catch (e) {
-          _logError('Unable to reset route before flood: $e');
+          _logError('泛洪发送前无法重置路由：$e');
           rethrow;
         }
       }
@@ -2144,7 +2144,7 @@ class MeshCoreManager {
       }
     } catch (e) {
       if (gen != _generation || !_activeDirect.contains(msg)) return;
-      _logError('Direct message failed: $e');
+      _logError('单播消息发送失败：$e');
       _failDirect(msg, e.toString());
     }
   }
@@ -2218,7 +2218,7 @@ class MeshCoreManager {
       _result(
         'sendGroup',
         false,
-        error ?? 'Unknown channel',
+        error ?? '信道不存在',
         requestId: requestId,
       );
       return;
@@ -2242,13 +2242,13 @@ class MeshCoreManager {
       _result(
         'sendGroup',
         false,
-        'Unable to store message: $e',
+        '无法保存消息：$e',
         requestId: requestId,
       );
       return;
     }
     if (gen != _generation || _disposed) {
-      msg.error = 'Connection changed before sending';
+      msg.error = '发送前连接已更改';
       _updateState(msg, MeshCoreDelivery.failed);
       _result('sendGroup', false, msg.error, requestId: requestId);
       return;
@@ -2257,7 +2257,7 @@ class MeshCoreManager {
       _result(
         'sendGroup',
         false,
-        'Conversation was cleared before sending',
+        '对话已清除，无法发送',
         requestId: requestId,
       );
       return;
@@ -2271,7 +2271,7 @@ class MeshCoreManager {
     final client = _client;
     final gen = _generation;
     if (client == null) {
-      msg.error = 'Connection closed before sending';
+      msg.error = '连接已关闭，消息尚未发送';
       _markFailed(msg);
       return;
     }
@@ -2297,7 +2297,7 @@ class MeshCoreManager {
       _updateState(msg, MeshCoreDelivery.sent);
     } catch (e) {
       if (gen != _generation || !_activeGroups.contains(msg)) return;
-      _logError('Group message failed: $e');
+      _logError('群组消息发送失败：$e');
       msg.error = e.toString();
       _markFailed(msg);
     } finally {
@@ -2315,7 +2315,7 @@ class MeshCoreManager {
     final matches = _groupEchoes[packet.fingerprint];
     if (matches == null) return;
     if (matches.length != 1) {
-      _logError('Ambiguous outgoing channel packet; repeat was not counted');
+      _logError('无法唯一匹配发出的频道数据包，未计入重发次数');
       return;
     }
     final message = matches.single;
@@ -2432,7 +2432,7 @@ class MeshCoreManager {
     try {
       await dao.updateMessage(msg);
     } catch (e) {
-      _logError('Unable to update message: $e');
+      _logError('无法更新消息：$e');
     }
   }
 
@@ -2443,7 +2443,7 @@ class MeshCoreManager {
       try {
         await dao.clear(radioKey: radioKey, kind: kind, peer: peer);
       } catch (e) {
-        _logError('Unable to clear messages: $e');
+        _logError('无法清除消息：$e');
         _result('clearMessages', false, e.toString());
         return;
       }
@@ -2558,7 +2558,7 @@ class MeshCoreManager {
           _onDevice.add(key);
           changed = true;
         } on MeshCoreException catch (e) {
-          _logError('Unable to add ${entry.value} to the radio: $e');
+          _logError('无法将 ${entry.value} 添加到电台：$e');
           if (e.errorCode == MeshCoreErr.tableFull) break;
         }
       }
@@ -2606,7 +2606,7 @@ class MeshCoreManager {
       _result(
         op,
         false,
-        'Not connected or invalid group',
+        '电台未连接或群组信息无效',
         requestId: requestId,
       );
       return;
@@ -2623,7 +2623,7 @@ class MeshCoreManager {
         _result(
           op,
           false,
-          'This channel already exists in another slot',
+          '此群组已存在于其他信道位置',
           requestId: requestId,
         );
         return;
@@ -2644,7 +2644,7 @@ class MeshCoreManager {
         _result(
           op,
           false,
-          'No matching group slot on the radio',
+          '电台上没有匹配的群组位置',
           requestId: requestId,
         );
         return;
@@ -2653,7 +2653,7 @@ class MeshCoreManager {
       final readBack = await client.getChannel(free.index);
       if (_client != client) return;
       if (readBack == null || readBack.key != key || readBack.name != name) {
-        throw const MeshCoreException('The radio did not store the group');
+        throw const MeshCoreException('电台未能保存该群组');
       }
       _channels = [
         for (final c in _channels) c.index == free.index ? readBack : c,
@@ -2675,7 +2675,7 @@ class MeshCoreManager {
       _result(
         'removeChannel',
         false,
-        'Not connected or unknown group',
+        '电台未连接或群组不存在',
         requestId: requestId,
       );
       return;
@@ -2685,7 +2685,7 @@ class MeshCoreManager {
       final channels = await client.getChannels();
       if (_client != client) return;
       if (channels.any((c) => c.index == ch.index && !c.isEmpty)) {
-        throw const MeshCoreException('The radio did not remove the group');
+        throw const MeshCoreException('电台未能移除该群组');
       }
       _channels = channels;
       _publishChannels();
@@ -2749,10 +2749,10 @@ class MeshCoreManager {
       if (_disposed) return;
       if (_blockLoadError != null) throw StateError(_blockLoadError!);
       if (map['radioKey'] != null && map['radioKey'] != _radioKey) {
-        throw const MeshCoreException('The selected radio changed');
+        throw const MeshCoreException('所选电台已更改');
       }
       if (map['blocked'] is! bool) {
-        throw const FormatException('Invalid blocking request');
+      throw const FormatException('屏蔽请求无效');
       }
       final station = MeshCoreBlockedStation.fromJson({
         'kind': map['kind'],

@@ -31,8 +31,10 @@ import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/host_bridge.dart';
 import 'package:htcommander/utils/map_tile_source.dart';
+import 'helpers/web_server_test_client.dart';
 
 const String token = 'test-token-0123456789';
+const String webPassword = 'test-web-access-password';
 
 Future<int> _freePort() async {
   final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -180,6 +182,11 @@ void main() {
     DataBroker.dispatch(deviceId: 0, name: AgentApi.enabledSetting, data: 1);
     DataBroker.dispatch(deviceId: 0, name: 'RepeaterBookToken', data: 'rb');
     DataBroker.dispatch(deviceId: 0, name: 'webServerPort', data: port);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'webServerPassword',
+      data: webPassword,
+    );
     DataBroker.dispatch(deviceId: 0, name: 'webServerEnabled', data: 1);
     handler = WebServerHandler()..init();
   });
@@ -192,8 +199,12 @@ void main() {
   Future<Agent> connect() async {
     for (var i = 0; ; i++) {
       try {
+        final cookie = await loginWebServerForTest(port, webPassword);
         return Agent(
-          await WebSocket.connect('ws://127.0.0.1:$port/websocket.aspx'),
+          await WebSocket.connect(
+            'ws://127.0.0.1:$port/websocket.aspx',
+            headers: {'cookie': cookie},
+          ),
         );
       } catch (_) {
         if (i > 50) rethrow;
@@ -494,6 +505,7 @@ void main() {
       'WinlinkPassword',
       'RepeaterBookToken',
       'AprsIsPasscode',
+      'webServerPassword',
     ]) {
       expect(snapshot.containsKey(name), isFalse, reason: name);
     }
@@ -502,6 +514,7 @@ void main() {
     expect(snapshot[HostBridge.hostCredentialsValue], [
       'RepeaterBookToken',
       'WinlinkPassword',
+      'webServerPassword',
     ]);
 
     // A live change sends the new list, never the value.
@@ -513,7 +526,12 @@ void main() {
     expect(update, isNot(contains('12345')));
     expect(jsonDecode(update.substring('setting:'.length)), {
       'name': HostBridge.hostCredentialsValue,
-      'value': ['AprsIsPasscode', 'RepeaterBookToken', 'WinlinkPassword'],
+      'value': [
+        'AprsIsPasscode',
+        'RepeaterBookToken',
+        'WinlinkPassword',
+        'webServerPassword',
+      ],
     });
 
     for (final name in ['WinlinkPassword', HostBridge.hostCredentialsValue]) {

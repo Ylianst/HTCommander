@@ -14,6 +14,7 @@ on platforms that provide it; the web build uses the inert stub instead.
 */
 
 import 'dart:async';
+import 'dart:io' show HandshakeException, SocketException;
 
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
@@ -50,12 +51,12 @@ class MqttClientFacade {
     String? username,
     String? password,
     String? clientId,
-  })  : _username = (username != null && username.isNotEmpty) ? username : null,
-        _password = (password != null && password.isNotEmpty) ? password : null,
-        _clientId = (clientId != null && clientId.isNotEmpty)
-            ? clientId
-            : 'htcommander_${DateTime.now().millisecondsSinceEpoch}',
-        _endpoint = _parseUrl(url);
+  }) : _username = (username != null && username.isNotEmpty) ? username : null,
+       _password = (password != null && password.isNotEmpty) ? password : null,
+       _clientId = (clientId != null && clientId.isNotEmpty)
+           ? clientId
+           : 'htcommander_${DateTime.now().millisecondsSinceEpoch}',
+       _endpoint = _parseUrl(url);
 
   final _BrokerEndpoint _endpoint;
   final String? _username;
@@ -64,6 +65,14 @@ class MqttClientFacade {
 
   MqttServerClient? _client;
   bool _disposed = false;
+  bool _sessionActive = false;
+  int _reconnectAttempts = 0;
+  int _lifecycleGeneration = 0;
+  Timer? _reconnectTimer;
+  Future<MqttConnectResult>? _connectFuture;
+
+  static const Duration _connectionTimeout = Duration(seconds: 15);
+  static const Duration _maxReconnectDelay = Duration(seconds: 60);
 
   /// Raised when a message is received on any subscribed topic.
   MqttMessageCallback? onMessage;
@@ -81,11 +90,38 @@ class MqttClientFacade {
       _client?.connectionStatus?.state == MqttConnectionState.connected;
 
   /// Connects to the broker. Returns a result describing success or the failure
-  /// reason. On success, `autoReconnect` keeps the connection alive.
-  Future<MqttConnectResult> connect() async {
+  /// reason. Established sessions reconnect with capped exponential backoff.
+  Future<MqttConnectResult> connect() => _connect(reconnectAttempt: false);
+
+  Future<MqttConnectResult> _connect({required bool reconnectAttempt}) {
     if (_disposed) {
-      return const MqttConnectResult(ok: false, error: 'Client disposed');
+      return Future.value(
+        const MqttConnectResult(ok: false, error: 'MQTT 客户端已关闭。'),
+      );
     }
+    if (isConnected) {
+      return Future.value(const MqttConnectResult(ok: true));
+    }
+    final pending = _connectFuture;
+    if (pending != null) return pending;
+
+    late final Future<MqttConnectResult> tracked;
+    final generation = _lifecycleGeneration;
+    tracked =
+        _connectImpl(
+          reconnectAttempt: reconnectAttempt,
+          generation: generation,
+        ).whenComplete(() {
+          if (identical(_connectFuture, tracked)) _connectFuture = null;
+        });
+    _connectFuture = tracked;
+    return tracked;
+  }
+
+  Future<MqttConnectResult> _connectImpl({
+    required bool reconnectAttempt,
+    required int generation,
+  }) async {
     final client = MqttServerClient.withPort(
       _endpoint.host,
       _clientId,
@@ -93,10 +129,33 @@ class MqttClientFacade {
     );
     client.logging(on: false);
     client.secure = _endpoint.secure;
+    // Bound DNS/TCP/TLS setup and the MQTT CONNACK wait. Otherwise a route or
+    // broker that silently drops traffic can leave Home Assistant startup
+    // waiting indefinitely. The package applies connectionTimeout to reconnects.
+    client.connectionTimeout = _connectionTimeout.inMilliseconds;
+    client.connectTimeoutPeriod = _connectionTimeout.inMilliseconds;
     client.keepAlivePeriod = 30;
-    client.autoReconnect = true;
-    client.onConnected = () => onConnected?.call();
-    client.onDisconnected = () => onDisconnected?.call();
+    // Use this facade's capped exponential retry policy. mqtt_client's built-in
+    // reconnect loop retries immediately and suppresses onDisconnected.
+    client.autoReconnect = false;
+    client.onConnected = () {
+      if (!identical(_client, client) || _disposed) return;
+      _sessionActive = true;
+      _reconnectAttempts = 0;
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
+      onConnected?.call();
+    };
+    client.onDisconnected = () {
+      if (!identical(_client, client)) return;
+      _client = null;
+      unawaited(_updatesSub?.cancel());
+      _updatesSub = null;
+      if (!_sessionActive || _disposed) return;
+      _sessionActive = false;
+      onDisconnected?.call();
+      _scheduleReconnect();
+    };
 
     final connMessage = MqttConnectMessage()
         .withClientIdentifier(_clientId)
@@ -110,23 +169,56 @@ class MqttClientFacade {
     try {
       await client.connect(_username, _password);
     } on Exception catch (e) {
+      if (identical(_client, client)) _client = null;
       client.disconnect();
-      _client = null;
-      return MqttConnectResult(ok: false, error: e.toString());
+      if (reconnectAttempt && generation == _lifecycleGeneration) {
+        _scheduleReconnect();
+      }
+      return MqttConnectResult(ok: false, error: _describeConnectError(e));
+    }
+
+    if (_disposed ||
+        generation != _lifecycleGeneration ||
+        !identical(_client, client)) {
+      if (identical(_client, client)) _client = null;
+      client.disconnect();
+      return const MqttConnectResult(ok: false, error: 'MQTT 连接已取消。');
     }
 
     if (client.connectionStatus?.state != MqttConnectionState.connected) {
       final status = client.connectionStatus;
+      if (identical(_client, client)) _client = null;
       client.disconnect();
-      _client = null;
+      if (reconnectAttempt && generation == _lifecycleGeneration) {
+        _scheduleReconnect();
+      }
       return MqttConnectResult(
         ok: false,
-        error: 'Connection refused (${status?.returnCode})',
+        error: 'MQTT 服务器拒绝连接（${status?.returnCode}）',
       );
     }
 
     _updatesSub = client.updates?.listen(_onUpdates);
     return const MqttConnectResult(ok: true);
+  }
+
+  void _scheduleReconnect() {
+    if (_disposed || _reconnectTimer != null) return;
+    final exponent = _reconnectAttempts.clamp(0, 5);
+    final seconds = (2 << exponent).clamp(2, _maxReconnectDelay.inSeconds);
+    _reconnectAttempts++;
+    _reconnectTimer = Timer(Duration(seconds: seconds), () {
+      _reconnectTimer = null;
+      if (_disposed || _client != null) return;
+      unawaited(_connect(reconnectAttempt: true));
+    });
+  }
+
+  static String _describeConnectError(Object error) {
+    if (error is TimeoutException) return '连接 MQTT 服务器超时。';
+    if (error is HandshakeException) return 'MQTT TLS 安全连接失败。';
+    if (error is SocketException) return '无法连接 MQTT 服务器，请检查网络和地址。';
+    return 'MQTT 连接失败。';
   }
 
   void _onUpdates(List<MqttReceivedMessage<MqttMessage>> events) {
@@ -135,8 +227,9 @@ class MqttClientFacade {
     for (final event in events) {
       final message = event.payload;
       if (message is! MqttPublishMessage) continue;
-      final payload =
-          MqttPublishPayload.bytesToStringAsString(message.payload.message);
+      final payload = MqttPublishPayload.bytesToStringAsString(
+        message.payload.message,
+      );
       handler(event.topic, payload);
     }
   }
@@ -179,10 +272,16 @@ class MqttClientFacade {
 
   /// Disconnects from the broker without disposing the wrapper.
   void disconnect() {
+    _lifecycleGeneration++;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempts = 0;
+    _sessionActive = false;
     _updatesSub?.cancel();
     _updatesSub = null;
-    _client?.disconnect();
+    final client = _client;
     _client = null;
+    client?.disconnect();
   }
 
   /// Releases all resources. The wrapper cannot be reused afterwards.
@@ -204,13 +303,14 @@ class MqttClientFacade {
     try {
       endpoint = _parseUrl(url);
     } on Exception catch (e) {
-      return MqttConnectResult(ok: false, error: e.toString());
+      return MqttConnectResult(ok: false, error: _describeConnectError(e));
     }
     if (endpoint.host.isEmpty) {
-      return const MqttConnectResult(ok: false, error: 'Invalid broker URL');
+      return const MqttConnectResult(ok: false, error: 'MQTT 服务器地址无效。');
     }
 
-    final clientId = 'htcommander_test_${DateTime.now().millisecondsSinceEpoch}';
+    final clientId =
+        'htcommander_test_${DateTime.now().millisecondsSinceEpoch}';
     final client = MqttServerClient.withPort(
       endpoint.host,
       clientId,
@@ -218,6 +318,8 @@ class MqttClientFacade {
     );
     client.logging(on: false);
     client.secure = endpoint.secure;
+    client.connectionTimeout = timeout.inMilliseconds;
+    client.connectTimeoutPeriod = timeout.inMilliseconds;
     client.keepAlivePeriod = 10;
     client.autoReconnect = false;
 
@@ -236,10 +338,10 @@ class MqttClientFacade {
       await client.connect(user, pass).timeout(timeout);
     } on TimeoutException {
       client.disconnect();
-      return const MqttConnectResult(ok: false, error: 'Connection timed out');
+      return const MqttConnectResult(ok: false, error: '连接 MQTT 服务器超时。');
     } on Exception catch (e) {
       client.disconnect();
-      return MqttConnectResult(ok: false, error: e.toString());
+      return MqttConnectResult(ok: false, error: _describeConnectError(e));
     }
 
     final connected =
@@ -248,10 +350,7 @@ class MqttClientFacade {
     client.disconnect();
 
     if (!connected) {
-      return MqttConnectResult(
-        ok: false,
-        error: 'Connection refused ($returnCode)',
-      );
+      return MqttConnectResult(ok: false, error: 'MQTT 服务器拒绝连接（$returnCode）');
     }
     return const MqttConnectResult(ok: true);
   }

@@ -8,6 +8,12 @@ import 'dart:convert';
 
 import '../services/data_broker_client.dart';
 
+/// Maximum serialized Winlink message size accepted by the mail decoders.
+const int maxWinlinkUncompressedMailBytes = 10 * 1024 * 1024;
+
+/// Maximum compressed B2F payload size retained for a single incoming mail.
+const int maxWinlinkCompressedMailBytes = 12 * 1024 * 1024;
+
 /// Compression applied to the payload of a Winlink B2F message.
 enum WinlinkCompressionType {
   /// Standard B2F LZHUF compression, sent with an `FC` proposal.
@@ -107,7 +113,11 @@ class WinlinkProposal {
     final compressedSize = int.tryParse(parts[4]);
     if (uncompressedSize == null ||
         compressedSize == null ||
-        int.tryParse(parts[5]) == null) {
+        int.tryParse(parts[5]) == null ||
+        uncompressedSize <= 0 ||
+        uncompressedSize > maxWinlinkUncompressedMailBytes ||
+        compressedSize <= 0 ||
+        compressedSize > maxWinlinkCompressedMailBytes) {
       return null;
     }
     return WinlinkProposal._(

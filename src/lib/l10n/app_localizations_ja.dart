@@ -1939,6 +1939,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsEnableWebServer => 'Web サーバーを有効化';
 
   @override
+  String get settingsWebServerPassword => 'Web アクセスパスワード';
+
+  @override
+  String get settingsWebServerPasswordHint => '現在のパスワードを維持するには空欄にします';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'リモート操作に必要です。HTTPS を使用し、12 文字以上のパスワードを設定してください。';
+
+  @override
+  String get settingsWebServerLocalOnly => 'この PC からのみ接続可能';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'この PC で動作する HTTPS ゲートウェイと併用します。LAN 内の他の端末から直接接続できなくなりますが、ローカルゲートウェイ経由の転送は引き続き利用できます。';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Web サーバーを有効にする前に、12 文字以上のパスワードを設定してください。';
+
+  @override
   String get settingsEnableAgentApi => 'テストエージェントを許可（自動化 API）';
 
   @override
@@ -2103,6 +2124,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsTestFailed => '失敗';
+
+  @override
+  String get settingsRepeaterBookTokenRequired =>
+      'テストする RepeaterBook トークンを入力してください。';
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return 'RepeaterBook トークンは有効です。中継局が $count 件返されました。';
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return 'RepeaterBook のテストに失敗しました: $details';
+  }
 
   @override
   String get settingsTestConnectionFailedTitle => '接続テストに失敗しました';
@@ -5553,6 +5588,21 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged => '選択した無線機が変更されました。もう一度お試しください。';
+
+  @override
+  String get meshErrorInvalidChannelIndex => 'チャンネルインデックスが無効です。';
+
+  @override
+  String get meshErrorNotPaired => 'デバイスがペアリングされていません。';
+
+  @override
+  String get meshErrorMessageNotRetryable => 'このメッセージは現在再送信できません。';
+
+  @override
+  String get meshErrorHostAcceptTimeout => 'ホストがメッセージを受け付けるまでの待ち時間が超過しました。';
+
+  @override
   String get meshAdvertSent => 'アドバートを送信しました。';
 
   @override
@@ -5680,6 +5730,90 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => '周波数名';
+
+  @override
+  String get rpbSearchProgress => 'RepeaterBook を検索中…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'RepeaterBook の検索に失敗しました：$details';
+  }
+
+  @override
+  String get rpbNoResults => '検索条件に一致する運用中の公開中継局はありません。';
+
+  @override
+  String get rpbSearchButton => '検索';
+
+  @override
+  String get rpbChooseArea => '検索をタップして地域を選択してください。';
+
+  @override
+  String get rpbSearchListHint => '検索すると中継局が一覧表示されます。';
+
+  @override
+  String get rpbSearchMapHint => '検索すると地図上に局が表示されます。';
+
+  @override
+  String get rpbToggleMap => '地図に局を表示';
+
+  @override
+  String get rpbToggleList => 'インポートしたチャンネルを表示';
+
+  @override
+  String get rpbCourtesy => 'データ提供：RepeaterBook.com';
+
+  @override
+  String rpbWriteCount(int count) {
+    return '無線機に書き込む（$count）';
+  }
+
+  @override
+  String get rpbConnectRadioHelp => 'チャンネルを設定するには無線機を接続してください。';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook（$count）';
+  }
+
+  @override
+  String get rpbAssign => '選択した中継局を選択スロットに割り当てる';
+
+  @override
+  String get rpbSearchTitle => 'RepeaterBook を検索';
+
+  @override
+  String get rpbCountry => '国';
+
+  @override
+  String get rpbCountryName => '国名';
+
+  @override
+  String get rpbCountryExample => '例：スイス';
+
+  @override
+  String get rpbStateProvince => '州／県';
+
+  @override
+  String get rpbStateExample => '例：Virginia または VA';
+
+  @override
+  String get rpbCityOptional => '都市（任意）';
+
+  @override
+  String get rpbEnterCountry => '国を入力してください。';
+
+  @override
+  String get rpbEnterStateOrCity => '州／県または都市を入力してください。';
+
+  @override
+  String get rpbOtherCountry => 'その他';
+
+  @override
+  String get rpbRepeater => '中継局';
+
+  @override
+  String get rpbDragToRadioChannel => 'リピーターを無線チャンネルにドラッグして登録します。';
 
   @override
   String get vfoDialogNameLabel => '名前';

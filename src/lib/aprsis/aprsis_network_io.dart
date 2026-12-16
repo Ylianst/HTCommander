@@ -22,11 +22,13 @@ class DartIoAprsIsNetwork implements AprsIsNetwork {
   DartIoAprsIsNetwork({this.connectTimeout = const Duration(seconds: 15)});
 
   final Duration connectTimeout;
+  void Function(Object error)? onDisconnectError;
 
   Socket? _socket;
   StreamSubscription<List<int>>? _sub;
   final StreamController<String> _incoming = StreamController<String>();
   final Completer<void> _done = Completer<void>();
+  bool _closing = false;
 
   @override
   Stream<String> get incoming => _incoming.stream;
@@ -36,6 +38,7 @@ class DartIoAprsIsNetwork implements AprsIsNetwork {
 
   @override
   Future<void> connect(String host, int port) async {
+    _closing = false;
     final socket = await Socket.connect(host, port, timeout: connectTimeout);
     socket.setOption(SocketOption.tcpNoDelay, true);
     _socket = socket;
@@ -63,7 +66,9 @@ class DartIoAprsIsNetwork implements AprsIsNetwork {
   }
 
   void _onDone(Object? error) {
-    if (!_done.isCompleted) _done.complete();
+    if (_done.isCompleted) return;
+    if (!_closing && error != null) onDisconnectError?.call(error);
+    _done.complete();
   }
 
   @override
@@ -80,6 +85,7 @@ class DartIoAprsIsNetwork implements AprsIsNetwork {
 
   @override
   Future<void> close() async {
+    _closing = true;
     await _sub?.cancel();
     _sub = null;
     try {

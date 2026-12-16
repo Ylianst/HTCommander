@@ -290,4 +290,33 @@ void main() {
       );
     });
   });
+
+  group('Firmware artifact URL validation', () {
+    test('accepts HTTPS URLs with a host', () {
+      expect(
+        FirmwareService.debugValidateArtifactUri(
+          'https://firmware.example/update.bin?token=private',
+        ).scheme,
+        'https',
+      );
+    });
+
+    test('rejects insecure or hostless URLs without echoing the URL', () {
+      for (final url in [
+        'http://firmware.example/update.bin?token=private',
+        'https:///update.bin?token=private',
+      ]) {
+        expect(
+          () => FirmwareService.debugValidateArtifactUri(url),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              allOf(contains('HTTPS'), isNot(contains('private'))),
+            ),
+          ),
+        );
+      }
+    });
+  });
 }

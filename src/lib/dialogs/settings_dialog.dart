@@ -26,6 +26,7 @@ import '../handlers/speech_to_text_engine.dart';
 import '../radio/repeaterbook_client.dart';
 import '../services/serial/serial_port.dart';
 import '../services/data_broker_client.dart';
+import '../services/bounded_http.dart';
 import '../services/history_limiter.dart';
 import '../services/locale_controller.dart';
 import '../services/mqtt/mqtt_client_facade.dart';
@@ -105,6 +106,8 @@ class _SettingsDialogState extends State<SettingsDialog>
   late TextEditingController _aprsFiApiKeyController;
   late TextEditingController _repeaterBookTokenController;
   late TextEditingController _webPortController;
+  late TextEditingController _webServerPasswordController;
+  bool _webServerPasswordInvalid = false;
   late TextEditingController _agwpePortController;
   late TextEditingController _smtpPortController;
   late TextEditingController _pop3PortController;
@@ -357,6 +360,8 @@ class _SettingsDialogState extends State<SettingsDialog>
     _webPortController = TextEditingController(
       text: _settings.webServerPort.toString(),
     );
+    // Keep the stored access password hidden; an empty field means unchanged.
+    _webServerPasswordController = TextEditingController();
     _agwpePortController = TextEditingController(
       text: _settings.agwpeServerPort.toString(),
     );
@@ -460,6 +465,7 @@ class _SettingsDialogState extends State<SettingsDialog>
     _aprsFiApiKeyController.dispose();
     _repeaterBookTokenController.dispose();
     _webPortController.dispose();
+    _webServerPasswordController.dispose();
     _agwpePortController.dispose();
     _smtpPortController.dispose();
     _pop3PortController.dispose();
@@ -702,10 +708,21 @@ class _SettingsDialogState extends State<SettingsDialog>
     // Holds the full exception text when the test fails so it can be shown in
     // a pop-up dialog instead of overflowing the settings dialog.
     String? errorDetail;
+    final client = http.Client();
+    final abort = Completer<void>();
     try {
-      final response = await http
-          .get(Uri.parse(url))
-          .timeout(const Duration(seconds: 10));
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(url),
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: const Duration(seconds: 10),
+        maxResponseBytes: 2 * 1024 * 1024,
+      );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         result = l10n.settingsTestFailedHttp(response.statusCode);
       } else {
@@ -728,6 +745,8 @@ class _SettingsDialogState extends State<SettingsDialog>
       // exception text in a pop-up dialog instead.
       result = l10n.settingsTestFailed;
       errorDetail = e.toString();
+    } finally {
+      client.close();
     }
 
     if (!mounted) return;
@@ -865,18 +884,19 @@ class _SettingsDialogState extends State<SettingsDialog>
   /// Tests the entered RepeaterBook token with a small live query and reports
   /// whether RepeaterBook accepted it.
   Future<void> _testRepeaterBookToken() async {
+    final l10n = AppLocalizations.of(context);
     final token = _repeaterBookTokenController.text.trim();
     if (token.isEmpty) {
       setState(() {
         _repeaterBookTestOk = false;
-        _repeaterBookTestResult = 'Enter a token to test.';
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenRequired;
       });
       return;
     }
 
     setState(() {
       _repeaterBookTesting = true;
-      _repeaterBookTestResult = 'Testing…';
+      _repeaterBookTestResult = l10n.settingsTestTesting;
     });
 
     final client = RepeaterBookClient();
@@ -896,22 +916,27 @@ class _SettingsDialogState extends State<SettingsDialog>
       setState(() {
         _repeaterBookTesting = false;
         _repeaterBookTestOk = true;
-        _repeaterBookTestResult =
-            'Token works — RepeaterBook returned ${results.length} repeater(s).';
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenSuccess(
+          results.length,
+        );
       });
     } on RepeaterBookException catch (e) {
       if (!mounted) return;
       setState(() {
         _repeaterBookTesting = false;
         _repeaterBookTestOk = false;
-        _repeaterBookTestResult = e.message;
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenFailure(
+          e.message,
+        );
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _repeaterBookTesting = false;
         _repeaterBookTestOk = false;
-        _repeaterBookTestResult = 'RepeaterBook test failed: $e';
+        _repeaterBookTestResult = l10n.settingsRepeaterBookTokenFailure(
+          e.toString(),
+        );
       });
     } finally {
       client.close();
@@ -962,6 +987,17 @@ class _SettingsDialogState extends State<SettingsDialog>
     final smtpPort = int.tryParse(_smtpPortController.text.trim());
     final pop3Port = int.tryParse(_pop3PortController.text.trim());
     final password = _mailServerPasswordController.text;
+    final newWebPassword = _webServerPasswordController.text;
+    final effectiveWebPassword = newWebPassword.isNotEmpty
+        ? newWebPassword
+        : _settings.webServerPassword;
+    if (_visibleTabs.contains('Servers') &&
+        _settings.webServerEnabled &&
+        effectiveWebPassword.runes.length < 12) {
+      setState(() => _webServerPasswordInvalid = true);
+      _tabController.animateTo(_visibleTabs.indexOf('Servers'));
+      return;
+    }
     if (_visibleTabs.contains('Servers') &&
         (_settings.smtpServerEnabled || _settings.pop3ServerEnabled) &&
         (_settings.callSign.isEmpty ||
@@ -1013,6 +1049,9 @@ class _SettingsDialogState extends State<SettingsDialog>
     _settings.aprsFiApiKey = _aprsFiApiKeyController.text.trim();
     _settings.repeaterBookToken = _repeaterBookTokenController.text.trim();
     _settings.webServerPort = int.tryParse(_webPortController.text) ?? 8080;
+    if (newWebPassword.isNotEmpty) {
+      _settings.webServerPassword = newWebPassword;
+    }
     _settings.agwpeServerPort = int.tryParse(_agwpePortController.text) ?? 8000;
     final bbsWebPort = int.tryParse(_bbsWebPortController.text.trim());
     _settings.bbsWebServerPort =
@@ -4137,6 +4176,73 @@ class _SettingsDialogState extends State<SettingsDialog>
                           keyboardType: TextInputType.number,
                           decoration: _inputDecoration(),
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 48, top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Checkbox(
+                            value: _settings.webServerLocalOnly,
+                            onChanged: _settings.webServerEnabled
+                                ? (value) => setState(
+                                    () => _settings.webServerLocalOnly =
+                                        value ?? false,
+                                  )
+                                : null,
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: _settings.webServerEnabled
+                                  ? () => setState(
+                                      () => _settings.webServerLocalOnly =
+                                          !_settings.webServerLocalOnly,
+                                    )
+                                  : null,
+                              child: Text(l10n.settingsWebServerLocalOnly),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        l10n.settingsWebServerLocalOnlyHelp,
+                        style: DialogStyles.bodyStyle,
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 48, top: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: _webServerPasswordController,
+                        enabled: _settings.webServerEnabled,
+                        obscureText: true,
+                        autofillHints: const [AutofillHints.newPassword],
+                        decoration:
+                            _inputDecoration(
+                              labelText: l10n.settingsWebServerPassword,
+                              hintText: l10n.settingsWebServerPasswordHint,
+                            ).copyWith(
+                              errorText: _webServerPasswordInvalid
+                                  ? l10n.settingsWebServerPasswordRequired
+                                  : null,
+                            ),
+                        onChanged: (_) => setState(() {
+                          _webServerPasswordInvalid = false;
+                        }),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.settingsWebServerPasswordHelp,
+                        style: DialogStyles.bodyStyle,
                       ),
                     ],
                   ),

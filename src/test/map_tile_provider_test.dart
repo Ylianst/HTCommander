@@ -59,6 +59,8 @@ void main() {
   late MapTileSource second;
   final requests = <Uri>[];
   var status = 200;
+  var stallResponses = false;
+  var oversizedResponse = false;
   late Uint8List red;
   late Uint8List blue;
 
@@ -81,9 +83,16 @@ void main() {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
       requests.add(request.uri);
+      if (stallResponses) return;
       request.response.statusCode = status;
       request.response.headers.contentType = ContentType('image', 'png');
-      request.response.add(request.uri.path.startsWith('/second') ? blue : red);
+      if (oversizedResponse) {
+        request.response.add(Uint8List(kMaxMapTileResponseBytes + 1));
+      } else {
+        request.response.add(
+          request.uri.path.startsWith('/second') ? blue : red,
+        );
+      }
       await request.response.close();
     });
     first = MapTileSource.custom(
@@ -105,6 +114,8 @@ void main() {
   });
   setUp(() {
     status = 200;
+    stallResponses = false;
+    oversizedResponse = false;
     requests.clear();
     DataBroker.reset();
   });
@@ -204,9 +215,59 @@ void main() {
       expect(await File('${dir.path}/0_0_0.png').exists(), isFalse);
       final log = logs.join('\n');
       expect(log, contains('HTTP 403'));
+      expect(log, contains('地图：'));
       expect(log, isNot(contains('key=test')));
     },
   );
+
+  test('rejects oversized native map tile responses', () async {
+    oversizedResponse = true;
+    final provider = CachedMapTileProvider(offline: false, source: first);
+    final broker = DataBrokerClient();
+    final errors = <String>[];
+    broker.subscribe(
+      deviceId: 1,
+      name: 'LogError',
+      callback: (_, _, data) => errors.add(data! as String),
+    );
+
+    try {
+      final bytes = await provider.fetchTile(
+        first.tileUrl(0, 0, 0),
+        const {'User-Agent': kOsmTileUserAgent},
+      );
+      expect(bytes, isNull);
+      expect(errors, hasLength(1));
+      expect(errors.single, contains('超过 4 MiB 大小限制'));
+    } finally {
+      provider.dispose();
+      broker.dispose();
+    }
+  });
+
+  test('a stalled tile server is cancelled at the request timeout', () async {
+    final logs = <String>[];
+    final broker = DataBrokerClient();
+    broker.subscribe(
+      deviceId: 1,
+      name: 'LogError',
+      callback: (_, _, data) => logs.add(data! as String),
+    );
+    addTearDown(broker.dispose);
+    stallResponses = true;
+    final provider = CachedMapTileProvider(
+      offline: false,
+      source: first,
+      requestTimeout: const Duration(milliseconds: 80),
+    );
+    addTearDown(provider.dispose);
+
+    final bytes = await provider.fetchTile(first.tileUrl(0, 0, 0), const {});
+
+    expect(bytes, isNull);
+    expect(logs.single, contains('超时'));
+    expect(requests, hasLength(1));
+  });
 
   testWidgets(
     'saved source switches live, preserving map camera and overlays',
@@ -280,4 +341,39 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('invalid saved map URL is logged in the active locale', (
+    tester,
+  ) async {
+    DataBroker.dispatch(deviceId: 0, name: customMapEnabledKey, data: 1);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: customMapUrlKey,
+      data: 'invalid-map-url',
+    );
+    final logs = <String>[];
+    final broker = DataBrokerClient();
+    broker.subscribe(
+      deviceId: 1,
+      name: 'LogError',
+      callback: (_, _, data) => logs.add(data! as String),
+    );
+    addTearDown(broker.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: MapTab()),
+      ),
+    );
+    await tester.pump();
+
+    expect(logs, hasLength(1));
+    expect(logs.single, contains('请输入有效的 HTTP/HTTPS 栅格 XYZ URL'));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

@@ -1110,6 +1110,12 @@
   "settingsServersIntro": "Configure local server settings.",
   "settingsLocalServers": "Local Servers",
   "settingsEnableWebServer": "Enable Web Server",
+  "settingsWebServerPassword": "Web access password",
+  "settingsWebServerPasswordHint": "Leave blank to keep the current password",
+  "settingsWebServerPasswordHelp": "Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.",
+  "settingsWebServerLocalOnly": "Listen on this PC only",
+  "settingsWebServerLocalOnlyHelp": "Use this with an HTTPS gateway running on this PC. Direct connections from other devices on the LAN will be unavailable; the local gateway can still forward requests.",
+  "settingsWebServerPasswordRequired": "Set a password of at least 12 characters before enabling the web server.",
   "settingsEnableAgentApi": "Allow test agents (automation API)",
   "agentControlActive": "{count, plural, one{A test agent is controlling this station} other{{count} test agents are controlling this station}}",
   "@agentControlActive": {
@@ -1131,7 +1137,7 @@
   "settingsAgentApiTokenCopied": "Agent token copied to clipboard",
   "settingsAgentApiWarning": "Clients with this token can read this station's packet capture and logs, and can lock radios, run the BBS and make XARA connections, which transmit. A banner with a Stop button is shown while an agent is connected. Share the token only with tools you trust, and never expose the web server port to the internet.",
   "settingsPort": "Port:",
-  "settingsEnableAgwpeServer": "Enable AGWPE Server",
+  "settingsEnableAgwpeServer": "Enable local-only AGWPE server",
   "settingsEnableSmtpServer": "Enable local SMTP server",
   "settingsEnablePop3Server": "Enable local POP3 server",
   "settingsMailServerPassword": "Mail bridge password",
@@ -1214,6 +1220,11 @@
   "settingsTestTimedOut": "Failed: request timed out",
   "settingsTestInvalidJson": "Failed: invalid JSON response",
   "settingsTestFailed": "Failed",
+  "settingsRepeaterBookTokenRequired": "Enter a RepeaterBook token to test.",
+  "settingsRepeaterBookTokenSuccess": "The RepeaterBook token works. {count} repeater(s) returned.",
+  "@settingsRepeaterBookTokenSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "settingsRepeaterBookTokenFailure": "RepeaterBook test failed: {details}",
+  "@settingsRepeaterBookTokenFailure": {"placeholders": {"details": {"type": "String"}}},
   "settingsTestConnectionFailedTitle": "Test Connection Failed",
 
   "settingsLimitsIntro": "Limit how many historical items are kept across app restarts. Set to \"Unlimited\" to keep everything.",
@@ -2960,6 +2971,11 @@
     }
   },
   "meshActionFailed": "MeshCore: {error}",
+  "meshErrorSelectedRadioChanged": "The selected radio changed. Try again.",
+  "meshErrorInvalidChannelIndex": "The channel index is invalid.",
+  "meshErrorNotPaired": "The device is not paired.",
+  "meshErrorMessageNotRetryable": "This message cannot be retried right now.",
+  "meshErrorHostAcceptTimeout": "Timed out waiting for the host to accept the message.",
   "@meshActionFailed": {
     "description": "Error shown when a MeshCore action fails.",
     "placeholders": {
@@ -3072,6 +3088,54 @@
   "@vfoDialogNameTitle": {
     "description": "Title of the prompt that names a saved frequency."
   },
+  "rpbFailedToLoad": "Failed to load recording.",
+  "rpbSearchProgress": "Searching RepeaterBook…",
+  "rpbSearchFailed": "RepeaterBook search failed: {details}",
+  "@rpbSearchFailed": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "rpbNoResults": "No open, on-air repeaters found for that search.",
+  "rpbSearchButton": "Search",
+  "rpbChooseArea": "Tap Search to choose an area.",
+  "rpbSearchListHint": "Search to list repeaters.",
+  "rpbSearchMapHint": "Search to see stations on the map.",
+  "rpbToggleMap": "Show stations on map",
+  "rpbToggleList": "Show channel imports",
+  "rpbCourtesy": "Data courtesy of RepeaterBook.com",
+  "rpbWriteCount": "Write to radio ({count})",
+  "@rpbWriteCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rpbConnectRadioHelp": "Connect a radio to program channels.",
+  "rpbResultsHeader": "RepeaterBook ({count})",
+  "@rpbResultsHeader": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rpbAssign": "Assign selected repeater to selected slot",
+  "rpbSearchTitle": "Search RepeaterBook",
+  "rpbCountry": "Country",
+  "rpbCountryName": "Country name",
+  "rpbCountryExample": "e.g. Switzerland",
+  "rpbStateProvince": "State / Province",
+  "rpbStateExample": "e.g. Virginia or VA",
+  "rpbCityOptional": "City (optional)",
+  "rpbEnterCountry": "Enter a country.",
+  "rpbEnterStateOrCity": "Enter a state/province, or a city.",
+  "rpbOtherCountry": "Other",
+  "rpbRepeater": "Repeater",
+  "rpbDragToRadioChannel": "Drag a repeater onto a radio channel to stage it.",
   "vfoDialogNameLabel": "Name",
   "@vfoDialogNameLabel": {
     "description": "Label of the saved frequency name input."

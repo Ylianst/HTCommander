@@ -1992,6 +1992,28 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsEnableWebServer => 'Abilita server web';
 
   @override
+  String get settingsWebServerPassword => 'Password di accesso web';
+
+  @override
+  String get settingsWebServerPasswordHint =>
+      'Lascia vuoto per mantenere la password attuale';
+
+  @override
+  String get settingsWebServerPasswordHelp =>
+      'Necessaria per il controllo remoto. Usa HTTPS e una password di almeno 12 caratteri.';
+
+  @override
+  String get settingsWebServerLocalOnly => 'Accessibile solo da questo PC';
+
+  @override
+  String get settingsWebServerLocalOnlyHelp =>
+      'Usalo con un gateway HTTPS in esecuzione su questo PC. Gli altri dispositivi della LAN non potranno connettersi direttamente; il gateway locale potrà comunque inoltrare le richieste.';
+
+  @override
+  String get settingsWebServerPasswordRequired =>
+      'Imposta una password di almeno 12 caratteri prima di abilitare il server web.';
+
+  @override
   String get settingsEnableAgentApi =>
       'Consenti agenti di test (API di automazione)';
 
@@ -2169,6 +2191,20 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsTestFailed => 'Non riuscita';
+
+  @override
+  String get settingsRepeaterBookTokenRequired =>
+      'Inserisci un token RepeaterBook per provarlo.';
+
+  @override
+  String settingsRepeaterBookTokenSuccess(int count) {
+    return 'Il token RepeaterBook funziona. Restituiti $count ripetitori.';
+  }
+
+  @override
+  String settingsRepeaterBookTokenFailure(String details) {
+    return 'Test RepeaterBook non riuscito: $details';
+  }
 
   @override
   String get settingsTestConnectionFailedTitle =>
@@ -5698,6 +5734,25 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get meshErrorSelectedRadioChanged =>
+      'La radio selezionata è cambiata. Riprova.';
+
+  @override
+  String get meshErrorInvalidChannelIndex =>
+      'L’indice del canale non è valido.';
+
+  @override
+  String get meshErrorNotPaired => 'Il dispositivo non è associato.';
+
+  @override
+  String get meshErrorMessageNotRetryable =>
+      'Questo messaggio non può essere inviato di nuovo ora.';
+
+  @override
+  String get meshErrorHostAcceptTimeout =>
+      'Tempo scaduto in attesa che l’host accetti il messaggio.';
+
+  @override
   String get meshAdvertSent => 'Annuncio inviato.';
 
   @override
@@ -5828,6 +5883,95 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get vfoDialogNameTitle => 'Nome frequenza';
+
+  @override
+  String get rpbSearchProgress => 'Ricerca su RepeaterBook…';
+
+  @override
+  String rpbSearchFailed(String details) {
+    return 'Ricerca RepeaterBook non riuscita: $details';
+  }
+
+  @override
+  String get rpbNoResults =>
+      'Nessun ripetitore aperto e attivo trovato per questa ricerca.';
+
+  @override
+  String get rpbSearchButton => 'Cerca';
+
+  @override
+  String get rpbChooseArea => 'Tocca Cerca per scegliere un\'area.';
+
+  @override
+  String get rpbSearchListHint => 'Cerca per elencare i ripetitori.';
+
+  @override
+  String get rpbSearchMapHint => 'Cerca per vedere le stazioni sulla mappa.';
+
+  @override
+  String get rpbToggleMap => 'Mostra le stazioni sulla mappa';
+
+  @override
+  String get rpbToggleList => 'Mostra i canali importati';
+
+  @override
+  String get rpbCourtesy => 'Dati forniti da RepeaterBook.com';
+
+  @override
+  String rpbWriteCount(int count) {
+    return 'Scrivi sulla radio ($count)';
+  }
+
+  @override
+  String get rpbConnectRadioHelp =>
+      'Collega una radio per programmare i canali.';
+
+  @override
+  String rpbResultsHeader(int count) {
+    return 'RepeaterBook ($count)';
+  }
+
+  @override
+  String get rpbAssign =>
+      'Assegna il ripetitore selezionato allo slot selezionato';
+
+  @override
+  String get rpbSearchTitle => 'Cerca su RepeaterBook';
+
+  @override
+  String get rpbCountry => 'Paese';
+
+  @override
+  String get rpbCountryName => 'Nome del paese';
+
+  @override
+  String get rpbCountryExample => 'es. Svizzera';
+
+  @override
+  String get rpbStateProvince => 'Stato / provincia';
+
+  @override
+  String get rpbStateExample => 'es. Virginia o VA';
+
+  @override
+  String get rpbCityOptional => 'Città (facoltativa)';
+
+  @override
+  String get rpbEnterCountry => 'Inserisci un paese.';
+
+  @override
+  String get rpbEnterStateOrCity =>
+      'Inserisci uno stato/una provincia o una città.';
+
+  @override
+  String get rpbOtherCountry => 'Altro';
+
+  @override
+  String get rpbRepeater => 'Ripetitore';
+
+  @override
+  String get rpbDragToRadioChannel =>
+      'Trascina un ripetitore su un canale radio per selezionarlo.';
 
   @override
   String get vfoDialogNameLabel => 'Nome';

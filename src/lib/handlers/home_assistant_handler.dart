@@ -24,6 +24,7 @@ The bridge is only wired up on desktop (Windows / Linux / macOS); on the web the
 [MqttClientFacade] resolves to an inert stub and this handler is never started.
 */
 
+import 'dart:async';
 import 'dart:convert';
 
 import '../aprs/aprs_events.dart';
@@ -74,6 +75,9 @@ class HomeAssistantHandler {
   String _username = '';
   String _password = '';
   bool _disposed = false;
+  int _mqttGeneration = 0;
+  int _mqttRetryAttempt = 0;
+  Timer? _mqttRetryTimer;
 
   MqttClientFacade? _mqtt;
 
@@ -87,13 +91,10 @@ class HomeAssistantHandler {
   /// Initializes the handler: loads settings, subscribes to changes and radio
   /// state, and connects if enabled.
   void init() {
-    _enabled =
-        (_broker.getValue<int>(0, 'homeAssistantEnabled', 0) ?? 0) == 1;
+    _enabled = (_broker.getValue<int>(0, 'homeAssistantEnabled', 0) ?? 0) == 1;
     _url = _broker.getValue<String>(0, 'homeAssistantMqttUrl', '') ?? '';
-    _username =
-        _broker.getValue<String>(0, 'homeAssistantUsername', '') ?? '';
-    _password =
-        _broker.getValue<String>(0, 'homeAssistantPassword', '') ?? '';
+    _username = _broker.getValue<String>(0, 'homeAssistantUsername', '') ?? '';
+    _password = _broker.getValue<String>(0, 'homeAssistantPassword', '') ?? '';
 
     _broker.subscribeMultiple(
       deviceId: 0,
@@ -131,11 +132,7 @@ class HomeAssistantHandler {
     );
 
     // Incoming APRS frames (device 1) become APRS message sensors.
-    _broker.subscribe(
-      deviceId: 1,
-      name: 'AprsFrame',
-      callback: _onAprsFrame,
-    );
+    _broker.subscribe(deviceId: 1, name: 'AprsFrame', callback: _onAprsFrame);
 
     _refreshConnectedRadios();
 
@@ -183,31 +180,64 @@ class HomeAssistantHandler {
 
   Future<void> _connect() async {
     if (_mqtt != null) return;
+    final generation = ++_mqttGeneration;
     final mqtt = MqttClientFacade(
       url: _url.trim(),
       username: _username,
       password: _password,
     );
+    var hasConnected = false;
     mqtt.onMessage = _onMqttMessage;
-    mqtt.onConnected = _onMqttConnected;
+    mqtt.onConnected = () {
+      hasConnected = true;
+      _onMqttConnected();
+    };
+    mqtt.onDisconnected = () {
+      if (hasConnected && identical(_mqtt, mqtt)) _onMqttDisconnected();
+    };
     _mqtt = mqtt;
 
     final result = await mqtt.connect();
-    if (_disposed) {
+    if (_disposed || generation != _mqttGeneration || !identical(_mqtt, mqtt)) {
       mqtt.dispose();
       return;
     }
     if (!result.ok) {
-      _broker.logError(
-        'Home Assistant: MQTT connection failed - ${result.error}',
-      );
-      // autoReconnect will keep retrying; discovery is (re)published on connect.
+      _broker.logError('Home Assistant：MQTT 连接失败：${result.error}');
+      _mqtt = null;
+      mqtt.dispose();
+      _scheduleMqttReconnect();
       return;
     }
-    _broker.logInfo('Home Assistant: connected to MQTT broker.');
+    _mqttRetryAttempt = 0;
+    _broker.logInfo('Home Assistant：已连接到 MQTT 服务器。');
+  }
+
+  void _onMqttDisconnected() {
+    if (_disposed) return;
+    _broker.logInfo('Home Assistant：MQTT 连接断开，客户端将尝试自动重连。');
+  }
+
+  void _scheduleMqttReconnect() {
+    if (_disposed || !_enabled || _url.trim().isEmpty) return;
+    _mqttRetryTimer?.cancel();
+    final attempt = _mqttRetryAttempt > 5 ? 5 : _mqttRetryAttempt;
+    final seconds = (1 << (attempt + 1)).clamp(2, 60).toInt();
+    _mqttRetryAttempt++;
+    _mqttRetryTimer = Timer(Duration(seconds: seconds), () {
+      _mqttRetryTimer = null;
+      if (_disposed || !_enabled || _url.trim().isEmpty || _mqtt != null) {
+        return;
+      }
+      unawaited(_connect());
+    });
   }
 
   void _disconnect() {
+    _mqttRetryTimer?.cancel();
+    _mqttRetryTimer = null;
+    _mqttRetryAttempt = 0;
+    _mqttGeneration++;
     final mqtt = _mqtt;
     if (mqtt == null) return;
     _mqtt = null;
@@ -225,6 +255,9 @@ class HomeAssistantHandler {
   /// and current state for every connected radio and subscribes to commands.
   void _onMqttConnected() {
     if (_disposed) return;
+    _mqttRetryAttempt = 0;
+    _mqttRetryTimer?.cancel();
+    _mqttRetryTimer = null;
     for (final radio in _radios.values) {
       _publishRadio(radio);
     }
@@ -249,8 +282,9 @@ class HomeAssistantHandler {
         if (id is! int || id <= 0) continue;
         seen.add(id);
         final mac = (item['MacAddress'] ?? item['macAddress'] ?? '').toString();
-        final friendly =
-            (item['FriendlyName'] ?? 'Radio $id').toString().trim();
+        final friendly = (item['FriendlyName'] ?? 'Radio $id')
+            .toString()
+            .trim();
         final existing = _radios[id];
         if (existing == null) {
           _radios[id] = _HaRadio(
@@ -284,8 +318,7 @@ class HomeAssistantHandler {
   }
 
   static String _sanitizeId(String mac, int deviceId) {
-    final cleaned =
-        mac.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final cleaned = mac.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
     if (cleaned.isEmpty) return 'htcommander_dev$deviceId';
     return 'htcommander_$cleaned';
   }
@@ -295,11 +328,11 @@ class HomeAssistantHandler {
   // ---------------------------------------------------------------------------
 
   Map<String, dynamic> _deviceBlock(_HaRadio radio) => {
-        'identifiers': <String>[radio.id],
-        'name': radio.friendlyName,
-        'manufacturer': 'Benshi',
-        'model': radio.model,
-      };
+    'identifiers': <String>[radio.id],
+    'name': radio.friendlyName,
+    'manufacturer': 'Benshi',
+    'model': radio.model,
+  };
 
   /// Discovery config topic: `homeassistant/<component>/<node>/<object>/config`.
   String _discoveryTopic(_HaRadio radio, String component, String object) =>
@@ -679,7 +712,8 @@ class HomeAssistantHandler {
     _HaRadio radio, {
     Map<dynamic, dynamic>? settings,
   }) {
-    final data = settings ?? _broker.getValueDynamic(radio.deviceId, 'Settings', null);
+    final data =
+        settings ?? _broker.getValueDynamic(radio.deviceId, 'Settings', null);
     if (data is! Map) return;
     final options = _channelOptions(radio.deviceId);
     final channelA = data['channelA'];
@@ -786,7 +820,8 @@ class HomeAssistantHandler {
     final stationId = _broker.getValue<int>(0, 'StationId', 0) ?? 0;
     final localWithId = stationId > 0 ? '$callSign-$stationId' : callSign;
     final addressee = aprs.messageData.addressee;
-    final forUs = callSign.isNotEmpty &&
+    final forUs =
+        callSign.isNotEmpty &&
         (addressee.toLowerCase() == callSign.toLowerCase() ||
             addressee.toLowerCase() == localWithId.toLowerCase());
     final trusted = data.ax25Packet.authState == AuthState.success;
@@ -952,7 +987,8 @@ class HomeAssistantHandler {
       final cid = ch['channelId'];
       if (cid is! int || cid < 0 || cid > maxId) continue;
       final name = (ch['name'] ?? '').toString().trim();
-      options[cid] = '${cid + 1}: ${name.isEmpty ? 'Channel ${cid + 1}' : name}';
+      options[cid] =
+          '${cid + 1}: ${name.isEmpty ? 'Channel ${cid + 1}' : name}';
     }
     return options;
   }

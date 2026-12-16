@@ -5,7 +5,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 A minimal HTTP + WebSocket server that serves the Flutter web build (see
 [_resolveWebAppDir]) and bridges the radio to connected browsers over a
-WebSocket at `/websocket.aspx`. Bound to all interfaces (`anyIPv4`).
+WebSocket at `/websocket.aspx`. It binds to all IPv4 interfaces by default;
+`loopbackOnly` restricts it to the local machine for use behind a local gateway.
 
 The served Flutter UI connects back over that WebSocket to share the host's
 radio instead of using the browser's Web Bluetooth (see
@@ -16,7 +17,10 @@ framing). The bridge logic that connects WebSocket clients to the radio lives in
 [WebServerHandler].
 */
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -36,53 +40,137 @@ typedef WebSocketBinaryCallback =
 
 /// A single connected WebSocket client.
 class WebSocketClient {
-  WebSocketClient(this.id, this._socket);
+  WebSocketClient(
+    this.id,
+    this._socket, {
+    int maxQueuedBytes = defaultMaxQueuedBytes,
+  }) : _maxQueuedBytes = maxQueuedBytes < 1 ? 1 : maxQueuedBytes;
+
+  /// Maximum outbound data retained while a remote client is slow to read.
+  static const int defaultMaxQueuedBytes = 4 * 1024 * 1024;
 
   /// Monotonically increasing client identifier.
   final int id;
   final WebSocket _socket;
+  final int _maxQueuedBytes;
+  Future<void> _outbound = Future<void>.value();
+  int _queuedBytes = 0;
+  bool _closing = false;
+
+  Duration? get pingInterval => _socket.pingInterval;
+
+  /// Approximate bytes waiting to be written to this client.
+  int get queuedBytes => _queuedBytes;
 
   /// Sends a text frame to this client.
   void sendText(String message) {
-    try {
-      _socket.add(message);
-    } catch (_) {
-      // Client likely disconnected; ignore.
-    }
+    _enqueue(message, utf8.encode(message).length);
   }
 
   /// Sends a binary frame to this client.
   void sendBinary(List<int> data) {
-    try {
-      _socket.add(data);
-    } catch (_) {
-      // Client likely disconnected; ignore.
-    }
+    _enqueue(Uint8List.fromList(data), data.length);
   }
 
-  void _close() {
+  void _enqueue(Object message, int byteCount) {
+    if (_closing) return;
+    if (byteCount > _maxQueuedBytes - _queuedBytes) {
+      _closing = true;
+      _close(
+        WebSocketStatus.policyViolation,
+        '客户端接收过慢，已断开以保护主机资源',
+      );
+      return;
+    }
+    _queuedBytes += byteCount;
+    _outbound = _outbound
+        .then((_) async {
+          if (_closing) return;
+          await _socket.addStream(Stream<Object>.value(message));
+        })
+        .catchError((Object _) {
+          _close();
+        })
+        .whenComplete(() {
+          _queuedBytes -= byteCount;
+        });
+  }
+
+  void _close([int? code, String? reason]) {
+    _closing = true;
     try {
-      _socket.close();
+      _socket.close(code, reason);
     } catch (_) {
       // Already closed.
     }
   }
 }
 
+class _LoginRateLimit {
+  int failures = 0;
+  DateTime? lockedUntil;
+  DateTime lastAttempt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+}
+
 /// Serves the Flutter web build over HTTP and bridges the radio over a
 /// WebSocket on desktop platforms.
 class WebServer {
-  WebServer(this.port) : _broker = DataBrokerClient();
+  /// Largest inbound WebSocket message accepted from a hosted-web client.
+  /// Radio commands and file-transfer chunks are much smaller than this cap.
+  static const int maxWebSocketMessageBytes = 64 * 1024;
+  static const Duration webSocketPingInterval = Duration(seconds: 30);
+
+  WebServer(
+    this.port,
+    this._accessPassword, {
+    this.loopbackOnly = false,
+    Duration loginBodyTimeout = _defaultLoginBodyTimeout,
+    int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
+    int maxSessions = _defaultMaxSessions,
+    int maxWebSocketClients = _defaultMaxWebSocketClients,
+    int maxWebSocketQueuedBytes = WebSocketClient.defaultMaxQueuedBytes,
+  }) : _broker = DataBrokerClient(),
+       _loginBodyTimeout = loginBodyTimeout,
+       _maxLoginRateLimitEntries = maxLoginRateLimitEntries < 1
+           ? 1
+           : maxLoginRateLimitEntries,
+       _maxSessions = maxSessions < 1 ? 1 : maxSessions,
+       _maxWebSocketClients = maxWebSocketClients < 1
+           ? 1
+           : maxWebSocketClients,
+       _maxWebSocketQueuedBytes = maxWebSocketQueuedBytes < 1
+           ? 1
+           : maxWebSocketQueuedBytes;
 
   /// The WebSocket endpoint the browser connects to.
   static const String _webSocketPath = '/websocket.aspx';
 
   final int port;
+  final bool loopbackOnly;
+  final String _accessPassword;
   final DataBrokerClient _broker;
+  static const String _sessionCookieName = 'htc_remote_session';
+  static const Duration _sessionLifetime = Duration(hours: 12);
+  static const int _maxLoginBodyBytes = 4096;
+  static const Duration _defaultLoginBodyTimeout = Duration(seconds: 10);
+  static const int _defaultMaxLoginRateLimitEntries = 4096;
+  static const int _defaultMaxSessions = 4096;
+  static const int _defaultMaxWebSocketClients = 32;
+  static const Duration _loginRateLimitEntryLifetime = Duration(hours: 1);
+  final Duration _loginBodyTimeout;
+  final int _maxLoginRateLimitEntries;
+  final int _maxSessions;
+  final int _maxWebSocketClients;
+  final int _maxWebSocketQueuedBytes;
+  final Map<String, DateTime> _sessions = <String, DateTime>{};
+  final Map<String, _LoginRateLimit> _loginRateLimits =
+      <String, _LoginRateLimit>{};
+  final Random _secureRandom = Random.secure();
 
   HttpServer? _server;
   bool _running = false;
   int _nextClientId = 1;
+  int _pendingWebSocketUpgrades = 0;
   final Map<int, WebSocketClient> _clients = <int, WebSocketClient>{};
 
   /// Cached, resolved Flutter web build directory. Null until first resolved;
@@ -109,14 +197,24 @@ class WebServer {
   /// from [port] only when [port] is `0` (ephemeral port selection).
   int? get boundPort => _server?.port;
 
+  /// The address this server listens on, or `null` when stopped.
+  String? get boundAddress => _server?.address.address;
+
   /// Number of currently connected WebSocket clients.
   int get clientCount => _clients.length;
 
   /// Starts the web server. Returns `true` on success.
   Future<bool> start() async {
     if (_running) return true;
+    if (_accessPassword.runes.length < 12) {
+      _broker.logError('[WebServer] 网页服务未启动：访问密码至少需要 12 个字符。');
+      return false;
+    }
     try {
-      _server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+      _server = await HttpServer.bind(
+        loopbackOnly ? InternetAddress.loopbackIPv4 : InternetAddress.anyIPv4,
+        port,
+      );
       _running = true;
       _server!.listen(
         _handleRequest,
@@ -124,10 +222,24 @@ class WebServer {
           // Ignore individual request errors while running.
         },
       );
-      _broker.logInfo('[WebServer] Started on port $port');
+      _broker.logInfo('[WebServer] 网页服务已启动，端口 $port');
       return true;
     } catch (ex) {
-      _broker.logError('[WebServer] Failed to start on port $port: $ex');
+      final hint = switch (ex) {
+        SocketException(:final osError)
+            when osError?.errorCode == 10048 ||
+                osError?.errorCode == 98 ||
+                osError?.errorCode == 48 =>
+          '端口已被占用，请更换网页服务端口',
+        SocketException(:final osError)
+            when osError?.errorCode == 10013 ||
+                osError?.errorCode == 13 ||
+                osError?.errorCode == 1 =>
+          '系统禁止监听此端口；该端口可能被保留或受防火墙策略限制，请更换端口',
+        SocketException() => '无法监听此端口，可能已被占用或受系统限制，请更换端口',
+        _ => '网络监听失败',
+      };
+      _broker.logError('[WebServer] $hint（端口 $port）：$ex');
       _running = false;
       return false;
     }
@@ -143,7 +255,9 @@ class WebServer {
     _clients.clear();
     _server?.close(force: true);
     _server = null;
-    _broker.logInfo('[WebServer] Stopped');
+    _sessions.clear();
+    _loginRateLimits.clear();
+    _broker.logInfo('[WebServer] 网页服务已停止');
   }
 
   void dispose() {
@@ -166,6 +280,35 @@ class WebServer {
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
+    if (request.uri.path == '/remote-login' && request.method == 'POST') {
+      await _handleRemoteLogin(request);
+      return;
+    }
+    if (request.uri.path == '/remote-logout') {
+      _sessions.remove(_sessionFromRequest(request));
+      request.response.cookies.add(
+        Cookie(_sessionCookieName, '')
+          ..path = '/'
+          ..httpOnly = true
+          ..sameSite = SameSite.strict
+          ..maxAge = 0,
+      );
+      request.response.statusCode = HttpStatus.seeOther;
+      request.response.headers.set(HttpHeaders.locationHeader, '/');
+      await request.response.close();
+      return;
+    }
+    if (!_isAuthenticated(request)) {
+      if (WebSocketTransformer.isUpgradeRequest(request) ||
+          request.method != 'GET') {
+        request.response.statusCode = HttpStatus.unauthorized;
+        await request.response.close();
+      } else {
+        await _sendLoginPage(request);
+      }
+      return;
+    }
+
     // WebSocket upgrade requests are bridged to the radio.
     if (WebSocketTransformer.isUpgradeRequest(request)) {
       await _handleWebSocket(request);
@@ -174,32 +317,365 @@ class WebServer {
     await _handleHttpRequest(request);
   }
 
+  String? _sessionFromRequest(HttpRequest request) {
+    for (final cookie in request.cookies) {
+      if (cookie.name == _sessionCookieName) return cookie.value;
+    }
+    return null;
+  }
+
+  bool _isAuthenticated(HttpRequest request) {
+    final token = _sessionFromRequest(request);
+    if (token == null) return false;
+    final expiry = _sessions[token];
+    if (expiry == null) return false;
+    if (!expiry.isAfter(DateTime.now().toUtc())) {
+      _sessions.remove(token);
+      return false;
+    }
+    _sessions[token] = DateTime.now().toUtc().add(_sessionLifetime);
+    return true;
+  }
+
+  bool _isSecureOrLocalRequest(HttpRequest request) {
+    final remote = request.connectionInfo?.remoteAddress;
+    if (remote?.isLoopback == true) return true;
+    // The supported HTTPS gateway runs on this machine and proxies from
+    // loopback. Remote clients that bypass it must not submit a password over
+    // plain HTTP.
+    return false;
+  }
+
+  bool _isHttpsRequest(HttpRequest request) {
+    if (request.requestedUri.scheme.toLowerCase() == 'https') return true;
+    // Only trust the reverse-proxy header on a loopback connection. The
+    // configured Caddy gateway terminates TLS locally and sets this header.
+    if (request.connectionInfo?.remoteAddress.isLoopback != true) return false;
+    final forwardedProto = request.headers
+        .value('x-forwarded-proto')
+        ?.split(',')
+        .last
+        .trim()
+        .toLowerCase();
+    return forwardedProto == 'https';
+  }
+
+  Uri? _expectedRequestOrigin(HttpRequest request) {
+    final scheme = _isHttpsRequest(request)
+        ? 'https'
+        : request.requestedUri.scheme.toLowerCase();
+    var authority = request.requestedUri.authority;
+    if (request.connectionInfo?.remoteAddress.isLoopback == true) {
+      // A same-PC HTTPS proxy may present the public host while connecting to
+      // this local HTTP listener. Trust its forwarded host only on loopback.
+      final forwardedHost = request.headers
+          .value('x-forwarded-host')
+          ?.split(',')
+          .last
+          .trim();
+      if (forwardedHost != null && forwardedHost.isNotEmpty) {
+        authority = forwardedHost;
+      }
+    }
+    final expected = Uri.tryParse('$scheme://$authority');
+    if (expected == null ||
+        expected.host.isEmpty ||
+        expected.userInfo.isNotEmpty ||
+        (expected.scheme != 'http' && expected.scheme != 'https')) {
+      return null;
+    }
+    return expected;
+  }
+
+  bool _originMatchesRequest(HttpRequest request, String origin) {
+    final received = Uri.tryParse(origin);
+    final expected = _expectedRequestOrigin(request);
+    return received != null &&
+        expected != null &&
+        (received.scheme == 'http' || received.scheme == 'https') &&
+        received.host.isNotEmpty &&
+        received.userInfo.isEmpty &&
+        (received.path.isEmpty || received.path == '/') &&
+        !received.hasQuery &&
+        !received.hasFragment &&
+        received.scheme.toLowerCase() == expected.scheme &&
+        received.host.toLowerCase() == expected.host.toLowerCase() &&
+        received.port == expected.port;
+  }
+
+  String _loginRateLimitKey(HttpRequest request) {
+    final remote = request.connectionInfo?.remoteAddress;
+    if (remote?.isLoopback == true) {
+      // The local HTTPS reverse proxy forwards the original client address.
+      // Use the last hop so a client-supplied prefix cannot select another
+      // user's rate-limit bucket.
+      final forwarded = request.headers.value('x-forwarded-for');
+      final candidate = forwarded?.split(',').last.trim();
+      final address = candidate == null
+          ? null
+          : InternetAddress.tryParse(candidate);
+      if (address != null) return address.address;
+    }
+    return remote?.address ?? 'unknown';
+  }
+
+  void _pruneLoginRateLimits(DateTime now) {
+    _loginRateLimits.removeWhere((_, rateLimit) {
+      if (rateLimit.lockedUntil?.isAfter(now) == true) return false;
+      return now.difference(rateLimit.lastAttempt) >
+          _loginRateLimitEntryLifetime;
+    });
+  }
+
+  bool _constantTimePasswordEquals(String candidate) {
+    final expectedBytes = utf8.encode(_accessPassword);
+    final candidateBytes = utf8.encode(candidate);
+    var difference = expectedBytes.length ^ candidateBytes.length;
+    final maxLength = max(expectedBytes.length, candidateBytes.length);
+    for (var i = 0; i < maxLength; i++) {
+      final expected = i < expectedBytes.length ? expectedBytes[i] : 0;
+      final actual = i < candidateBytes.length ? candidateBytes[i] : 0;
+      difference |= expected ^ actual;
+    }
+    return difference == 0;
+  }
+
+  Future<void> _handleRemoteLogin(HttpRequest request) async {
+    final response = request.response;
+    if (!_isSecureOrLocalRequest(request)) {
+      response.statusCode = HttpStatus.forbidden;
+      response.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'text/plain; charset=utf-8',
+      );
+      response.write('远程登录必须通过 HTTPS 入口访问。');
+      await response.close();
+      return;
+    }
+    final origin = request.headers.value('origin');
+    if (origin != null && !_originMatchesRequest(request, origin)) {
+      response.statusCode = HttpStatus.forbidden;
+      await response.close();
+      return;
+    }
+
+    final rateLimitKey = _loginRateLimitKey(request);
+    final now = DateTime.now().toUtc();
+    _pruneLoginRateLimits(now);
+    var rateLimit = _loginRateLimits[rateLimitKey];
+    if (rateLimit == null) {
+      if (_loginRateLimits.length >= _maxLoginRateLimitEntries) {
+        final evictable =
+            _loginRateLimits.entries
+                .where((entry) => entry.value.lockedUntil?.isAfter(now) != true)
+                .toList()
+              ..sort(
+                (left, right) =>
+                    left.value.lastAttempt.compareTo(right.value.lastAttempt),
+              );
+        if (evictable.isNotEmpty) {
+          _loginRateLimits.remove(evictable.first.key);
+        }
+        if (_loginRateLimits.length >= _maxLoginRateLimitEntries) {
+          response.statusCode = HttpStatus.tooManyRequests;
+          response.headers.set(HttpHeaders.retryAfterHeader, '60');
+          await _sendLoginPage(request, message: '登录服务繁忙，请稍后再试。');
+          return;
+        }
+      }
+      rateLimit = _LoginRateLimit();
+      _loginRateLimits[rateLimitKey] = rateLimit;
+    }
+    rateLimit.lastAttempt = now;
+    if (rateLimit.lockedUntil?.isAfter(now) == true) {
+      response.statusCode = HttpStatus.tooManyRequests;
+      response.headers.set(HttpHeaders.retryAfterHeader, '60');
+      await _sendLoginPage(request, message: '登录尝试过多，请稍后再试。');
+      return;
+    }
+
+    final contentType = request.headers.contentType;
+    if (contentType?.mimeType != 'application/x-www-form-urlencoded') {
+      response.statusCode = HttpStatus.badRequest;
+      await response.close();
+      return;
+    }
+    final body = BytesBuilder(copy: false);
+    var bodyLength = 0;
+    final requestBody = StreamIterator<Uint8List>(request);
+    final deadline = Stopwatch()..start();
+    try {
+      while (true) {
+        final remaining = _loginBodyTimeout - deadline.elapsed;
+        if (remaining <= Duration.zero) {
+          throw TimeoutException('login body timeout');
+        }
+        if (!await requestBody.moveNext().timeout(remaining)) break;
+        final chunk = requestBody.current;
+        bodyLength += chunk.length;
+        if (bodyLength > _maxLoginBodyBytes) {
+          response.statusCode = HttpStatus.requestEntityTooLarge;
+          await response.close();
+          return;
+        }
+        body.add(chunk);
+      }
+    } on TimeoutException {
+      response.statusCode = HttpStatus.requestTimeout;
+      await response.close();
+      return;
+    } finally {
+      await requestBody.cancel();
+    }
+
+    String? candidate;
+    try {
+      candidate = Uri.splitQueryString(
+        utf8.decode(body.takeBytes()),
+      )['password'];
+    } on FormatException {
+      candidate = null;
+    }
+    if (candidate == null || !_constantTimePasswordEquals(candidate)) {
+      rateLimit.failures++;
+      if (rateLimit.failures >= 5) {
+        rateLimit.failures = 0;
+        rateLimit.lockedUntil = now.add(const Duration(minutes: 1));
+      }
+      response.statusCode = HttpStatus.unauthorized;
+      await _sendLoginPage(request, message: '密码不正确，请重试。');
+      return;
+    }
+
+    _sessions.removeWhere((_, expiry) => !expiry.isAfter(now));
+    if (_sessions.length >= _maxSessions) {
+      response.statusCode = HttpStatus.serviceUnavailable;
+      response.headers.set(HttpHeaders.retryAfterHeader, '60');
+      await _sendLoginPage(request, message: '远程会话已达上限，请稍后重试。');
+      return;
+    }
+
+    _loginRateLimits.remove(rateLimitKey);
+    final token = List<int>.generate(
+      32,
+      (_) => _secureRandom.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+    _sessions[token] = now.add(_sessionLifetime);
+    final cookie = Cookie(_sessionCookieName, token)
+      ..path = '/'
+      ..httpOnly = true
+      ..sameSite = SameSite.strict
+      ..maxAge = _sessionLifetime.inSeconds;
+    cookie.secure = _isHttpsRequest(request);
+    response.cookies.add(cookie);
+    response.statusCode = HttpStatus.seeOther;
+    response.headers.set(HttpHeaders.locationHeader, '/');
+    await response.close();
+  }
+
+  Future<void> _sendLoginPage(HttpRequest request, {String? message}) async {
+    final response = request.response;
+    response.statusCode = message == null ? HttpStatus.ok : response.statusCode;
+    response.headers
+      ..set(HttpHeaders.contentTypeHeader, 'text/html; charset=utf-8')
+      ..set(HttpHeaders.cacheControlHeader, 'no-store')
+      ..set('X-Content-Type-Options', 'nosniff')
+      ..set('X-Frame-Options', 'DENY')
+      ..set(
+        'Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      );
+    final warning = _isSecureOrLocalRequest(request)
+        ? ''
+        : '<p class="warning">请通过 HTTPS 入口登录；此连接未加密，密码不会提交。</p>';
+    final error = message == null ? '' : '<p class="error">$message</p>';
+    response.write('''<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTCommander 远程访问</title>
+<style>body{font:16px system-ui;background:#101923;color:#edf2f7;min-height:100vh;display:grid;place-items:center;margin:0}.card{width:min(360px,calc(100% - 40px));padding:24px;background:#1c2a38;border-radius:12px}h1{font-size:21px}p{color:#c5d1dd;line-height:1.5}input,button{box-sizing:border-box;width:100%;padding:12px;margin-top:10px;border-radius:7px;font:inherit}input{border:1px solid #718096;background:#101923;color:#fff}button{border:0;background:#1684e8;color:#fff;font-weight:600}.error{color:#ffb4ab}.warning{color:#ffd180}</style>
+<main class="card"><h1>HTCommander 远程访问</h1><p>请输入设置中配置的网页访问密码。</p>$warning$error<form method="post" action="/remote-login"><label for="password">访问密码</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus><button type="submit">登录</button></form></main>
+</html>''');
+    await response.close();
+  }
+
   Future<void> _handleWebSocket(HttpRequest request) async {
     if (request.uri.path != _webSocketPath) {
       request.response.statusCode = HttpStatus.notFound;
-      request.response.write('404 - Not Found');
+      request.response.write('404 - 页面不存在');
+      await request.response.close();
+      return;
+    }
+
+    final origin = request.headers.value('origin');
+    if (origin != null && !_originMatchesRequest(request, origin)) {
+      request.response.statusCode = HttpStatus.forbidden;
+      await request.response.close();
+      return;
+    }
+
+    if (_clients.length + _pendingWebSocketUpgrades >=
+        _maxWebSocketClients) {
+      request.response
+        ..statusCode = HttpStatus.serviceUnavailable
+        ..headers.set(HttpHeaders.retryAfterHeader, '5')
+        ..write('远程连接数已达上限，请稍后重试。');
       await request.response.close();
       return;
     }
 
     WebSocket socket;
+    _pendingWebSocketUpgrades++;
     try {
-      socket = await WebSocketTransformer.upgrade(request);
-    } catch (_) {
+      socket = await WebSocketTransformer.upgrade(
+        request,
+        maxPayloadLength: maxWebSocketMessageBytes,
+      );
+    } catch (error) {
+      _broker.logError('[WebServer] WebSocket 升级失败：$error');
       return;
+    } finally {
+      _pendingWebSocketUpgrades--;
     }
 
+    // Keep mobile and reverse-proxy paths alive through idle periods, and let
+    // dart:io close sessions whose peer has silently disappeared.
+    socket.pingInterval = webSocketPingInterval;
+
     final clientId = _nextClientId++;
-    final client = WebSocketClient(clientId, socket);
+    final client = WebSocketClient(
+      clientId,
+      socket,
+      maxQueuedBytes: _maxWebSocketQueuedBytes,
+    );
     _clients[clientId] = client;
-    _broker.logInfo('[WebServer] WebSocket client $clientId connected');
+    _broker.logInfo('[WebServer] WebSocket 客户端 $clientId 已连接');
     onClientConnected?.call(client);
 
     socket.listen(
       (dynamic message) {
         if (message is String) {
+          // String.length is a cheap lower bound on the UTF-8 byte length.
+          // Encode only messages that could fit, avoiding an extra large
+          // allocation for oversized text messages.
+          if (message.length > maxWebSocketMessageBytes ||
+              utf8.encode(message).length > maxWebSocketMessageBytes) {
+            _broker.logError('[WebServer] 已关闭发送超大文本消息的 WebSocket 客户端');
+            client._close(
+              WebSocketStatus.messageTooBig,
+              '消息超过 64 KiB 限制',
+            );
+            return;
+          }
           onTextMessage?.call(client, message);
         } else if (message is List<int>) {
+          if (message.length > maxWebSocketMessageBytes) {
+            _broker.logError('[WebServer] 已关闭发送超大二进制消息的 WebSocket 客户端');
+            client._close(
+              WebSocketStatus.messageTooBig,
+              '消息超过 64 KiB 限制',
+            );
+            return;
+          }
           onBinaryMessage?.call(client, Uint8List.fromList(message));
         }
       },
@@ -215,7 +691,7 @@ class WebServer {
 
   void _removeClient(WebSocketClient client) {
     if (_clients.remove(client.id) == null) return;
-    _broker.logInfo('[WebServer] WebSocket client ${client.id} disconnected');
+    _broker.logInfo('[WebServer] WebSocket 客户端 ${client.id} 已断开');
     onClientDisconnected?.call(client);
   }
 
@@ -227,8 +703,7 @@ class WebServer {
         response.statusCode = HttpStatus.notFound;
         response.headers.contentType = ContentType.text;
         response.write(
-          '404 - Flutter web build not found. Run tools/build_web_app.ps1 or '
-          'place the build under a "web_app" folder next to the app.',
+          '404 - 未找到网页应用文件。请先运行 tools/build_web_app.ps1，或将构建结果放入应用旁边的 web_app 文件夹。',
         );
         await response.close();
         return;
@@ -245,7 +720,7 @@ class WebServer {
           relativePath.startsWith('/')) {
         response.statusCode = HttpStatus.badRequest;
         response.headers.contentType = ContentType.text;
-        response.write('400 - Bad Request');
+        response.write('400 - 请求路径无效');
         await response.close();
         return;
       }
@@ -270,12 +745,14 @@ class WebServer {
         }
       }
 
-      final file = File('${dir.path}${Platform.pathSeparator}'
-          '${relativePath.replaceAll('/', Platform.pathSeparator)}');
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}'
+        '${relativePath.replaceAll('/', Platform.pathSeparator)}',
+      );
       if (!file.existsSync()) {
         response.statusCode = HttpStatus.notFound;
         response.headers.contentType = ContentType.text;
-        response.write('404 - File Not Found');
+        response.write('404 - 文件不存在');
         await response.close();
         return;
       }
@@ -287,10 +764,11 @@ class WebServer {
       response.add(bytes);
       await response.close();
     } catch (ex) {
+      _broker.logError('[WebServer] 网页资源请求失败：$ex');
       try {
         response.statusCode = HttpStatus.internalServerError;
         response.headers.contentType = ContentType.text;
-        response.write('500 - Internal Server Error\n$ex');
+        response.write('500 - 服务器内部错误');
         await response.close();
       } catch (_) {
         // Response already (partly) sent; nothing more to do.
@@ -306,9 +784,11 @@ class WebServer {
   /// directory only qualifies if it contains `index.html`.
   Directory? _resolveWebAppDir() {
     final cached = _webAppDir;
-    if (cached != null && File('${cached.path}${Platform.pathSeparator}'
-            'index.html')
-        .existsSync()) {
+    if (cached != null &&
+        File(
+          '${cached.path}${Platform.pathSeparator}'
+          'index.html',
+        ).existsSync()) {
       return cached;
     }
 
@@ -330,8 +810,7 @@ class WebServer {
     for (final path in candidates) {
       final dir = Directory(path);
       if (dir.existsSync() &&
-          File('${dir.path}${Platform.pathSeparator}index.html')
-              .existsSync()) {
+          File('${dir.path}${Platform.pathSeparator}index.html').existsSync()) {
         _webAppDir = dir;
         return dir;
       }

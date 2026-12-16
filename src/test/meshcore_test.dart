@@ -87,6 +87,31 @@ class _FakeTransport implements MeshCoreTransport {
 }
 
 void main() {
+  test('MeshCore radio error descriptions are localized', () {
+    expect(MeshCoreErr.describe(MeshCoreErr.unsupportedCmd), '不支持此命令');
+    expect(MeshCoreErr.describe(MeshCoreErr.tableFull), '表或队列已满');
+    expect(
+      () => MeshCoreRoute.fromJson({'mode': 'invalid'}),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          '路由模式或哈希宽度无效',
+        ),
+      ),
+    );
+    expect(
+      () => MeshCoreCommands.setName('é' * 16),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          '名称 UTF-8 编码后不能超过 31 字节',
+        ),
+      ),
+    );
+  });
+
   test(
     'group echo payload matches AES/HMAC vectors and exact block padding',
     () {
@@ -283,6 +308,14 @@ void main() {
       expect(big.sublist(0, 3), [0x3C, 300 & 0xFF, 1]);
     });
 
+    test('rejects empty and oversized stream frames', () {
+      expect(() => encodeStreamFrame(const []), throwsArgumentError);
+      expect(
+        () => encodeStreamFrame(List<int>.filled(513, 0)),
+        throwsArgumentError,
+      );
+    });
+
     test('reassembles frames split across chunks', () {
       final d = MeshCoreStreamDecoder();
       final bytes = [
@@ -328,6 +361,19 @@ void main() {
       expect(parseMeshCoreTcpTarget('host:0'), isNull);
       expect(parseMeshCoreTcpTarget('bad host'), isNull);
       expect(parseMeshCoreTcpTarget(''), isNull);
+    });
+
+    test('reports TCP connection failures in Chinese', () async {
+      await expectLater(
+        MeshCoreTcpTransport.connect('127.0.0.1', 0),
+        throwsA(
+          isA<MeshCoreException>().having(
+            (error) => error.message,
+            'message',
+            startsWith('无法连接 MeshCore 设备'),
+          ),
+        ),
+      );
     });
 
     test('TCP transport talks to a companion end to end', () async {
@@ -830,6 +876,23 @@ void main() {
 
     tearDown(() => client.close());
 
+    test('disabled firmware commands report a Chinese error', () async {
+      transport.onSend = (_) => scheduleMicrotask(
+        () => transport.receive(Uint8List.fromList([MeshCoreResp.disabled])),
+      );
+
+      await expectLater(
+        client.getBattery(),
+        throwsA(
+          isA<MeshCoreException>().having(
+            (error) => error.message,
+            'message',
+            '电台不支持此命令。',
+          ),
+        ),
+      );
+    });
+
     test('sends one command at a time', () async {
       transport.onSend = (f) {
         if (f[0] == MeshCoreCmd.deviceQuery) {
@@ -1029,7 +1092,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(
         events.whereType<MeshCoreErrorEvent>().single.error,
-        contains('Unable to sync messages'),
+        contains('无法同步消息'),
       );
     });
 
@@ -1038,7 +1101,16 @@ void main() {
       final events = <MeshCoreEvent>[];
       client.events.listen(events.add);
       transport.drop();
-      await expectLater(pending, throwsA(isA<MeshCoreException>()));
+      await expectLater(
+        pending,
+        throwsA(
+          isA<MeshCoreException>().having(
+            (error) => error.message,
+            'message',
+            'MeshCore 连接已断开。',
+          ),
+        ),
+      );
       await Future<void>.delayed(Duration.zero);
       expect(events.single, isA<MeshCoreDisconnectedEvent>());
     });

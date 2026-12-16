@@ -181,8 +181,8 @@ class Iax2Registrar {
       _retransmitTimer?.cancel();
       _retransmitTimer = null;
       _pending = null;
-      onDiagnostic?.call('Registration server did not respond');
-      _setState(Iax2RegState.failed, detail: 'No response');
+      onDiagnostic?.call('注册服务器无响应');
+      _setState(Iax2RegState.failed, detail: '无响应');
       _scheduleRetry();
       return;
     }
@@ -231,13 +231,13 @@ class Iax2Registrar {
     final int methods = ies.getUint(Iax2Ie.authMethods) ?? 0;
     _challenge = ies.getString(Iax2Ie.challenge);
     if ((methods & Iax2AuthMethod.md5) == 0 || _challenge == null) {
-      onDiagnostic?.call('Registration auth method unsupported');
-      _setState(Iax2RegState.failed, detail: 'Unsupported auth');
+      onDiagnostic?.call('注册服务器要求的认证方式不受支持');
+      _setState(Iax2RegState.failed, detail: '认证方式不受支持');
       _scheduleRetry();
       return;
     }
     if (_authSent >= _maxRetransmits) {
-      _setState(Iax2RegState.failed, detail: 'Auth rejected');
+      _setState(Iax2RegState.failed, detail: '认证被拒绝');
       _scheduleRetry();
       return;
     }
@@ -250,7 +250,7 @@ class Iax2Registrar {
     final int? refresh = ies.getUint(Iax2Ie.refresh);
     final String? addr = _formatApparentAddr(ies.raw(Iax2Ie.apparentAddr));
     onDiagnostic?.call(
-        'Node $nodeNumber registered${addr != null ? ' (seen as $addr)' : ''}');
+        '节点 $nodeNumber 注册成功${addr != null ? '（服务器识别的地址：$addr）' : ''}');
     _setState(Iax2RegState.registered, detail: addr);
     final int next = (refresh != null && refresh > 5) ? refresh : refreshSeconds;
     _scheduleRefresh(next);
@@ -259,8 +259,9 @@ class Iax2Registrar {
   void _onRegRej(Iax2FullFrame f) {
     _sendAck(f.timestamp);
     final String? cause = f.parseIes().getString(Iax2Ie.cause);
-    onDiagnostic?.call('Registration rejected${cause != null ? ' ($cause)' : ''}');
-    _setState(Iax2RegState.failed, detail: cause ?? 'Rejected');
+    final String? translatedCause = cause == null ? null : _translatePeerCause(cause);
+    onDiagnostic?.call('节点注册被拒绝${translatedCause != null ? '（$translatedCause）' : ''}');
+    _setState(Iax2RegState.failed, detail: translatedCause ?? '注册被拒绝');
     _scheduleRetry();
   }
 
@@ -287,5 +288,15 @@ class Iax2Registrar {
     final int port = (d[2] << 8) | d[3];
     final String ip = '${d[4]}.${d[5]}.${d[6]}.${d[7]}';
     return '$ip:$port';
+  }
+
+  String _translatePeerCause(String cause) {
+    final String normalized = cause.toLowerCase();
+    if (normalized.contains('password') || normalized.contains('auth')) {
+      return '认证失败，请检查密码';
+    }
+    if (normalized.contains('registered')) return '节点已注册';
+    if (normalized.contains('not found')) return '未找到该节点';
+    return cause;
   }
 }

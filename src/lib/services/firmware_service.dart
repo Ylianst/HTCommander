@@ -4,6 +4,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -14,6 +15,7 @@ import 'package:grpc/grpc.dart';
 import 'package:http/http.dart' as http;
 
 import '../utils/bspatch.dart';
+import 'bounded_http.dart';
 
 /// Firmware update acquisition: cloud check (Layer 1) and download + assemble
 /// (Layer 2).
@@ -107,6 +109,9 @@ class FirmwareBundle {
 }
 
 class FirmwareService {
+  // Vendor firmware artifacts are far smaller than this in current releases.
+  // A hard cap prevents a bad/misconfigured endpoint from filling disk/RAM.
+  static const int _maxFirmwareArtifactBytes = 128 * 1024 * 1024;
   static const String _grpcHost = 'rpc.benshikj.com';
   static const int _grpcPort = 800;
   static const String _grpcPath =
@@ -144,16 +149,16 @@ class FirmwareService {
 
       final info = _decodeResult(respBytes);
       if (info == null) {
-        log?.call('Firmware check parsed: no firmware information');
+        log?.call('固件检查结果：未找到固件信息');
         return null;
       }
       log?.call(
-        'Firmware check parsed: version=${info.version} '
-        'patch=${info.patchUrl} base=${info.baseUrl}',
+        '固件检查结果：版本=${info.version}，'
+        '补丁地址和基础固件地址已获取',
       );
       return info;
     } catch (e) {
-      log?.call('Firmware check failed: $e');
+      log?.call('固件检查失败（${e.runtimeType}）：$e');
       rethrow;
     } finally {
       await channel.shutdown();
@@ -178,12 +183,14 @@ class FirmwareService {
       }
     }
     if (binFile == null) {
-      throw const FormatException('No .bin file found inside base zip');
+      throw const FormatException('基础固件压缩包中没有 .bin 文件');
     }
     final baseBytes = Uint8List.fromList(binFile.content as List<int>);
 
     if (!BsPatch.isBsdiff40(patchBytes)) {
-      throw const FormatException('Unexpected patch format (expected BSDIFF40)');
+      throw const FormatException(
+        '固件补丁格式无效（需要 BSDIFF40）',
+      );
     }
 
     // Assembly is a single synchronous step; report it as indeterminate rather
@@ -195,7 +202,7 @@ class FirmwareService {
     // authoritative end-to-end check: it confirms the patch + base downloaded
     // and reassembled into exactly the vendor's firmware image (and it is the
     // same digest whose last 4 bytes the radio validates while flashing).
-    _verifyMd5(firmware, info.firmwareMd5, 'assembled firmware image');
+    _verifyMd5(firmware, info.firmwareMd5, '合成后的固件');
 
     return FirmwareBundle(firmware, updateInfo: info);
   }
@@ -203,7 +210,9 @@ class FirmwareService {
   /// Assemble firmware from already-downloaded local files (offline/testing).
   static Uint8List assembleFromBytes(Uint8List baseBin, Uint8List patchBin) {
     if (!BsPatch.isBsdiff40(patchBin)) {
-      throw const FormatException('Unexpected patch format (expected BSDIFF40)');
+      throw const FormatException(
+        '固件补丁格式无效（需要 BSDIFF40）',
+      );
     }
     return BsPatch.apply(baseBin, patchBin);
   }
@@ -216,8 +225,7 @@ class FirmwareService {
     final actual = md5.convert(bytes).toString();
     if (actual != expected) {
       throw FormatException(
-        'Downloaded $label failed MD5 verification '
-        '(expected $expected, got $actual).',
+        '下载的$label MD5 校验失败（预期 $expected，实际 $actual）',
       );
     }
   }
@@ -243,27 +251,57 @@ class FirmwareService {
     String stage,
     FirmwareProgress? progress,
   ) async {
+    final uri = _validatedArtifactUri(url);
+    final stageLabel = stage == 'patch' ? '补丁' : '基础固件';
     final client = http.Client();
+    final abort = Completer<void>();
     try {
-      final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request);
+      final request = http.AbortableRequest(
+        'GET',
+        uri,
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: const Duration(minutes: 10),
+        maxResponseBytes: _maxFirmwareArtifactBytes,
+      );
       if (response.statusCode != 200) {
-        throw http.ClientException(
-          'Download failed (${response.statusCode}) for $url',
-        );
+        throw http.ClientException('固件文件下载失败（HTTP ${response.statusCode}）');
       }
       final total = response.contentLength ?? 0;
-      final builder = BytesBuilder(copy: false);
-      int received = 0;
-      await for (final chunk in response.stream) {
-        builder.add(chunk);
-        received += chunk.length;
-        progress?.call(stage, received, total);
-      }
-      return builder.toBytes();
+      progress?.call(stage, response.bodyBytes.length, total);
+      return response.bodyBytes;
+    } on TimeoutException {
+      if (!abort.isCompleted) abort.complete();
+      throw TimeoutException('$stageLabel 下载超时');
+    } on HttpResponseTooLargeException {
+      if (!abort.isCompleted) abort.complete();
+      rethrow;
+    } on http.ClientException catch (error) {
+      if (!abort.isCompleted) abort.complete();
+      // ClientException messages may contain the full vendor URL, including
+      // temporary credentials in its query string. Preserve the error class
+      // for diagnostics without copying the URL into logs or UI.
+      throw http.ClientException(
+        '$stageLabel 下载失败（${error.runtimeType}）',
+      );
+    } catch (_) {
+      if (!abort.isCompleted) abort.complete();
+      rethrow;
     } finally {
       client.close();
     }
+  }
+
+  static Uri _validatedArtifactUri(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      throw const FormatException('固件下载地址无效或未使用 HTTPS');
+    }
+    return uri;
   }
 
   // ── Minimal proto3 wire-format encode / decode ────────────────────────────
@@ -341,15 +379,27 @@ class FirmwareService {
       } else if (wireType == 2) {
         final length = readVarint();
         if (pos + length > n) break;
-        out.add((fieldNum, wireType, Uint8List.sublistView(data, pos, pos + length)));
+        out.add((
+          fieldNum,
+          wireType,
+          Uint8List.sublistView(data, pos, pos + length),
+        ));
         pos += length;
       } else if (wireType == 5) {
         if (pos + 4 > n) break;
-        out.add((fieldNum, wireType, Uint8List.sublistView(data, pos, pos + 4)));
+        out.add((
+          fieldNum,
+          wireType,
+          Uint8List.sublistView(data, pos, pos + 4),
+        ));
         pos += 4;
       } else if (wireType == 1) {
         if (pos + 8 > n) break;
-        out.add((fieldNum, wireType, Uint8List.sublistView(data, pos, pos + 8)));
+        out.add((
+          fieldNum,
+          wireType,
+          Uint8List.sublistView(data, pos, pos + 8),
+        ));
         pos += 8;
       } else {
         break; // unknown wire type — stop gracefully
@@ -447,6 +497,12 @@ class FirmwareService {
   @visibleForTesting
   static void debugVerifyMd5(Uint8List bytes, String expectedMd5) =>
       _verifyMd5(bytes, expectedMd5, 'test payload');
+
+  @visibleForTesting
+  static Uri debugValidateArtifactUri(String url) => _validatedArtifactUri(url);
+
+  @visibleForTesting
+  static int get debugMaxFirmwareArtifactBytes => _maxFirmwareArtifactBytes;
 }
 
 /// A gRPC client that sends and receives raw bytes, avoiding generated protobuf

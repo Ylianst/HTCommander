@@ -29,21 +29,21 @@ class WinlinkSecurity {
   /// https://winlink.org/APRSLink
   static String aprsLoginResponse(String challenge, String password) {
     if (!RegExp(r'^[1-9]{3}$').hasMatch(challenge)) {
-      throw const FormatException('Invalid APRSLink challenge');
+      throw const FormatException('APRSLink 挑战码无效');
     }
     final characters = <String>[];
     for (final digit in challenge.codeUnits) {
       final position = digit - 0x31;
       if (position >= password.length) {
         throw const FormatException(
-          'Password is too short for APRSLink challenge',
+          '密码长度不足，无法响应 APRSLink 挑战',
         );
       }
       final character = password.codeUnitAt(position);
       // Non-space printable ASCII, excluding APRS's reserved { | } ~.
       if (character < 0x21 || character > 0x7a) {
         throw const FormatException(
-          'Password character cannot be sent via APRS',
+          '密码中包含无法通过 APRS 发送的字符',
         );
       }
       characters.add(String.fromCharCode(character));

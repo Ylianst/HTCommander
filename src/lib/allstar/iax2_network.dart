@@ -16,9 +16,9 @@ limitations under the License.
 
 //
 // iax2_network.dart - Networking abstraction for the IAX2 client. IAX2
-// multiplexes all signaling and media over a single UDP association, so the
-// transport is one socket. The client depends only on this interface so its
-// call logic can be unit-tested with a fake.
+// multiplexes signaling and media over one UDP association per peer; the
+// transport may keep separate sockets for IPv4 and IPv6. The client depends
+// only on this interface so its call logic can be unit-tested with a fake.
 //
 
 import 'dart:async';
@@ -32,11 +32,11 @@ class Iax2Datagram {
   const Iax2Datagram(this.host, this.port, this.data);
 }
 
-/// Single-socket UDP transport for IAX2.
+/// UDP transport for IAX2, with at most one bound socket per address family.
 abstract class Iax2Network {
-  /// Binds the UDP socket. Must be called before sending/receiving. When
-  /// [bindPort] is non-zero the socket binds that fixed local port (server /
-  /// node mode); 0 uses an ephemeral port (outbound client mode).
+  /// Binds available address-family sockets. Must be called before
+  /// sending/receiving. When [bindPort] is non-zero, each socket attempts to
+  /// bind that fixed local port (server/node mode); 0 uses ephemeral ports.
   Future<void> open({int bindPort = 0});
 
   /// Datagrams received on the socket.

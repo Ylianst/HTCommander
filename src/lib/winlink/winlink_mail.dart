@@ -111,6 +111,13 @@ class WinLinkMail {
     if (block == null || block.isEmpty) {
       return WinLinkMailDecodeResult(null, false, 0);
     }
+    if (block.length > maxWinlinkCompressedMailBytes ||
+        (compression == WinlinkCompressionType.gzip &&
+            (expectedSize == null ||
+                expectedSize <= 0 ||
+                expectedSize > maxWinlinkUncompressedMailBytes))) {
+      return WinLinkMailDecodeResult(null, true, 0);
+    }
 
     // Figure out if we have a full mail and the size of the mail
     int cmdlen;
@@ -186,6 +193,10 @@ class WinLinkMail {
         (payload[3] << 8) +
         (payload[4] << 16) +
         (payload[5] << 24);
+    if (expectedLength <= 0 ||
+        expectedLength > maxWinlinkUncompressedMailBytes) {
+      return null;
+    }
     WinlinkDecodeResult? decoded;
     try {
       decoded = WinlinkCompression.decode(
@@ -201,7 +212,11 @@ class WinLinkMail {
   }
 
   static Uint8List? _gzipDecode(Uint8List payload, int? expectedSize) {
-    if (expectedSize == null || expectedSize <= 0) return null;
+    if (expectedSize == null ||
+        expectedSize <= 0 ||
+        expectedSize > maxWinlinkUncompressedMailBytes) {
+      return null;
+    }
     try {
       final data = const GZipDecoder().decodeBytes(
         payload,

@@ -63,7 +63,7 @@ class AprsObservationHandler {
       try {
         await action();
       } catch (error) {
-        _broker.logError('[APRS observations] $error');
+        _broker.logError('[APRS 接收观测记录] 处理失败：$error');
         if (!_disposed) {
           _broker.dispatch(deviceId: 1, name: 'AprsObservationError',
             data: {'detail': error.toString()}, store: true);
@@ -94,7 +94,7 @@ class AprsObservationHandler {
         aprs = AprsPacket.parse(packet);
       }
     } on RangeError catch (error) {
-      _broker.logError('[APRS observations] Malformed frame: $error');
+      _broker.logError('[APRS 接收观测记录] 收到格式错误的数据帧：$error');
     }
     if ((aprs == null || aprs.dataType == PacketDataType.unknown) &&
         data.channelName != 'APRS' && data.usage != 'APRSSat') {
@@ -130,7 +130,7 @@ class AprsObservationHandler {
     final now = _clock().toUtc();
     final tnc2 = fragment == null ? Tnc2Codec.encode(packet!) : null;
     if (fragment == null && tnc2 == null) {
-      _broker.logError('[APRS observations] Invalid internet frame');
+      _broker.logError('[APRS 接收观测记录] 互联网数据帧无效');
       return;
     }
     final hex = RadioUtils.bytesToHex(fragment?.data ?? utf8.encode(tnc2!));

@@ -78,6 +78,8 @@ class AppSettings {
   // Web Server tab
   bool webServerEnabled;
   int webServerPort;
+  bool webServerLocalOnly;
+  String webServerPassword;
 
   /// Opt-in automation channel for test agents over the web server WebSocket.
   bool agentApiEnabled;
@@ -238,6 +240,8 @@ class AppSettings {
     this.echoLinkProxyPassword = 'PUBLIC',
     this.webServerEnabled = false,
     this.webServerPort = 8080,
+    this.webServerLocalOnly = false,
+    this.webServerPassword = '',
     this.agentApiEnabled = false,
     this.agentApiToken = '',
     this.agwpeServerEnabled = false,
@@ -308,6 +312,8 @@ class AppSettings {
     String? echoLinkProxyPassword,
     bool? webServerEnabled,
     int? webServerPort,
+    bool? webServerLocalOnly,
+    String? webServerPassword,
     bool? agentApiEnabled,
     String? agentApiToken,
     bool? agwpeServerEnabled,
@@ -380,6 +386,8 @@ class AppSettings {
           echoLinkProxyPassword ?? this.echoLinkProxyPassword,
       webServerEnabled: webServerEnabled ?? this.webServerEnabled,
       webServerPort: webServerPort ?? this.webServerPort,
+      webServerLocalOnly: webServerLocalOnly ?? this.webServerLocalOnly,
+      webServerPassword: webServerPassword ?? this.webServerPassword,
       agentApiEnabled: agentApiEnabled ?? this.agentApiEnabled,
       agentApiToken: agentApiToken ?? this.agentApiToken,
       agwpeServerEnabled: agwpeServerEnabled ?? this.agwpeServerEnabled,
@@ -462,7 +470,8 @@ class AppSettings {
           'rotate.aprs2.net',
       aprsIsPort: DataBroker.getValue<int>(0, 'AprsIsPort', 14580) ?? 14580,
       aprsIsRangeKm: DataBroker.getValue<int>(0, 'AprsIsRangeKm', 0) ?? 0,
-      aprsIsBulletins: (DataBroker.getValue<int>(0, 'AprsIsBulletins', 0) ?? 0) != 0,
+      aprsIsBulletins:
+          (DataBroker.getValue<int>(0, 'AprsIsBulletins', 0) ?? 0) != 0,
       aprsIsGateToRf:
           (DataBroker.getValue<int>(0, 'AprsIsGateToRf', 0) ?? 0) == 1,
       aprsIsPasscode:
@@ -505,6 +514,10 @@ class AppSettings {
       webServerEnabled:
           (DataBroker.getValue<int>(0, 'webServerEnabled', 0) ?? 0) == 1,
       webServerPort: DataBroker.getValue<int>(0, 'webServerPort', 8080) ?? 8080,
+      webServerLocalOnly:
+          (DataBroker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) == 1,
+      webServerPassword:
+          DataBroker.getValue<String>(0, 'webServerPassword', '') ?? '',
       agentApiEnabled:
           (DataBroker.getValue<int>(0, 'AgentApiEnabled', 0) ?? 0) == 1,
       agentApiToken: DataBroker.getValue<String>(0, 'AgentApiToken', '') ?? '',
@@ -601,7 +614,11 @@ class AppSettings {
     );
     DataBroker.dispatch(deviceId: 0, name: 'AprsIsServer', data: aprsIsServer);
     DataBroker.dispatch(deviceId: 0, name: 'AprsIsPort', data: aprsIsPort);
-    DataBroker.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: aprsIsBulletins ? 1 : 0);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'AprsIsBulletins',
+      data: aprsIsBulletins ? 1 : 0,
+    );
     DataBroker.dispatch(
       deviceId: 0,
       name: 'AprsIsRangeKm',
@@ -691,16 +708,48 @@ class AppSettings {
       name: 'EchoLinkProxyPassword',
       data: echoLinkProxyPassword,
     );
+    final wasWebServerEnabled =
+        (DataBroker.getValue<int>(0, 'webServerEnabled', 0) ?? 0) == 1;
+    final webServerConfigurationChanged =
+        (DataBroker.getValue<int>(0, 'webServerPort', 8080) ?? 8080) !=
+            webServerPort ||
+        (DataBroker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) !=
+            (webServerLocalOnly ? 1 : 0) ||
+        (DataBroker.getValue<String>(0, 'webServerPassword', '') ?? '') !=
+            webServerPassword;
+    // Stop the listener before changing any of its settings. This prevents a
+    // password or bind-mode save from briefly restarting the old listener on
+    // all interfaces; the final enable dispatch starts it with the new config.
+    if (wasWebServerEnabled &&
+        (!webServerEnabled || webServerConfigurationChanged)) {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'webServerEnabled',
+        data: 0,
+      );
+    }
     DataBroker.dispatch(
       deviceId: 0,
-      name: 'webServerEnabled',
-      data: webServerEnabled ? 1 : 0,
+      name: 'webServerPassword',
+      data: webServerPassword,
+    );
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'webServerLocalOnly',
+      data: webServerLocalOnly ? 1 : 0,
     );
     DataBroker.dispatch(
       deviceId: 0,
       name: 'webServerPort',
       data: webServerPort,
     );
+    if (webServerEnabled) {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'webServerEnabled',
+        data: 1,
+      );
+    }
     // Write the token before enabling, so an agent never sees the API on
     // without its current secret.
     DataBroker.dispatch(

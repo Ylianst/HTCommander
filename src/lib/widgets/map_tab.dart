@@ -345,22 +345,20 @@ class _MapTabState extends State<MapTab>
   TileProvider? _tileProvider;
   MapTileSource? _mapSource;
   bool _mapSourceUpdatePending = false;
+  bool _invalidCustomMapSource = false;
+  bool _invalidCustomMapSourceReported = false;
 
   MapTileSource? _readMapSource() {
     final enabled =
         (DataBroker.getValue<int>(0, customMapEnabledKey, 0) ?? 0) == 1;
+    _invalidCustomMapSource = false;
     if (!enabled) return const MapTileSource.openStreetMap();
     final url = DataBroker.getValue<String>(0, customMapUrlKey, '') ?? '';
     if (!MapTileSource.isValidUrl(
       url,
       requireHttps: kIsWeb && Uri.base.scheme == 'https',
     )) {
-      _broker.dispatch(
-        deviceId: 1,
-        name: 'LogError',
-        data: 'Map: invalid custom raster XYZ URL; update Settings > Map.',
-        store: false,
-      );
+      _invalidCustomMapSource = true;
       return null;
     }
     return MapTileSource.custom(
@@ -368,6 +366,27 @@ class _MapTabState extends State<MapTab>
       attribution:
           DataBroker.getValue<String>(0, customMapAttributionKey, '') ?? '',
     );
+  }
+
+  void _reportInvalidCustomMapSource() {
+    if (!_invalidCustomMapSource) {
+      _invalidCustomMapSourceReported = false;
+      return;
+    }
+    if (_invalidCustomMapSourceReported) return;
+    _invalidCustomMapSourceReported = true;
+    _broker.dispatch(
+      deviceId: 1,
+      name: 'LogError',
+      data: AppLocalizations.of(context).settingsCustomMapInvalid,
+      store: false,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reportInvalidCustomMapSource();
   }
 
   void _onMapSourceChanged(int deviceId, String name, Object? data) {
@@ -378,6 +397,7 @@ class _MapTabState extends State<MapTab>
       _mapSourceUpdatePending = false;
       if (!mounted) return;
       final source = _readMapSource();
+      _reportInvalidCustomMapSource();
       setState(() {
         if (source?.urlTemplate != _mapSource?.urlTemplate ||
             source?.isCustom != _mapSource?.isCustom) {
@@ -4136,7 +4156,7 @@ class _MapTabState extends State<MapTab>
       DataBroker.dispatch(
         deviceId: 1,
         name: 'LogError',
-        data: 'Map: area download failed; some tiles may not be cached.',
+        data: '地图：区域下载失败，部分瓦片可能未缓存。',
         store: false,
       );
       if (mounted && !cancelNotifier.value) {

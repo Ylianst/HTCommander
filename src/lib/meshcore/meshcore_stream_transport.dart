@@ -61,16 +61,14 @@ class MeshCoreSerialTransport implements MeshCoreTransport {
 
   static Future<MeshCoreSerialTransport> open(String portName) async {
     if (!meshCoreSerialSupported) {
-      throw const MeshCoreException('USB serial is not supported here.');
+      throw const MeshCoreException('当前平台不支持 MeshCore USB 串口连接。');
     }
     final port = SerialPort(portName);
     if (!port.openReadWrite()) {
       final denied = port.lastOpenPermissionDenied;
       port.dispose();
       throw MeshCoreException(
-        denied
-            ? 'Permission denied opening $portName.'
-            : 'Unable to open $portName. It may be in use by another program.',
+        denied ? '没有权限打开串口 $portName。' : '无法打开串口 $portName；它可能正被其他程序占用。',
       );
     }
     final config = SerialPortConfig()
@@ -116,11 +114,11 @@ class MeshCoreSerialTransport implements MeshCoreTransport {
 
   @override
   Future<void> sendFrame(Uint8List frame) async {
-    if (_closed) throw const MeshCoreException('Not connected');
+    if (_closed) throw const MeshCoreException('MeshCore 未连接。');
     final data = encodeStreamFrame(frame);
     if (_port.write(data) != data.length) {
       _lost();
-      throw const MeshCoreException('Write to the serial port failed');
+      throw const MeshCoreException('写入 MeshCore 串口失败。');
     }
   }
 
@@ -150,6 +148,8 @@ class MeshCoreSerialTransport implements MeshCoreTransport {
 class MeshCoreTcpTransport implements MeshCoreTransport {
   MeshCoreTcpTransport._(this._socket);
 
+  static const Duration _writeTimeout = Duration(seconds: 10);
+
   final Socket _socket;
   final _decoder = MeshCoreStreamDecoder();
   final _frames = StreamController<Uint8List>.broadcast();
@@ -165,7 +165,7 @@ class MeshCoreTcpTransport implements MeshCoreTransport {
 
   static Future<MeshCoreTcpTransport> connect(String host, int port) async {
     if (!meshCoreTcpSupported) {
-      throw const MeshCoreException('TCP is not supported here.');
+      throw const MeshCoreException('当前平台不支持 MeshCore TCP 连接。');
     }
     final Socket socket;
     try {
@@ -175,7 +175,7 @@ class MeshCoreTcpTransport implements MeshCoreTransport {
         timeout: const Duration(seconds: 10),
       );
     } catch (e) {
-      throw MeshCoreException('Unable to connect to $host:$port ($e)');
+      throw MeshCoreException('无法连接 MeshCore 设备 $host:$port：$e');
     }
     socket.setOption(SocketOption.tcpNoDelay, true);
     final transport = MeshCoreTcpTransport._(socket);
@@ -204,9 +204,23 @@ class MeshCoreTcpTransport implements MeshCoreTransport {
 
   @override
   Future<void> sendFrame(Uint8List frame) async {
-    if (_closed) throw const MeshCoreException('Not connected');
-    _socket.add(encodeStreamFrame(frame));
-    await _socket.flush();
+    if (_closed) throw const MeshCoreException('MeshCore 设备尚未连接。');
+    final encoded = encodeStreamFrame(frame);
+    try {
+      _socket.add(encoded);
+      await _socket.flush().timeout(
+        _writeTimeout,
+        onTimeout: () {
+          _lost();
+          _socket.destroy();
+          throw const MeshCoreException('MeshCore TCP 写入超时，连接已关闭。');
+        },
+      );
+    } catch (_) {
+      _lost();
+      _socket.destroy();
+      rethrow;
+    }
   }
 
   @override

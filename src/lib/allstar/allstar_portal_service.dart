@@ -25,9 +25,12 @@ limitations under the License.
 //   Response JSON: {"status":"OK"|"ERR","auth":0|1,"token":"..","msg":".."}
 //
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+
+import '../services/bounded_http.dart';
 
 /// Outcome of a portal token request.
 class AllStarWtAuthResult {
@@ -52,8 +55,8 @@ class AllStarPortalService {
   final bool _ownsClient;
 
   AllStarPortalService({http.Client? client})
-      : _client = client ?? http.Client(),
-        _ownsClient = client == null;
+    : _client = client ?? http.Client(),
+      _ownsClient = client == null;
 
   /// Requests a WT token for [username] (the portal callsign) and [password].
   /// Never throws for HTTP/auth errors; failures are reported in the result.
@@ -62,23 +65,35 @@ class AllStarPortalService {
     required String password,
   }) async {
     http.Response resp;
+    final abort = Completer<void>();
     try {
-      resp = await _client
-          .post(
-            Uri.parse(endpoint),
-            headers: const <String, String>{
+      final request =
+          http.AbortableRequest(
+              'POST',
+              Uri.parse(endpoint),
+              abortTrigger: abort.future,
+            )
+            ..headers.addAll(const <String, String>{
               'Content-Type': 'application/json',
               'Accept': 'application/json',
-            },
-            body: jsonEncode(<String, String>{
+            })
+            ..body = jsonEncode(<String, String>{
               'username': username,
               'password': password,
-            }),
-          )
-          .timeout(const Duration(seconds: 20));
+            });
+      resp = await sendBoundedRequest(
+        client: _client,
+        request: request,
+        abort: abort,
+        timeout: const Duration(seconds: 20),
+        maxResponseBytes: 64 * 1024,
+      );
     } catch (e) {
       return AllStarWtAuthResult(
-          success: false, token: '', message: 'Network error: $e');
+        success: false,
+        token: '',
+        message: '网络请求失败：$e',
+      );
     }
 
     String token = '';
@@ -96,13 +111,15 @@ class AllStarPortalService {
       // Fall through to status-code handling with an empty token.
     }
 
-    final bool success =
-        resp.statusCode == 200 && authed && token.isNotEmpty;
+    final bool success = resp.statusCode == 200 && authed && token.isNotEmpty;
     if (!success && message.isEmpty) {
       message = 'HTTP ${resp.statusCode}';
     }
     return AllStarWtAuthResult(
-        success: success, token: token, message: message);
+      success: success,
+      token: token,
+      message: message,
+    );
   }
 
   /// Verifies an AllStarLink Web Transceiver token against the portal, the same
@@ -115,16 +132,28 @@ class AllStarPortalService {
   Future<bool> verifyWebTransceiverToken(String token) async {
     final String t = token.trim();
     if (t.isEmpty) return false;
-    http.Response resp;
+    final abort = Completer<void>();
     try {
       final Uri uri = Uri.parse(
-          'https://register.allstarlink.org/cgi-bin/authwebphone.pl?$t');
-      resp = await _client.get(uri).timeout(const Duration(seconds: 15));
+        'https://register.allstarlink.org/cgi-bin/authwebphone.pl?$t',
+      );
+      final request = http.AbortableRequest(
+        'GET',
+        uri,
+        abortTrigger: abort.future,
+      );
+      final resp = await sendBoundedRequest(
+        client: _client,
+        request: request,
+        abort: abort,
+        timeout: const Duration(seconds: 15),
+        maxResponseBytes: 4 * 1024,
+      );
+      if (resp.statusCode != 200) return true;
+      return !resp.body.trimLeft().startsWith('?');
     } catch (_) {
       return true; // Fail open, matching the node dialplan.
     }
-    if (resp.statusCode != 200) return true;
-    return !resp.body.trimLeft().startsWith('?');
   }
 
   /// Releases the underlying HTTP client if this service created it.

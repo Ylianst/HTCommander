@@ -22,7 +22,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Handy-Talky Commander BBS</title>
+<title>HTCommander BBS</title>
 <script>
   (function () {
     var t = null;
@@ -137,20 +137,20 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <h1>Handy-Talky Commander BBS<span id="titlecall"></span></h1>
+  <h1>HTCommander BBS<span id="titlecall"></span></h1>
   <span id="status"></span>
   <span class="grow"></span>
-  <button id="uploadbtn" type="button" title="Upload a file to the BBS" hidden>Upload</button>
+  <button id="uploadbtn" type="button" title="向 BBS 上传文件" hidden>上传文件</button>
   <input id="uploadfile" type="file" hidden>
-  <button id="connect" class="primary" type="button">Connect</button>
-  <button id="clearbtn" class="subtle" type="button" title="Clear terminal text">Clear</button>
+  <button id="connect" class="primary" type="button">连接</button>
+  <button id="clearbtn" class="subtle" type="button" title="清空终端内容">清空</button>
   <span class="fontsize">
-    <button id="sizebtn" class="subtle" type="button" title="Font size"
-      aria-haspopup="listbox" aria-expanded="false">Medium &#9662;</button>
-    <ul id="sizemenu" role="listbox" aria-label="Font size" hidden>
-      <li role="option" tabindex="-1" data-size="small">Small</li>
-      <li role="option" tabindex="-1" data-size="medium">Medium</li>
-      <li role="option" tabindex="-1" data-size="large">Large</li>
+    <button id="sizebtn" class="subtle" type="button" title="字号"
+      aria-haspopup="listbox" aria-expanded="false">中 &#9662;</button>
+    <ul id="sizemenu" role="listbox" aria-label="字号" hidden>
+      <li role="option" tabindex="-1" data-size="small">小</li>
+      <li role="option" tabindex="-1" data-size="medium">中</li>
+      <li role="option" tabindex="-1" data-size="large">大</li>
     </ul>
   </span>
   <button id="themebtn" class="subtle" type="button"></button>
@@ -158,19 +158,19 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
 <pre id="terminal" class="medium" aria-live="polite"></pre>
 <form id="inputbar" novalidate>
   <input id="line" maxlength="1000" autocomplete="off" spellcheck="false"
-    placeholder="Type a command and press Enter" disabled>
-  <button id="send" type="submit" disabled>Send</button>
+    placeholder="输入命令并按回车" disabled>
+  <button id="send" type="submit" disabled>发送</button>
 </form>
 <dialog id="logindlg" aria-labelledby="logintitle">
   <form id="login" novalidate>
-    <h2 id="logintitle">Connect to BBS</h2>
-    <label for="callsign">Callsign</label>
+    <h2 id="logintitle">连接到 BBS</h2>
+    <label for="callsign">业余电台呼号</label>
     <input id="callsign" maxlength="9" autocomplete="off" autocapitalize="characters"
       spellcheck="false" placeholder="N0CALL" required>
     <div id="loginerr" class="error" aria-live="polite"></div>
     <div class="actions">
-      <button id="logincancel" type="button">Cancel</button>
-      <button id="loginok" class="primary" type="submit">Connect</button>
+      <button id="logincancel" type="button">取消</button>
+      <button id="loginok" class="primary" type="submit">连接</button>
     </div>
   </form>
 </dialog>
@@ -233,8 +233,9 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
     document.documentElement.setAttribute('data-theme', theme);
     var next = theme === 'dark' ? 'light' : 'dark';
     themeBtn.textContent = theme === 'dark' ? '\u263E' : '\u2600';
-    themeBtn.title = 'Switch to ' + next + ' mode';
-    themeBtn.setAttribute('aria-label', 'Switch to ' + next + ' mode');
+    var nextLabel = next === 'light' ? '浅色' : '深色';
+    themeBtn.title = '切换到' + nextLabel + '主题';
+    themeBtn.setAttribute('aria-label', '切换到' + nextLabel + '主题');
   }
 
   function setStatus(text, kind) {
@@ -262,10 +263,10 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   // state: 'idle' | 'connecting' | 'connected'
   function setState(state, call) {
     var busy = state !== 'idle';
-    connectBtn.textContent = busy ? 'Disconnect' : 'Connect';
+    connectBtn.textContent = busy ? '断开' : '连接';
     connectBtn.className = busy ? 'danger' : 'primary';
     titleCall.textContent = busy && call ? ' - ' + call : '';
-    document.title = 'Handy-Talky Commander BBS' + titleCall.textContent;
+    document.title = 'HTCommander BBS' + titleCall.textContent;
     var connected = state === 'connected';
     lineInput.disabled = !connected;
     sendBtn.disabled = !connected;
@@ -295,7 +296,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   function connect() {
     if (socket) return;
     if (!validateCall()) {
-      loginErr.textContent = 'Enter a valid callsign, for example W1AW or VE2ABC-7';
+      loginErr.textContent = '请输入有效呼号，例如 W1AW 或 VE2ABC-7';
       callInput.focus();
       return;
     }
@@ -307,17 +308,17 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
       '/bbs?callsign=' + encodeURIComponent(call);
     var ws;
     try { ws = new WebSocket(url); } catch (e) {
-      setStatus('Unable to connect', 'error');
+      setStatus('无法连接', 'error');
       return;
     }
     socket = ws;
     setState('connecting', call);
-    setStatus('Connecting...');
+    setStatus('正在连接…');
     var opened = false;
     ws.onopen = function () {
       opened = true;
       setStatus('');
-      append('*** Connected as ' + call + ' ***\n', 'info');
+      append('*** 已连接，呼号：' + call + ' ***\n', 'info');
       setState('connected', call);
     };
     ws.onmessage = function (ev) {
@@ -333,7 +334,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
       socket = null;
       fileToken = null;
       uploadBtn.hidden = true;
-      var reason = ev.reason || (opened ? 'Disconnected' : 'Unable to connect');
+      var reason = ev.reason || (opened ? '连接已断开' : '无法连接');
       append('*** ' + reason + ' ***\n', 'info');
       setStatus(reason, ev.code === 1000 || ev.code === 1001 ? '' : 'error');
       setState('idle');
@@ -342,7 +343,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
 
   function disconnect() {
     if (!socket) return;
-    try { socket.close(1000, 'Disconnected'); } catch (e) {}
+    try { socket.close(1000, '连接已断开'); } catch (e) {}
   }
 
   function onControl(text) {
@@ -366,17 +367,17 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   }
 
   function kb(bytes) {
-    return bytes < 1024 ? bytes + ' bytes' : (bytes / 1024).toFixed(1) + ' KB';
+    return bytes < 1024 ? bytes + ' 字节' : (bytes / 1024).toFixed(1) + ' KB';
   }
 
   function upload(file) {
     if (!file || !fileToken) return;
     if (file.size > maxUpload) {
-      append('*** ' + file.name + ' is too large (' + kb(file.size) + ', max ' +
-        kb(maxUpload) + ') ***\n', 'info');
+      append('*** 文件 ' + file.name + ' 太大（' + kb(file.size) + '，上限 ' +
+        kb(maxUpload) + '）***\n', 'info');
       return;
     }
-    append('*** Uploading ' + file.name + ' (' + kb(file.size) + ')... ***\n', 'info');
+    append('*** 正在上传 ' + file.name + '（' + kb(file.size) + '）… ***\n', 'info');
     uploadBtn.disabled = true;
     fetch('/upload?token=' + encodeURIComponent(fileToken) +
         '&name=' + encodeURIComponent(file.name), {
@@ -385,13 +386,13 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
       headers: { 'Content-Type': 'application/octet-stream' }
     }).then(function (res) {
       return res.json().catch(function () {
-        return { ok: false, message: 'Upload failed (' + res.status + ')' };
+        return { ok: false, message: '上传失败（HTTP ' + res.status + '）' };
       });
     }).then(function (result) {
       // The BBS already reported the outcome in the terminal when notified.
       if (!result.notified) append('*** ' + result.message + ' ***\n', 'info');
     }, function () {
-      append('*** Upload failed ***\n', 'info');
+      append('*** 上传失败 ***\n', 'info');
     }).then(function () { uploadBtn.disabled = false; });
   }
 
@@ -411,7 +412,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
     if (socket) disconnect(); else openLogin();
   });
   $('clearbtn').addEventListener('click', function () {
-    if (!window.confirm('Clear all text in the terminal?')) return;
+    if (!window.confirm('确定清空终端中的所有文字吗？')) return;
     terminal.textContent = '';
     if (!lineInput.disabled) lineInput.focus();
   });

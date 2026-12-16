@@ -29,8 +29,15 @@ class CommsDao {
 
   static const String _table = 'comms_events';
 
-  static Future<void> addSstvSignalReportColumn(Database db) =>
-      db.execute('ALTER TABLE $_table ADD COLUMN sstv_signal_report_json TEXT');
+  static Future<void> addSstvSignalReportColumn(Database db) async {
+    final columns = await db.rawQuery('PRAGMA table_info($_table)');
+    if (columns.any((column) => column['name'] == 'sstv_signal_report_json')) {
+      return;
+    }
+    await db.execute(
+      'ALTER TABLE $_table ADD COLUMN sstv_signal_report_json TEXT',
+    );
+  }
 
   /// Adds `original_text` if missing; older schema labels can already have it.
   static Future<void> addOriginalTextColumn(Database db) async {

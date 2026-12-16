@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/aprs/aprs_conversation.dart';
@@ -19,6 +20,9 @@ import 'package:htcommander/services/host_bridge.dart';
 import 'package:htcommander/handlers/comms_handler.dart';
 import 'package:htcommander/services/db/app_database_io.dart';
 import 'package:htcommander/services/stored_chat_history.dart';
+import 'helpers/web_server_test_client.dart';
+
+const String _testWebPassword = 'test-web-access-password';
 
 /// Picks a free local TCP port.
 Future<int> _freePort() async {
@@ -40,6 +44,12 @@ void main() {
     messages.clear();
     final port = await _freePort();
     DataBroker.dispatch(deviceId: 0, name: 'webServerPort', data: port);
+    DataBroker.dispatch(deviceId: 0, name: 'AllowTransmit', data: 0);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'webServerPassword',
+      data: _testWebPassword,
+    );
     DataBroker.dispatch(deviceId: 0, name: 'webServerEnabled', data: 1);
     handler = WebServerHandler()..init();
 
@@ -55,7 +65,11 @@ void main() {
     // The server binds asynchronously; retry until it accepts connections.
     for (var i = 0; ; i++) {
       try {
-        socket = await WebSocket.connect('ws://127.0.0.1:$port/websocket.aspx');
+        final cookie = await loginWebServerForTest(port, _testWebPassword);
+        socket = await WebSocket.connect(
+          'ws://127.0.0.1:$port/websocket.aspx',
+          headers: {'cookie': cookie},
+        );
         break;
       } catch (_) {
         if (i > 50) rethrow;
@@ -106,119 +120,329 @@ void main() {
     expect(received.map((e) => e.$1), ['ClearVoiceText']);
   });
 
-  test('host preserves policies and only requires a shared radio for RF requests', () async {
-    listener.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
-    addTearDown(() {
-      DataBroker.clearDevice(42);
-      listener.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
-    });
-    final requests = <AprsSendMessageData>[];
-    listener.subscribe(deviceId: 1, name: 'SendAprsMessage', callback: (_, _, data) {
-      if (data is AprsSendMessageData) requests.add(data);
-    });
-    void send(AprsLinkPolicy policy, int radio) => socket.add('aprsop:${jsonEncode({
-      'op': 'SendAprsMessage', 'message': AprsSendMessageData(destination: 'W1AW',
-        message: 'policy', radioDeviceId: radio, policy: policy).toJson(),
-    })}');
-    send(AprsLinkPolicy.internetOnly, 1);
-    for (var i = 0; i < 100 && requests.isEmpty; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect(requests.single.radioDeviceId, -1);
-    expect(requests.single.policy, AprsLinkPolicy.internetOnly);
-    send(AprsLinkPolicy.rfOnly, 1);
-    for (var i = 0; i < 100 && !messages.any((m) => m.startsWith('aprserror:')); i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect(messages.any((m) => m.contains('No shared radio available')), isTrue);
-    expect(requests, hasLength(1));
-    listener.dispatch(deviceId: 1, name: 'ConnectedRadios', data: [{'DeviceId': 42}]);
-    send(AprsLinkPolicy.both, 1);
-    for (var i = 0; i < 100 && requests.length < 2; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect(requests.last.radioDeviceId, 42);
-    expect(requests.last.policy, AprsLinkPolicy.both);
-  });
+  test(
+    'remote cannot enable host transmit or send RF data while disabled',
+    () async {
+      messages.clear();
+      listener.dispatch(
+        deviceId: 1,
+        name: 'ConnectedRadios',
+        data: [
+          {'DeviceId': 42},
+        ],
+      );
+      final rawFrames = <Uint8List>[];
+      listener.subscribe(
+        deviceId: 42,
+        name: 'SendRawCommand',
+        callback: (_, _, data) {
+          if (data is Uint8List) rawFrames.add(data);
+        },
+      );
 
-  test('host broadcasts its bounded observation journal without another archive owner', () async {
-    await AppDatabase.openInMemory();
-    final observations = AprsObservationHandler()..init();
-    addTearDown(() async {
-      observations.dispose();
-      await observations.ready;
-      await AppDatabase.close();
-    });
-    await observations.ready;
-    for (final radio in [42, 43]) {
-      listener.dispatch(deviceId: radio, name: 'DataFrame', data: TncDataFragment(
-        finalFragment: true, fragmentId: 0, data: Tnc2Codec.decode('W1AW>APRS:>hello')!.toByteArray(),
-        channelId: 7, regionId: 0, channelName: 'APRS', incoming: true,
-        radioMac: 'radio-$radio', radioDeviceId: radio), store: false);
-    }
-    await observations.ready;
-    socket.add('aprsop:{"op":"RequestAprsObservations"}');
-    for (var i = 0; i < 100; i++) {
-      if (messages.where((m) => m.startsWith('aprsobservations:')).any((m) =>
-          (jsonDecode(m.substring('aprsobservations:'.length)) as List).length == 2)) {
-        break;
+      final frame = Uint8List.fromList([0, 2, 0, 31, 1, 2]);
+      socket.add(frame);
+      const blockedFrameMessage =
+          'log:主机未允许远程射频发射，已阻止射频数据发送。';
+      for (
+        var i = 0;
+        i < 100 && !messages.contains(blockedFrameMessage);
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
       }
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    final saved = jsonDecode(messages.lastWhere((m) => m.startsWith('aprsobservations:'))
-      .substring('aprsobservations:'.length)) as List;
-    expect(saved, hasLength(2));
-    expect(saved.map((o) => o['radioMac']), ['radio-42', 'radio-43']);
-    expect(await AprsObservationStore().load(), hasLength(2));
-  });
+      expect(rawFrames, isEmpty);
+      expect(messages, contains(blockedFrameMessage));
 
-  test('host owns browser APRS submissions, outbox snapshots and stop actions', () async {
-    await AppDatabase.openInMemory();
-    var now = DateTime(2026);
-    final aprs = AprsHandler(clock: () => now);
-    addTearDown(() async {
-      aprs.dispose();
+      socket.add(
+        'setsetting:${jsonEncode({'name': 'AllowTransmit', 'value': 1})}',
+      );
+      for (
+        var i = 0;
+        i < 100 &&
+            !messages.any(
+              (m) =>
+                  m.startsWith('setting:') &&
+                  m.contains('"name":"AllowTransmit"') &&
+                  m.contains('"value":0'),
+            );
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(DataBroker.getValue<int>(0, 'AllowTransmit', 0), 0);
+
+      final aprsRequests = <AprsSendMessageData>[];
+      listener.subscribe(
+        deviceId: 1,
+        name: 'SendAprsMessage',
+        callback: (_, _, data) {
+          if (data is AprsSendMessageData) aprsRequests.add(data);
+        },
+      );
+      socket.add(
+        'aprsop:${jsonEncode({
+          'op': 'SendAprsMessage',
+          'message': AprsSendMessageData(
+            destination: 'W1AW',
+            message: 'test',
+            radioDeviceId: 42,
+            policy: AprsLinkPolicy.both,
+          ).toJson(),
+        })}',
+      );
+      for (
+        var i = 0;
+        i < 100 &&
+            !messages.any(
+              (m) =>
+                  m.startsWith('aprserror:') &&
+                  m.contains('主机未允许远程射频发射'),
+            );
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(aprsRequests, isEmpty);
+      expect(
+        messages.any(
+          (m) =>
+              m.startsWith('aprserror:') && m.contains('主机未允许远程射频发射'),
+        ),
+        isTrue,
+      );
+
+      socket.add(
+        'aprsop:${jsonEncode({
+          'op': 'SendAprsMessage',
+          'message': AprsSendMessageData(
+            destination: 'W1AW',
+            message: 'internet-only',
+            radioDeviceId: 42,
+            policy: AprsLinkPolicy.internetOnly,
+          ).toJson(),
+        })}',
+      );
+      for (var i = 0; i < 100 && aprsRequests.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(aprsRequests.single.radioDeviceId, -1);
+      expect(aprsRequests.single.policy, AprsLinkPolicy.internetOnly);
+
+      DataBroker.dispatch(deviceId: 0, name: 'AllowTransmit', data: 1);
+      socket.add(frame);
+      for (var i = 0; i < 100 && rawFrames.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(rawFrames, hasLength(1));
+      expect(rawFrames.single, frame);
+    },
+  );
+
+  test(
+    'host preserves policies and only requires a shared radio for RF requests',
+    () async {
+      DataBroker.dispatch(deviceId: 0, name: 'AllowTransmit', data: 1);
+      listener.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
+      addTearDown(() {
+        DataBroker.clearDevice(42);
+        listener.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
+      });
+      final requests = <AprsSendMessageData>[];
+      listener.subscribe(
+        deviceId: 1,
+        name: 'SendAprsMessage',
+        callback: (_, _, data) {
+          if (data is AprsSendMessageData) requests.add(data);
+        },
+      );
+      void send(AprsLinkPolicy policy, int radio) => socket.add(
+        'aprsop:${jsonEncode({'op': 'SendAprsMessage', 'message': AprsSendMessageData(destination: 'W1AW', message: 'policy', radioDeviceId: radio, policy: policy).toJson()})}',
+      );
+      send(AprsLinkPolicy.internetOnly, 1);
+      for (var i = 0; i < 100 && requests.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(requests.single.radioDeviceId, -1);
+      expect(requests.single.policy, AprsLinkPolicy.internetOnly);
+      send(AprsLinkPolicy.rfOnly, 1);
+      for (
+        var i = 0;
+        i < 100 && !messages.any((m) => m.startsWith('aprserror:'));
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(
+        messages.any((m) => m.contains('没有可用的共享电台')),
+        isTrue,
+      );
+      expect(requests, hasLength(1));
+      listener.dispatch(
+        deviceId: 1,
+        name: 'ConnectedRadios',
+        data: [
+          {'DeviceId': 42},
+        ],
+      );
+      send(AprsLinkPolicy.both, 1);
+      for (var i = 0; i < 100 && requests.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(requests.last.radioDeviceId, 42);
+      expect(requests.last.policy, AprsLinkPolicy.both);
+    },
+  );
+
+  test(
+    'host broadcasts its bounded observation journal without another archive owner',
+    () async {
+      await AppDatabase.openInMemory();
+      final observations = AprsObservationHandler()..init();
+      addTearDown(() async {
+        observations.dispose();
+        await observations.ready;
+        await AppDatabase.close();
+      });
+      await observations.ready;
+      for (final radio in [42, 43]) {
+        listener.dispatch(
+          deviceId: radio,
+          name: 'DataFrame',
+          data: TncDataFragment(
+            finalFragment: true,
+            fragmentId: 0,
+            data: Tnc2Codec.decode('W1AW>APRS:>hello')!.toByteArray(),
+            channelId: 7,
+            regionId: 0,
+            channelName: 'APRS',
+            incoming: true,
+            radioMac: 'radio-$radio',
+            radioDeviceId: radio,
+          ),
+          store: false,
+        );
+      }
+      await observations.ready;
+      socket.add('aprsop:{"op":"RequestAprsObservations"}');
+      for (var i = 0; i < 100; i++) {
+        if (messages
+            .where((m) => m.startsWith('aprsobservations:'))
+            .any(
+              (m) =>
+                  (jsonDecode(m.substring('aprsobservations:'.length)) as List)
+                      .length ==
+                  2,
+            )) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final saved =
+          jsonDecode(
+                messages
+                    .lastWhere((m) => m.startsWith('aprsobservations:'))
+                    .substring('aprsobservations:'.length),
+              )
+              as List;
+      expect(saved, hasLength(2));
+      expect(saved.map((o) => o['radioMac']), ['radio-42', 'radio-43']);
+      expect(await AprsObservationStore().load(), hasLength(2));
+    },
+  );
+
+  test(
+    'host owns browser APRS submissions, outbox snapshots and stop actions',
+    () async {
+      await AppDatabase.openInMemory();
+      var now = DateTime(2026);
+      final aprs = AprsHandler(clock: () => now);
+      addTearDown(() async {
+        aprs.dispose();
+        await aprs.ready;
+        await AppDatabase.close();
+        DataBroker.clearDevice(42);
+        DataBroker.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
+      });
+      listener.dispatch(deviceId: 0, name: 'CallSign', data: 'N0CALL');
+      listener.dispatch(deviceId: 0, name: 'StationId', data: 7);
+      listener.dispatch(
+        deviceId: 1,
+        name: 'ConnectedRadios',
+        data: [
+          {'DeviceId': 42},
+        ],
+      );
+      listener.dispatch(
+        deviceId: 42,
+        name: 'Channels',
+        data: [
+          {'channelId': 7, 'name': 'APRS'},
+        ],
+      );
+      final requests = <AprsSendMessageData>[];
+      final rf = <TransmitDataFrameData>[];
+      listener.subscribe(
+        deviceId: 1,
+        name: 'SendAprsMessage',
+        callback: (_, _, data) {
+          if (data is AprsSendMessageData) requests.add(data);
+        },
+      );
+      listener.subscribe(
+        deviceId: 42,
+        name: 'TransmitDataFrame',
+        callback: (_, _, data) {
+          if (data is TransmitDataFrameData) rf.add(data);
+        },
+      );
+      aprs.init();
       await aprs.ready;
-      await AppDatabase.close();
-      DataBroker.clearDevice(42);
-      DataBroker.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
-    });
-    listener.dispatch(deviceId: 0, name: 'CallSign', data: 'N0CALL');
-    listener.dispatch(deviceId: 0, name: 'StationId', data: 7);
-    listener.dispatch(deviceId: 1, name: 'ConnectedRadios', data: [{'DeviceId': 42}]);
-    listener.dispatch(deviceId: 42, name: 'Channels', data: [{'channelId': 7, 'name': 'APRS'}]);
-    final requests = <AprsSendMessageData>[];
-    final rf = <TransmitDataFrameData>[];
-    listener.subscribe(deviceId: 1, name: 'SendAprsMessage', callback: (_, _, data) {
-      if (data is AprsSendMessageData) requests.add(data);
-    });
-    listener.subscribe(deviceId: 42, name: 'TransmitDataFrame', callback: (_, _, data) {
-      if (data is TransmitDataFrameData) rf.add(data);
-    });
-    aprs.init();
-    await aprs.ready;
-    socket.add('aprsop:${jsonEncode({'op': 'SendAprsMessage', 'message': {
-      'destination': 'W1AW', 'message': 'Hello', 'radioDeviceId': 1,
-    }})}');
-    for (var i = 0; i < 100 && !messages.any((m) => m.startsWith('aprsqueued:')); i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    await aprs.ready;
-    expect(requests.single.radioDeviceId, 42);
-    expect(rf, hasLength(1));
-    expect(aprs.outgoingMessages, hasLength(1));
-    final snapshot = jsonDecode(messages.lastWhere((m) => m.startsWith('aprsoutbox:')).substring('aprsoutbox:'.length)) as List;
-    expect(snapshot.single['id'], aprs.outgoingMessages.single.id);
-    socket.add('aprsop:${jsonEncode({'op': 'StopAprsMessage', 'id': aprs.outgoingMessages.single.id})}');
-    for (var i = 0; i < 100 && aprs.outgoingMessages.single.state != AprsDelivery.stopped; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    await aprs.ready;
-    expect(aprs.outgoingMessages.single.state, AprsDelivery.stopped);
-    now = now.add(const Duration(hours: 1));
-    await aprs.processOutbox();
-    expect(rf, hasLength(1));
-  });
+      // This test explicitly exercises the host-authorized RF route. The fake
+      // WebSocket and DataBroker keep it isolated from any physical radio.
+      listener.dispatch(deviceId: 0, name: 'AllowTransmit', data: 1);
+      socket.add(
+        'aprsop:${jsonEncode({
+          'op': 'SendAprsMessage',
+          'message': {'destination': 'W1AW', 'message': 'Hello', 'radioDeviceId': 1},
+        })}',
+      );
+      for (
+        var i = 0;
+        i < 100 && !messages.any((m) => m.startsWith('aprsqueued:'));
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await aprs.ready;
+      expect(requests.single.radioDeviceId, 42);
+      expect(rf, hasLength(1));
+      expect(aprs.outgoingMessages, hasLength(1));
+      final snapshot =
+          jsonDecode(
+                messages
+                    .lastWhere((m) => m.startsWith('aprsoutbox:'))
+                    .substring('aprsoutbox:'.length),
+              )
+              as List;
+      expect(snapshot.single['id'], aprs.outgoingMessages.single.id);
+      socket.add(
+        'aprsop:${jsonEncode({'op': 'StopAprsMessage', 'id': aprs.outgoingMessages.single.id})}',
+      );
+      for (
+        var i = 0;
+        i < 100 && aprs.outgoingMessages.single.state != AprsDelivery.stopped;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await aprs.ready;
+      expect(aprs.outgoingMessages.single.state, AprsDelivery.stopped);
+      now = now.add(const Duration(hours: 1));
+      await aprs.processOutbox();
+      expect(rf, hasLength(1));
+    },
+  );
 
   test(
     'hosted browsers can page stored history without broadcasting it',

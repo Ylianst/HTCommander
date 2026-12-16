@@ -42,10 +42,11 @@ import '../services/data_broker_client.dart';
 ///  - `SatObserverLat` / `SatObserverLon` / `SatObserverAltM` → manual observer.
 ///  - `SatMinElevationDeg`→ minimum pass elevation (degrees).
 class SatelliteHandler {
-  SatelliteHandler({this.useNative = true});
+  SatelliteHandler({this.useNative = true, this.refreshOnEnable = true});
 
   /// Native on supported platforms; false explicitly selects Dart.
   final bool useNative;
+  final bool refreshOnEnable;
   static const int _settingsDeviceId = 0;
   static const int _gpsDeviceId = 1;
 
@@ -227,7 +228,7 @@ class SatelliteHandler {
 
     // Refresh from the network in the background; repositories self-gate to
     // respect the upstream rate limits, so this is cheap when data is fresh.
-    unawaited(_refresh());
+    if (refreshOnEnable) unawaited(_refresh());
   }
 
   /// Stops tracking and clears all published state so any open UI empties.
@@ -518,7 +519,7 @@ class SatelliteHandler {
           useNative: useNative,
         );
       } catch (e) {
-        debugPrint('SatelliteHandler: bad elements for ${info.name}: $e');
+        debugPrint('卫星跟踪：${info.name} 的轨道参数无效：$e');
       }
     }
     _createPredictor();
@@ -671,7 +672,7 @@ class SatelliteHandler {
         altitudeMeters: altM,
       );
     } catch (e) {
-      debugPrint('SatelliteHandler: invalid observer $lat,$lon: $e');
+      debugPrint('卫星跟踪：观测点坐标 $lat,$lon 无效：$e');
       return null;
     }
   }
@@ -807,7 +808,7 @@ class SatelliteHandler {
           utc: now,
         );
       } catch (error) {
-        debugPrint('SatelliteHandler: tracking position failed: $error');
+        debugPrint('卫星跟踪：计算当前位置失败：$error');
         return;
       }
     }
@@ -912,7 +913,7 @@ class SatelliteHandler {
       }
     } catch (error) {
       if (generation == _trackGeneration) {
-        debugPrint('SatelliteHandler: tracking prediction failed: $error');
+        debugPrint('卫星跟踪：计算过境预测失败：$error');
       }
     } finally {
       if (generation == _trackGeneration) {
@@ -952,7 +953,7 @@ class SatelliteHandler {
     } catch (e) {
       if (_disposed || generation != _selectionGeneration) return;
       debugPrint(
-        'SatelliteHandler: pass prediction failed for ${info.name}: $e',
+        '卫星跟踪：计算 ${info.name} 的过境预测失败：$e',
       );
       _selectedPassesComputedAt = now;
       return;
@@ -1046,7 +1047,7 @@ class SatelliteHandler {
                 } catch (e) {
                   if (!_disposed && generation == _predictionGeneration) {
                     debugPrint(
-                      'SatelliteHandler: pass prediction failed for $id: $e',
+                      '卫星跟踪：计算卫星 $id 的过境预测失败：$e',
                     );
                   }
                 }

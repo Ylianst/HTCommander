@@ -7,7 +7,6 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -19,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../callsign/callsign_database.dart';
 import '../callsign/callsign_record.dart';
+import 'bounded_http.dart';
 import 'data_broker.dart';
 import 'data_broker_client.dart';
 import 'tls_ca_bundle.dart';
@@ -211,6 +211,12 @@ enum CallsignUpdateResult {
 class CallsignLookupService {
   CallsignLookupService._();
 
+  static const Duration _httpRequestTimeout = Duration(seconds: 20);
+  static const Duration _httpStreamIdleTimeout = Duration(seconds: 30);
+  static const Duration _httpDownloadTimeout = Duration(minutes: 10);
+  static const int _maxDatabaseDownloadBytes = 64 * 1024 * 1024;
+  static const int _maxOverlayDownloadBytes = 16 * 1024 * 1024;
+
   /// The shared instance.
   static final CallsignLookupService instance = CallsignLookupService._();
 
@@ -351,7 +357,7 @@ class CallsignLookupService {
         }
       }
     } catch (e) {
-      debugPrint('CallsignLookupService: init failed: $e');
+      debugPrint('呼号查询服务：初始化失败：$e');
     }
   }
 
@@ -404,7 +410,7 @@ class CallsignLookupService {
           await update(source, manifest);
         } catch (e) {
           debugPrint(
-            'CallsignLookupService: auto-update failed for ${source.id}: $e',
+            '呼号查询服务：${source.id} 数据库后台更新失败：$e',
           );
         }
       }
@@ -435,7 +441,7 @@ class CallsignLookupService {
     } catch (e) {
       // If connectivity can't be determined, err on the side of not spending
       // the user's mobile data.
-      debugPrint('CallsignLookupService: connectivity check failed: $e');
+      debugPrint('呼号查询服务：网络状态检查失败：$e');
       return false;
     }
   }
@@ -447,7 +453,7 @@ class CallsignLookupService {
     try {
       _dbs[source] = await CallsignDatabase.open(path);
     } catch (e) {
-      debugPrint('CallsignLookupService: failed to open ${source.id} db: $e');
+      debugPrint('呼号查询服务：无法打开 ${source.id} 数据库：$e');
     }
   }
 
@@ -459,7 +465,7 @@ class CallsignLookupService {
       _overlays[source] = await CallsignDatabase.open(path);
     } catch (e) {
       debugPrint(
-        'CallsignLookupService: failed to open ${source.id} overlay: $e',
+        '呼号查询服务：无法打开 ${source.id} 覆盖数据库：$e',
       );
     }
   }
@@ -477,7 +483,7 @@ class CallsignLookupService {
         [_overlays[source], _dbs[source]],
         callsign,
         onError: (e) => debugPrint(
-          'CallsignLookupService: lookup failed (${source.id}): $e',
+          '呼号查询服务：${source.id} 数据库查询失败：$e',
         ),
       );
       if (record != null) {
@@ -530,11 +536,22 @@ class CallsignLookupService {
 
   static Future<String> _getWith(SecurityContext? context, String url) async {
     final client = _clientFor(context);
+    final abort = Completer<void>();
     try {
-      final response = await client.get(Uri.parse(url));
+      final response = await sendBoundedRequest(
+        client: client,
+        request: http.AbortableRequest(
+          'GET',
+          Uri.parse(url),
+          abortTrigger: abort.future,
+        ),
+        abort: abort,
+        timeout: _httpRequestTimeout,
+        maxResponseBytes: 1024 * 1024,
+      );
       if (response.statusCode != 200) {
         throw http.ClientException(
-          'Manifest download failed (${response.statusCode})',
+          '清单下载失败（HTTP ${response.statusCode}）',
         );
       }
       return response.body;
@@ -555,10 +572,10 @@ class CallsignLookupService {
     CallsignDownloadProgress? progress,
   }) async {
     if (!isSupported) {
-      throw StateError('Callsign lookup is not supported on this platform');
+      throw StateError('此平台不支持呼号数据库查询');
     }
     if (manifest.url.isEmpty) {
-      throw const FormatException('Manifest has no download URL');
+      throw const FormatException('呼号数据库清单缺少下载地址');
     }
 
     // A promotion (or a first install) means the baseline itself moved; pull it
@@ -626,6 +643,9 @@ class CallsignLookupService {
       manifest.url,
       manifest.md5,
       manifest.compressed,
+      manifest.sizeBytes > 0
+          ? manifest.sizeBytes.clamp(1, _maxDatabaseDownloadBytes).toInt()
+          : _maxDatabaseDownloadBytes,
       progress,
     );
     final path = _filePaths[source] ??= await _resolvePath(source);
@@ -668,6 +688,9 @@ class CallsignLookupService {
       overlay.url,
       overlay.md5,
       overlay.compressed,
+      overlay.sizeBytes > 0
+          ? overlay.sizeBytes.clamp(1, _maxOverlayDownloadBytes).toInt()
+          : _maxOverlayDownloadBytes,
       progress,
     );
     final path = _overlayFilePaths[source] ??= await _resolveOverlayPath(
@@ -709,13 +732,14 @@ class CallsignLookupService {
     String url,
     String md5hex,
     bool compressed,
+    int maxDownloadBytes,
     CallsignDownloadProgress? progress,
   ) async {
-    final bytes = await _fetch(url, progress);
+    final bytes = await _fetch(url, maxDownloadBytes, progress);
     if (md5hex.isNotEmpty) {
       final digest = md5.convert(bytes).toString();
       if (digest.toLowerCase() != md5hex) {
-        throw const FormatException('Downloaded database failed MD5 check');
+        throw const FormatException('下载的数据库 MD5 校验失败');
       }
     }
     final dbBytes = compressed ? _extractDatabase(bytes) : bytes;
@@ -801,43 +825,49 @@ class CallsignLookupService {
 
   static Future<Uint8List> _fetch(
     String url,
+    int maxResponseBytes,
     CallsignDownloadProgress? progress,
   ) async {
     try {
-      return await _fetchWith(null, url, progress);
+      return await _fetchWith(null, url, maxResponseBytes, progress);
     } on HandshakeException {
       // The machine's own trust store couldn't verify the chain (outdated OS
       // roots, etc.); retry trusting the bundled Mozilla CA roots. The handshake
       // fails before any bytes stream, so no progress is double-counted.
       final context = await _bundledRootsContext();
       if (context == null) rethrow;
-      return await _fetchWith(context, url, progress);
+      return await _fetchWith(context, url, maxResponseBytes, progress);
     }
   }
 
   static Future<Uint8List> _fetchWith(
     SecurityContext? context,
     String url,
+    int maxResponseBytes,
     CallsignDownloadProgress? progress,
   ) async {
     final client = _clientFor(context);
+    final abort = Completer<void>();
     try {
-      final request = http.Request('GET', Uri.parse(url));
-      final response = await client.send(request);
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.parse(url),
+        abortTrigger: abort.future,
+      );
+      final response = await sendBoundedRequest(
+        client: client,
+        request: request,
+        abort: abort,
+        timeout: _httpDownloadTimeout,
+        responseTimeout: _httpRequestTimeout,
+        idleTimeout: _httpStreamIdleTimeout,
+        maxResponseBytes: maxResponseBytes,
+        onProgress: progress,
+      );
       if (response.statusCode != 200) {
-        throw http.ClientException(
-          'Download failed (${response.statusCode}) for $url',
-        );
+        throw http.ClientException('数据库下载失败（HTTP ${response.statusCode}）');
       }
-      final total = response.contentLength ?? 0;
-      final builder = BytesBuilder(copy: false);
-      int received = 0;
-      await for (final chunk in response.stream) {
-        builder.add(chunk);
-        received += chunk.length;
-        progress?.call(received, total);
-      }
-      return builder.toBytes();
+      return response.bodyBytes;
     } finally {
       client.close();
     }

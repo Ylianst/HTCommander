@@ -28,6 +28,8 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 
+import '../services/bounded_http.dart';
+
 /// URL of the public EchoLink proxy list (HTML table).
 const String echoLinkPublicProxyListUrl =
     'https://www.echolink.org/proxylist.jsp';
@@ -66,10 +68,16 @@ class EchoLinkProxyListEntry {
       'EchoLinkProxyListEntry($name, $host:$port, ${ready ? 'Ready' : 'Busy'})';
 }
 
-final RegExp _rowPattern =
-    RegExp(r'<tr[^>]*>(.*?)</tr>', dotAll: true, caseSensitive: false);
-final RegExp _cellPattern =
-    RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true, caseSensitive: false);
+final RegExp _rowPattern = RegExp(
+  r'<tr[^>]*>(.*?)</tr>',
+  dotAll: true,
+  caseSensitive: false,
+);
+final RegExp _cellPattern = RegExp(
+  r'<td[^>]*>(.*?)</td>',
+  dotAll: true,
+  caseSensitive: false,
+);
 final RegExp _tagPattern = RegExp(r'<[^>]*>');
 
 /// Parses the proxylist.jsp HTML into proxy rows. Rows that do not look like a
@@ -89,22 +97,24 @@ List<EchoLinkProxyListEntry> parseEchoLinkProxyList(String html) {
     final bool ready = status == 'ready';
     if (!ready && status != 'busy') continue; // Not a proxy row.
     if (cells[1].isEmpty) continue;
-    out.add(EchoLinkProxyListEntry(
-      name: cells[0],
-      host: cells[1],
-      port: port,
-      ready: ready,
-      version: cells.length > 5 ? cells[5] : '',
-      comment: cells.length > 6 ? cells[6] : '',
-    ));
+    out.add(
+      EchoLinkProxyListEntry(
+        name: cells[0],
+        host: cells[1],
+        port: port,
+        ready: ready,
+        version: cells.length > 5 ? cells[5] : '',
+        comment: cells.length > 6 ? cells[6] : '',
+      ),
+    );
   }
   return out;
 }
 
 /// Returns only the Ready proxies from [all].
 List<EchoLinkProxyListEntry> readyEchoLinkProxies(
-        List<EchoLinkProxyListEntry> all) =>
-    all.where((EchoLinkProxyListEntry e) => e.ready).toList(growable: false);
+  List<EchoLinkProxyListEntry> all,
+) => all.where((EchoLinkProxyListEntry e) => e.ready).toList(growable: false);
 
 /// Fetches and parses the public proxy list. Throws on HTTP/network error.
 Future<List<EchoLinkProxyListEntry>> fetchEchoLinkProxyList({
@@ -113,12 +123,22 @@ Future<List<EchoLinkProxyListEntry>> fetchEchoLinkProxyList({
   Duration timeout = const Duration(seconds: 15),
 }) async {
   final http.Client c = client ?? http.Client();
+  final abort = Completer<void>();
   try {
-    final http.Response resp = await c
-        .get(url ?? Uri.parse(echoLinkPublicProxyListUrl))
-        .timeout(timeout);
+    final req = http.AbortableRequest(
+      'GET',
+      url ?? Uri.parse(echoLinkPublicProxyListUrl),
+      abortTrigger: abort.future,
+    );
+    final http.Response resp = await sendBoundedRequest(
+      client: c,
+      request: req,
+      abort: abort,
+      timeout: timeout,
+      maxResponseBytes: 1024 * 1024,
+    );
     if (resp.statusCode != 200) {
-      throw StateError('Proxy list HTTP ${resp.statusCode}');
+      throw StateError('EchoLink 代理列表获取失败（HTTP ${resp.statusCode}）');
     }
     return parseEchoLinkProxyList(resp.body);
   } finally {

@@ -796,7 +796,7 @@ void main() {
         'hidden': true,
       });
       expect(failed['ok'], isFalse);
-      expect(failed['error'], contains('Unable to save chat visibility'));
+      expect(failed['error'], contains('无法保存会话显示状态'));
       expect(hiddenChats(), isEmpty);
       expect(radio.contacts, hasLength(6));
     },
@@ -830,7 +830,7 @@ void main() {
       });
       final refused = await remove();
       expect(refused['ok'], isFalse);
-      expect(refused['error'], contains('did not remove'));
+      expect(refused['error'], contains('电台未能移除该群组'));
       expect(hiddenChats(), isEmpty);
       radio.ignoreChannelRemoval = false;
       expect((await remove())['ok'], isTrue);
@@ -1436,7 +1436,9 @@ void main() {
         'path': 'aabb',
       });
       await _flush(tester);
-      expect((await unsupported)['ok'], isFalse);
+      final unsupportedResult = await unsupported;
+      expect(unsupportedResult['ok'], isFalse);
+      expect(unsupportedResult['error'], '多字节路径需要固件代码 10 或更高版本');
       await tester.runAsync(rig.dispose);
     },
   );
@@ -2223,7 +2225,7 @@ void main() {
       );
       expect(
         rig.results.where((r) => r['requestId'] == 'unknown').single['error'],
-        contains('Unknown'),
+        contains('联系人不存在或无法唯一识别'),
       );
       expect(radio.directFrames, isEmpty);
       await tester.runAsync(rig.dispose);
@@ -2270,7 +2272,7 @@ void main() {
         (r) => r['requestId'] == 'cannot persist',
       );
       expect(result['ok'], isFalse);
-      expect(result['error'], contains('Unable to store message'));
+      expect(result['error'], contains('无法保存消息'));
       expect(radio.directFrames, isEmpty);
       expect(rig.messages, isEmpty);
     },

@@ -12,9 +12,16 @@ http://www.apache.org/licenses/LICENSE-2.0
 // prompts instead.
 //
 
+import 'dart:async';
+
 import 'package:bluez/bluez.dart';
 
 import 'meshcore_client.dart';
+
+const _bluezConnectTimeout = Duration(seconds: 10);
+const _bluezAgentTimeout = Duration(seconds: 10);
+const _bluezPairTimeout = Duration(seconds: 60);
+const _bluezCleanupTimeout = Duration(seconds: 3);
 
 /// Answers BlueZ pairing requests with a fixed PIN.
 class _PinAgent extends BlueZAgent {
@@ -59,43 +66,70 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
   final client = BlueZClient();
   var agentRegistered = false;
   try {
-    await client.connect();
+    await client.connect().timeout(
+      _bluezConnectTimeout,
+      onTimeout: () => throw TimeoutException('连接 BlueZ 超时。'),
+    );
     final device = _find(client, address);
     // Unknown to BlueZ (not scanned yet) or already bonded: let the GATT
     // connection proceed; BlueZ pairs on demand if needed.
     if (device == null || device.paired) return;
     if (pin.isNotEmpty) {
-      await client.registerAgent(
-        _PinAgent(pin),
-        capability: BlueZAgentCapability.keyboardOnly,
-      );
+      // registerAgent exports a local D-Bus object before its BlueZ call
+      // completes, so cleanup must run even if that call times out.
       agentRegistered = true;
+      await client
+          .registerAgent(
+            _PinAgent(pin),
+            capability: BlueZAgentCapability.keyboardOnly,
+          )
+          .timeout(
+            _bluezAgentTimeout,
+            onTimeout: () => throw TimeoutException('注册蓝牙配对代理超时。'),
+          );
       try {
-        await client.requestDefaultAgent();
+        await client
+            .requestDefaultAgent()
+            .timeout(
+              _bluezAgentTimeout,
+              onTimeout: () => throw TimeoutException('设置蓝牙配对代理超时。'),
+            );
       } catch (_) {
         // Another default agent is fine; BlueZ still asks the registering one.
       }
     }
-    await device.pair().timeout(const Duration(seconds: 60));
+    await device.pair().timeout(_bluezPairTimeout);
   } on BlueZAuthenticationFailedException {
     throw const MeshCorePairingException(
-      'Pairing failed. Check the PIN shown on the MeshCore device.',
+      'MeshCore 配对失败，请检查设备屏幕上显示的 PIN。',
     );
   } on BlueZAuthenticationRejectedException {
     throw const MeshCorePairingException(
-      'Pairing failed. Check the PIN shown on the MeshCore device.',
+      'MeshCore 配对失败，请检查设备屏幕上显示的 PIN。',
     );
   } on BlueZAuthenticationCanceledException {
-    throw const MeshCorePairingException('Pairing was canceled.');
+    throw const MeshCorePairingException('已取消 MeshCore 配对。');
+  } on TimeoutException catch (error) {
+    // BlueZ may still be pairing after the local deadline. Ask it to cancel
+    // before closing this D-Bus client so a late reply cannot leave stale work.
+    final device = _find(client, address);
+    if (device != null) {
+      try {
+        await device.cancelPairing().timeout(_bluezCleanupTimeout);
+      } catch (_) {}
+    }
+    throw MeshCoreException(error.message ?? 'MeshCore 蓝牙配对超时。');
   } on BlueZAlreadyExistsException {
     // Already paired.
   } finally {
     if (agentRegistered) {
       try {
-        await client.unregisterAgent();
+        await client.unregisterAgent().timeout(_bluezCleanupTimeout);
       } catch (_) {}
     }
-    await client.close();
+    try {
+      await client.close().timeout(_bluezCleanupTimeout);
+    } catch (_) {}
   }
 }
 
@@ -103,14 +137,16 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
 Future<bool> meshCoreLinuxForget(String address) async {
   final client = BlueZClient();
   try {
-    await client.connect();
+    await client.connect().timeout(_bluezConnectTimeout);
     final device = _find(client, address);
     if (device == null) return false;
-    await device.adapter.removeDevice(device);
+    await device.adapter.removeDevice(device).timeout(_bluezAgentTimeout);
     return true;
   } catch (_) {
     return false;
   } finally {
-    await client.close();
+    try {
+      await client.close().timeout(_bluezCleanupTimeout);
+    } catch (_) {}
   }
 }

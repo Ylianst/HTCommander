@@ -14,6 +14,8 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../radio/bluetooth_classic_transport.dart';
+import '../radio/ble_generation_guard.dart';
+import '../radio/ble_write_queue.dart';
 import '../radio/radio.dart';
 import '../radio/radio_models.dart' show RadioState;
 import '../radio/radio_audio_stub.dart'
@@ -258,14 +260,19 @@ class BluetoothService {
       final deviceId = _getNextDeviceId();
       _hostRadioDeviceId = deviceId;
       final transport = WebSocketRadioTransport();
+      transport.onDiagnostic = (message) =>
+          _broker.logError('[Hosted Web] $message');
       // Seed the comms/APRS tabs with the host's history when it arrives. Set
       // before connect() so the snapshot the host sends on connect isn't missed.
       transport.onHistory = _onHostHistory;
       transport.onStoredHistory = _onHostStoredHistory;
       transport.onAprsOutbox = (json) => _onHostAprs('AprsOutbox', json);
-      transport.onAprsObservations = (json) => _onHostAprs('AprsObservations', json);
-      transport.onAprsObservationError = (json) => _onHostAprs('AprsObservationError', json);
-      transport.onAprsAuthentication = (json) => _onHostAprs('AprsAuthenticatedDestinations', json);
+      transport.onAprsObservations = (json) =>
+          _onHostAprs('AprsObservations', json);
+      transport.onAprsObservationError = (json) =>
+          _onHostAprs('AprsObservationError', json);
+      transport.onAprsAuthentication = (json) =>
+          _onHostAprs('AprsAuthenticatedDestinations', json);
       transport.onAprsError = (json) => _onHostAprs('AprsSendError', json);
       transport.onAprsQueued = (json) => _onHostAprs('AprsMessageQueued', json);
       // Sync device-0 settings with the host instead of local storage.
@@ -396,7 +403,7 @@ class BluetoothService {
         store: false,
       );
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host radio list: $e');
+      _broker.logError('[BT] 解析主机电台列表失败：$e');
     }
   }
 
@@ -463,7 +470,7 @@ class BluetoothService {
         );
       }
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host history: $e');
+      _broker.logError('[BT] 解析主机历史记录失败：$e');
     }
   }
 
@@ -478,7 +485,7 @@ class BluetoothService {
         }
       });
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host settings: $e');
+      _broker.logError('[BT] 解析主机设置失败：$e');
     }
   }
 
@@ -491,7 +498,7 @@ class BluetoothService {
       if (name is! String || !HostBridge.isSyncedSetting(name)) return;
       DataBroker.applyHostDevice0(name, _normalizeSetting(data['value']));
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host setting: $e');
+      _broker.logError('[BT] 解析主机设置变更失败：$e');
     }
   }
 
@@ -508,32 +515,43 @@ class BluetoothService {
   void _wireMailSyncForwarding() {
     if (_mailSyncSubscribed) return;
     _mailSyncSubscribed = true;
-    _broker.subscribeMultiple(deviceId: 1,
-      names: const ['SendAprsMessage', 'RetryAprsMessage', 'StopAprsMessage', 'RequestAprsObservations'],
+    _broker.subscribeMultiple(
+      deviceId: 1,
+      names: const [
+        'SendAprsMessage',
+        'RetryAprsMessage',
+        'StopAprsMessage',
+        'RequestAprsObservations',
+      ],
       callback: (_, name, data) {
         final op = data is AprsSendMessageData
             ? <String, Object?>{'op': name, 'message': data.toJson()}
             : <String, Object?>{'op': name, 'id': data};
         if (_hostTransport?.sendAprs(op) != true) {
-          _broker.logError('[BT] Host disconnected during APRS request');
+          _broker.logError('[BT] 请求 APRS 时主机连接已断开');
           final observation = name == 'RequestAprsObservations';
-          _broker.dispatch(deviceId: 1, name: observation ? 'AprsObservationError' : 'AprsSendError',
-            data: {'reason': 'host', 'detail': 'Host disconnected'}, store: observation);
+          _broker.dispatch(
+            deviceId: 1,
+            name: observation ? 'AprsObservationError' : 'AprsSendError',
+            data: {'reason': 'host', 'detail': 'Host disconnected'},
+            store: observation,
+          );
         }
-      });
+      },
+    );
     _broker.subscribe(
       deviceId: 1,
       name: 'RequestStoredChatHistory',
       callback: (_, _, data) {
         if (data is! Map) {
-          _broker.logError('[BT] Invalid stored history request');
+          _broker.logError('[BT] 已存储历史记录请求无效');
           return;
         }
         if (_hostTransport?.sendStoredHistory(
               Map<String, Object?>.from(data),
             ) !=
             true) {
-          _broker.logError('[BT] Host disconnected during history request');
+          _broker.logError('[BT] 请求历史记录时主机连接已断开');
           _broker.dispatch(
             deviceId: 1,
             name: 'StoredChatHistoryPage',
@@ -581,20 +599,32 @@ class BluetoothService {
         store: false,
       );
     } catch (error) {
-      _broker.logError('[BT] Failed to parse stored history: $error');
+      _broker.logError('[BT] 解析已存储历史记录失败：$error');
     }
   }
 
   void _onHostAprs(String event, String json) {
     try {
-      _broker.dispatch(deviceId: 1, name: event, data: jsonDecode(json),
-        store: event == 'AprsOutbox' || event == 'AprsAuthenticatedDestinations' ||
-          event == 'AprsObservations' || event == 'AprsObservationError');
+      _broker.dispatch(
+        deviceId: 1,
+        name: event,
+        data: jsonDecode(json),
+        store:
+            event == 'AprsOutbox' ||
+            event == 'AprsAuthenticatedDestinations' ||
+            event == 'AprsObservations' ||
+            event == 'AprsObservationError',
+      );
     } catch (error) {
-      _broker.logError('[BT] Invalid host APRS response: $error');
-      final observation = event == 'AprsObservations' || event == 'AprsObservationError';
-      _broker.dispatch(deviceId: 1, name: observation ? 'AprsObservationError' : 'AprsSendError',
-        data: {'reason': 'host', 'detail': '$error'}, store: observation);
+      _broker.logError('[BT] 主机 APRS 响应无效：$error');
+      final observation =
+          event == 'AprsObservations' || event == 'AprsObservationError';
+      _broker.dispatch(
+        deviceId: 1,
+        name: observation ? 'AprsObservationError' : 'AprsSendError',
+        data: {'reason': 'host', 'detail': '$error'},
+        store: observation,
+      );
     }
   }
 
@@ -617,7 +647,7 @@ class BluetoothService {
         store: false,
       );
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host mail: $e');
+      _broker.logError('[BT] 解析主机邮件失败：$e');
     }
   }
 
@@ -660,7 +690,7 @@ class BluetoothService {
         store: false,
       );
     } catch (e) {
-      _broker.logError('[BT] Failed to parse host airplanes: $e');
+      _broker.logError('[BT] 解析主机飞机数据失败：$e');
     }
   }
 
@@ -959,7 +989,7 @@ class BluetoothService {
       try {
         newId = await connectToRadio(macAddress, friendlyName);
       } catch (error) {
-        (log ?? debugPrint)('Firmware reconnect failed: $error');
+        (log ?? debugPrint)('固件更新后重连失败：$error');
         newId = null;
       }
       if (newId != null) {
@@ -1137,6 +1167,11 @@ class BluetoothService {
 
 /// BLE implementation of RadioTransport using flutter_blue_plus
 class BleRadioTransport implements RadioTransport {
+  static const Duration _gattConnectionTimeout = Duration(seconds: 15);
+  static const Duration _gattDiscoveryTimeout = Duration(seconds: 15);
+  static const Duration _gattReadTimeout = Duration(seconds: 5);
+  static const Duration _gattCleanupTimeout = Duration(seconds: 5);
+
   final _stateController = StreamController<TransportState>.broadcast();
   final _dataController = StreamController<Uint8List>.broadcast();
   final _scanController = StreamController<DiscoveredDevice>.broadcast();
@@ -1145,6 +1180,7 @@ class BleRadioTransport implements RadioTransport {
   /// Broker used to surface connection diagnostics in the Debug tab in addition
   /// to the console.
   final DataBrokerClient _broker = DataBrokerClient();
+  final BleWriteQueue _txWriteQueue = BleWriteQueue();
 
   TransportState _state = TransportState.disconnected;
   DiscoveredDevice? _connectedDevice;
@@ -1154,9 +1190,11 @@ class BleRadioTransport implements RadioTransport {
   BluetoothCharacteristic? _rxCharacteristic;
   StreamSubscription<List<int>>? _notifySubscription;
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
+  Future<void>? _disconnectFuture;
   Timer? _rxPollTimer;
   Timer? _notifyRetryTimer;
   bool _rxPollInFlight = false;
+  int _gattGeneration = 0;
   final Map<String, List<int>> _lastPolledByChar = {};
   int _rxTraceCount = 0;
   int _txTraceCount = 0;
@@ -1235,7 +1273,7 @@ class BleRadioTransport implements RadioTransport {
         }
       });
     } catch (e) {
-      debugPrint('BleRadioTransport: Error starting scan: $e');
+      debugPrint('BLE 电台传输：启动扫描失败：$e');
     }
   }
 
@@ -1249,12 +1287,12 @@ class BleRadioTransport implements RadioTransport {
   /// These verbose BLE connection diagnostics are intentionally kept out of
   /// the user-facing Debug tab to avoid cluttering it (especially on web).
   void _logInfo(String msg) {
-    debugPrint('BleRadioTransport: $msg');
+    debugPrint('BLE 电台传输：$msg');
   }
 
   /// Logs an error diagnostic both to the console and the Debug tab.
   void _logError(String msg) {
-    debugPrint('BleRadioTransport: $msg');
+    debugPrint('BLE 电台传输：$msg');
     _broker.logError('[BLE] $msg');
   }
 
@@ -1276,7 +1314,7 @@ class BleRadioTransport implements RadioTransport {
       await rx.setNotifyValue(true, timeout: 3);
       _notifyRetryTimer?.cancel();
       _logInfo(
-        'Web notify recovery succeeded; using notifications/indications.',
+        '网页端蓝牙通知恢复成功，正在使用通知/指示。',
       );
     } catch (_) {
       // Keep retry timer running while connected.
@@ -1295,9 +1333,10 @@ class BleRadioTransport implements RadioTransport {
 
     final rx = _rxCharacteristic;
     if (rx == null || !rx.properties.read || _rxPollInFlight) return;
+    final generation = _gattGeneration;
     _rxPollInFlight = true;
     try {
-      final data = await rx.read();
+      final data = await _readCharacteristic(rx);
       if (data.isEmpty) return;
       final key = rx.uuid.toString().toLowerCase();
       final last = _lastPolledByChar[key];
@@ -1307,7 +1346,7 @@ class BleRadioTransport implements RadioTransport {
     } catch (_) {
       // Ignore; periodic polling continues.
     } finally {
-      _rxPollInFlight = false;
+      if (generation == _gattGeneration) _rxPollInFlight = false;
     }
   }
 
@@ -1337,7 +1376,7 @@ class BleRadioTransport implements RadioTransport {
 
     if (candidates.isEmpty) {
       _logInfo(
-        'No readable characteristic available; polling fallback unavailable.',
+        '没有可读取的特征值，无法启用轮询接收备用方案。',
       );
       return;
     }
@@ -1350,10 +1389,16 @@ class BleRadioTransport implements RadioTransport {
       _,
     ) async {
       if (_rxPollInFlight || _state != TransportState.connected) return;
+      final generation = _gattGeneration;
       _rxPollInFlight = true;
       try {
         for (final characteristic in candidates) {
-          final data = await characteristic.read();
+          if (generation != _gattGeneration ||
+              _state != TransportState.connected) {
+            break;
+          }
+          final data = await _readCharacteristic(characteristic);
+          if (generation != _gattGeneration) break;
           if (data.isEmpty) continue;
 
           final key = characteristic.uuid.toString().toLowerCase();
@@ -1365,7 +1410,7 @@ class BleRadioTransport implements RadioTransport {
           if (_rxTraceCount < 12) {
             _rxTraceCount++;
             _logInfo(
-              'RX poll[$_rxTraceCount] from $key: ${data.length} byte(s): '
+              '接收轮询[$_rxTraceCount] 来自 $key：${data.length} 字节：'
               '${_hexPreview(data)}',
             );
           }
@@ -1374,14 +1419,14 @@ class BleRadioTransport implements RadioTransport {
       } catch (_) {
         // Ignore transient read failures while the connection stabilizes.
       } finally {
-        _rxPollInFlight = false;
+        if (generation == _gattGeneration) _rxPollInFlight = false;
       }
     });
     final uuids = candidates
         .map((c) => c.uuid.toString().toLowerCase())
         .join(', ');
     _logInfo(
-      'Started RX polling fallback at ${pollIntervalMs}ms interval on: $uuids',
+      '已启用接收轮询备用方案，间隔 ${pollIntervalMs} 毫秒，特征值：$uuids',
     );
   }
 
@@ -1405,43 +1450,76 @@ class BleRadioTransport implements RadioTransport {
     return sb.toString();
   }
 
+  Future<List<int>> _readCharacteristic(
+    BluetoothCharacteristic characteristic,
+  ) async {
+    final generation = _gattGeneration;
+    try {
+      final data = await characteristic.read().timeout(_gattReadTimeout);
+      if (generation != _gattGeneration) return const <int>[];
+      return data;
+    } on TimeoutException {
+      _logError('蓝牙特征值读取超时，正在重置连接以清理挂起操作。');
+      unawaited(disconnect());
+      rethrow;
+    }
+  }
+
   @override
   Future<bool> connect(DiscoveredDevice device) async {
     if (_state == TransportState.connected ||
-        _state == TransportState.connecting) {
+        _state == TransportState.connecting ||
+        _state == TransportState.disconnecting ||
+        _disconnectFuture != null) {
       return false;
     }
 
+    final connectionGeneration = ++_gattGeneration;
     _state = TransportState.connecting;
     _stateController.add(_state);
 
     _logInfo(
-      'Connecting to "${device.name}" (id=${device.id}, type=${device.type.name})...',
+      '正在连接“${device.name}”（设备 ID=${device.id}，类型=${device.type.name}）…',
     );
 
     try {
       _bleDevice = BluetoothDevice.fromId(device.id);
+      var gattLinkEstablished = false;
 
       // Listen for connection state changes
       _connectionSubscription = _bleDevice!.connectionState.listen((state) {
-        _logInfo('Connection state: ${state.name}');
-        if (state == BluetoothConnectionState.disconnected) {
+        _logInfo('连接状态：${state.name}');
+        // flutter_blue_plus can emit the current disconnected state when a
+        // listener is first attached. Ignore that initial snapshot until this
+        // connection attempt has actually completed its GATT connect call.
+        if (state == BluetoothConnectionState.disconnected &&
+            gattLinkEstablished) {
           _handleDisconnect();
         }
       });
 
       // Connect to the device
-      _logInfo('Opening GATT connection (timeout 15s)...');
+      _logInfo(
+        '正在建立 GATT 连接（超时 ${_gattConnectionTimeout.inSeconds} 秒）…',
+      );
       await _bleDevice!.connect(
         license: License.nonprofit,
-        timeout: const Duration(seconds: 15),
+        timeout: _gattConnectionTimeout,
         autoConnect: false,
       );
-      _logInfo('GATT connected, discovering services...');
+      gattLinkEstablished = true;
+      if (connectionGeneration != _gattGeneration) return false;
+      _logInfo('GATT 已连接，正在发现服务…');
 
       // Discover services
-      final services = await _bleDevice!.discoverServices();
-      _logInfo('Discovered ${services.length} service(s).');
+      final services = await _bleDevice!.discoverServices().timeout(
+        _gattDiscoveryTimeout,
+        onTimeout: () => throw TimeoutException(
+          'GATT 服务发现超时（${_gattDiscoveryTimeout.inSeconds} 秒）',
+        ),
+      );
+      if (connectionGeneration != _gattGeneration) return false;
+      _logInfo('已发现 ${services.length} 个服务。');
 
       // Find the UART service and characteristics
       bool foundService = false;
@@ -1449,8 +1527,7 @@ class BleRadioTransport implements RadioTransport {
       for (final service in services) {
         final serviceUuid = service.uuid.toString().toLowerCase();
         _logInfo(
-          'Service $serviceUuid with ${service.characteristics.length} '
-          'characteristic(s).',
+          '服务 $serviceUuid，包含 ${service.characteristics.length} 个特征值。',
         );
 
         if (serviceUuid == _nordicUartServiceUuid.toLowerCase() ||
@@ -1461,12 +1538,12 @@ class BleRadioTransport implements RadioTransport {
           for (final char in service.characteristics) {
             final charUuid = char.uuid.toString().toLowerCase();
             _logInfo(
-              '  char $charUuid '
-              '(write=${char.properties.write}, '
-              'writeNoResp=${char.properties.writeWithoutResponse}, '
-              'read=${char.properties.read}, '
-              'notify=${char.properties.notify}, '
-              'indicate=${char.properties.indicate})',
+              '  特征值 $charUuid '
+              '(可写=${char.properties.write}, '
+              '无响应写入=${char.properties.writeWithoutResponse}, '
+              '可读=${char.properties.read}, '
+              '通知=${char.properties.notify}, '
+              '指示=${char.properties.indicate})',
             );
 
             if (charUuid == _nordicUartTxCharUuid.toLowerCase() ||
@@ -1498,8 +1575,7 @@ class BleRadioTransport implements RadioTransport {
       // If no UART service found, try to find any suitable characteristics
       if (!foundService) {
         _logInfo(
-          'No Nordic UART / SPP service found; scanning all services for '
-          'usable characteristics...',
+          '未找到 Nordic UART / SPP 服务，正在检查其他服务中的可用特征值…',
         );
         for (final service in services) {
           for (final char in service.characteristics) {
@@ -1522,16 +1598,15 @@ class BleRadioTransport implements RadioTransport {
 
       if (_txCharacteristic == null) {
         _logError(
-          'No writable characteristic found; cannot use this device as a '
-          'radio transport.',
+          '未找到可写特征值，无法将此设备用作电台传输通道。',
         );
         await disconnect();
         return false;
       }
       _logInfo(
-        'Using TX ${_txCharacteristic!.uuid.toString().toLowerCase()}'
-        '${_altTxCharacteristic != null ? ', ALT-TX ${_altTxCharacteristic!.uuid.toString().toLowerCase()}' : ''}'
-        '${_rxCharacteristic != null ? ', RX ${_rxCharacteristic!.uuid.toString().toLowerCase()}' : ' (no RX/notify characteristic)'}.',
+        '发送特征值 TX=${_txCharacteristic!.uuid.toString().toLowerCase()}'
+        '${_altTxCharacteristic != null ? '，备用 TX=${_altTxCharacteristic!.uuid.toString().toLowerCase()}' : ''}'
+        '${_rxCharacteristic != null ? '，接收 RX=${_rxCharacteristic!.uuid.toString().toLowerCase()}' : '（没有接收/通知特征值）'}。',
       );
 
       _usingReferenceWebProfile =
@@ -1544,8 +1619,8 @@ class BleRadioTransport implements RadioTransport {
               _btRadioIndicateCharUuid.toLowerCase();
       if (_usingReferenceWebProfile) {
         _logInfo(
-          'Web reference profile active: TX=$_btRadioWriteCharUuid '
-          'RX=$_btRadioIndicateCharUuid',
+          '已启用网页参考配置：发送 TX=$_btRadioWriteCharUuid '
+          '接收 RX=$_btRadioIndicateCharUuid',
         );
       }
 
@@ -1553,23 +1628,28 @@ class BleRadioTransport implements RadioTransport {
       if (_rxCharacteristic != null) {
         // Subscribe first so values are not missed if they arrive immediately
         // after the CCCD change.
-        _notifySubscription = _rxCharacteristic!.onValueReceived.listen((data) {
-          _emitRxData(data);
-        });
+        // Some Windows Bluetooth stacks may deliver notifications already
+        // queued when the old GATT link was torn down. Discard events from
+        // that generation after a reconnect.
+        _notifySubscription = listenWithGenerationGuard(
+          _rxCharacteristic!.onValueReceived,
+          generation: connectionGeneration,
+          currentGeneration: () => _gattGeneration,
+          onData: _emitRxData,
+        );
 
         try {
           await _rxCharacteristic!.setNotifyValue(
             true,
             timeout: kIsWeb ? 3 : 15,
           );
-          _logInfo('RX notifications/indications enabled.');
+          _logInfo('已启用接收通知/指示。');
         } catch (e) {
           if (kIsWeb) {
             // Web Bluetooth can time out on setNotifyValue for some
             // indicate-only radios even though the link is otherwise usable.
             _logInfo(
-              'RX notify setup timed out on web; continuing with '
-              'read-poll fallback. Error: $e',
+              '网页端接收通知设置超时，将改用读取轮询。错误：$e',
             );
             if (webFastMode) {
               // In fast mode, avoid background BLE operations that delay user commands.
@@ -1589,46 +1669,107 @@ class BleRadioTransport implements RadioTransport {
       }
 
       _connectedDevice = device;
+      if (connectionGeneration != _gattGeneration) {
+        _connectedDevice = null;
+        return false;
+      }
       _state = TransportState.connected;
       _stateController.add(_state);
 
-      _logInfo('Connected to ${device.name}');
+      _logInfo('已连接到 ${device.name}');
       return true;
     } catch (e, stack) {
       // Surface the error type as well as the message: on the web, GATT
       // failures such as "NetworkError: Unsupported device" come back as
       // opaque strings, so the runtime type helps narrow down the cause.
       _logError(
-        'Error connecting to "${device.name}" (id=${device.id}): '
-        '$e (type: ${e.runtimeType})',
+        '连接“${device.name}”（设备 ID=${device.id}）失败：'
+        '$e（错误类型：${e.runtimeType}）',
       );
-      debugPrint('BleRadioTransport: connect stack trace:\n$stack');
-      _state = TransportState.disconnected;
-      _stateController.add(_state);
+      await disconnect();
+      debugPrint('BLE 电台传输：连接堆栈：\n$stack');
       return false;
     }
   }
 
   void _handleDisconnect() {
-    if (_state == TransportState.disconnected) return;
+    if (_state == TransportState.disconnected && _bleDevice == null) return;
 
+    _txWriteQueue.cancelPending();
+    _gattGeneration++;
+    _rxPollInFlight = false;
     _state = TransportState.disconnected;
     _connectedDevice = null;
+    final device = _bleDevice;
+    _bleDevice = null;
     _txCharacteristic = null;
     _altTxCharacteristic = null;
     _rxCharacteristic = null;
+    _rxPollTimer?.cancel();
+    _rxPollTimer = null;
+    _notifyRetryTimer?.cancel();
+    _notifyRetryTimer = null;
+    _lastPolledByChar.clear();
+    _rxTraceCount = 0;
+    _txTraceCount = 0;
+    _usingReferenceWebProfile = false;
+    final notifySubscription = _notifySubscription;
+    _notifySubscription = null;
+    if (notifySubscription != null) {
+      unawaited(notifySubscription.cancel().catchError((Object _) {}));
+    }
+    final connectionSubscription = _connectionSubscription;
+    _connectionSubscription = null;
+    if (connectionSubscription != null) {
+      unawaited(connectionSubscription.cancel().catchError((Object _) {}));
+    }
+    if (device != null) {
+      unawaited(
+        device.disconnect().timeout(_gattCleanupTimeout).catchError((Object error) {
+          _logError('清理断开的蓝牙连接失败或超时：$error');
+        }),
+      );
+    }
     _stateController.add(_state);
   }
 
   @override
-  Future<void> disconnect() async {
-    if (_state == TransportState.disconnected) return;
+  Future<void> disconnect() {
+    final existing = _disconnectFuture;
+    if (existing != null) return existing;
 
+    late final Future<void> pending;
+    pending = _disconnectImpl().whenComplete(() {
+      if (identical(_disconnectFuture, pending)) _disconnectFuture = null;
+    });
+    _disconnectFuture = pending;
+    return pending;
+  }
+
+  Future<void> _disconnectImpl() async {
+    if (_state == TransportState.disconnected &&
+        _bleDevice == null &&
+        _notifySubscription == null &&
+        _connectionSubscription == null &&
+        _rxPollTimer == null &&
+        _notifyRetryTimer == null) {
+      return;
+    }
+
+    _txWriteQueue.cancelPending();
+    _gattGeneration++;
+    _rxPollInFlight = false;
+    final disconnectGeneration = _gattGeneration;
     _state = TransportState.disconnecting;
     _stateController.add(_state);
 
-    await _notifySubscription?.cancel();
+    final notifySubscription = _notifySubscription;
     _notifySubscription = null;
+    try {
+      await notifySubscription?.cancel().timeout(_gattCleanupTimeout);
+    } catch (e) {
+      _logError('取消蓝牙接收订阅失败：$e');
+    }
 
     _rxPollTimer?.cancel();
     _rxPollTimer = null;
@@ -1639,16 +1780,24 @@ class BleRadioTransport implements RadioTransport {
     _txTraceCount = 0;
     _usingReferenceWebProfile = false;
 
-    await _connectionSubscription?.cancel();
+    final connectionSubscription = _connectionSubscription;
     _connectionSubscription = null;
-
     try {
-      await _bleDevice?.disconnect();
+      await connectionSubscription?.cancel().timeout(_gattCleanupTimeout);
     } catch (e) {
-      debugPrint('BleRadioTransport: Error disconnecting: $e');
+      _logError('取消蓝牙连接状态订阅失败：$e');
     }
 
+    final device = _bleDevice;
     _bleDevice = null;
+    try {
+      await device?.disconnect().timeout(_gattCleanupTimeout);
+    } catch (e) {
+      _logError('断开蓝牙设备失败或超时：$e');
+    }
+
+    if (disconnectGeneration != _gattGeneration) return;
+
     _connectedDevice = null;
     _txCharacteristic = null;
     _altTxCharacteristic = null;
@@ -1661,6 +1810,24 @@ class BleRadioTransport implements RadioTransport {
   @override
   Future<bool> send(Uint8List data) async {
     if (_state != TransportState.connected || _txCharacteristic == null) {
+      _logError('蓝牙未连接，已拒绝发送新帧。');
+      return false;
+    }
+    final frame = Uint8List.fromList(data);
+    try {
+      final sent = await _txWriteQueue.enqueue(
+        () => _sendQueued(frame),
+        weight: frame.length,
+      );
+      return sent;
+    } on BleWriteQueueFullException catch (error) {
+      _logError('$error；本帧未发送，请等待队列恢复后重试。');
+      return false;
+    }
+  }
+
+  Future<bool> _sendQueued(Uint8List data) async {
+    if (_state != TransportState.connected || _txCharacteristic == null) {
       return false;
     }
 
@@ -1668,7 +1835,10 @@ class BleRadioTransport implements RadioTransport {
       final primary = _txCharacteristic!;
       await primary.write(
         data.toList(),
-        withoutResponse: primary.properties.writeWithoutResponse,
+        withoutResponse:
+            !primary.properties.write &&
+            primary.properties.writeWithoutResponse,
+        timeout: 15,
       );
       await _readAssistAfterTx();
 
@@ -1683,13 +1853,15 @@ class BleRadioTransport implements RadioTransport {
           if (_txTraceCount < 20) {
             _txTraceCount++;
             _logInfo(
-              'TX[$_txTraceCount] mirror -> ${alt.uuid.toString().toLowerCase()} '
-              '${data.length} byte(s): ${_hexPreview(data)}',
+              '发送[$_txTraceCount] 镜像写入 -> ${alt.uuid.toString().toLowerCase()} '
+              '${data.length} 字节：${_hexPreview(data)}',
             );
           }
           await alt.write(
             data.toList(),
-            withoutResponse: alt.properties.writeWithoutResponse,
+            withoutResponse:
+                !alt.properties.write && alt.properties.writeWithoutResponse,
+            timeout: 15,
           );
         } catch (_) {
           // Ignore bootstrap mirror failures; primary write already succeeded.
@@ -1701,12 +1873,15 @@ class BleRadioTransport implements RadioTransport {
       if (fallback != null) {
         try {
           _logInfo(
-            'Primary TX write failed (${_txCharacteristic!.uuid.toString().toLowerCase()}); '
-            'retrying on ALT-TX ${fallback.uuid.toString().toLowerCase()}.',
+            '主发送特征值写入失败（${_txCharacteristic!.uuid.toString().toLowerCase()}），'
+            '改用备用特征值 ${fallback.uuid.toString().toLowerCase()} 重试。',
           );
           await fallback.write(
             data.toList(),
-            withoutResponse: fallback.properties.writeWithoutResponse,
+            withoutResponse:
+                !fallback.properties.write &&
+                fallback.properties.writeWithoutResponse,
+            timeout: 15,
           );
           await _readAssistAfterTx();
           final oldPrimary = _txCharacteristic;
@@ -1714,13 +1889,11 @@ class BleRadioTransport implements RadioTransport {
           _altTxCharacteristic = oldPrimary;
           return true;
         } catch (e2) {
-          debugPrint(
-            'BleRadioTransport: Error sending data (primary: $e1, alt: $e2)',
-          );
+          _logError('主、备用蓝牙特征值均发送失败（主：$e1；备用：$e2）');
           return false;
         }
       }
-      debugPrint('BleRadioTransport: Error sending data: $e1');
+      _logError('蓝牙数据发送失败：$e1');
       return false;
     }
   }
@@ -1730,9 +1903,10 @@ class BleRadioTransport implements RadioTransport {
     if (_bleDevice == null) return 20;
 
     try {
-      return await _bleDevice!.requestMtu(mtu);
+      return await _bleDevice!.requestMtu(mtu).timeout(_gattCleanupTimeout);
     } catch (e) {
-      debugPrint('BleRadioTransport: Error requesting MTU: $e');
+      _logError('请求蓝牙 MTU 失败或超时：$e');
+      if (e is TimeoutException) unawaited(disconnect());
       return 20;
     }
   }

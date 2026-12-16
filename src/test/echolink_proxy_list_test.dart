@@ -26,6 +26,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/echolink/echolink_network.dart';
 import 'package:htcommander/echolink/echolink_proxy_auto_network.dart';
 import 'package:htcommander/echolink/echolink_proxy_list.dart';
+import 'package:htcommander/services/bounded_http.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 const String _sampleHtml = '''
 <table>
@@ -66,9 +69,11 @@ class _FakeNet implements EchoLinkNetwork {
   void sendControl(String host, Uint8List data) {}
 
   @override
-  Future<Uint8List> directoryExchange(List<String> servers, Uint8List request,
-          {int? maxBytes}) async =>
-      Uint8List(0);
+  Future<Uint8List> directoryExchange(
+    List<String> servers,
+    Uint8List request, {
+    int? maxBytes,
+  }) async => Uint8List(0);
 
   @override
   Future<void> close() async {
@@ -79,10 +84,31 @@ class _FakeNet implements EchoLinkNetwork {
 }
 
 void main() {
+  group('fetchEchoLinkProxyList', () {
+    test('parses the bounded HTTP response', () async {
+      final client = MockClient(
+        (request) async => http.Response(_sampleHtml, 200),
+      );
+      final entries = await fetchEchoLinkProxyList(client: client);
+      expect(entries, hasLength(3));
+    });
+
+    test('rejects an oversized proxy list response', () async {
+      final client = MockClient(
+        (request) async => http.Response('x' * (1024 * 1024 + 1), 200),
+      );
+      await expectLater(
+        fetchEchoLinkProxyList(client: client),
+        throwsA(isA<HttpResponseTooLargeException>()),
+      );
+    });
+  });
+
   group('parseEchoLinkProxyList', () {
     test('parses rows, skips header, decodes status/entities', () {
-      final List<EchoLinkProxyListEntry> list =
-          parseEchoLinkProxyList(_sampleHtml);
+      final List<EchoLinkProxyListEntry> list = parseEchoLinkProxyList(
+        _sampleHtml,
+      );
       expect(list.length, 3);
       expect(list[0].name, 'W3KIT #42');
       expect(list[0].host, 'elp-42.w3kit.net');
@@ -94,8 +120,9 @@ void main() {
     });
 
     test('readyEchoLinkProxies keeps only Ready rows', () {
-      final List<EchoLinkProxyListEntry> ready =
-          readyEchoLinkProxies(parseEchoLinkProxyList(_sampleHtml));
+      final List<EchoLinkProxyListEntry> ready = readyEchoLinkProxies(
+        parseEchoLinkProxyList(_sampleHtml),
+      );
       expect(ready.length, 2);
       expect(ready.every((EchoLinkProxyListEntry e) => e.ready), isTrue);
     });
@@ -109,45 +136,52 @@ void main() {
   group('AutoEchoLinkProxyNetwork', () {
     EchoLinkProxyListEntry entry(String host, {bool ready = true}) =>
         EchoLinkProxyListEntry(
-            name: host, host: host, port: 8100, ready: ready);
+          name: host,
+          host: host,
+          port: 8100,
+          ready: ready,
+        );
 
-    test('skips Busy, retries past failing proxies, connects to a Ready one',
-        () async {
-      final _FakeNet good = _FakeNet();
-      final Map<String, _FakeNet> nets = <String, _FakeNet>{
-        'bad1': _FakeNet(failOpen: true),
-        'bad2': _FakeNet(failOpen: true),
-        'good': good,
-      };
-      final AutoEchoLinkProxyNetwork auto = AutoEchoLinkProxyNetwork(
-        callsign: 'N0CALL',
-        listProvider: () async => <EchoLinkProxyListEntry>[
-          entry('busy', ready: false),
-          entry('bad1'),
-          entry('bad2'),
-          entry('good'),
-        ],
-        proxyFactory: (EchoLinkProxyListEntry e) => nets[e.host]!,
-      );
+    test(
+      'skips Busy, retries past failing proxies, connects to a Ready one',
+      () async {
+        final _FakeNet good = _FakeNet();
+        final Map<String, _FakeNet> nets = <String, _FakeNet>{
+          'bad1': _FakeNet(failOpen: true),
+          'bad2': _FakeNet(failOpen: true),
+          'good': good,
+        };
+        final AutoEchoLinkProxyNetwork auto = AutoEchoLinkProxyNetwork(
+          callsign: 'N0CALL',
+          listProvider: () async => <EchoLinkProxyListEntry>[
+            entry('busy', ready: false),
+            entry('bad1'),
+            entry('bad2'),
+            entry('good'),
+          ],
+          proxyFactory: (EchoLinkProxyListEntry e) => nets[e.host]!,
+        );
 
-      await auto.open();
-      expect(auto.connectedProxy?.host, 'good');
-      expect(good.opened, isTrue);
+        await auto.open();
+        expect(auto.connectedProxy?.host, 'good');
+        expect(good.opened, isTrue);
 
-      // Forwarding works through the chosen delegate.
-      auto.sendAudio('1.2.3.4', Uint8List.fromList(<int>[1, 2]));
-      expect(good.sentAudio.single[0], '1.2.3.4');
+        // Forwarding works through the chosen delegate.
+        auto.sendAudio('1.2.3.4', Uint8List.fromList(<int>[1, 2]));
+        expect(good.sentAudio.single[0], '1.2.3.4');
 
-      // Inbound audio from the delegate is piped to the auto network's stream.
-      final Future<EchoLinkDatagram> first = auto.audioIn.first;
-      good.audio.add(EchoLinkDatagram('5.6.7.8', 5198,
-          Uint8List.fromList(<int>[9])));
-      final EchoLinkDatagram dg = await first;
-      expect(dg.host, '5.6.7.8');
+        // Inbound audio from the delegate is piped to the auto network's stream.
+        final Future<EchoLinkDatagram> first = auto.audioIn.first;
+        good.audio.add(
+          EchoLinkDatagram('5.6.7.8', 5198, Uint8List.fromList(<int>[9])),
+        );
+        final EchoLinkDatagram dg = await first;
+        expect(dg.host, '5.6.7.8');
 
-      await auto.close();
-      expect(good.closed, isTrue);
-    });
+        await auto.close();
+        expect(good.closed, isTrue);
+      },
+    );
 
     test('throws when no Ready proxies are available', () async {
       final AutoEchoLinkProxyNetwork auto = AutoEchoLinkProxyNetwork(

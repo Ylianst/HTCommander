@@ -17,6 +17,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_localizations.dart';
 import '../services/data_broker.dart';
 import '../services/weather_radar_service.dart';
+import '../services/weather_radar_tile_client.dart';
 import 'tab_visibility.dart';
 
 const weatherRadarEnabledKey = 'MapWeatherRadarEnabled';
@@ -101,7 +102,7 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
     _loading = false;
     if (!active) return;
     _client = http.Client();
-    _tileClient = http.Client();
+    _tileClient = WeatherRadarTileClient(http.Client());
     unawaited(_refresh());
     _refreshTimer = Timer.periodic(
       const Duration(minutes: 5),
@@ -152,7 +153,7 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
       DataBroker.dispatch(
         deviceId: 1,
         name: 'LogError',
-        data: 'Weather radar: $error',
+        data: '气象雷达数据获取失败：${_describeWeatherError(error)}',
         store: false,
       );
     }
@@ -170,7 +171,7 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
     DataBroker.dispatch(
       deviceId: 1,
       name: 'LogError',
-      data: 'Weather radar tiles: $error',
+      data: '气象雷达瓦片获取失败：${_describeWeatherError(error)}',
       store: false,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -180,6 +181,19 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
         setState(() {});
       }
     });
+  }
+
+  String _describeWeatherError(Object error) {
+    if (error is TimeoutException) return '请求超时';
+    if (error is WeatherRadarTileTooLargeException) {
+      return '雷达瓦片超过大小限制';
+    }
+    if (error is WeatherRadarHttpException) {
+      return '服务器返回 HTTP ${error.statusCode}';
+    }
+    if (error is FormatException) return '服务器返回的数据无效';
+    if (error is http.ClientException) return '网络连接失败';
+    return '请求失败';
   }
 
   @override
