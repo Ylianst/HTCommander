@@ -747,7 +747,7 @@ class RadioAudio {
     final ourAddr = macAddress.toUpperCase().replaceAll('-', ':');
     if (eventAddr != ourAddr) return;
     if (event.type == BluetoothClassicEventType.disconnected) {
-      _debug('Audio channel disconnected by remote.');
+      _debug('Bluetooth audio channel disconnected.');
       stop();
     }
   }

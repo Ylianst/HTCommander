@@ -67,6 +67,16 @@ class AudioRxManager {
   /// noisy input is reported once rather than on every captured block.
   final Set<int> _decodeErrorLogged = <int>{};
 
+  /// Plan signatures whose input failed to open, keyed by source id. Radio and
+  /// audio state events reconcile often; without this a missing input (e.g. a
+  /// Remote Desktop session without audio recording) is retried and logged on
+  /// every event. Cleared when the device configuration is edited.
+  final Map<int, String> _failedSignatures = <int, String>{};
+
+  /// Serializes reconcile passes so overlapping broker events cannot start two
+  /// captures for the same device.
+  Future<void> _reconcileChain = Future<void>.value();
+
   /// Own id of the audio receive device the Audio tab spectrograph is currently
   /// visualizing, or -1 for none. Only that device's captured PCM is republished
   /// on the broker (for the spectrograph) to avoid a needless live stream.
@@ -86,7 +96,10 @@ class AudioRxManager {
     _broker.subscribe(
       deviceId: 0,
       name: audioRxDevicesKey,
-      callback: (_, _, _) => _reconcile(),
+      callback: (_, _, _) {
+        _failedSignatures.clear();
+        _reconcile();
+      },
     );
     // Paired devices only run while their radio is connected, and are attributed
     // to that radio's live device id, so reconcile whenever the radio list moves.
@@ -134,7 +147,13 @@ class AudioRxManager {
 
   /// Start, stop, or rebuild capture pipelines so the running set matches the
   /// current configuration and connected-radio state.
-  Future<void> _reconcile() async {
+  Future<void> _reconcile() {
+    return _reconcileChain = _reconcileChain
+        .then((_) => _reconcileNow())
+        .catchError((Object e) => _log('reconcile error: $e'));
+  }
+
+  Future<void> _reconcileNow() async {
     if (_disposed || !_supported) return;
 
     final List<AudioRxDevice> devices = _readDevices();
@@ -185,6 +204,7 @@ class AudioRxManager {
       final _RunningCapture? existing = _running[sourceId];
       if (existing != null && existing.signature == signature) continue;
       if (existing != null) await _stop(sourceId);
+      if (_failedSignatures[sourceId] == signature) continue;
       await _start(sourceId, plan);
     }
 
@@ -234,10 +254,15 @@ class AudioRxManager {
       await capture.dispose();
       _softwareModem.unregisterExternalSource(sourceId);
       if (!_disposed) {
-        _log('could not open input for "${plan.config.name}"');
+        _failedSignatures[sourceId] = plan.signature;
+        _log(
+          'could not open input for "${plan.config.name}"; receive device '
+          'disabled until its configuration changes',
+        );
       }
       return;
     }
+    _failedSignatures.remove(sourceId);
     _running[sourceId] =
         _RunningCapture(capture, plan.signature,
             inputDeviceId: plan.config.inputDeviceId, feeder: feeder);

@@ -5,6 +5,7 @@
 // Uses a fake Flutter messenger; no RFCOMM connection or audio device is opened.
 #include "..\bluetooth_classic_plugin.h"
 #include "..\native_pcm_output.h"
+#include "..\rfcomm_read.h"
 
 #include <flutter/binary_messenger.h>
 #include <flutter/method_result_functions.h>
@@ -29,6 +30,11 @@
 namespace {
 using EV = flutter::EncodableValue;
 constexpr char kChannel[] = "com.htcommander/bluetooth_classic";
+
+winrt::Windows::Foundation::IAsyncOperation<uint32_t> DelayedRead() {
+  co_await winrt::resume_after(std::chrono::milliseconds(650));
+  co_return 42;
+}
 
 class Messenger : public flutter::BinaryMessenger {
  public:
@@ -59,6 +65,15 @@ class Messenger : public flutter::BinaryMessenger {
 
 int main() {
   using namespace std::chrono_literals;
+  winrt::init_apartment();
+  std::atomic<bool> running{true};
+  CHECK(WaitForRfcommRead(DelayedRead(), running) == 42);
+  auto read = DelayedRead();
+  running.store(false);
+  CHECK(!WaitForRfcommRead(read, running));
+  CHECK(read.Status() == winrt::Windows::Foundation::AsyncStatus::Canceled);
+  winrt::uninit_apartment();
+
   Messenger messenger;
   auto output = std::make_shared<NativePcmOutput>();
   auto plugin = std::make_unique<BluetoothClassicPlugin>(&messenger, output);

@@ -169,7 +169,9 @@ compiling. The Flutter routing regression lives in
 [native_radio_audio_test.dart](../../src/test/native_radio_audio_test.dart).
 The [Bluetooth plugin test](../../src/windows/runner/tests/bluetooth_classic_plugin_test.cpp)
 uses a fake Flutter messenger to check null method arguments, in-flight reply
-teardown and channel unregistration. Link it with the runner's Bluetooth, native
+teardown and channel unregistration. It also checks that a pending WinRT read
+survives idle intervals and can be canceled on shutdown. Compile the test as
+C++20 and link it with the runner's Bluetooth, native
 PCM output, playback and codec objects, the Flutter wrapper/import libraries, and
 `windowsapp.lib`, `winmm.lib`, `user32.lib`, `avrt.lib`; put
 `windows\flutter\ephemeral` on `PATH` for `flutter_windows.dll`.

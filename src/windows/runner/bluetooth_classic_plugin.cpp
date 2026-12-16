@@ -59,6 +59,7 @@
 #include "audio_thread_priority.h"
 #include "native_pcm_output.h"
 #include "radio_audio_playback.h"
+#include "rfcomm_read.h"
 #include "native_thread_group.h"
 
 // ---------------------------------------------------------------------------
@@ -615,7 +616,8 @@ struct BluetoothClassicPlugin::Impl {
   bool SendEvent(bool is_audio,
                  const std::string& type,
                  const std::string& address,
-                 const std::vector<uint8_t>* data = nullptr);
+                 const std::vector<uint8_t>* data = nullptr,
+                 const std::string& reason = {});
 
   // Helper: open an RFCOMM socket for a given service UUID.
   // Returns a fully-connected StreamSocket or throws on failure.
@@ -983,7 +985,8 @@ bool BluetoothClassicPlugin::Impl::SendEvent(
     bool is_audio,
     const std::string& type,
     const std::string& address,
-    const std::vector<uint8_t>* data) {
+    const std::vector<uint8_t>* data,
+    const std::string& reason) {
 
   if (shutdown.load()) return false;
 
@@ -992,6 +995,9 @@ bool BluetoothClassicPlugin::Impl::SendEvent(
   event[flutter::EncodableValue("address")] = flutter::EncodableValue(address);
   if (data) {
     event[flutter::EncodableValue("data")] = flutter::EncodableValue(*data);
+  }
+  if (!reason.empty()) {
+    event[flutter::EncodableValue("reason")] = flutter::EncodableValue(reason);
   }
   auto ev = flutter::EncodableValue(std::move(event));
   if (is_audio) {
@@ -1143,20 +1149,13 @@ void BluetoothClassicPlugin::Impl::ReadLoop(
   winrt::init_apartment(winrt::apartment_type::multi_threaded);
   AudioThreadPriority priority(is_audio);
   bool event_queue_overflow = false;
+  std::string reason;
 
   while (conn->running.load()) {
     try {
-      auto read = conn->reader.LoadAsync(4096);
-      while (read.wait_for(std::chrono::milliseconds(250)) ==
-             wf::AsyncStatus::Started) {
-        if (!conn->running.load()) {
-          read.Cancel();
-          break;
-        }
-      }
-      if (!conn->running.load()) break;
-      uint32_t bytes = read.get();
-      if (bytes == 0) break;  // Remote end closed the connection.
+      const auto bytes =
+          WaitForRfcommRead(conn->reader.LoadAsync(4096), conn->running);
+      if (!bytes || *bytes == 0) break;
 
       uint32_t available = conn->reader.UnconsumedBufferLength();
       std::vector<uint8_t> buf(available);
@@ -1170,8 +1169,12 @@ void BluetoothClassicPlugin::Impl::ReadLoop(
         try { conn->socket.Close(); } catch (...) {}
         break;
       }
-    } catch (...) {
-      break;  // Socket closed or error.
+    } catch (const winrt::hresult_error& error) {
+      reason = "RFCOMM read failed: " + winrt::to_string(error.message());
+      break;
+    } catch (const std::exception& error) {
+      reason = std::string("RFCOMM receive failed: ") + error.what();
+      break;
     }
   }
 
@@ -1182,7 +1185,7 @@ void BluetoothClassicPlugin::Impl::ReadLoop(
   try { conn->socket.Close(); } catch (...) {}
   if (was_running) {
     if (!event_queue_overflow) {
-      SendEvent(is_audio, "disconnected", conn->address);
+      SendEvent(is_audio, "disconnected", conn->address, nullptr, reason);
     }
     std::lock_guard<std::mutex> lock(conn_mutex);
     auto& map = is_audio ? audio_connections : connections;
