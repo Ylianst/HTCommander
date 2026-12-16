@@ -2829,6 +2829,7 @@ class _AprsTabState extends State<AprsTab>
   /// The selected content (all messages / a conversation): the chat feed with
   /// its optional missing-route banner, avatar overlay and input panel.
   Widget _buildConversationContent(BuildContext context) {
+    final showComposer = _allowTransmit && !_inBulletinView;
     return Column(
       children: [
         if (_selectedContactRouteMissing) _buildMissingRouteBanner(),
@@ -2844,6 +2845,16 @@ class _AprsTabState extends State<AprsTab>
                     child: ChatWidget(
                       key: ValueKey(_selectedBulletin ?? _selectedContact),
                       messages: _messages,
+                      composer: showComposer
+                          ? (
+                              focusNode: _messageFocusNode,
+                              controller: _messageController,
+                            )
+                          : null,
+                      composerAutofocusTarget: (
+                        _viewAllMessages,
+                        _selectedContact,
+                      ),
                       messageBodyBuilder: _inOtaConversation ? _buildOtaMessageBody :
                           _inWinlinkConversation ? _buildWinlinkMessageBody :
                           isFindPeer(_selectedContact) ? _buildFindMessageBody : _buildBulletinBody,
@@ -2865,7 +2876,7 @@ class _AprsTabState extends State<AprsTab>
             },
           ),
         ),
-        if (_allowTransmit && !_inBulletinView) _buildInputPanel(),
+        if (showComposer) _buildInputPanel(),
       ],
     );
   }
@@ -4318,6 +4329,7 @@ class _AprsTabState extends State<AprsTab>
               child: TextField(
                 controller: _messageController,
                 focusNode: _messageFocusNode,
+                selectAllOnFocus: false,
                 style: const TextStyle(fontSize: 14),
                 textAlignVertical: TextAlignVertical.center,
                 decoration: InputDecoration(

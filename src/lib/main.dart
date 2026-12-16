@@ -3202,20 +3202,18 @@ class _MainFormState extends State<MainForm>
 
   /// Called when tab selection changes.
   void _onTabChanged() {
-    // Keep the visibility signal in sync so hidden tabs can pause work. Updated
-    // before anything else so a tapped tab is marked visible immediately.
-    _visibleTabIndex.value = _tabController.index;
-
-    // Drop keyboard focus when moving between tabs so a text input on one tab
-    // can't keep (or regain) focus while a different tab is showing. Without
-    // this, the soft keyboard could reappear on tabs that have no text input.
-    FocusManager.instance.primaryFocus?.unfocus();
+    final idx = _tabController.index;
+    if (_visibleTabIndex.value != idx) {
+      _visibleTabIndex.value = idx;
+      // Clear the outgoing tab's focus, but not the incoming tab's focus when
+      // the controller notifies again at the end of the animation.
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
 
     if (!_tabController.indexIsChanging) {
       // Save the selected tab by label (not index) so the same tab is restored
       // regardless of which tabs are present at startup (e.g. the Radio tab in
       // compact mode or hidden transmit-only tabs shift the indices).
-      final idx = _tabController.index;
       final label = (idx >= 0 && idx < _currentTabs.length)
           ? _currentTabs[idx].label
           : '';

@@ -8,6 +8,7 @@ import '../dialogs/channel_details_dialog.dart';
 import '../radio/radio_models.dart' as radio;
 import '../utils/channel_colors.dart';
 import '../utils/channel_share.dart';
+import 'tab_visibility.dart';
 
 /// Authentication state for chat messages
 enum ChatAuthState { unknown, none, success, failed }
@@ -116,10 +117,17 @@ class ChatMessage {
 }
 
 /// Reusable chat widget for displaying message conversations
-/// Used by APRS and Comms tabs
+/// Used by the APRS, Comms and MeshCore tabs.
 class ChatWidget extends StatefulWidget {
   final List<ChatMessage> messages;
   final Widget? historyHeader;
+
+  /// An available composer to focus when the user clicks the message feed.
+  final ({FocusNode focusNode, TextEditingController controller})? composer;
+
+  /// A non-null tab or thread identity that triggers desktop composer focus
+  /// when it first becomes visible or changes.
+  final Object? composerAutofocusTarget;
   final ValueChanged<ChatMessage>? onMessageTap;
   final ValueChanged<ChatMessage>? onMessageDoubleTap;
   final ValueChanged<ChatMessage>? onMessageLongPress;
@@ -158,6 +166,8 @@ class ChatWidget extends StatefulWidget {
     super.key,
     required this.messages,
     this.historyHeader,
+    this.composer,
+    this.composerAutofocusTarget,
     this.onMessageTap,
     this.onMessageDoubleTap,
     this.onMessageLongPress,
@@ -180,6 +190,46 @@ class ChatWidget extends StatefulWidget {
 
 class _ChatWidgetState extends State<ChatWidget> {
   final ScrollController _scrollController = ScrollController();
+  PointerDownEvent? _composerClick;
+  Object? _visibleComposerTarget;
+
+  void _focusComposer() {
+    final composer = widget.composer;
+    if (composer == null || !composer.focusNode.canRequestFocus) return;
+    final controller = composer.controller;
+    controller.selection = TextSelection.collapsed(
+      offset: controller.text.length,
+    );
+    composer.focusNode.requestFocus();
+  }
+
+  void _updateComposerAutofocus() {
+    final visible = TabVisibility.of(context);
+    final platform = Theme.of(context).platform;
+    final mobile =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    final target = visible && !mobile ? widget.composerAutofocusTarget : null;
+    if (target == _visibleComposerTarget) return;
+    _visibleComposerTarget = target;
+    final composer = widget.composer;
+    if (target == null || composer == null) return;
+    final route = ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _visibleComposerTarget == target &&
+          widget.composer == composer &&
+          composer.focusNode.context != null &&
+          route?.isCurrent != false) {
+        _focusComposer();
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateComposerAutofocus();
+  }
 
   /// Number of messages seen at the last build. The messages list is mutated
   /// in place by the parent, so the widget's own list reference can't be
@@ -209,6 +259,7 @@ class _ChatWidgetState extends State<ChatWidget> {
   @override
   void didUpdateWidget(ChatWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _updateComposerAutofocus();
     final newCount = widget.messages.length;
     final newestId = widget.messages.lastOrNull?.id;
     final newestChanged = newestId != _lastNewestMessageId;
@@ -299,7 +350,7 @@ class _ChatWidgetState extends State<ChatWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final feed = Container(
       color: Theme.of(context).colorScheme.surface,
       child: ListView.builder(
         controller: _scrollController,
@@ -332,6 +383,29 @@ class _ChatWidgetState extends State<ChatWidget> {
           );
         },
       ),
+    );
+    // Observe the click without competing with bubble taps or context menus.
+    return Listener(
+      onPointerDown: (event) {
+        if (widget.composer != null &&
+            event.kind == PointerDeviceKind.mouse &&
+            event.buttons == kPrimaryMouseButton) {
+          _composerClick = event;
+        }
+      },
+      onPointerCancel: (event) {
+        if (_composerClick?.pointer == event.pointer) _composerClick = null;
+      },
+      onPointerUp: (event) {
+        final down = _composerClick;
+        if (down == null || down.pointer != event.pointer) return;
+        _composerClick = null;
+        final distance = (event.position - down.position).distance;
+        if (distance <= kPrecisePointerHitSlop) {
+          _focusComposer();
+        }
+      },
+      child: feed,
     );
   }
 
@@ -570,13 +644,19 @@ class _ChatWidgetState extends State<ChatWidget> {
                         children: [
                           if (prefix != null)
                             Padding(
-                              padding: const EdgeInsets.only(right: 6, bottom: 1),
+                              padding: const EdgeInsets.only(
+                                right: 6,
+                                bottom: 1,
+                              ),
                               child: prefix,
                             ),
                           // Mapped APRS symbol icon drawn inside the bubble.
                           if (message.bubbleSymbol != null) ...[
                             Padding(
-                              padding: const EdgeInsets.only(right: 6, bottom: 1),
+                              padding: const EdgeInsets.only(
+                                right: 6,
+                                bottom: 1,
+                              ),
                               child: message.bubbleSymbol,
                             ),
                           ],
@@ -774,27 +854,33 @@ class _MessageBody extends StatelessWidget {
       if (mention.end <= cursor) continue;
       if (mention.start >= end) break;
       if (mention.start > cursor) {
-        spans.add(TextSpan(
-          text: text.substring(cursor, mention.start),
-          style: style,
-          recognizer: recognizer,
-        ));
+        spans.add(
+          TextSpan(
+            text: text.substring(cursor, mention.start),
+            style: style,
+            recognizer: recognizer,
+          ),
+        );
         cursor = mention.start;
       }
       final mentionEnd = mention.end < end ? mention.end : end;
-      spans.add(TextSpan(
-        text: text.substring(cursor, mentionEnd),
-        style: style?.merge(_mentionStyle) ?? _mentionStyle,
-        recognizer: recognizer,
-      ));
+      spans.add(
+        TextSpan(
+          text: text.substring(cursor, mentionEnd),
+          style: style?.merge(_mentionStyle) ?? _mentionStyle,
+          recognizer: recognizer,
+        ),
+      );
       cursor = mentionEnd;
     }
     if (cursor < end) {
-      spans.add(TextSpan(
-        text: text.substring(cursor, end),
-        style: style,
-        recognizer: recognizer,
-      ));
+      spans.add(
+        TextSpan(
+          text: text.substring(cursor, end),
+          style: style,
+          recognizer: recognizer,
+        ),
+      );
     }
     return spans;
   }
@@ -806,8 +892,7 @@ class _MessageBody extends StatelessWidget {
     String text,
     List<TapGestureRecognizer> recognizers, {
     required bool highlightMentions,
-  }
-  ) {
+  }) {
     final spans = <InlineSpan>[];
     final mentions = highlightMentions
         ? ChatMessage.mentions(text).toList()
@@ -838,14 +923,16 @@ class _MessageBody extends StatelessWidget {
       }
       final recognizer = TapGestureRecognizer()..onTap = () => _launch(href);
       recognizers.add(recognizer);
-      spans.addAll(_textSpans(
-        text,
-        m.start,
-        end,
-        mentions,
-        style: _linkStyle,
-        recognizer: recognizer,
-      ));
+      spans.addAll(
+        _textSpans(
+          text,
+          m.start,
+          end,
+          mentions,
+          style: _linkStyle,
+          recognizer: recognizer,
+        ),
+      );
       cursor = end;
     }
     if (cursor < text.length) {
@@ -872,16 +959,19 @@ class _MessageBody extends StatelessWidget {
         : <({String name, int start, int end})>[];
     for (final m in matches) {
       if (m.start < cursor ||
-          mentions.any((mention) =>
-              mention.start < m.end && mention.end > m.start)) {
+          mentions.any(
+            (mention) => mention.start < m.end && mention.end > m.start,
+          )) {
         continue;
       }
       if (m.start > cursor) {
-        spans.addAll(_linkSpans(
-          text.substring(cursor, m.start),
-          recognizers,
-          highlightMentions: message.highlightMentions,
-        ));
+        spans.addAll(
+          _linkSpans(
+            text.substring(cursor, m.start),
+            recognizers,
+            highlightMentions: message.highlightMentions,
+          ),
+        );
       }
       spans.add(
         WidgetSpan(
@@ -892,11 +982,13 @@ class _MessageBody extends StatelessWidget {
       cursor = m.end;
     }
     if (cursor < text.length) {
-      spans.addAll(_linkSpans(
-        text.substring(cursor),
-        recognizers,
-        highlightMentions: message.highlightMentions,
-      ));
+      spans.addAll(
+        _linkSpans(
+          text.substring(cursor),
+          recognizers,
+          highlightMentions: message.highlightMentions,
+        ),
+      );
     }
 
     message.bodySpans = spans;

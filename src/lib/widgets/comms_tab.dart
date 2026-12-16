@@ -3487,6 +3487,12 @@ class _CommsTabState extends State<CommsTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final showComposer =
+        _allowTransmit &&
+        _currentMode != VoiceTransmitMode.ptt &&
+        _currentMode != VoiceTransmitMode.morseKey &&
+        _currentMode != VoiceTransmitMode.none &&
+        !_isTransmitting;
     return Focus(
       focusNode: _rootFocusNode,
       autofocus: true,
@@ -3539,6 +3545,14 @@ class _CommsTabState extends State<CommsTab>
                           ),
                           child: ChatWidget(
                             messages: _messages,
+                            composer:
+                                showComposer && _canSend && !_isAprsSatellite
+                                ? (
+                                    focusNode: _messageFocusNode,
+                                    controller: _messageController,
+                                  )
+                                : null,
+                            composerAutofocusTarget: 'Comms',
                             historyHeader: _buildHistoryHeader(),
                             onMessageTap: _onMessageTap,
                             onMessageDoubleTap: _onMessageDoubleTap,
@@ -3561,9 +3575,7 @@ class _CommsTabState extends State<CommsTab>
                 ? _buildPttPanel()
                 : _allowTransmit && _currentMode == VoiceTransmitMode.morseKey
                 ? _buildMorseKeyPanel()
-                : _allowTransmit &&
-                      _currentMode != VoiceTransmitMode.none &&
-                      !_isTransmitting
+                : showComposer
                 ? _buildInputPanel()
                 : null,
           ),
@@ -4010,6 +4022,7 @@ class _CommsTabState extends State<CommsTab>
                 child: TextField(
                   controller: _messageController,
                   focusNode: _messageFocusNode,
+                  selectAllOnFocus: false,
                   enabled: _canSend,
                   style: const TextStyle(fontSize: 14),
                   textAlignVertical: TextAlignVertical.center,

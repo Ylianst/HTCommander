@@ -1216,6 +1216,10 @@ class _MeshCoreTabState extends State<MeshCoreTab>
               Positioned.fill(
                 child: ChatWidget(
                   messages: messages,
+                  composer: sel != null && _meshConnected
+                      ? (focusNode: _meshFocusNode, controller: _meshController)
+                      : null,
+                  composerAutofocusTarget: _selectedMesh,
                   onMessageContextMenu: _onMeshContextMenu,
                   onMessageDoubleTap: (msg) {
                     final m = msg.tag;
@@ -1294,6 +1298,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
               child: TextField(
                 controller: _meshController,
                 focusNode: _meshFocusNode,
+                selectAllOnFocus: false,
                 enabled: _meshConnected,
                 style: const TextStyle(fontSize: 14),
                 textAlignVertical: TextAlignVertical.center,

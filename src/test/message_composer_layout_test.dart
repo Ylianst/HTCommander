@@ -1,9 +1,13 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/widgets/aprs_tab.dart';
+import 'package:htcommander/widgets/chat_widget.dart';
 import 'package:htcommander/widgets/comms_tab.dart';
 import 'package:htcommander/widgets/meshcore_tab.dart';
+import 'package:htcommander/widgets/tab_visibility.dart';
 import 'package:htcommander/widgets/terminal_tab.dart';
 
 void main() {
@@ -15,6 +19,12 @@ void main() {
     ('MeshCore', const MeshCoreTab()),
     ('Terminal', const TerminalTab()),
   ]) {
+    if (name != 'Terminal') {
+      testWidgets('$name feed click focuses the composer', (tester) async {
+        await expectFeedClickTypes(tester, tab, name);
+      });
+    }
+
     for (final width in [390.0, 1000.0]) {
       testWidgets('$name composer fits scaled text at width $width', (
         tester,
@@ -22,45 +32,7 @@ void main() {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 800);
         addTearDown(tester.view.reset);
-        if (name == 'Comms') {
-          DataBroker.dispatch(
-            deviceId: 1,
-            name: 'ConnectedRadios',
-            data: [
-              {'DeviceId': 100, 'MacAddress': 'A'},
-            ],
-          );
-          DataBroker.dispatch(
-            deviceId: 1,
-            name: 'SelectedRadioDeviceId',
-            data: 100,
-          );
-        } else if (name == 'Terminal') {
-          DataBroker.dispatch(
-            deviceId: 1,
-            name: 'TerminalState',
-            data: {'status': 'connected', 'canSend': true},
-          );
-        } else {
-          DataBroker.dispatch(deviceId: 0, name: 'MeshCoreSupport', data: 1);
-          DataBroker.dispatch(
-            deviceId: 204,
-            name: 'MeshCoreState',
-            data: {'state': 'connected', 'radioKey': '01' * 32},
-          );
-          DataBroker.dispatch(
-            deviceId: 204,
-            name: 'MeshCoreChannels',
-            data: [
-              {'index': 0, 'key': 'public', 'name': 'Public', 'kind': 'public'},
-            ],
-          );
-          DataBroker.dispatch(
-            deviceId: 204,
-            name: 'MeshCoreOpenConversation',
-            data: 'group:public',
-          );
-        }
+        configureComposer(name);
 
         double? normalHeight;
         for (final textScale in [1.0, 2.0]) {
@@ -108,4 +80,192 @@ void main() {
       });
     }
   }
+
+  testWidgets('APRS feed click focuses the composer', (tester) async {
+    await expectFeedClickTypes(tester, const AprsTab(), 'APRS');
+  });
+
+  for (final (name, tab) in [
+    ('Comms', const CommsTab()),
+    ('MeshCore', const MeshCoreTab()),
+    ('APRS', const AprsTab()),
+  ]) {
+    for (final platform in [
+      TargetPlatform.windows,
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    ]) {
+      testWidgets('$name composer entry focus on ${platform.name}', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(1000, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        configureComposer(name, openMeshThread: false);
+        final desktop = platform == TargetPlatform.windows;
+
+        Future<void> show(bool visible) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(platform: platform),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: TabVisibility(visible: visible, child: tab),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await show(false);
+        expect(tester.testTextInput.hasAnyClients, isFalse);
+        await show(true);
+        if (name != 'Comms') {
+          expect(tester.testTextInput.hasAnyClients, isFalse);
+          if (name == 'APRS') {
+            await tester.tap(find.text('All APRS Messages').first);
+            await tester.pumpAndSettle();
+            expect(tester.testTextInput.hasAnyClients, desktop);
+            DataBroker.dispatch(
+              deviceId: 1,
+              name: 'AprsOpenConversation',
+              data: 'W1AW',
+            );
+          } else {
+            await tester.tap(find.text('Public').first);
+          }
+          await tester.pumpAndSettle();
+        }
+
+        final input = tester.widget<TextField>(find.byType(TextField).last);
+        expect(input.focusNode!.hasPrimaryFocus, desktop);
+        expect(tester.testTextInput.hasAnyClients, desktop);
+        if (desktop) {
+          tester.testTextInput.enterText('Ready');
+          await tester.pump();
+          final draft = input.controller!;
+          expect(draft.text, 'Ready');
+          draft.selection = const TextSelection(baseOffset: 1, extentOffset: 3);
+          input.focusNode!.unfocus();
+          await show(false);
+          expect(input.focusNode!.hasFocus, isFalse);
+          await show(true);
+          expect(input.focusNode!.hasPrimaryFocus, isTrue);
+          expect(draft.selection, const TextSelection.collapsed(offset: 5));
+          if (name == 'APRS') {
+            draft.selection = const TextSelection(
+              baseOffset: 1,
+              extentOffset: 3,
+            );
+            await tester.tap(find.text('All APRS Messages').first);
+            await tester.pumpAndSettle();
+            expect(input.focusNode!.hasPrimaryFocus, isTrue);
+            expect(draft.text, 'Ready');
+            expect(draft.selection, const TextSelection.collapsed(offset: 5));
+          }
+        }
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  }
+}
+
+void configureComposer(String name, {bool openMeshThread = true}) {
+  switch (name) {
+    case 'Comms':
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'ConnectedRadios',
+        data: [
+          {'DeviceId': 100, 'MacAddress': 'A'},
+        ],
+      );
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'SelectedRadioDeviceId',
+        data: 100,
+      );
+    case 'Terminal':
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'TerminalState',
+        data: {'status': 'connected', 'canSend': true},
+      );
+    case 'MeshCore':
+      DataBroker.dispatch(deviceId: 0, name: 'MeshCoreSupport', data: 1);
+      DataBroker.dispatch(
+        deviceId: 204,
+        name: 'MeshCoreState',
+        data: {'state': 'connected', 'radioKey': '01' * 32},
+      );
+      DataBroker.dispatch(
+        deviceId: 204,
+        name: 'MeshCoreChannels',
+        data: [
+          {'index': 0, 'key': 'public', 'name': 'Public', 'kind': 'public'},
+        ],
+      );
+      if (openMeshThread) {
+        DataBroker.dispatch(
+          deviceId: 204,
+          name: 'MeshCoreOpenConversation',
+          data: 'group:public',
+        );
+      }
+  }
+}
+
+Future<void> expectFeedClickTypes(
+  WidgetTester tester,
+  Widget tab,
+  String name,
+) async {
+  tester.view.physicalSize = const Size(1000, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  configureComposer(name);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: ThemeData(platform: TargetPlatform.windows),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: tab),
+    ),
+  );
+  await tester.pumpAndSettle();
+  if (name == 'APRS') {
+    await tester.tap(find.text('All APRS Messages').first);
+    await tester.pumpAndSettle();
+  }
+
+  final feed = find.byType(ChatWidget);
+  final input = tester.widget<TextField>(find.byType(TextField).last);
+  final draft = input.controller!;
+  draft.value = const TextEditingValue(
+    text: 'Draft',
+    selection: TextSelection.collapsed(offset: 1),
+  );
+  input.focusNode!.unfocus();
+  await tester.pump();
+  expect(input.focusNode!.hasFocus, isFalse);
+  await tester.tap(feed, kind: PointerDeviceKind.touch);
+  await tester.pump();
+  expect(input.focusNode!.hasFocus, isFalse);
+  await tester.tap(
+    feed,
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await tester.pump();
+  expect(input.focusNode!.hasFocus, isFalse);
+  await tester.tap(feed, kind: PointerDeviceKind.mouse);
+  await tester.pump();
+  expect(input.focusNode!.hasFocus, isTrue);
+  expect(draft.selection, const TextSelection.collapsed(offset: 5));
+  expect(tester.testTextInput.hasAnyClients, isTrue);
+  tester.testTextInput.enterText('Hello');
+  await tester.pump();
+  expect(input.controller!.text, 'Hello');
+  await tester.pumpWidget(const SizedBox());
 }

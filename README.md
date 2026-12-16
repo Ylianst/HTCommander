@@ -58,6 +58,13 @@ shows the same icons as the tab strip. Select
 **OK** to save the layout across restarts, or **Restore Defaults** followed by
 **OK** to reset it. Tabs still depend on their feature and layout settings.
 
+With a mouse, click the message feed in **MeshCore**, **Comms**, or **APRS**
+and start typing to enter text in the composer, when it is available.
+On desktop, the composer also takes focus when you enter **Comms**, open
+**All APRS Messages**, or open a message thread in **APRS** or **MeshCore**.
+On mobile, opening these views does not bring up the keyboard.
+Both shortcuts place the cursor at the end of any existing draft.
+
 In single-column layouts, Android's system Back button or back gesture returns
 from an APRS or MeshCore conversation, or a satellite's details, to its list
 instead of leaving the app. Back from the list keeps the normal system behavior.
