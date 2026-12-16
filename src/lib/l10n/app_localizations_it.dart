@@ -1189,9 +1189,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get menuTabsOnRight => 'Schede a destra';
 
   @override
-  String get menuShowAllTabs => 'Mostra tutte le schede';
-
-  @override
   String get menuAllChannels => 'Tutti i canali';
 
   @override
@@ -2963,6 +2960,29 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get tabDetach => 'Stacca...';
+
+  @override
+  String get tabShow => 'Mostra scheda';
+
+  @override
+  String get tabCustomize => 'Personalizza...';
+
+  @override
+  String get menuCustomizeTabs => 'Personalizza schede...';
+
+  @override
+  String get tabCustomizeTitle => 'Personalizza schede';
+
+  @override
+  String get tabCustomizeHint =>
+      'Seleziona le schede da mostrare e trascina le maniglie per riordinarle. Alcune schede appaiono solo se la funzione o il layout corrispondente è disponibile.';
+
+  @override
+  String get tabCustomizeKeepOne =>
+      'Mantieni visibile almeno una scheda disponibile.';
+
+  @override
+  String get tabRestoreDefaults => 'Ripristina valori predefiniti';
 
   @override
   String get tabClear => 'Cancella';

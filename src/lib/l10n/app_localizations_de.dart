@@ -1188,9 +1188,6 @@ class AppLocalizationsDe extends AppLocalizations {
   String get menuTabsOnRight => 'Tabs rechts';
 
   @override
-  String get menuShowAllTabs => 'Alle Tabs anzeigen';
-
-  @override
   String get menuAllChannels => 'Alle Kanäle';
 
   @override
@@ -2969,6 +2966,29 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get tabDetach => 'Ablösen...';
+
+  @override
+  String get tabShow => 'Tab anzeigen';
+
+  @override
+  String get tabCustomize => 'Anpassen...';
+
+  @override
+  String get menuCustomizeTabs => 'Tabs anpassen...';
+
+  @override
+  String get tabCustomizeTitle => 'Tabs anpassen';
+
+  @override
+  String get tabCustomizeHint =>
+      'Markieren Sie die anzuzeigenden Tabs und ziehen Sie die Griffe, um die Reihenfolge zu ändern. Manche Tabs erscheinen nur, wenn die entsprechende Funktion oder Ansicht verfügbar ist.';
+
+  @override
+  String get tabCustomizeKeepOne =>
+      'Mindestens ein verfügbarer Tab muss sichtbar bleiben.';
+
+  @override
+  String get tabRestoreDefaults => 'Standardwerte wiederherstellen';
 
   @override
   String get tabClear => 'Löschen';

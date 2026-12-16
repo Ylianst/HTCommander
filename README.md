@@ -50,7 +50,14 @@ available only in compact mode and saves an override to restore the right-side
 tabs; desktop layouts keep tabs on the right. **View > Tabs** still toggles
 compact tab navigation, and **View > Tab Names** controls icon labels.
 Desktop **View > Radio** saves the radio panel's visibility across app restarts.
-The Radio tab remains available in compact layouts.
+The Radio tab is available in compact layouts.
+
+Right-click a tab and choose **Customize...**, or open **View > Customize
+Tabs...**, to show or hide tabs and drag them into a different order. The dialog
+shows the same icons as the tab strip. Select
+**OK** to save the layout across restarts, or **Restore Defaults** followed by
+**OK** to reset it. Tabs still depend on their feature and layout settings.
+
 In single-column layouts, Android's system Back button or back gesture returns
 from an APRS or MeshCore conversation, or a satellite's details, to its list
 instead of leaving the app. Back from the list keeps the normal system behavior.

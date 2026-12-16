@@ -1176,9 +1176,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get menuTabsOnRight => 'दाईं ओर टैब';
 
   @override
-  String get menuShowAllTabs => 'सभी टैब दिखाएँ';
-
-  @override
   String get menuAllChannels => 'सभी चैनल';
 
   @override
@@ -2934,6 +2931,28 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get tabDetach => 'अलग करें...';
+
+  @override
+  String get tabShow => 'टैब दिखाएँ';
+
+  @override
+  String get tabCustomize => 'मनमुताबिक बनाएँ...';
+
+  @override
+  String get menuCustomizeTabs => 'टैब मनमुताबिक बनाएँ...';
+
+  @override
+  String get tabCustomizeTitle => 'टैब मनमुताबिक बनाएँ';
+
+  @override
+  String get tabCustomizeHint =>
+      'टैब दिखाने के लिए उन पर निशान लगाएँ और क्रम बदलने के लिए हैंडल खींचें। कुछ टैब तभी दिखते हैं जब उनकी सुविधा या लेआउट उपलब्ध हो।';
+
+  @override
+  String get tabCustomizeKeepOne => 'कम से कम एक उपलब्ध टैब दिखाई देना चाहिए।';
+
+  @override
+  String get tabRestoreDefaults => 'डिफ़ॉल्ट बहाल करें';
 
   @override
   String get tabClear => 'साफ़ करें';

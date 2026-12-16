@@ -1153,9 +1153,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuTabsOnRight => '在右侧显示标签页';
 
   @override
-  String get menuShowAllTabs => '显示所有标签页';
-
-  @override
   String get menuAllChannels => '所有信道';
 
   @override
@@ -2852,6 +2849,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tabDetach => '分离...';
+
+  @override
+  String get tabShow => '显示标签页';
+
+  @override
+  String get tabCustomize => '自定义...';
+
+  @override
+  String get menuCustomizeTabs => '自定义标签页...';
+
+  @override
+  String get tabCustomizeTitle => '自定义标签页';
+
+  @override
+  String get tabCustomizeHint => '勾选要显示的标签页，拖动手柄可调整顺序。部分标签页仅在相应功能或布局可用时显示。';
+
+  @override
+  String get tabCustomizeKeepOne => '请至少显示一个可用的标签页。';
+
+  @override
+  String get tabRestoreDefaults => '恢复默认值';
 
   @override
   String get tabClear => '清除';

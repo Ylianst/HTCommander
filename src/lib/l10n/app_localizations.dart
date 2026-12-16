@@ -2218,12 +2218,6 @@ abstract class AppLocalizations {
   /// **'Tabs on Right'**
   String get menuTabsOnRight;
 
-  /// Toggle that reveals every tab, including hidden ones.
-  ///
-  /// In en, this message translates to:
-  /// **'Show All Tabs'**
-  String get menuShowAllTabs;
-
   /// Toggle that shows all radio channels.
   ///
   /// In en, this message translates to:
@@ -5301,6 +5295,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Detach...'**
   String get tabDetach;
+
+  /// No description provided for @tabShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Tab'**
+  String get tabShow;
+
+  /// No description provided for @tabCustomize.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize...'**
+  String get tabCustomize;
+
+  /// No description provided for @menuCustomizeTabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize Tabs...'**
+  String get menuCustomizeTabs;
+
+  /// No description provided for @tabCustomizeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize Tabs'**
+  String get tabCustomizeTitle;
+
+  /// No description provided for @tabCustomizeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check tabs to show them and drag the handles to reorder them. Some tabs only appear when their feature or layout is available.'**
+  String get tabCustomizeHint;
+
+  /// No description provided for @tabCustomizeKeepOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep at least one available tab visible.'**
+  String get tabCustomizeKeepOne;
+
+  /// No description provided for @tabRestoreDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Defaults'**
+  String get tabRestoreDefaults;
 
   /// No description provided for @tabClear.
   ///

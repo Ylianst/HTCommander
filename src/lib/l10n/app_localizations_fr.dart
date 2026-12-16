@@ -1189,9 +1189,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get menuTabsOnRight => 'Onglets à droite';
 
   @override
-  String get menuShowAllTabs => 'Afficher tous les onglets';
-
-  @override
   String get menuAllChannels => 'Tous les canaux';
 
   @override
@@ -2958,6 +2955,29 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get tabDetach => 'Détacher...';
+
+  @override
+  String get tabShow => 'Afficher l’onglet';
+
+  @override
+  String get tabCustomize => 'Personnaliser...';
+
+  @override
+  String get menuCustomizeTabs => 'Personnaliser les onglets...';
+
+  @override
+  String get tabCustomizeTitle => 'Personnaliser les onglets';
+
+  @override
+  String get tabCustomizeHint =>
+      'Cochez les onglets à afficher et faites glisser les poignées pour modifier leur ordre. Certains onglets ne s’affichent que si la fonction ou la disposition correspondante est disponible.';
+
+  @override
+  String get tabCustomizeKeepOne =>
+      'Laissez au moins un onglet disponible visible.';
+
+  @override
+  String get tabRestoreDefaults => 'Rétablir les valeurs par défaut';
 
   @override
   String get tabClear => 'Effacer';

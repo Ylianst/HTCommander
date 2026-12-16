@@ -1188,9 +1188,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get menuTabsOnRight => 'Pestañas a la derecha';
 
   @override
-  String get menuShowAllTabs => 'Mostrar todas las pestañas';
-
-  @override
   String get menuAllChannels => 'Todos los canales';
 
   @override
@@ -2957,6 +2954,29 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tabDetach => 'Separar...';
+
+  @override
+  String get tabShow => 'Mostrar pestaña';
+
+  @override
+  String get tabCustomize => 'Personalizar...';
+
+  @override
+  String get menuCustomizeTabs => 'Personalizar pestañas...';
+
+  @override
+  String get tabCustomizeTitle => 'Personalizar pestañas';
+
+  @override
+  String get tabCustomizeHint =>
+      'Marca las pestañas que quieras mostrar y arrastra los controles para cambiar el orden. Algunas pestañas solo aparecen si su función o diseño está disponible.';
+
+  @override
+  String get tabCustomizeKeepOne =>
+      'Mantén visible al menos una pestaña disponible.';
+
+  @override
+  String get tabRestoreDefaults => 'Restaurar valores predeterminados';
 
   @override
   String get tabClear => 'Borrar';

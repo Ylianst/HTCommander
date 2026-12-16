@@ -1181,9 +1181,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get menuTabsOnRight => 'Karty po prawej';
 
   @override
-  String get menuShowAllTabs => 'Pokaż wszystkie karty';
-
-  @override
   String get menuAllChannels => 'Wszystkie kanały';
 
   @override
@@ -2953,6 +2950,29 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get tabDetach => 'Odłącz...';
+
+  @override
+  String get tabShow => 'Pokaż kartę';
+
+  @override
+  String get tabCustomize => 'Dostosuj...';
+
+  @override
+  String get menuCustomizeTabs => 'Dostosuj karty...';
+
+  @override
+  String get tabCustomizeTitle => 'Dostosuj karty';
+
+  @override
+  String get tabCustomizeHint =>
+      'Zaznacz karty, które mają być widoczne, i przeciągnij uchwyty, aby zmienić ich kolejność. Niektóre karty pojawiają się tylko wtedy, gdy dostępna jest odpowiednia funkcja lub układ.';
+
+  @override
+  String get tabCustomizeKeepOne =>
+      'Pozostaw widoczną co najmniej jedną dostępną kartę.';
+
+  @override
+  String get tabRestoreDefaults => 'Przywróć domyślne';
 
   @override
   String get tabClear => 'Wyczyść';

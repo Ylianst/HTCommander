@@ -623,10 +623,6 @@
   "@menuTabNames": {
     "description": "Toggle that shows or hides the text names under tab icons."
   },
-  "menuShowAllTabs": "Show All Tabs",
-  "@menuShowAllTabs": {
-    "description": "Toggle that reveals every tab, including hidden ones."
-  },
   "menuAllChannels": "All Channels",
   "@menuAllChannels": {
     "description": "Toggle that shows all radio channels."
@@ -1656,6 +1652,13 @@
   "riGpsTimeUtcLabel": "GPS Time UTC",
 
   "tabDetach": "Detach...",
+  "tabShow": "Show Tab",
+  "tabCustomize": "Customize...",
+  "menuCustomizeTabs": "Customize Tabs...",
+  "tabCustomizeTitle": "Customize Tabs",
+  "tabCustomizeHint": "Check tabs to show them and drag the handles to reorder them. Some tabs only appear when their feature or layout is available.",
+  "tabCustomizeKeepOne": "Keep at least one available tab visible.",
+  "tabRestoreDefaults": "Restore Defaults",
   "tabClear": "Clear",
   "tabSaveToFile": "Save to File...",
   "commonNoRadioConnected": "No radio connected.",

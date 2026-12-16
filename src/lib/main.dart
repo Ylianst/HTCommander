@@ -5,7 +5,7 @@ import 'dart:io' show File, Platform;
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
@@ -13,6 +13,7 @@ import 'package:window_manager/window_manager.dart';
 import 'dialogs/about_dialog.dart';
 import 'dialogs/audio_rx_devices_dialog.dart';
 import 'dialogs/callsign_lookup_dialog.dart';
+import 'dialogs/customize_tabs_dialog.dart';
 import 'dialogs/firmware_update_dialog.dart';
 import 'dialogs/fm_radio_dialog.dart';
 import 'dialogs/gps_serial_info_dialog.dart';
@@ -1167,10 +1168,8 @@ class _MainFormState extends State<MainForm>
   // by then, so the query would call gtk_window_is_maximized(NULL) and SIGSEGV.
   // See https://github.com/Ylianst/HTCommander/issues/68.
   bool _isClosing = false;
-  // Tabs the user has chosen to hide via the context menu.
+  late List<_TabInfo> _orderedTabs;
   Set<String> _hiddenTabs = {};
-  // When true, all tabs are shown regardless of _hiddenTabs.
-  bool _showAllTabs = false;
   // When false, the Satellite tab is hidden and satellite tracking is off.
   bool _satelliteSupport = false;
   bool _meshCoreSupport = false;
@@ -1294,8 +1293,8 @@ class _MainFormState extends State<MainForm>
     return true;
   }
 
-  // Tab definitions matching C# MainForm
-  static const List<_TabInfo> _baseTabs = [
+  static const List<_TabInfo> _defaultTabs = [
+    _TabInfo('Radio', 'assets/images/Radio.png', Icons.radio),
     _TabInfo('Comms', 'assets/images/tabs/voice.png', Icons.mic),
     _TabInfo('Audio', 'assets/images/tabs/audio.png', Icons.volume_up),
     _TabInfo('APRS', 'assets/images/tabs/aprs.png', Icons.people),
@@ -1315,12 +1314,12 @@ class _MainFormState extends State<MainForm>
     _TabInfo('Debug', 'assets/images/tabs/debug.png', Icons.info),
   ];
 
-  // Radio tab shown only in compact mode
-  static const _TabInfo _radioTab = _TabInfo(
-    'Radio',
-    'assets/images/Radio.png',
-    Icons.radio,
-  );
+  static final _tabsByLabel = {for (final tab in _defaultTabs) tab.label: tab};
+
+  static List<_TabInfo> _resolveTabOrder(Iterable<String> labels) => {
+    ...labels.map((label) => _tabsByLabel[label]).nonNulls,
+    ..._defaultTabs,
+  }.toList();
 
   // Tabs that are only useful when the application is allowed to transmit.
   // These are hidden entirely when the "AllowTransmit" setting is disabled.
@@ -1331,46 +1330,28 @@ class _MainFormState extends State<MainForm>
     'Torrent',
   };
 
-  // Get tabs for a given mode
-  static List<_TabInfo> _getTabsForMode(
-    bool isCompact,
-    bool allowTransmit,
-    bool winlinkPasswordSet,
-    bool satelliteSupport,
-    bool meshCoreSupport,
-  ) {
+  bool _isTabAvailable(_TabInfo tab) {
     // The web build talks to the radio over the BLE control channel only; there
     // is no audio channel. The Audio tab is still shown (restricted to the
     // Radio volume/squelch controls), but the "BBS" and "Torrent" tabs are
     // hidden on the web. The "Comms" tab is kept but restricted to "Chat" mode
     // (control-channel data only).
-    const hiddenOnWeb = {'BBS', 'Torrent'};
-    final base = _baseTabs.where((t) {
-      if (kIsWeb && hiddenOnWeb.contains(t.label)) return false;
-      // Hide transmit-only tabs (Winlink/Mail, Terminal, BBS, Torrent) when
-      // transmitting is not allowed.
-      if (!allowTransmit && _transmitOnlyTabs.contains(t.label)) return false;
-      // The Winlink (Mail) tab additionally requires a Winlink password.
-      if (!winlinkPasswordSet && t.label == 'Mail') return false;
-      // The Satellite tab is opt-in via the Application settings.
-      if (!satelliteSupport && t.label == 'Satellite') return false;
-      if (!meshCoreSupport && t.label == 'MeshCore') return false;
-      return true;
-    }).toList();
-    return isCompact ? [_radioTab, ...base] : base;
+    final label = tab.label;
+    if (kIsWeb && (label == 'BBS' || label == 'Torrent')) return false;
+    if (!_allowTransmit && _transmitOnlyTabs.contains(label)) return false;
+    return switch (label) {
+      'Radio' => _isCompactMode,
+      'Mail' => _winlinkPasswordSet,
+      'Satellite' => _satelliteSupport,
+      'MeshCore' => _meshCoreSupport,
+      _ => true,
+    };
   }
 
-  /// Returns the tabs for the current mode, filtering out user-hidden tabs
-  /// unless [_showAllTabs] is enabled.
+  /// Returns the tabs for the current mode, filtering out user-hidden tabs.
   List<_TabInfo> _getVisibleTabs() {
-    final all = _getTabsForMode(
-      _isCompactMode,
-      _allowTransmit,
-      _winlinkPasswordSet,
-      _satelliteSupport,
-      _meshCoreSupport,
-    );
-    if (_showAllTabs || _hiddenTabs.isEmpty) return all;
+    final all = _orderedTabs.where(_isTabAvailable).toList();
+    if (_hiddenTabs.isEmpty) return all;
     final visible = all.where((t) => !_hiddenTabs.contains(t.label)).toList();
     // Always show at least one tab.
     return visible.isEmpty ? all : visible;
@@ -1714,10 +1695,11 @@ class _MainFormState extends State<MainForm>
         1;
     _checkForUpdatesEnabled =
         (DataBroker.getValue<int>(0, 'CheckForUpdates', 1) ?? 1) == 1;
-    _showAllTabs = (DataBroker.getValue<int>(0, 'ShowAllTabs', 0) ?? 0) == 1;
     final hiddenTabsStr =
         DataBroker.getValue<String>(0, 'HiddenTabs', '') ?? '';
     _hiddenTabs = hiddenTabsStr.isEmpty ? {} : hiddenTabsStr.split(',').toSet();
+    final tabOrder = DataBroker.getValue<String>(0, 'TabOrder', '') ?? '';
+    _orderedTabs = _resolveTabOrder(tabOrder.split(','));
   }
 
   /// RepeaterBook personal API tokens are issued with an `rbuapp_` prefix. This
@@ -1810,12 +1792,12 @@ class _MainFormState extends State<MainForm>
           break;
         case 'AllowTransmit':
           _allowTransmit = (data as int?) == 1;
-          _rebuildTabsForTransmit();
+          _rebuildTabList();
           break;
         case 'WinlinkPassword':
         case HostBridge.hostCredentialsValue:
           _winlinkPasswordSet = _readWinlinkPasswordSet();
-          _rebuildTabsForTransmit();
+          _rebuildTabList();
           break;
         case 'ShowAllChannels':
           _showAllChannels = (data as int?) == 1;
@@ -1837,11 +1819,11 @@ class _MainFormState extends State<MainForm>
           break;
         case 'SatelliteSupport':
           _satelliteSupport = (data as int?) == 1;
-          _rebuildTabsForTransmit();
+          _rebuildTabList();
           break;
         case 'MeshCoreSupport':
           _meshCoreSupport = (data as int?) == 1;
-          _rebuildTabsForTransmit();
+          _rebuildTabList();
           break;
       }
     });
@@ -3392,78 +3374,11 @@ class _MainFormState extends State<MainForm>
   }
 
   void _updateCompactMode(bool isCompact) {
-    if (_isCompactMode == isCompact) return;
-    final oldIndex = _tabController.index;
-    // Temporarily set _isCompactMode so _getVisibleTabs uses the new mode.
-    _isCompactMode = isCompact;
-    final newTabs = _getVisibleTabs();
-
-    // Calculate new index
-    int newIndex;
-    if (isCompact) {
-      // Entering compact mode: shift index by 1 (Radio tab added at start)
-      newIndex = (oldIndex + 1).clamp(0, newTabs.length - 1);
-    } else {
-      // Leaving compact mode: shift index back (Radio tab removed)
-      // If on Radio tab (index 0), go to first content tab
-      newIndex = (oldIndex > 0 ? oldIndex - 1 : 0).clamp(0, newTabs.length - 1);
-    }
-
-    // If a saved tab couldn't be restored at startup (it only exists in the
-    // new mode, e.g. "Radio" in compact mode), select it now.
-    if (_pendingRestoreTab != null) {
-      final idx = newTabs.indexWhere((t) => t.label == _pendingRestoreTab);
-      if (idx >= 0) newIndex = idx;
-      _pendingRestoreTab = null;
-    }
-
-    _tabController.dispose();
-
+    if (!mounted || _isCompactMode == isCompact) return;
     setState(() {
       _isCompactMode = isCompact;
-      _currentTabs = newTabs;
-      _tabController = TabController(
-        length: _currentTabs.length,
-        vsync: this,
-        initialIndex: newIndex,
-      );
+      _rebuildTabList(restorePending: true);
     });
-    _tabController.addListener(_onTabChanged);
-    _visibleTabIndex.value = newIndex;
-  }
-
-  /// Rebuilds the tab list and controller when the "AllowTransmit" or
-  /// "WinlinkPassword" setting changes, adding or removing the transmit-only
-  /// tabs (Winlink/Mail, Terminal, BBS, Torrent) and the Winlink/Mail tab
-  /// (which also requires a password). Called from within `_onSettingsChanged`'s
-  /// `setState`, so it mutates state directly without its own `setState`.
-  void _rebuildTabsForTransmit() {
-    final newTabs = _getVisibleTabs();
-    if (newTabs.length == _currentTabs.length) return;
-
-    // Preserve the current selection by label where possible.
-    final int oldIndex = _tabController.index;
-    final String? oldLabel = (oldIndex >= 0 && oldIndex < _currentTabs.length)
-        ? _currentTabs[oldIndex].label
-        : null;
-    int newIndex = 0;
-    if (oldLabel != null) {
-      final idx = newTabs.indexWhere((t) => t.label == oldLabel);
-      if (idx >= 0) newIndex = idx;
-    }
-    newIndex = newIndex.clamp(0, newTabs.length - 1);
-
-    _tabController.removeListener(_onTabChanged);
-    _tabController.dispose();
-
-    _currentTabs = newTabs;
-    _tabController = TabController(
-      length: _currentTabs.length,
-      vsync: this,
-      initialIndex: newIndex,
-    );
-    _tabController.addListener(_onTabChanged);
-    _visibleTabIndex.value = newIndex;
   }
 
   // ============================================================================
@@ -3960,19 +3875,8 @@ class _MainFormState extends State<MainForm>
             checked: _showTabNames,
           ),
           AppMenuAction(
-            label: l10n.menuShowAllTabs,
-            onPressed: () {
-              setState(() {
-                _showAllTabs = !_showAllTabs;
-                _rebuildTabList();
-              });
-              _broker.dispatch(
-                deviceId: 0,
-                name: 'ShowAllTabs',
-                data: _showAllTabs ? 1 : 0,
-              );
-            },
-            checked: _showAllTabs,
+            label: l10n.menuCustomizeTabs,
+            onPressed: _showCustomizeTabsDialog,
           ),
           AppMenuAction(
             label: l10n.menuAllChannels,
@@ -4478,6 +4382,7 @@ class _MainFormState extends State<MainForm>
                       // updates when the selected tab changes, and dependents
                       // rebuild only when their own visibility flips.
                       ValueListenableBuilder<int>(
+                        key: ValueKey(_currentTabs[i].label),
                         valueListenable: _visibleTabIndex,
                         child: _buildTabContent(_currentTabs[i]),
                         builder: (context, current, child) =>
@@ -4654,12 +4559,13 @@ class _MainFormState extends State<MainForm>
     );
   }
 
-  /// Shows a context menu for a tab with an option to hide it.
+  /// Shows the actions available for a tab.
   void _showTabContextMenu(
     BuildContext context,
     Offset position,
     _TabInfo tab,
   ) {
+    final l10n = AppLocalizations.of(context);
     final isHidden = _hiddenTabs.contains(tab.label);
     // "Detach..." is available for every tab except the Radio tab, and only on
     // desktop platforms in the main window (windowService.canDetach is false on
@@ -4677,21 +4583,63 @@ class _MainFormState extends State<MainForm>
         CheckedPopupMenuItem<String>(
           value: 'toggle',
           checked: !isHidden,
-          child: const Text('Show Tab'),
+          child: Text(l10n.tabShow),
         ),
         if (canDetachTab)
-          PopupMenuItem<String>(
-            value: 'detach',
-            child: Text(AppLocalizations.of(context).tabDetach),
-          ),
+          PopupMenuItem<String>(value: 'detach', child: Text(l10n.tabDetach)),
+        PopupMenuItem<String>(
+          value: 'customize',
+          child: Text(l10n.tabCustomize),
+        ),
       ],
     ).then((value) {
+      if (!mounted) return;
       if (value == 'toggle') {
         _toggleTabHidden(tab.label);
       } else if (value == 'detach') {
         windowService.createWindow(tab.label.toLowerCase());
+      } else if (value == 'customize') {
+        _showCustomizeTabsDialog();
       }
     });
+  }
+
+  Future<void> _showCustomizeTabsDialog() async {
+    final result = await showDialog<({List<String> order, Set<String> hidden})>(
+      context: context,
+      builder: (context) => CustomizeTabsDialog(
+        tabs: {
+          for (final tab in _orderedTabs)
+            tab.label: (
+              label: _tabDisplayName(tab.label),
+              icon: tab.buildIcon(),
+            ),
+        },
+        defaultOrder: [for (final tab in _defaultTabs) tab.label],
+        hidden: _hiddenTabs,
+        available: _orderedTabs
+            .where(_isTabAvailable)
+            .map((t) => t.label)
+            .toSet(),
+      ),
+    );
+    if (!mounted || result == null) return;
+
+    final selected = _currentTabs[_tabController.index].label;
+    setState(() {
+      _orderedTabs = _resolveTabOrder(result.order);
+      _hiddenTabs = result.hidden;
+      _rebuildTabList();
+    });
+    _broker.dispatch(
+      deviceId: 0,
+      name: 'TabOrder',
+      data: listEquals(_orderedTabs, _defaultTabs)
+          ? ''
+          : result.order.join(','),
+    );
+    _persistHiddenTabs();
+    if (_currentTabs[_tabController.index].label != selected) _onTabChanged();
   }
 
   /// Toggles a tab's hidden state and rebuilds the tab list.
@@ -4716,25 +4664,24 @@ class _MainFormState extends State<MainForm>
     );
   }
 
-  /// Rebuilds the tab list and controller after hidden tabs change.
-  void _rebuildTabList() {
+  /// Updates the controller inside the caller's setState, preserving selection
+  /// by label when tabs are added, removed, or reordered.
+  void _rebuildTabList({bool restorePending = false}) {
     final newTabs = _getVisibleTabs();
-    if (newTabs.length == _currentTabs.length &&
-        newTabs.every((t) => _currentTabs.any((c) => c.label == t.label))) {
-      return;
+    var selected = _currentTabs[_tabController.index].label;
+    if (restorePending) {
+      final pending = _pendingRestoreTab;
+      if (pending != null && newTabs.any((t) => t.label == pending)) {
+        selected = pending;
+      }
+      _pendingRestoreTab = null;
     }
 
-    // Preserve the current selection by label where possible.
-    final int oldIndex = _tabController.index;
-    final String? oldLabel = (oldIndex >= 0 && oldIndex < _currentTabs.length)
-        ? _currentTabs[oldIndex].label
-        : null;
-    int newIndex = 0;
-    if (oldLabel != null) {
-      final idx = newTabs.indexWhere((t) => t.label == oldLabel);
-      if (idx >= 0) newIndex = idx;
+    final index = newTabs.indexWhere((t) => t.label == selected);
+    final newIndex = index < 0 ? 0 : index;
+    if (listEquals(newTabs, _currentTabs) && newIndex == _tabController.index) {
+      return;
     }
-    newIndex = newIndex.clamp(0, newTabs.length - 1);
 
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
@@ -4746,6 +4693,7 @@ class _MainFormState extends State<MainForm>
       initialIndex: newIndex,
     );
     _tabController.addListener(_onTabChanged);
+    _visibleTabIndex.value = newIndex;
   }
 
   /// Maps an internal tab [label] (used throughout as an identifier) to its

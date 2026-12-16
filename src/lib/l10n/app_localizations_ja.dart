@@ -1166,9 +1166,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get menuTabsOnRight => 'タブを右側に表示';
 
   @override
-  String get menuShowAllTabs => 'すべてのタブを表示';
-
-  @override
   String get menuAllChannels => 'すべてのチャンネル';
 
   @override
@@ -2882,6 +2879,28 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get tabDetach => '切り離し...';
+
+  @override
+  String get tabShow => 'タブを表示';
+
+  @override
+  String get tabCustomize => 'カスタマイズ...';
+
+  @override
+  String get menuCustomizeTabs => 'タブをカスタマイズ...';
+
+  @override
+  String get tabCustomizeTitle => 'タブをカスタマイズ';
+
+  @override
+  String get tabCustomizeHint =>
+      '表示するタブにチェックを入れ、ハンドルをドラッグして並べ替えます。対応する機能やレイアウトが利用可能な場合にのみ表示されるタブもあります。';
+
+  @override
+  String get tabCustomizeKeepOne => '利用可能なタブを少なくとも1つ表示してください。';
+
+  @override
+  String get tabRestoreDefaults => '既定値に戻す';
 
   @override
   String get tabClear => 'クリア';
