@@ -31,6 +31,7 @@ import 'bbs_files.dart';
 import 'bbs_handler.dart';
 import 'bbs_monitor.dart';
 import 'bbs_settings.dart';
+import 'bbs_text.dart';
 
 class WebBbsHandler {
   WebBbsHandler() : _broker = DataBrokerClient();
@@ -131,7 +132,7 @@ class WebBbsHandler {
         'Web access denied for ${client.callsign} (${client.remoteAddress})',
         client.callsign,
       );
-      client.sendText(BbsMenu.accessDenied);
+      client.sendText(menu.accessDeniedFor(client.callsign));
       client.close(1000, 'Access denied');
       return;
     }
@@ -154,7 +155,7 @@ class WebBbsHandler {
       'maxUpload': BbsFileStore.maxUploadBytes,
     });
     final welcome = menu.welcome(client.callsign, protocol);
-    _send(client, '${BbsMenu.banner}$welcome${BbsMenu.prompt}');
+    _send(client, '${menu.bannerFor(client.callsign)}$welcome${BbsMenu.prompt}');
   }
 
   void _onClientDisconnected(BbsWebClient client) {
@@ -170,7 +171,7 @@ class WebBbsHandler {
 
   void _onTextMessage(BbsWebClient client, String message) {
     if (_disposed || _denied.contains(client)) return;
-    _updateStats(client.callsign, 1, 0, message.length, 0);
+    _updateStats(client.callsign, 1, 0, utf8.encode(message).length, 0);
     final lines = message
         .replaceAll('\r\n', '\r')
         .replaceAll('\n', '\r')
@@ -213,8 +214,10 @@ class WebBbsHandler {
       _pending[client] = lines.sublist(i + 1);
       reply
           .catchError(
-            (Object _) =>
-                const BbsMenuReply('Command failed.\r${BbsMenu.prompt}'),
+            (Object error) {
+              _broker.logError('[Web BBS] Command failed: $error');
+              return menu.commandFailed(client.callsign);
+            },
           )
           .then((r) {
             final rest = _pending.remove(client);
@@ -273,10 +276,12 @@ class WebBbsHandler {
     _updateStats(client.callsign, 1, 0, data.length, 0);
     final result = menu.files.upload(client.callsign, name, data);
     final file = result.file;
+    final language = menu.languageFor(client.callsign);
     final message = file == null
-        ? 'Upload of ${BbsFileStore.sanitizeName(name)} failed: ${result.error}.'
-        : 'Received ${file.name} (${data.length} bytes), '
-              'saved as file #${file.id}.';
+        ? BbsText.uploadFailed.text(language, [BbsFileStore.sanitizeName(name), '${result.error}'])
+        : BbsText.uploaded.text(language, [
+            file.name, BbsText.bytes.text(language, [data.length]), file.id,
+          ]);
     _dispatchControl('Web upload: $message', client.callsign);
     _send(client, '$message\r${BbsMenu.prompt}');
     return (ok: file != null, message: message, notified: true);
@@ -288,7 +293,7 @@ class WebBbsHandler {
         _dispatchTraffic(client.callsign, true, line.trim());
       }
     }
-    _updateStats(client.callsign, 0, 1, 0, text.length);
+    _updateStats(client.callsign, 0, 1, 0, utf8.encode(text).length);
     client.sendText(text);
   }
 

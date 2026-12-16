@@ -16,8 +16,7 @@ limitations under the License.
 
 import 'package:sqflite/sqflite.dart';
 
-/// Persists the BBS message board (`bbs_board`) and the log of stations that
-/// connected to the BBS (`bbs_visits`, one row per station).
+/// Persists the BBS message board, visitor log and language preferences.
 ///
 /// Rows are exchanged as plain maps so callers (see `BbsStore`) do not import
 /// this file, which keeps sqflite out of the web bundle.
@@ -28,6 +27,7 @@ class BbsDao {
 
   static const String _board = 'bbs_board';
   static const String _visits = 'bbs_visits';
+  static const String _languages = 'bbs_languages';
 
   static Future<void> createSchema(DatabaseExecutor db) async {
     // AUTOINCREMENT so message numbers are never reused after a delete.
@@ -48,6 +48,23 @@ class BbsDao {
         count INTEGER NOT NULL
       )
     ''');
+    await createLanguagesSchema(db);
+  }
+
+  static Future<void> createLanguagesSchema(DatabaseExecutor db) => db.execute('''
+    CREATE TABLE IF NOT EXISTS $_languages (
+      callsign TEXT PRIMARY KEY,
+      language TEXT NOT NULL
+    )
+  ''');
+
+  Future<List<Map<String, Object?>>> languages() => _db.query(_languages);
+
+  Future<void> setLanguage(String callsign, String language) async {
+    await _db.insert(_languages, {
+      'callsign': callsign,
+      'language': language,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// All board messages (`id`, `time_ms`, `callsign`, `text`), oldest first.

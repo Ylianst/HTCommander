@@ -125,6 +125,31 @@ void main() {
       expect(ws.closeReason, 'Invalid callsign');
     });
 
+    test('LANG changes the next web greeting for the same SSID', () async {
+      handler.menu = BbsMenu(store: BbsStore());
+      final first = await connect('W1AW-7');
+      final before = StreamIterator<dynamic>(first);
+      expect(await before.moveNext(), isTrue); // Session control.
+      expect(await before.moveNext(), isTrue);
+      expect(before.current, contains('Welcome W1AW-7!'));
+      first.add('LANG it\r');
+      expect(await before.moveNext(), isTrue);
+      expect(before.current, startsWith('Lingua impostata: Italiano.'));
+      first.add('D\r');
+      expect(await before.moveNext(), isFalse);
+
+      final next = await connect('w1aw-7');
+      final after = StreamIterator<dynamic>(next);
+      expect(await after.moveNext(), isTrue); // Session control.
+      expect(await after.moveNext(), isTrue);
+      expect(after.current, contains('Bentornato, W1AW-7!'));
+      next.add('M\r');
+      expect(await after.moveNext(), isTrue);
+      expect(after.current, contains('[LANG] Cambia lingua'));
+      next.add('D\r');
+      expect(await after.moveNext(), isFalse);
+    });
+
     test('runs the BBS menu and disconnects on D', () async {
       final traffic = <BbsTrafficData>[];
       final stats = <BbsStatsUpdatedData>[];

@@ -197,13 +197,35 @@ void main() {
 
         await AppDatabase.open();
         final upgraded = AppDatabase.instance!;
-        expect(await upgraded.db.getVersion(), 12);
+        expect(await upgraded.db.getVersion(), 13);
         expect((await upgraded.comms.recent(10)).single.text, 'retained');
         await upgraded.mails.save([mail('upgraded')], <String>{});
         expect((await upgraded.mails.all()).single.mid, 'upgraded');
       },
     );
   }
+
+  test(
+    'upgrading version 12 adds BBS language storage without clearing visits',
+    () async {
+      await db.bbs.upsertVisit('W1AW-1', 42, 42, 'AX.25', 1);
+      final path = '${directory.path}${Platform.pathSeparator}htcommander.db';
+      await db.db.execute('VACUUM INTO ?', [path]);
+      await AppDatabase.close();
+      final legacy = await databaseFactoryFfi.openDatabase(path);
+      await legacy.execute('DROP TABLE bbs_languages');
+      await legacy.setVersion(12);
+      await legacy.close();
+
+      await AppDatabase.open();
+      final upgraded = AppDatabase.instance!;
+      expect((await upgraded.bbs.visits()).single['callsign'], 'W1AW-1');
+      await upgraded.bbs.setLanguage('W1AW-1', 'pl');
+      expect(await upgraded.bbs.languages(), [
+        {'callsign': 'W1AW-1', 'language': 'pl'},
+      ]);
+    },
+  );
 
   for (final (version, hasOriginalText) in [(4, false), (4, true), (5, true)]) {
     test('upgrades version $version with existing mail and '
@@ -241,7 +263,7 @@ void main() {
       await AppDatabase.close();
       await AppDatabase.open();
       final upgraded = AppDatabase.instance!;
-      expect(await upgraded.db.getVersion(), 12);
+      expect(await upgraded.db.getVersion(), 13);
       for (final table in tables) {
         expect(await upgraded.db.query(table), before[table]);
       }

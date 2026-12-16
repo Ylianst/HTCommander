@@ -3,9 +3,8 @@ Copyright 2026 Ylian Saint-Hilaire
 Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 
-Shared state of the BBS menu: the message board and the log of stations that
-connected. Used by every radio BBS and the HTTP BBS alike, so a message posted
-over the web can be read over the air and vice versa.
+Shared state of the BBS menu: the message board, visitor log and per-station
+languages. Used by every radio BBS and the HTTP BBS alike.
 
 Reads are served from memory (the BBS conversation is synchronous); changes are
 persisted to the SQLite database in the background, in order. On the web build
@@ -58,7 +57,7 @@ class BbsVisit {
   final int count;
 }
 
-/// The BBS message board and visitor log.
+/// The BBS message board, visitor log and language preferences.
 class BbsStore {
   BbsStore({this.maxMessages = 500, this.maxVisits = 500});
 
@@ -81,6 +80,7 @@ class BbsStore {
 
   /// Stations in visit order, oldest first (re-inserted on every visit).
   final Map<String, BbsVisit> _visits = {};
+  final Map<String, String> _languages = {};
   int _lastId = 0;
 
   // Typed dynamically: the DAO type is not imported, keeping sqflite out of the
@@ -88,7 +88,7 @@ class BbsStore {
   dynamic _dao;
   Future<void> _writes = Future<void>.value();
 
-  /// Loads the persisted board and visitor log. Safe to skip (memory only).
+  /// Loads persisted BBS data. Safe to skip (memory only).
   Future<void> init() async {
     final dao = AppDatabase.instance?.bbs;
     if (dao == null) return;
@@ -96,6 +96,7 @@ class BbsStore {
       final rows = (await dao.boardMessages()) as List;
       final lastId = (await dao.lastBoardId()) as int;
       final visits = (await dao.visits()) as List;
+      final languages = (await dao.languages()) as List;
       _messages
         ..clear()
         ..addAll([
@@ -129,6 +130,13 @@ class BbsStore {
         );
         _visits[v.callsign] = v;
       }
+      _languages
+        ..clear()
+        ..addEntries(
+          languages.cast<Map>().map(
+            (r) => MapEntry(r['callsign'] as String, r['language'] as String),
+          ),
+        );
       _dao = dao;
     } catch (e) {
       debugPrint('BbsStore: load failed: $e');
@@ -139,12 +147,14 @@ class BbsStore {
   @visibleForTesting
   Future<void> flush() => _writes;
 
-  void _persist(Future<void> Function(dynamic dao) write) {
+  Future<void>? _persist(Future<void> Function(dynamic dao) write) {
     final dao = _dao;
-    if (dao == null) return;
-    _writes = _writes.then((_) => write(dao)).catchError((Object e) {
+    if (dao == null) return null;
+    final pending = _writes.then((_) => write(dao));
+    _writes = pending.catchError((Object e) {
       debugPrint('BbsStore: write failed: $e');
     });
+    return pending;
   }
 
   // ---- message board --------------------------------------------------------
@@ -194,6 +204,24 @@ class BbsStore {
   }
 
   // ---- visitor log ----------------------------------------------------------
+
+  // SSID zero is usually implicit; all other SSIDs keep distinct preferences.
+  static String _languageKey(String callsign) =>
+      callsign.trim().toUpperCase().replaceFirst(RegExp(r'-0$'), '');
+
+  String? language(String callsign) => _languages[_languageKey(callsign)];
+
+  /// Returns a pending write if a database is open, otherwise saves in memory.
+  Future<void>? setLanguage(String callsign, String language) {
+    final key = _languageKey(callsign);
+    if (key.isEmpty) throw ArgumentError.value(callsign, 'callsign');
+    final pending = _persist((dao) async {
+      await dao.setLanguage(key, language);
+      _languages[key] = language;
+    });
+    if (pending == null) _languages[key] = language;
+    return pending;
+  }
 
   /// The visit record of [callsign] (with SSID), or null if never seen.
   BbsVisit? visit(String callsign) => _visits[callsign.toUpperCase()];

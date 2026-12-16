@@ -44,6 +44,8 @@ import 'bbs_menu.dart';
 import 'bbs_monitor.dart';
 import 'bbs_settings.dart';
 import 'bbs_store.dart';
+import 'bbs_text.dart';
+import '../utils/utf8_text_stream.dart';
 
 export 'bbs_menu.dart' show BbsMenu, BbsMenuReply, BbsFileTransfer;
 
@@ -55,16 +57,11 @@ class _BbsLine {
 }
 
 class _BbsTextInput {
-  final _buffer = StringBuffer();
-  late final _decoder = const Utf8Decoder(
-    allowMalformed: true,
-  ).startChunkedConversion(StringConversionSink.fromStringSink(_buffer));
+  final _decoder = Utf8TextStream();
   bool _endedWithCr = false;
 
   List<_BbsLine> decode(Uint8List data) {
-    _decoder.add(data);
-    var text = _buffer.toString();
-    _buffer.clear();
+    var text = _decoder.decode(data);
     if (text.isEmpty) return [];
     if (_endedWithCr && text.startsWith('\n')) text = text.substring(1);
     _endedWithCr = text.endsWith('\r');
@@ -749,7 +746,7 @@ class Bbs {
         'Access denied for ${link.remoteCallsign}',
         link.remoteCallsign,
       );
-      link.send(Uint8List.fromList(utf8.encode(BbsMenu.accessDenied)));
+      link.send(utf8.encode(menu.accessDeniedFor(link.remoteCallsign)));
       _disconnectWhenSent(link);
       return;
     }
@@ -759,7 +756,7 @@ class Bbs {
         link.remoteCallsign,
       );
       link.send(
-        Uint8List.fromList(utf8.encode('BBS busy, please try again later\r')),
+        utf8.encode(BbsText.busy.line(menu.languageFor(link.remoteCallsign))),
       );
       _disconnectWhenSent(link);
       return;
@@ -772,10 +769,9 @@ class Bbs {
     );
     link.sessionState.clear();
     if (link is _Ax25BbsLink) _attachYapp(link);
-    link.sessionState['bbsWelcome'] = menu.welcome(
-      link.remoteCallsign,
-      link.protocol,
-    );
+    link.sessionState['bbsGreeting'] =
+        menu.bannerFor(link.remoteCallsign) +
+        menu.welcome(link.remoteCallsign, link.protocol);
     _dispatchControl(
       'Connected to ${link.remoteCallsign}'
       '${link.protocol == 'XARA' ? ' (XARA)' : ''}',
@@ -898,15 +894,16 @@ class Bbs {
       if (dataStrs[i].trim().isEmpty && i == dataStrs.length - 1) continue;
       _dispatchTraffic(session.remoteCallsign, true, dataStrs[i].trim());
     }
+    final bytes = utf8.encode(output);
     _updateStats(
       session.remoteCallsign,
       session.protocol,
       0,
       1,
       0,
-      output.length,
+      bytes.length,
     );
-    session.send(Uint8List.fromList(utf8.encode(output)));
+    session.send(bytes);
   }
 
   // ---- Winlink CMS relay ----------------------------------------------------
@@ -955,8 +952,7 @@ class Bbs {
         relay.disconnected = () => _onCmsRelayDisconnected(session);
 
         final sb = StringBuffer();
-        sb.write(BbsMenu.banner);
-        sb.write(session.sessionState['bbsWelcome'] ?? '');
+        sb.write(session.sessionState['bbsGreeting'] ?? BbsMenu.banner);
         if (relay.wl2kBanner != null && relay.wl2kBanner!.isNotEmpty) {
           sb.write('${relay.wl2kBanner}\r');
         } else {
@@ -999,8 +995,7 @@ class Bbs {
     session.sessionState['wlGzip'] = gzip;
 
     final sb = StringBuffer();
-    sb.write(BbsMenu.banner);
-    sb.write(session.sessionState['bbsWelcome'] ?? '');
+    sb.write(session.sessionState['bbsGreeting'] ?? BbsMenu.banner);
     const sid = '[WL2K-5.0-B2FWIHJM\$]';
     sb.write('${gzip ? WinlinkGzip.addGzipFlag(sid) : sid}\r');
 
@@ -1120,7 +1115,12 @@ class Bbs {
         yapp.enableAutoReceive();
         _dispatchControl('Download not accepted', session.remoteCallsign);
         final queued = session.sessionState.remove('bbsQueue');
-        _sessionSend(session, 'Download cancelled.\r');
+        _sessionSend(
+          session,
+          BbsText.downloadCancelled.line(
+            menu.languageFor(session.remoteCallsign),
+          ),
+        );
         if (queued is List<_BbsLine> && queued.isNotEmpty) {
           _processBbsLines(session, queued);
         }
@@ -1251,7 +1251,7 @@ class Bbs {
           _broker.logError('[BBS/$_deviceId] BBS command failed: $e');
           _onAsyncMenuReply(
             session,
-            const BbsMenuReply('Command failed.\r${BbsMenu.prompt}'),
+            menu.commandFailed(session.remoteCallsign),
           );
         },
       );
@@ -1304,10 +1304,14 @@ class Bbs {
       ..onReceiveComplete = (name, data) {
         final result = menu.files.upload(call, name, data);
         final file = result.file;
+        final language = menu.languageFor(call);
         final message = file == null
-            ? 'Upload of $name failed: ${result.error}.\r'
-            : 'Received ${file.name} (${data.length} bytes), '
-                  'saved as file #${file.id}.\r';
+            ? BbsText.uploadFailed.line(language, [name, '${result.error}'])
+            : BbsText.uploaded.line(language, [
+                file.name,
+                BbsText.bytes.text(language, [data.length]),
+                file.id,
+              ]);
         final status = file == null
             ? 'Upload of $name failed: ${result.error}'
             : 'Received ${file.name} (${data.length} bytes), saved as file #${file.id}';
@@ -1328,12 +1332,18 @@ class Bbs {
       }
       ..onSendComplete = (name) {
         _dispatchControl('Sent file $name', call);
-        _endTransfer(link, 'Transfer complete.\r');
+        _endTransfer(
+          link,
+          BbsText.transferComplete.line(menu.languageFor(call)),
+        );
       }
       ..onError = (message) {
         _dispatchControl('File transfer failed: $message', call);
         link.sessionState.remove('yappMessages');
-        _endTransfer(link, 'File transfer failed: $message.\r');
+        _endTransfer(
+          link,
+          BbsText.transferFailed.line(menu.languageFor(call), [message]),
+        );
       }
       ..enableAutoReceive();
     _yapps[link] = yapp;
@@ -1343,7 +1353,12 @@ class Bbs {
     final yapp = _yapps[session];
     final data = menu.files.read(file);
     if (yapp == null || data == null) {
-      _endTransfer(session, 'File #${file.id} could not be read.\r');
+      _endTransfer(
+        session,
+        BbsText.fileReadFailed.line(menu.languageFor(session.remoteCallsign), [
+          file.id,
+        ]),
+      );
       return;
     }
     _dispatchControl(
@@ -1351,7 +1366,10 @@ class Bbs {
       session.remoteCallsign,
     );
     if (!yapp.sendFile(file.name, data)) {
-      _endTransfer(session, 'A file transfer is already in progress.\r');
+      _endTransfer(
+        session,
+        BbsText.transferBusy.line(menu.languageFor(session.remoteCallsign)),
+      );
     }
   }
 

@@ -27,6 +27,7 @@ import 'bbs_files.dart';
 import 'bbs_games.dart';
 import 'bbs_settings.dart';
 import 'bbs_store.dart';
+import 'bbs_text.dart';
 
 /// Reply to a single BBS menu command.
 class BbsMenuReply {
@@ -129,6 +130,23 @@ class BbsMenu {
 
   BbsFileStore get files => _filesOverride ?? BbsFileStore.instance;
 
+  String languageFor(String callsign) {
+    final saved = store.language(callsign);
+    return BbsText.languageNames.containsKey(saved)
+        ? saved!
+        : BbsText.hostLanguage();
+  }
+
+  String bannerFor(String callsign) =>
+      'Handy-Talky Commander BBS\r${BbsText.menuHint.line(languageFor(callsign))}';
+
+  String accessDeniedFor(String callsign) =>
+      'Handy-Talky Commander BBS\r${BbsText.accessDenied.line(languageFor(callsign))}';
+
+  BbsMenuReply commandFailed(String callsign) => _withPrompt(
+    BbsMenuReply(BbsText.commandFailed.line(languageFor(callsign))),
+  );
+
   static bool isComposing(Map<String, Object?> session) =>
       session['bbsDraft'] is _BbsDraft;
 
@@ -162,23 +180,31 @@ class BbsMenu {
   String welcome(String callsign, String protocol) {
     final call = callsign.trim().toUpperCase();
     if (call.isEmpty) return '';
+    final language = languageFor(call);
     final previous = store.recordVisit(call, protocol, time: _clock());
     final settings = BbsSettings.load();
     final news = _hasAnnouncement(settings)
-        ? 'There is an announcement, [N] to read it.\r'
+        ? BbsText.announcementHint.line(language)
         : '';
     final sb = StringBuffer();
     if (previous == null) {
-      sb.write('Welcome $call!\r');
+      sb.write(BbsText.welcome.line(language, [call]));
       final count = store.messages.length;
       if (count > 0) {
-        sb.write('${_plural(count, 'message')} on the board, [B] to list.\r');
+        sb.write(
+          BbsText.boardWelcome.line(language, [
+            _plural(count, 'message'),
+            count,
+          ]),
+        );
       }
       sb.write(news);
       return sb.toString();
     }
 
-    sb.write('Welcome back $call, last visit ${_date(previous.lastSeen)}.\r');
+    sb.write(
+      BbsText.welcomeBack.line(language, [call, _date(previous.lastSeen)]),
+    );
     final base = _baseCall(call);
     final newPosts = store.messages
         .where(
@@ -188,7 +214,12 @@ class BbsMenu {
         )
         .length;
     if (newPosts > 0) {
-      sb.write('${_plural(newPosts, 'new board message')}, [B] to list.\r');
+      sb.write(
+        BbsText.newPosts.line(language, [
+          _plural(newPosts, 'new board message'),
+          newPosts,
+        ]),
+      );
     }
     final newAprs = !settings.aprsMessagesEnabled
         ? 0
@@ -201,7 +232,10 @@ class BbsMenu {
               .length;
     if (newAprs > 0) {
       sb.write(
-        '${_plural(newAprs, 'new APRS message')} for you, [AM] to list.\r',
+        BbsText.newAprs.line(language, [
+          _plural(newAprs, 'new APRS message'),
+          newAprs,
+        ]),
       );
     }
     sb.write(news);
@@ -211,7 +245,8 @@ class BbsMenu {
   // ---- commands -------------------------------------------------------------
 
   /// Handles a [line] typed by [callsign]. Returns the reply right away, or a
-  /// future for commands that need to wait (callsign lookup). Replies other
+  /// future for commands that need to wait (callsign lookup or saving a
+  /// language preference). Replies other
   /// than a disconnect end with the [prompt], except YAPP downloads (the
   /// transport sends the prompt when the transfer ends). [transfer] says how
   /// this client can exchange files. [session] is the client's session state,
@@ -223,9 +258,11 @@ class BbsMenu {
     BbsFileTransfer transfer = BbsFileTransfer.none,
     Map<String, Object?>? session,
   }) {
+    final caller = callsign.trim().toUpperCase();
+    final language = languageFor(caller);
     if (session != null && isComposing(session)) {
       return _withPrompt(
-        BbsMenuReply(_compose(callsign.trim().toUpperCase(), line, session)),
+        BbsMenuReply(_compose(caller, line, session, language)),
       );
     }
     if (session != null && BbsGames.isPlaying(session)) {
@@ -236,63 +273,82 @@ class BbsMenu {
     final key = (space > 0 ? trimmed.substring(0, space) : trimmed)
         .toUpperCase();
     final arg = space > 0 ? trimmed.substring(space + 1).trim() : '';
-    final caller = callsign.trim().toUpperCase();
 
     switch (key) {
       case 'D' || 'DISC' || 'DISCONNECT' || 'BYE' || 'QUIT':
         return const BbsMenuReply('', disconnect: true);
+      case 'LANG' || 'LANGUAGE':
+        return _languageCommand(caller, arg, language);
       case 'C' || 'CALL' || 'LOOKUP':
         if (_hasCallsignLookup) {
-          return _callsignLookup(caller, arg).then(_withPrompt);
+          return _callsignLookup(caller, arg, language).then(_withPrompt);
         }
-        return _withPrompt(
-          const BbsMenuReply('Callsign lookup is not available on this BBS.\r'),
-        );
+        return _withPrompt(BbsMenuReply(BbsText.lookupOff.line(language)));
       case 'DL' || 'GET' || 'DOWNLOAD':
-        final reply = _download(arg, transfer);
+        final reply = _download(arg, transfer, language);
         return reply.download != null && transfer == BbsFileTransfer.yapp
             ? reply
             : _withPrompt(reply);
     }
 
     final settings = BbsSettings.load();
-    const aprsOff = 'APRS features are not available on this BBS.\r';
+    final aprsOff = BbsText.aprsOff.line(language);
     final String text = switch (key) {
-      'M' ||
-      'MENU' ||
-      'H' ||
-      'HELP' ||
-      '?' => _menuText(caller, transfer, settings, games: session != null),
-      'S' || 'SOFTWARE' => _softwareText,
-      'N' || 'NEWS' => _announcement(settings),
-      'B' || 'BOARD' => _board(arg),
-      'R' || 'READ' => _read(arg),
+      'M' || 'MENU' || 'H' || 'HELP' || '?' => _menuText(
+        caller,
+        transfer,
+        settings,
+        language,
+        games: session != null,
+      ),
+      'S' || 'SOFTWARE' => BbsText.software.line(language, [
+        'https://github.com/Ylianst/HTCommander',
+      ]),
+      'N' || 'NEWS' => _announcement(settings, language),
+      'B' || 'BOARD' => _board(arg, language),
+      'R' || 'READ' => _read(arg, language),
       'P' || 'POST' =>
         arg.isEmpty && session != null
-            ? _startDraft(session)
-            : _post(caller, arg),
-      'K' || 'KILL' || 'DEL' || 'DELETE' => _delete(caller, arg),
+            ? _startDraft(session, language)
+            : _post(caller, arg, language),
+      'K' || 'KILL' || 'DEL' || 'DELETE' => _delete(caller, arg, language),
       'A' || 'APRS' =>
         settings.aprsMessagesEnabled
-            ? _aprs(caller, arg, toCaller: false)
+            ? _aprs(caller, arg, language, toCaller: false)
             : aprsOff,
       'AM' =>
         settings.aprsMessagesEnabled
-            ? _aprs(caller, arg, toCaller: true)
+            ? _aprs(caller, arg, language, toCaller: true)
             : aprsOff,
-      'AP' => settings.aprsLookupEnabled ? _aprsStation(arg) : aprsOff,
-      'AH' => settings.aprsHeardEnabled ? _aprsHeard(arg) : aprsOff,
-      'L' || 'LAST' => _lastVisitors(arg),
-      'F' || 'FILES' || 'DIR' || 'LS' => _listFiles(arg, transfer),
-      'UL' || 'PUT' || 'UPLOAD' => _upload(transfer),
-      'FK' || 'FKILL' || 'FDEL' => _deleteFile(caller, arg),
+      'AP' =>
+        settings.aprsLookupEnabled ? _aprsStation(arg, language) : aprsOff,
+      'AH' => settings.aprsHeardEnabled ? _aprsHeard(arg, language) : aprsOff,
+      'L' || 'LAST' => _lastVisitors(arg, language),
+      'F' || 'FILES' || 'DIR' || 'LS' => _listFiles(arg, transfer, language),
+      'UL' || 'PUT' || 'UPLOAD' => _upload(transfer, language),
+      'FK' || 'FKILL' || 'FDEL' => _deleteFile(caller, arg, language),
       'G' || 'GAME' || 'GAMES' =>
         session == null
-            ? 'Games are not available on this connection.\r'
+            ? BbsText.noGames.line(language)
             : _games.command(session, arg),
-      _ => 'Unknown command, [M] for menu\r',
+      _ => BbsText.unknownCommand.line(language),
     };
     return _withPrompt(BbsMenuReply(text));
+  }
+
+  FutureOr<BbsMenuReply> _languageCommand(String caller, String arg, String current) {
+    final tag = arg.toLowerCase();
+    final name = BbsText.languageNames[tag];
+    if (name != null && caller.isNotEmpty) {
+      final pending = store.setLanguage(caller, tag);
+      final reply = _withPrompt(BbsMenuReply(BbsText.languageChanged.line(tag, [name])));
+      return pending == null ? reply : pending.then((_) => reply);
+    }
+    return _withPrompt(BbsMenuReply(
+        '${arg.isEmpty ? '' : BbsText.languageInvalid.line(current, [arg])}'
+        '${BbsText.languageUsage.line(current)}'
+        '${BbsText.languageNames.entries.map((e) => '${e.key} ${e.value}').join(' / ')}\r',
+    ));
   }
 
   static BbsMenuReply _withPrompt(BbsMenuReply reply) => reply.disconnect
@@ -304,26 +360,29 @@ class BbsMenu {
   String _menuText(
     String caller,
     BbsFileTransfer transfer,
-    BbsSettings settings, {
+    BbsSettings settings,
+    String language, {
     required bool games,
   }) {
     final sb = StringBuffer();
     final welcome = settings.welcomeMessage.trim();
-    if (welcome.isNotEmpty) sb.write('${_toBbsText(welcome)}\r');
-    sb
-      ..write('---\r')
-      ..write('[M]ain menu\r');
-    if (_hasAnnouncement(settings)) {
-      sb.write('[N]ews          Read the announcement\r');
+    if (welcome == BbsSettings.defaultWelcomeMessage) {
+      sb.write(BbsText.defaultWelcome.line(language));
+    } else if (welcome.isNotEmpty) {
+      sb.write('${_toBbsText(welcome)}\r');
     }
     sb
-      ..write(
-        '[B]oard [n]     List board messages (${store.messages.length})\r',
-      )
-      ..write('[R]ead <#>      Read a board message\r')
-      ..write('[P]ost <text>   Post on the board\r');
-    if (games) sb.write('P              Compose a multi-line message\r');
-    sb.write('[K]ill <#>      Delete your board message\r');
+      ..write('---\r')
+      ..write(BbsText.mainMenu.line(language));
+    if (_hasAnnouncement(settings)) {
+      sb.write(BbsText.newsMenu.line(language));
+    }
+    sb
+      ..write(BbsText.boardMenu.line(language, [store.messages.length]))
+      ..write(BbsText.readMenu.line(language))
+      ..write(BbsText.postMenu.line(language));
+    if (games) sb.write(BbsText.composeMenu.line(language));
+    sb.write(BbsText.deleteMenu.line(language));
     if (settings.aprsMessagesEnabled) {
       final aprs = aprsMessages();
       final base = _baseCall(caller);
@@ -331,43 +390,39 @@ class BbsMenu {
           .where((m) => _baseCall(m.addressee) == base)
           .length;
       sb
-        ..write('[A]PRS [n]      APRS messages heard (${aprs.length})\r')
-        ..write('[AM] [n]        APRS messages for you ($aprsForCaller)\r');
+        ..write(BbsText.aprsMenu.line(language, [aprs.length]))
+        ..write(BbsText.aprsMineMenu.line(language, [aprsForCaller]));
     }
     if (settings.aprsLookupEnabled) {
-      sb.write('[AP] <call>     APRS station position and weather\r');
+      sb.write(BbsText.aprsStationMenu.line(language));
     }
     if (settings.aprsHeardEnabled) {
-      sb.write('[AH] [n]        APRS stations heard\r');
+      sb.write(BbsText.aprsHeardMenu.line(language));
     }
-    sb.write('[L]ast [n]      Stations that connected (${store.visitCount})\r');
+    sb.write(BbsText.visitorsMenu.line(language, [store.visitCount]));
     if (files.isAvailable) {
-      sb.write('[F]iles [n]     List files (${files.list().length})\r');
+      sb.write(BbsText.filesMenu.line(language, [files.list().length]));
       if (transfer != BbsFileTransfer.none) {
-        sb.write('[DL] <#>        Download a file\r');
+        sb.write(BbsText.downloadMenu.line(language));
         if (files.uploadsEnabled) {
-          sb.write('[UL]            Upload a file\r');
+          sb.write(BbsText.uploadMenu.line(language));
         }
       }
-      sb.write('[FK] <#>        Delete your file\r');
+      sb.write(BbsText.deleteFileMenu.line(language));
     }
     if (_hasCallsignLookup) {
-      sb.write('[C]all <call>   Callsign lookup\r');
+      sb.write(BbsText.lookupMenu.line(language));
     }
     if (games && BbsGames.anyEnabled) {
-      sb.write('[G]ames [#]     Play a text game\r');
+      sb.write(BbsText.gamesMenu.line(language));
     }
     sb
-      ..write('[S]oftware information\r')
-      ..write('[D]isconnect\r')
+      ..write(BbsText.languageMenu.line(language))
+      ..write(BbsText.softwareMenu.line(language))
+      ..write(BbsText.disconnectMenu.line(language))
       ..write('---\r');
     return sb.toString();
   }
-
-  static const String _softwareText =
-      'This BBS is run by Handy-Talky Commander, an open source software '
-      'available at https://github.com/Ylianst/HTCommander. This BBS can '
-      'also handle Winlink messages in a limited way.\r';
 
   /// Multi-line sysop text with `\r` line endings and no control characters.
   static String _toBbsText(String text) => text
@@ -379,10 +434,10 @@ class BbsMenu {
       settings.announcementEnabled &&
       settings.announcementText.trim().isNotEmpty;
 
-  static String _announcement(BbsSettings settings) =>
+  static String _announcement(BbsSettings settings, String language) =>
       _hasAnnouncement(settings)
       ? '${_toBbsText(settings.announcementText.trim())}\r'
-      : 'There is no announcement.\r';
+      : BbsText.noAnnouncement.line(language);
 
   /// Parses an optional entry count; null when [arg] is not a valid count.
   static int? _count(String arg) {
@@ -401,26 +456,35 @@ class BbsMenu {
 
   // ---- message board --------------------------------------------------------
 
-  String _board(String arg) {
+  String _board(String arg, String language) {
     final count = _count(arg);
-    if (count == null) return 'Usage: B [count], up to $maxCount\r';
+    if (count == null) {
+      return BbsText.usageCount.line(language, ['B', maxCount]);
+    }
     final all = store.messages;
     if (all.isEmpty) {
-      return 'The board is empty. Use P <text> to post the first message.\r';
+      return BbsText.boardEmpty.line(language);
     }
     final shown = all.sublist(math.max(0, all.length - count));
     final sb = StringBuffer(
       shown.length == all.length
-          ? 'Message board, ${_plural(all.length, 'message')}:\r'
-          : 'Message board, last ${shown.length} of ${all.length} messages:\r',
+          ? BbsText.boardAll.line(language, [
+              _plural(all.length, 'message'),
+              all.length,
+            ])
+          : BbsText.boardRecent.line(language, [shown.length, all.length]),
     );
     for (final m in shown) {
-      sb.write(_messageText(m, preview: true));
+      sb.write(_messageText(m, language, preview: true));
     }
     return sb.toString();
   }
 
-  static String _messageText(BbsBoardMessage m, {bool preview = false}) {
+  static String _messageText(
+    BbsBoardMessage m,
+    String language, {
+    bool preview = false,
+  }) {
     final lines = _toBbsText(m.text).split('\r');
     final first = lines.first;
     final excerpt = first.length > BbsStore.maxMessageLength
@@ -429,34 +493,38 @@ class BbsMenu {
     final body =
         preview &&
             (lines.length > 1 || first.length > BbsStore.maxMessageLength)
-        ? '$excerpt ... (R ${m.id} to read)'
+        ? '$excerpt ... (${BbsText.readMore.text(language, [m.id])})'
         : lines.join('\r  ');
     return '#${m.id} ${m.callsign} ${_date(m.time)}\r  $body\r';
   }
 
-  static String _startDraft(Map<String, Object?> session) {
+  static String _startDraft(Map<String, Object?> session, String language) {
     session['bbsDraft'] = _BbsDraft();
-    return 'Enter message, up to ${BbsStore.maxComposedMessageLength} '
-        'characters including line breaks.\r'
-        '/EX saves; /ABORT cancels. Blank lines are allowed.\r'
-        'Use //EX or //ABORT to include those words as text.\r';
+    return BbsText.composeStart.line(language, [
+      BbsStore.maxComposedMessageLength,
+    ]);
   }
 
-  String _compose(String caller, String line, Map<String, Object?> session) {
+  String _compose(
+    String caller,
+    String line,
+    Map<String, Object?> session,
+    String language,
+  ) {
     final draft = session['bbsDraft'] as _BbsDraft;
     final command = line.trim().toUpperCase();
     if (command == '/ABORT') {
       session.remove('bbsDraft');
-      return 'Message cancelled.\r';
+      return BbsText.postCancelled.line(language);
     }
     if (command == '/EX') {
       final text = draft.lines.join('\n');
       if (text.trim().isEmpty) {
-        return 'Message is empty. Enter text or /ABORT to cancel.\r';
+        return BbsText.postEmpty.line(language);
       }
       final m = store.post(caller, text, time: _clock());
       session.remove('bbsDraft');
-      return 'Message #${m.id} posted.\r';
+      return BbsText.posted.line(language, [m.id]);
     }
     var text = line.replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ');
     if (command == '//EX' || command == '//ABORT') {
@@ -465,70 +533,75 @@ class BbsMenu {
     }
     final length = draft.length + text.length + (draft.lines.isEmpty ? 0 : 1);
     if (length > BbsStore.maxComposedMessageLength) {
-      return 'Message too long (max ${BbsStore.maxComposedMessageLength}). '
-          'Line not added; /EX saves the draft, /ABORT cancels.\r';
+      return BbsText.draftTooLong.line(language, [
+        BbsStore.maxComposedMessageLength,
+      ]);
     }
     draft.lines.add(text);
     draft.length = length;
     return '';
   }
 
-  String _read(String arg) {
+  String _read(String arg, String language) {
     final id = _number(arg);
-    if (id == null) return 'Usage: R <message number>\r';
+    if (id == null) return BbsText.usage.line(language, ['R <#>']);
     final m = store.message(id);
-    if (m == null) return 'Message #$id not found.\r';
-    return _messageText(m);
+    if (m == null) return BbsText.messageMissing.line(language, [id]);
+    return _messageText(m, language);
   }
 
-  String _post(String caller, String arg) {
+  String _post(String caller, String arg, String language) {
     // Control characters could garble other users' terminals.
     final text = arg
         .replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     const max = BbsStore.maxMessageLength;
-    if (text.isEmpty) return 'Usage: P <message>, up to $max characters\r';
+    if (text.isEmpty) return BbsText.postUsage.line(language, [max]);
     if (text.length > max) {
-      return 'Message too long (${text.length} characters, max $max).\r';
+      return BbsText.postTooLong.line(language, [text.length, max]);
     }
     final m = store.post(caller, text, time: _clock());
-    return 'Message #${m.id} posted.\r';
+    return BbsText.posted.line(language, [m.id]);
   }
 
-  String _delete(String caller, String arg) {
+  String _delete(String caller, String arg, String language) {
     final id = _number(arg);
-    if (id == null) return 'Usage: K <message number>\r';
+    if (id == null) return BbsText.usage.line(language, ['K <#>']);
     final m = store.message(id);
-    if (m == null) return 'Message #$id not found.\r';
+    if (m == null) return BbsText.messageMissing.line(language, [id]);
     final base = _baseCall(caller);
     final sysop = _baseCall(_stationCallsign());
     if (_baseCall(m.callsign) != base && (sysop.isEmpty || base != sysop)) {
-      return 'Message #$id was posted by ${m.callsign}, '
-          'you can only delete your own messages.\r';
+      return BbsText.messageOwner.line(language, [id, m.callsign]);
     }
     store.delete(id);
-    return 'Message #$id deleted.\r';
+    return BbsText.messageDeleted.line(language, [id]);
   }
 
   // ---- visitors -------------------------------------------------------------
 
-  String _lastVisitors(String arg) {
+  String _lastVisitors(String arg, String language) {
     final count = _count(arg);
-    if (count == null) return 'Usage: L [count], up to $maxCount\r';
+    if (count == null) {
+      return BbsText.usageCount.line(language, ['L', maxCount]);
+    }
     final visits = store.recentVisits(count);
-    if (visits.isEmpty) return 'No stations have connected yet.\r';
+    if (visits.isEmpty) return BbsText.nobodyVisited.line(language);
     final now = _clock();
     final sb = StringBuffer(
-      visits.length == 1
-          ? 'Last station to connect:\r'
-          : 'Last ${visits.length} stations to connect:\r',
+      BbsText.recentVisitors.line(language, [
+        visits.length == 1
+            ? 'Last station to connect:'
+            : 'Last ${visits.length} stations to connect:',
+        visits.length,
+      ]),
     );
     for (final v in visits) {
       sb.write(
         '${v.callsign.padRight(10)} ${_date(v.lastSeen)} '
-        '${_ago(now, v.lastSeen).padRight(8)} ${v.protocol.padRight(6)} '
-        '${_plural(v.count, 'visit')}\r',
+        '${_ago(now, v.lastSeen, language).padRight(8)} ${v.protocol.padRight(6)} '
+        '${BbsText.visits.line(language, [_plural(v.count, 'visit'), v.count])}',
       );
     }
     return sb.toString();
@@ -576,10 +649,18 @@ class BbsMenu {
     return out;
   }
 
-  String _aprs(String caller, String arg, {required bool toCaller}) {
+  String _aprs(
+    String caller,
+    String arg,
+    String language, {
+    required bool toCaller,
+  }) {
     final count = _count(arg);
     if (count == null) {
-      return 'Usage: ${toCaller ? 'AM' : 'A'} [count], up to $maxCount\r';
+      return BbsText.usageCount.line(language, [
+        toCaller ? 'AM' : 'A',
+        maxCount,
+      ]);
     }
     final base = _baseCall(caller);
     var messages = aprsMessages();
@@ -588,16 +669,21 @@ class BbsMenu {
     }
     if (messages.isEmpty) {
       return toCaller
-          ? 'No APRS messages for $base have been received.\r'
-          : 'No APRS messages have been received.\r';
+          ? BbsText.aprsMineEmpty.line(language, [base])
+          : BbsText.aprsEmpty.line(language);
     }
     final shown = messages.sublist(math.max(0, messages.length - count));
-    final suffix = toCaller ? ' for $base' : ' heard';
     final sb = StringBuffer(
       shown.length == messages.length
-          ? '${_plural(shown.length, 'APRS message')}$suffix:\r'
-          : 'Last ${shown.length} of ${messages.length} '
-                'APRS messages$suffix:\r',
+          ? (toCaller ? BbsText.aprsMine : BbsText.aprsAll).line(language, [
+              _plural(shown.length, 'APRS message'),
+              shown.length,
+              base,
+            ])
+          : (toCaller ? BbsText.aprsMineRecent : BbsText.aprsRecent).line(
+              language,
+              [shown.length, messages.length, base],
+            ),
     );
     for (final m in shown) {
       sb.write('${_date(m.time)} ${m.source} > ${m.addressee}: ${m.text}\r');
@@ -620,17 +706,21 @@ class BbsMenu {
   }
 
   /// The last position, comment and weather heard from a station.
-  String _aprsStation(String arg) {
+  String _aprsStation(String arg, String language) {
     final call = _displayCall(arg.split(RegExp(r'\s')).first);
     if (!RegExp(r'^[A-Z0-9/\-]{3,12}$').hasMatch(call)) {
-      return 'Usage: AP <callsign>\r';
+      return BbsText.usage.line(language, [
+        'AP <${BbsText.callsign.text(language)}>',
+      ]);
     }
     final matches = _heardPackets().where((p) {
       final source = _displayCall(p.sourceCallsignWithId);
       return source == call ||
           (!call.contains('-') && _baseCall(source) == call);
     }).toList()..sort((a, b) => a.packet!.time.compareTo(b.packet!.time));
-    if (matches.isEmpty) return 'No APRS station $call has been heard.\r';
+    if (matches.isEmpty) {
+      return BbsText.aprsStationMissing.line(language, [call]);
+    }
 
     final now = _clock();
     final last = matches.last;
@@ -639,8 +729,11 @@ class BbsMenu {
         .where((p) => _displayCall(p.sourceCallsignWithId) == station)
         .toList();
     final sb = StringBuffer(
-      '$station last heard ${_date(last.packet!.time)} '
-      '(${_ago(now, last.packet!.time)})\r',
+      BbsText.aprsLastHeard.line(language, [
+        station,
+        _date(last.packet!.time),
+        _ago(now, last.packet!.time, language),
+      ]),
     );
     final positioned = fromStation
         .where((p) => p.position.isValid())
@@ -649,32 +742,40 @@ class BbsMenu {
       final c = positioned.position.coordinateSet;
       final grid = positioned.position.gridsquare;
       sb.write(
-        'Position: ${c.latitude.value.toStringAsFixed(4)}, '
-        '${c.longitude.value.toStringAsFixed(4)}'
-        '${grid.isEmpty ? '' : ' ($grid)'}, '
-        '${_ago(now, positioned.packet!.time)}\r',
+        BbsText.position.line(language, [
+          '${c.latitude.value.toStringAsFixed(4)}, '
+              '${c.longitude.value.toStringAsFixed(4)}'
+              '${grid.isEmpty ? '' : ' ($grid)'}, '
+              '${_ago(now, positioned.packet!.time, language)}',
+        ]),
       );
       final comment = positioned.comment
           .replaceAll(RegExp(r'[\x00-\x1F\x7F]'), ' ')
           .trim();
-      if (comment.isNotEmpty) sb.write('Comment: $comment\r');
+      if (comment.isNotEmpty) {
+        sb.write(BbsText.comment.line(language, [comment]));
+      }
     }
     final weather = fromStation
         .where((p) => p.weather?.hasData == true)
         .lastOrNull;
     if (weather != null) {
       sb.write(
-        'Weather: ${weather.weather!.toReadableString()}, '
-        '${_ago(now, weather.packet!.time)}\r',
+        BbsText.weather.line(language, [
+          '${weather.weather!.toReadableString()}, '
+              '${_ago(now, weather.packet!.time, language)}',
+        ]),
       );
     }
     return sb.toString();
   }
 
   /// The stations heard most recently, newest first.
-  String _aprsHeard(String arg) {
+  String _aprsHeard(String arg, String language) {
     final count = _count(arg);
-    if (count == null) return 'Usage: AH [count], up to $maxCount\r';
+    if (count == null) {
+      return BbsText.usageCount.line(language, ['AH', maxCount]);
+    }
     final latest = <String, AprsPacket>{};
     for (final p in _heardPackets()) {
       final call = _displayCall(p.sourceCallsignWithId);
@@ -683,21 +784,27 @@ class BbsMenu {
         latest[call] = p;
       }
     }
-    if (latest.isEmpty) return 'No APRS stations have been heard.\r';
+    if (latest.isEmpty) return BbsText.aprsNoneHeard.line(language);
     final stations = latest.entries.toList()
       ..sort((a, b) => b.value.packet!.time.compareTo(a.value.packet!.time));
     final shown = stations.take(count).toList();
     final now = _clock();
     final sb = StringBuffer(
       shown.length == stations.length
-          ? '${_plural(shown.length, 'APRS station')} heard:\r'
-          : 'Last ${shown.length} of ${stations.length} APRS stations heard:\r',
+          ? BbsText.aprsHeardAll.line(language, [
+              _plural(shown.length, 'APRS station'),
+              shown.length,
+            ])
+          : BbsText.aprsHeardRecent.line(language, [
+              shown.length,
+              stations.length,
+            ]),
     );
     for (final e in shown) {
       final p = e.value;
       final grid = p.position.isValid() ? ' ${p.position.gridsquare}' : '';
       sb.write(
-        '${e.key.padRight(10)} ${_ago(now, p.packet!.time).padRight(8)}$grid\r',
+        '${e.key.padRight(10)} ${_ago(now, p.packet!.time, language).padRight(8)}$grid\r',
       );
     }
     return sb.toString();
@@ -705,24 +812,24 @@ class BbsMenu {
 
   // ---- files ----------------------------------------------------------------
 
-  static const String _noFileArea = 'There is no file area on this BBS.\r';
-
-  String _listFiles(String arg, BbsFileTransfer transfer) {
-    if (!files.isAvailable) return _noFileArea;
+  String _listFiles(String arg, BbsFileTransfer transfer, String language) {
+    if (!files.isAvailable) return BbsText.noFileArea.line(language);
     final count = _count(arg);
-    if (count == null) return 'Usage: F [count], up to $maxCount\r';
+    if (count == null) {
+      return BbsText.usageCount.line(language, ['F', maxCount]);
+    }
     final all = files.list();
     final canUpload = transfer != BbsFileTransfer.none && files.uploadsEnabled;
     if (all.isEmpty) {
-      return canUpload
-          ? 'There are no files yet. Use UL to upload the first one.\r'
-          : 'There are no files yet.\r';
+      return (canUpload ? BbsText.noFilesUpload : BbsText.noFiles).line(
+        language,
+      );
     }
     final shown = all.sublist(math.max(0, all.length - count));
     final sb = StringBuffer(
       shown.length == all.length
-          ? 'Files, ${all.length}:\r'
-          : 'Files, last ${shown.length} of ${all.length}:\r',
+          ? BbsText.filesAll.line(language, [all.length])
+          : BbsText.filesRecent.line(language, [shown.length, all.length]),
     );
     final width = math.min(
       24,
@@ -731,107 +838,125 @@ class BbsMenu {
     for (final f in shown) {
       final uploader = f.uploader.isEmpty ? '' : ' ${f.uploader}';
       sb.write(
-        '#${f.id} ${f.name.padRight(width)} ${_size(f.size).padLeft(8)} '
+        '#${f.id} ${f.name.padRight(width)} ${_size(f.size, language).padLeft(8)} '
         '${_date(f.time)}$uploader\r',
       );
     }
-    sb.write(switch (transfer) {
-      BbsFileTransfer.none =>
-        'Downloads need an AX.25 connection or the web BBS.\r',
-      _ =>
-        canUpload
-            ? 'DL <#> to download, UL to upload.\r'
-            : 'DL <#> to download.\r',
-    });
+    final hint = switch (transfer) {
+      BbsFileTransfer.none => BbsText.downloadRequires,
+      _ => canUpload ? BbsText.downloadUploadHint : BbsText.downloadHint,
+    };
+    sb.write(hint.line(language));
     return sb.toString();
   }
 
-  BbsMenuReply _download(String arg, BbsFileTransfer transfer) {
-    if (!files.isAvailable) return const BbsMenuReply(_noFileArea);
+  BbsMenuReply _download(
+    String arg,
+    BbsFileTransfer transfer,
+    String language,
+  ) {
+    if (!files.isAvailable) {
+      return BbsMenuReply(BbsText.noFileArea.line(language));
+    }
     if (arg.isEmpty) {
-      return const BbsMenuReply('Usage: DL <file number or name>\r');
+      return BbsMenuReply(
+        BbsText.usage.line(language, [
+          BbsText.fileUsage.text(language, ['DL']),
+        ]),
+      );
     }
     final file = files.find(arg);
     if (file == null) {
-      return BbsMenuReply('File $arg not found, F to list files.\r');
+      return BbsMenuReply(BbsText.downloadMissing.line(language, [arg]));
     }
-    final what = '${file.name} (${_size(file.size)})';
+    final what = '${file.name} (${_size(file.size, language)})';
     return switch (transfer) {
-      BbsFileTransfer.none => const BbsMenuReply(
-        'Downloads need an AX.25 connection or the web BBS.\r',
+      BbsFileTransfer.none => BbsMenuReply(
+        BbsText.downloadRequires.line(language),
       ),
       BbsFileTransfer.yapp => BbsMenuReply(
-        'Sending $what with YAPP...\r',
+        BbsText.yappSending.line(language, [what]),
         download: file,
       ),
       BbsFileTransfer.web => BbsMenuReply(
-        'Downloading $what...\r',
+        BbsText.webDownloading.line(language, [what]),
         download: file,
       ),
     };
   }
 
-  String _upload(BbsFileTransfer transfer) {
-    if (!files.isAvailable) return _noFileArea;
-    if (!files.uploadsEnabled) return 'Uploads are disabled on this BBS.\r';
-    final max = _size(BbsFileStore.maxUploadBytes);
+  String _upload(BbsFileTransfer transfer, String language) {
+    if (!files.isAvailable) return BbsText.noFileArea.line(language);
+    if (!files.uploadsEnabled) return BbsText.uploadOff.line(language);
+    final max = _size(BbsFileStore.maxUploadBytes, language);
     return switch (transfer) {
-      BbsFileTransfer.none =>
-        'Uploads need an AX.25 connection or the web BBS.\r',
-      BbsFileTransfer.yapp =>
-        'Ready to receive. Send your file with YAPP now, up to $max.\r',
-      BbsFileTransfer.web =>
-        'Use the Upload button at the top of the page, up to $max.\r',
+      BbsFileTransfer.none => BbsText.uploadRequires.line(language),
+      BbsFileTransfer.yapp => BbsText.uploadYapp.line(language, [max]),
+      BbsFileTransfer.web => BbsText.uploadWeb.line(language, [max]),
     };
   }
 
-  String _deleteFile(String caller, String arg) {
-    if (!files.isAvailable) return _noFileArea;
-    if (arg.isEmpty) return 'Usage: FK <file number or name>\r';
+  String _deleteFile(String caller, String arg, String language) {
+    if (!files.isAvailable) return BbsText.noFileArea.line(language);
+    if (arg.isEmpty) {
+      return BbsText.usage.line(language, [
+        BbsText.fileUsage.text(language, ['FK']),
+      ]);
+    }
     final file = files.find(arg);
-    if (file == null) return 'File $arg not found.\r';
+    if (file == null) return BbsText.fileMissing.line(language, [arg]);
     final base = _baseCall(caller);
     final sysop = _baseCall(_stationCallsign());
     final isSysop = sysop.isNotEmpty && base == sysop;
     if (!isSysop && _baseCall(file.uploader) != base) {
       return file.uploader.isEmpty
-          ? 'File #${file.id} was added by the sysop, '
-                'you can only delete your own files.\r'
-          : 'File #${file.id} was uploaded by ${file.uploader}, '
-                'you can only delete your own files.\r';
+          ? BbsText.fileSysop.line(language, [file.id])
+          : BbsText.fileOwner.line(language, [file.id, file.uploader]);
     }
     if (!files.delete(file.id)) {
-      return 'File #${file.id} could not be deleted.\r';
+      return BbsText.fileDeleteFailed.line(language, [file.id]);
     }
-    return 'File #${file.id} ${file.name} deleted.\r';
+    return BbsText.fileDeleted.line(language, [file.id, file.name]);
   }
 
   /// A file size for display, e.g. `512 bytes`, `12.3 KB`, `1.5 MB`.
-  static String _size(int bytes) {
-    if (bytes < 1024) return bytes == 1 ? '1 byte' : '$bytes bytes';
+  static String _size(int bytes, String language) {
+    if (bytes < 1024) {
+      return bytes == 1 && language == 'en'
+          ? '1 byte'
+          : BbsText.bytes.text(language, [bytes]);
+    }
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   // ---- callsign lookup ------------------------------------------------------
 
-  Future<BbsMenuReply> _callsignLookup(String caller, String arg) async {
+  Future<BbsMenuReply> _callsignLookup(
+    String caller,
+    String arg,
+    String language,
+  ) async {
     var call = (arg.isEmpty ? caller : arg.split(RegExp(r'\s')).first)
         .toUpperCase();
     final dash = call.indexOf('-');
     if (dash > 0) call = call.substring(0, dash);
     if (!RegExp(r'^[A-Z0-9]{3,8}$').hasMatch(call) ||
         !call.contains(RegExp(r'[0-9]'))) {
-      return const BbsMenuReply('Usage: C <callsign>\r');
+      return BbsMenuReply(
+        BbsText.usage.line(language, [
+          'C <${BbsText.callsign.text(language)}>',
+        ]),
+      );
     }
     CallsignRecord? record;
     try {
       record = await _lookup(call);
     } catch (_) {
-      return BbsMenuReply('Lookup of $call failed.\r');
+      return BbsMenuReply(BbsText.lookupFailed.line(language, [call]));
     }
     if (record == null) {
-      return BbsMenuReply('$call was not found in the callsign database.\r');
+      return BbsMenuReply(BbsText.lookupMissing.line(language, [call]));
     }
     final sb = StringBuffer(
       record.name.isEmpty
@@ -842,13 +967,17 @@ class BbsMenu {
       record.operatorClassName,
       record.statusName,
     ].where((s) => s.isNotEmpty).join(', ');
-    if (license.isNotEmpty) sb.write('License: $license\r');
+    if (license.isNotEmpty) sb.write(BbsText.license.line(language, [license]));
     if (record.qualificationsName.isNotEmpty) {
-      sb.write('Qualifications: ${record.qualificationsName}\r');
+      sb.write(
+        BbsText.qualifications.line(language, [record.qualificationsName]),
+      );
     }
-    if (record.location.isNotEmpty) sb.write('Location: ${record.location}\r');
+    if (record.location.isNotEmpty) {
+      sb.write(BbsText.location.line(language, [record.location]));
+    }
     if (record.expireDateFormatted.isNotEmpty) {
-      sb.write('Expires: ${record.expireDateFormatted}\r');
+      sb.write(BbsText.expires.line(language, [record.expireDateFormatted]));
     }
     return BbsMenuReply(sb.toString());
   }
@@ -877,12 +1006,12 @@ class BbsMenu {
         '${_two(l.hour)}:${_two(l.minute)}';
   }
 
-  static String _ago(DateTime now, DateTime t) {
+  static String _ago(DateTime now, DateTime t, String language) {
     final d = now.difference(t);
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inHours < 1) return '${d.inMinutes}m ago';
-    if (d.inDays < 1) return '${d.inHours}h ago';
-    return '${d.inDays}d ago';
+    if (d.inMinutes < 1) return BbsText.justNow.text(language);
+    if (d.inHours < 1) return BbsText.agoMinutes.text(language, [d.inMinutes]);
+    if (d.inDays < 1) return BbsText.agoHours.text(language, [d.inHours]);
+    return BbsText.agoDays.text(language, [d.inDays]);
   }
 
   static String _plural(int n, String noun) =>

@@ -53,6 +53,7 @@ import '../radio/yapp_transfer.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../utils/station_channel_resolver.dart';
+import '../utils/utf8_text_stream.dart';
 
 /// Overall terminal status, as published in `TerminalState`.
 enum TerminalStatus { idle, connecting, connected, waiting, disconnecting }
@@ -140,6 +141,7 @@ class TerminalHandler {
   int _radioLockId = 0;
   int _bytesIn = 0;
   int _bytesOut = 0;
+  var _receivedUtf8 = Utf8TextStream();
 
   AX25Session? _session;
   YappTransfer? _yapp;
@@ -1025,6 +1027,7 @@ class TerminalHandler {
       case 'connected':
         if (_xaraState != _XaraState.connecting) return;
         _xaraTimer?.cancel();
+        _receivedUtf8 = Utf8TextStream();
         _xaraState = _XaraState.connected;
         _notice(TerminalNotices.connected);
         _publish();
@@ -1186,6 +1189,7 @@ class TerminalHandler {
     if (!identical(sender, _session)) return;
     switch (state) {
       case AX25ConnectionState.connected:
+        _receivedUtf8 = Utf8TextStream();
         if (_waiting) {
           // Incoming connection accepted: capture the remote callsign.
           final addrs = sender.addresses;
@@ -1247,11 +1251,13 @@ class TerminalHandler {
 
   void _receivedText(Uint8List data, {bool countBytes = true}) {
     if (countBytes) _countBytes(incoming: data.length);
+    final text = _receivedUtf8.decode(data);
+    if (text.isEmpty) return;
     _text(
       outgoing: false,
       from: _station?.callsign ?? _remote ?? 'UNKNOWN',
       to: _myCallsign,
-      text: utf8.decode(data, allowMalformed: true),
+      text: text,
     );
   }
 

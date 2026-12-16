@@ -70,7 +70,7 @@ class AppDatabase {
 
   /// Current schema version. Bump and add an [onUpgrade] branch when the schema
   /// changes.
-  static const int _schemaVersion = 12;
+  static const int _schemaVersion = 13;
 
   static const String _dbFileName = 'htcommander.db';
 
@@ -143,6 +143,7 @@ class AppDatabase {
           if (oldVersion >= 2 && oldVersion < 12) {
             await MeshCoreDao.addRepeatCount(db);
           }
+          if (oldVersion < 13) await BbsDao.createLanguagesSchema(db);
         },
       ),
     );

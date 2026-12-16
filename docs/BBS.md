@@ -28,6 +28,7 @@ actions, are buffered across packets until the line ending arrives.
 | Command | Description |
 |---|---|
 | `M` | Show the main menu (`H` and `?` also work). |
+| `LANG` | List languages. For example, `LANG fr` switches to French. |
 | `B [n]` | List the last messages on the message board, with their number, poster and time. Multi-line or long messages show a short preview; use `R <#>` to read them in full. |
 | `R <#>` | Read a single board message. |
 | `P <text>` | Post a short message (up to 200 characters) on the board. |
@@ -49,7 +50,9 @@ actions, are buffered across packets until the line ending arrives.
 
 When a station connects it is greeted by callsign. Returning stations are told when they were last connected and how many new board messages and APRS messages for them have arrived since. APRS lists skip acknowledgements, bulletins and repeats of the same message, and show times in the BBS station's local time. The message board and the list of stations are shared by every radio BBS and the HTTP BBS, and are kept across restarts (the 500 most recent messages and stations).
 
-Note that callsigns are not authenticated, over the radio or the web, so the board and deletions rely on stations using their own callsign.
+The BBS uses the host's HTCommander language unless the caller chooses a language with `LANG`. That choice is shared between radio and web and remembered across restarts for the full callsign and SSID (`W1AW` and `W1AW-0` are the same station; `W1AW-5` is separate). Command names, Winlink protocol lines, and the English text games are unchanged. Posts, APRS messages, and custom sysop text are shown as written.
+
+Callsigns are not authenticated over the radio or the web. Board posts, deletions, and language preferences rely on visitors using their own callsign and SSID.
 
 ### Multi-line board messages
 
@@ -102,7 +105,7 @@ XARA session traffic (connect requests, control codes such as ACKs and connect r
 
 ## HTTP BBS (web terminal)
 
-The terminal page uses the browser's preferred supported language, defaulting to English. BBS commands and the text sent by the BBS itself are unchanged.
+The terminal page controls use the browser's preferred supported language, defaulting to English. Text sent by the BBS uses the station's BBS language as described above, independently of the page controls.
 
 On desktop, the BBS menu can also be offered over the Internet. In "File" -> "Settings", "Servers" tab, check "Enable HTTP BBS Server" and pick a port (default 8023). Browsers that open `http://<your-ip>:<port>/` get a fixed-width terminal with small / medium / large font sizes and a Disconnect button. **Clear** asks for OK/Cancel confirmation and clears only the displayed terminal text, without disconnecting or deleting command history. The visitor enters a callsign (checked for a valid amateur callsign format, with optional SSID -0 to -15, by both the page and the server) and is connected to the BBS menu over a WebSocket. No password is required, so anyone who can reach the port can connect.
 

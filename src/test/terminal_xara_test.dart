@@ -143,10 +143,13 @@ class TerminalRadio {
     store: false,
   );
 
-  void receive(String text, {int id = radioId}) => broker.dispatch(
+  void receive(String text, {int id = radioId}) =>
+      receiveBytes(utf8.encode(text), id: id);
+
+  void receiveBytes(Uint8List bytes, {int id = radioId}) => broker.dispatch(
     deviceId: id,
     name: 'XaraDataReceived',
-    data: Uint8List.fromList(utf8.encode(text)),
+    data: bytes,
     store: false,
   );
 
@@ -231,17 +234,19 @@ void main() {
       await tester.pump();
       expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
       radio.event('connected');
-      radio.receive('Welcome to the BBS\r');
+      final greeting = utf8.encode('欢迎来到 BBS\r');
+      radio.receiveBytes(Uint8List.sublistView(greeting, 0, 1));
+      radio.receiveBytes(Uint8List.sublistView(greeting, 1));
       radio.receive('Wrong radio\r', id: radioId + 1);
       await tester.pumpAndSettle();
-      expect(find.textContaining('Welcome to the BBS'), findsOneWidget);
+      expect(find.textContaining('欢迎来到 BBS'), findsOneWidget);
       expect(find.textContaining('Wrong radio'), findsNothing);
       await tester.enterText(find.byType(TextField), 'HELP');
       await tester.tap(find.text('Send'));
       await tester.pump();
       expect(utf8.decode(radio.sent), 'HELP\r');
       expect(radio.commands, isNot(contains('TransmitDataFrame')));
-      expect(radio.statuses.last.text, 'N1BBS-1\nIn: 19 B  Out: 5 B');
+      expect(radio.statuses.last.text, 'N1BBS-1\nIn: ${greeting.length} B  Out: 5 B');
 
       radio.answerDisconnect = false;
       await tester.tap(find.text('Disconnect'));

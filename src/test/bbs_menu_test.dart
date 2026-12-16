@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/aprs/aprs_packet.dart';
 import 'package:htcommander/aprsis/tnc2_codec.dart';
@@ -22,6 +23,7 @@ import 'package:htcommander/handlers/bbs_store.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/db/app_database_io.dart';
+import 'package:htcommander/services/locale_controller.dart';
 
 AprsPacket _aprs(String tnc2, DateTime time, {bool incoming = true}) {
   final ax25 = Tnc2Codec.decode(tnc2, time: time)!;
@@ -87,6 +89,39 @@ void main() {
   });
 
   group('menu', () {
+    test('uses the host language until the station chooses its own', () {
+      final locales = LocaleController.instance.locale;
+      final previous = locales.value;
+      addTearDown(() => locales.value = previous);
+      locales.value = const Locale('fr');
+
+      expect(menu.welcome('W1AW-5', 'AX.25'), 'Bienvenue W1AW-5 !\r');
+      expect(run('W1AW-5', 'M'), contains('[LANG] Changer de langue'));
+      expect(run('W1AW-5', 'LANG'), contains('ja 日本語'));
+      expect(run('W1AW-5', 'lang JA'), startsWith('言語を 日本語 に設定しました'));
+      expect(run('W1AW-5', 'LANG xx'), startsWith('未対応の言語コード：xx'));
+      locales.value = const Locale('es');
+      expect(menu.welcome('w1aw-5', 'Web'), startsWith('おかえりなさい'));
+      expect(run('W1AW-5', 'B'), startsWith('掲示板は空です'));
+      expect(run('W1AW-6', 'M'), contains('[M] Menú principal'));
+    });
+
+    test('localized link greetings retain the Winlink SID and mail commands', () {
+      store.setLanguage('K7ABC', 'zh');
+      final bbs = Bbs(431)..enabled = true;
+      addTearDown(bbs.dispose);
+      bbs.menu = menu;
+      final link = _TestLink('K7ABC');
+      bbs.openLink(link, cmsRelay: false);
+      expect(link.text, contains('欢迎 K7ABC！\r'));
+      expect(link.text, endsWith('[WL2K-5.0-B2FWIHJMG\$]\r>\r'));
+      final sent = link.sent.length;
+      bbs.linkReceived(link, utf8.encode('[WL2K-5.0-B2FWIHJM\$]\rFQ\r'));
+      expect(link.sessionState['mode'], 'mail');
+      expect(link.closed, isTrue);
+      expect(link.sent, hasLength(sent));
+    });
+
     test('lists the commands and only offers lookup with a database', () {
       final text = run('W1AW', 'm');
       for (final item in [
@@ -483,6 +518,40 @@ void main() {
 
   group('BbsStore persistence', () {
     tearDown(AppDatabase.close);
+
+    test('station language survives reload and visitor eviction', () async {
+      await AppDatabase.openInMemory();
+      final first = BbsStore(maxVisits: 1);
+      await first.init();
+      first.recordVisit('W1AW', 'AX.25');
+      await BbsMenu(store: first).handleLine('w1aw-0', 'LANG de');
+      first.recordVisit('W1AW-5', 'Web');
+      await BbsMenu(store: first).handleLine('W1AW-5', 'LANG it');
+      await first.flush();
+
+      final second = BbsStore();
+      await second.init();
+      expect(second.visit('W1AW'), isNull);
+      expect(second.language(' W1AW '), 'de');
+      expect(second.language('W1AW-0'), 'de');
+      expect(second.language('W1AW-5'), 'it');
+      expect(second.language('W1AW-1'), isNull);
+    });
+
+    test('a failed preference write does not change the station language', () async {
+      final db = await AppDatabase.openInMemory();
+      await store.init();
+      await menu.handleLine('W1AW', 'LANG fr');
+      await db.db.execute(
+        "CREATE TRIGGER reject_language BEFORE INSERT ON bbs_languages "
+        "BEGIN SELECT RAISE(FAIL, 'test write failure'); END",
+      );
+      await expectLater(menu.handleLine('W1AW', 'LANG de'), throwsException);
+      expect(store.language('W1AW'), 'fr');
+      await db.db.execute('DROP TRIGGER reject_language');
+      await menu.handleLine('W1AW', 'LANG de');
+      expect(store.language('W1AW'), 'de');
+    });
 
     test('board and visitor log survive a reload', () async {
       await AppDatabase.openInMemory();
