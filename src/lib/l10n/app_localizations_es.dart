@@ -5993,4 +5993,128 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get vfoDialogNarrow => 'Estrecho';
+
+  @override
+  String get webBbsUpload => 'Subir archivo';
+
+  @override
+  String get webBbsFontSize => 'Tamaño de letra';
+
+  @override
+  String get webBbsFontSmall => 'P';
+
+  @override
+  String get webBbsFontMedium => 'M';
+
+  @override
+  String get webBbsFontLarge => 'G';
+
+  @override
+  String get webBbsCommand => 'Escribe un comando y pulsa Intro';
+
+  @override
+  String get webBbsLogin => 'Conectar a la BBS';
+
+  @override
+  String get webBbsUseLight => 'Cambiar al tema claro';
+
+  @override
+  String get webBbsUseDark => 'Cambiar al tema oscuro';
+
+  @override
+  String get webBbsInvalidCallsign =>
+      'Introduce un indicativo válido, p. ej., W1AW o VE2ABC-7';
+
+  @override
+  String webBbsConnected(String callsign) {
+    return 'Conectado como $callsign';
+  }
+
+  @override
+  String webBbsBytes(String size) {
+    return '$size bytes';
+  }
+
+  @override
+  String webBbsTooLarge(String file, String size, String limit) {
+    return 'El archivo $file es demasiado grande ($size, límite $limit)';
+  }
+
+  @override
+  String webBbsUploading(String file, String size) {
+    return 'Subiendo $file ($size)...';
+  }
+
+  @override
+  String webBbsUploadHttpError(String status) {
+    return 'No se pudo subir el archivo (HTTP $status)';
+  }
+
+  @override
+  String get webBbsUploadFailed => 'No se pudo subir el archivo';
+
+  @override
+  String get webBbsConfirmClear => '¿Borrar todo el texto de la terminal?';
+
+  @override
+  String get webLoginTitle => 'Acceso remoto a HTCommander';
+
+  @override
+  String get webLoginPrompt =>
+      'Introduce la contraseña de acceso web configurada en Ajustes.';
+
+  @override
+  String get webLoginSubmit => 'Iniciar sesión';
+
+  @override
+  String get webLoginHttpsOnly =>
+      'Usa la dirección HTTPS para iniciar sesión. Esta conexión no está cifrada.';
+
+  @override
+  String get webLoginBusy =>
+      'El servicio de inicio de sesión está ocupado. Inténtalo más tarde.';
+
+  @override
+  String get webLoginRateLimited =>
+      'Demasiados intentos de inicio de sesión. Inténtalo más tarde.';
+
+  @override
+  String get webLoginWrongPassword =>
+      'Contraseña incorrecta. Inténtalo de nuevo.';
+
+  @override
+  String get webLoginSessionsFull =>
+      'Se alcanzó el límite de sesiones remotas. Inténtalo más tarde.';
+
+  @override
+  String get rpbErrorMissingToken =>
+      'Introduce un token de la API de RepeaterBook en Ajustes.';
+
+  @override
+  String get rpbErrorTimeout =>
+      'La solicitud a RepeaterBook agotó el tiempo de espera. Comprueba la conexión e inténtalo de nuevo.';
+
+  @override
+  String get rpbErrorTooLarge =>
+      'La respuesta de RepeaterBook era demasiado grande. Acota la búsqueda.';
+
+  @override
+  String get rpbErrorNetwork => 'No se pudo conectar con RepeaterBook.';
+
+  @override
+  String get rpbErrorRateLimited =>
+      'Demasiadas solicitudes a RepeaterBook. Inténtalo más tarde.';
+
+  @override
+  String get rpbErrorTokenRejected =>
+      'RepeaterBook rechazó el token de la API. Comprueba los ajustes.';
+
+  @override
+  String rpbErrorHttp(int code) {
+    return 'RepeaterBook devolvió HTTP $code.';
+  }
+
+  @override
+  String get rpbErrorInvalidResponse =>
+      'No se pudo leer la respuesta de RepeaterBook.';
 }

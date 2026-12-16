@@ -10671,6 +10671,204 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Narrow'**
   String get vfoDialogNarrow;
+
+  /// No description provided for @webBbsUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload File'**
+  String get webBbsUpload;
+
+  /// No description provided for @webBbsFontSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Font size'**
+  String get webBbsFontSize;
+
+  /// No description provided for @webBbsFontSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'S'**
+  String get webBbsFontSmall;
+
+  /// No description provided for @webBbsFontMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'M'**
+  String get webBbsFontMedium;
+
+  /// No description provided for @webBbsFontLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'L'**
+  String get webBbsFontLarge;
+
+  /// No description provided for @webBbsCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a command and press Enter'**
+  String get webBbsCommand;
+
+  /// No description provided for @webBbsLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to BBS'**
+  String get webBbsLogin;
+
+  /// No description provided for @webBbsUseLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to light theme'**
+  String get webBbsUseLight;
+
+  /// No description provided for @webBbsUseDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to dark theme'**
+  String get webBbsUseDark;
+
+  /// No description provided for @webBbsInvalidCallsign.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid callsign, e.g. W1AW or VE2ABC-7'**
+  String get webBbsInvalidCallsign;
+
+  /// No description provided for @webBbsConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected as {callsign}'**
+  String webBbsConnected(String callsign);
+
+  /// No description provided for @webBbsBytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} bytes'**
+  String webBbsBytes(String size);
+
+  /// No description provided for @webBbsTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'File {file} is too large ({size}, limit {limit})'**
+  String webBbsTooLarge(String file, String size, String limit);
+
+  /// No description provided for @webBbsUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading {file} ({size})...'**
+  String webBbsUploading(String file, String size);
+
+  /// No description provided for @webBbsUploadHttpError.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload failed (HTTP {status})'**
+  String webBbsUploadHttpError(String status);
+
+  /// No description provided for @webBbsUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload failed'**
+  String get webBbsUploadFailed;
+
+  /// No description provided for @webBbsConfirmClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all text from the terminal?'**
+  String get webBbsConfirmClear;
+
+  /// No description provided for @webLoginTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'HTCommander Remote Access'**
+  String get webLoginTitle;
+
+  /// No description provided for @webLoginPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the web access password configured in Settings.'**
+  String get webLoginPrompt;
+
+  /// No description provided for @webLoginSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Log in'**
+  String get webLoginSubmit;
+
+  /// No description provided for @webLoginHttpsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the HTTPS address to log in. This connection is not encrypted.'**
+  String get webLoginHttpsOnly;
+
+  /// No description provided for @webLoginBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The login service is busy. Try again later.'**
+  String get webLoginBusy;
+
+  /// No description provided for @webLoginRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many login attempts. Try again later.'**
+  String get webLoginRateLimited;
+
+  /// No description provided for @webLoginWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Incorrect password. Try again.'**
+  String get webLoginWrongPassword;
+
+  /// No description provided for @webLoginSessionsFull.
+  ///
+  /// In en, this message translates to:
+  /// **'The remote session limit has been reached. Try again later.'**
+  String get webLoginSessionsFull;
+
+  /// No description provided for @rpbErrorMissingToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a RepeaterBook API token in Settings.'**
+  String get rpbErrorMissingToken;
+
+  /// No description provided for @rpbErrorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The RepeaterBook request timed out. Check your connection and try again.'**
+  String get rpbErrorTimeout;
+
+  /// No description provided for @rpbErrorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The RepeaterBook response was too large. Try a narrower search.'**
+  String get rpbErrorTooLarge;
+
+  /// No description provided for @rpbErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to RepeaterBook.'**
+  String get rpbErrorNetwork;
+
+  /// No description provided for @rpbErrorRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many RepeaterBook requests. Try again later.'**
+  String get rpbErrorRateLimited;
+
+  /// No description provided for @rpbErrorTokenRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'RepeaterBook rejected the API token. Check Settings.'**
+  String get rpbErrorTokenRejected;
+
+  /// No description provided for @rpbErrorHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'RepeaterBook returned HTTP {code}.'**
+  String rpbErrorHttp(int code);
+
+  /// No description provided for @rpbErrorInvalidResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the RepeaterBook response.'**
+  String get rpbErrorInvalidResponse;
 }
 
 class _AppLocalizationsDelegate

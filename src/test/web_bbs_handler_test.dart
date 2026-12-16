@@ -86,10 +86,10 @@ void main() {
       final body = await res.transform(utf8.decoder).join();
       expect(res.statusCode, 200);
       expect(body, contains('HTCommander BBS'));
-      expect(body, contains('连接到 BBS'));
-      expect(body, contains('输入命令并按回车'));
-      expect(body, contains('正在连接…'));
-      expect(body, contains('>中 &#9662;</button>'));
+      expect(body, contains('<html lang="en">'));
+      expect(body, contains('Connect to BBS'));
+      expect(body, contains('Type a command and press Enter'));
+      expect(body, isNot(contains('@@')));
       expect(res.headers.value('content-security-policy'), isNotNull);
 
       final missing = await (await client.get('127.0.0.1', port, '/x')).close();
@@ -98,11 +98,31 @@ void main() {
       client.close();
     });
 
+    test('serves the browser preferred supported language', () async {
+      final client = HttpClient();
+      addTearDown(client.close);
+      final request = await client.get('127.0.0.1', port, '/');
+      request.headers.set(
+        HttpHeaders.acceptLanguageHeader,
+        'en;q=0.4, zh-CN;q=0.9, ko',
+      );
+      final response = await request.close();
+      final body = await response.transform(utf8.decoder).join();
+      expect(response.headers.value('content-language'), 'zh');
+      expect(response.headers.value(HttpHeaders.varyHeader), 'accept-language');
+      expect(body, contains('<html lang="zh">'));
+      expect(body, contains('连接到 BBS'));
+      expect(body, contains('输入命令并按回车'));
+      expect(body, contains('已连接，呼号：{callsign}'));
+      expect(body, contains('>中 &#9662;</button>'));
+      expect(body, isNot(contains('@@')));
+    });
+
     test('rejects an invalid callsign', () async {
       final ws = await connect('NOTACALL');
       await ws.drain<void>();
       expect(ws.closeCode, 4001);
-      expect(ws.closeReason, '呼号无效');
+      expect(ws.closeReason, 'Invalid callsign');
     });
 
     test('runs the BBS menu and disconnects on D', () async {

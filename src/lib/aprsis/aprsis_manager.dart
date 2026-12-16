@@ -404,7 +404,9 @@ class AprsIsManager {
         userAgent: userAgent,
       );
       if (!received.ok) {
-        _broker.logInfo('[aprs.fi] 历史消息同步失败：${received.error}');
+        _broker.logInfo(
+          '[aprs.fi] Message history sync failed: ${received.error}',
+        );
         return;
       }
       var merged = 0;
@@ -427,7 +429,7 @@ class AprsIsManager {
       }
 
       if (merged > 0) {
-        _broker.logInfo('[aprs.fi] 已同步 $merged 条历史消息');
+        _broker.logInfo('[aprs.fi] Synced $merged historical messages');
       }
     } finally {
       _mergingAprsFi = false;
@@ -680,7 +682,7 @@ class AprsIsManager {
       if (!shouldEnable) {
         if (_client != null || _opened) {
           await _closeClient();
-          _broker.logInfo('[APRS-IS] 已停用');
+          _broker.logInfo('[APRS-IS] Disabled');
         }
         _publishAvailable(false);
         return;
@@ -720,7 +722,7 @@ class AprsIsManager {
 
     final network = DartIoAprsIsNetwork()
       ..onDisconnectError = (Object error) {
-        _broker.logError('[APRS-IS] TCP 连接异常：$error');
+        _broker.logError('[APRS-IS] TCP connection error: $error');
       };
     final client =
         AprsIsClient(
@@ -750,7 +752,7 @@ class AprsIsManager {
       // Schedule a reconnect if this session drops while still enabled.
       unawaited(client.network.done.then((_) => _onSessionClosed(gen)));
     } catch (e) {
-      _broker.logError('[APRS-IS] 连接 $server:$port 失败：$e');
+      _broker.logError('[APRS-IS] Could not connect to $server:$port: $e');
       _client = null;
       _opened = false;
       _connectedCallsign = null;
@@ -783,7 +785,7 @@ class AprsIsManager {
   void _onSessionClosed(int gen) {
     if (gen != _generation) return; // Superseded by a newer session.
     if (!_opened) return;
-    _broker.logInfo('[APRS-IS] 连接已断开');
+    _broker.logInfo('[APRS-IS] Disconnected');
     _opened = false;
     _connectedCallsign = null;
     _connectedServer = null;
@@ -804,7 +806,7 @@ class AprsIsManager {
         _maxRetry.inSeconds,
       ),
     );
-    _broker.logInfo('[APRS-IS] ${delay.inSeconds} 秒后重新连接');
+    _broker.logInfo('[APRS-IS] Reconnecting in ${delay.inSeconds} seconds');
     _retryTimer = Timer(delay, () {
       if (gen != _generation) return;
       unawaited(_reconcile());
@@ -960,13 +962,17 @@ class AprsIsManager {
         : ':${senderCallsign.padRight(9)}:ack$seqId';
     final tnc2Line = '$localCallsign>APRS,TCPIP*:$payload';
     client.sendPacketLine(tnc2Line);
-    _broker.logInfo('[APRS-IS] 已向 $senderCallsign 发送确认 ack$seqId');
+    _broker.logInfo(
+      '[APRS-IS] Sent acknowledgment ack$seqId to $senderCallsign',
+    );
   }
 
   void _maybeGateToRf(AprsPacket aprs) {
     if (!_readGateToRf()) return;
     if (_outboxEcho(aprs) != null) {
-      _broker.logInfo('[APRS-IS] 发件箱已负责射频副本，不再将互联网回显转发到射频');
+      _broker.logInfo(
+        '[APRS-IS] Outbox handles the RF copy; not forwarding the internet echo to RF',
+      );
       return;
     }
     _pruneHeard();
@@ -1015,7 +1021,9 @@ class AprsIsManager {
       ),
       store: false,
     );
-    _broker.logInfo('[APRS-IS] 已将消息转发到射频，收件方：${aprs.messageData.addressee}');
+    _broker.logInfo(
+      '[APRS-IS] Forwarded message for ${aprs.messageData.addressee} to RF',
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1048,8 +1056,8 @@ class AprsIsManager {
     if (tracked != null) {
       _broker.logInfo(
         tracked.linkPolicy.permitsInternet
-            ? '[APRS-IS] 发件箱已负责互联网副本，不再上传射频回显'
-            : '[APRS-IS] 射频发件箱消息保持本地，不上传到 APRS-IS',
+            ? '[APRS-IS] Outbox handles the internet copy; not uploading the RF echo'
+            : '[APRS-IS] RF outbox message stays local; not uploading to APRS-IS',
       );
       return;
     }
@@ -1067,7 +1075,9 @@ class AprsIsManager {
         aprs.thirdPartySourceCallsign == null) {
       final payload = packet.dataStr;
       if (packet.addresses.length < 2 || payload == null || payload.isEmpty) {
-        _broker.logError('[APRS-IS] 无法发送待发消息：数据包无效');
+        _broker.logError(
+          '[APRS-IS] Could not send outbox message: invalid packet',
+        );
         return;
       }
       client.sendPacketLine(
@@ -1136,10 +1146,10 @@ class AprsIsManager {
           client.state != AprsIsConnectionState.connected ||
           !client.canTransmit ||
           !client.isVerified) {
-        throw StateError('APRS-IS 发射连接当前不可用');
+        throw StateError('APRS-IS transmit connection is unavailable');
       }
       if (packet.addresses.length < 2 || packet.dataStr == null) {
-        throw StateError('待发送的 APRS 数据包无效');
+        throw StateError('Invalid outgoing APRS packet');
       }
       client.sendPacketLine(
         '${packet.addresses[1]}>${packet.addresses[0]},TCPIP*:${packet.dataStr}',
@@ -1147,7 +1157,7 @@ class AprsIsManager {
       accepted = true;
     } catch (failure) {
       error = '$failure';
-      _broker.logError('[APRS-IS] 发件箱发送失败：$failure');
+      _broker.logError('[APRS-IS] Outbox send failed: $failure');
     }
     _broker.dispatch(
       deviceId: 1,

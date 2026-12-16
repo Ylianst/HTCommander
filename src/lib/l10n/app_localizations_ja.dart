@@ -5831,4 +5831,118 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get vfoDialogNarrow => 'ナロー';
+
+  @override
+  String get webBbsUpload => 'ファイルをアップロード';
+
+  @override
+  String get webBbsFontSize => '文字サイズ';
+
+  @override
+  String get webBbsFontSmall => '小';
+
+  @override
+  String get webBbsFontMedium => '中';
+
+  @override
+  String get webBbsFontLarge => '大';
+
+  @override
+  String get webBbsCommand => 'コマンドを入力して Enter キーを押してください';
+
+  @override
+  String get webBbsLogin => 'BBS に接続';
+
+  @override
+  String get webBbsUseLight => 'ライトテーマに切り替える';
+
+  @override
+  String get webBbsUseDark => 'ダークテーマに切り替える';
+
+  @override
+  String get webBbsInvalidCallsign => '有効なコールサインを入力してください（例：W1AW、VE2ABC-7）';
+
+  @override
+  String webBbsConnected(String callsign) {
+    return '$callsign として接続しました';
+  }
+
+  @override
+  String webBbsBytes(String size) {
+    return '$size バイト';
+  }
+
+  @override
+  String webBbsTooLarge(String file, String size, String limit) {
+    return 'ファイル $file が大きすぎます（$size、上限 $limit）';
+  }
+
+  @override
+  String webBbsUploading(String file, String size) {
+    return '$file をアップロード中（$size）…';
+  }
+
+  @override
+  String webBbsUploadHttpError(String status) {
+    return 'アップロードに失敗しました（HTTP $status）';
+  }
+
+  @override
+  String get webBbsUploadFailed => 'アップロードに失敗しました';
+
+  @override
+  String get webBbsConfirmClear => '端末内のテキストをすべて消去しますか？';
+
+  @override
+  String get webLoginTitle => 'HTCommander リモートアクセス';
+
+  @override
+  String get webLoginPrompt => '設定で指定した Web アクセスパスワードを入力してください。';
+
+  @override
+  String get webLoginSubmit => 'ログイン';
+
+  @override
+  String get webLoginHttpsOnly => 'HTTPS のアドレスからログインしてください。この接続は暗号化されていません。';
+
+  @override
+  String get webLoginBusy => 'ログインサービスは混み合っています。しばらくしてからお試しください。';
+
+  @override
+  String get webLoginRateLimited => 'ログイン試行回数が多すぎます。しばらくしてからお試しください。';
+
+  @override
+  String get webLoginWrongPassword => 'パスワードが正しくありません。もう一度お試しください。';
+
+  @override
+  String get webLoginSessionsFull => 'リモートセッション数が上限に達しました。しばらくしてからお試しください。';
+
+  @override
+  String get rpbErrorMissingToken => '設定で RepeaterBook API トークンを入力してください。';
+
+  @override
+  String get rpbErrorTimeout =>
+      'RepeaterBook へのリクエストがタイムアウトしました。接続を確認して再試行してください。';
+
+  @override
+  String get rpbErrorTooLarge => 'RepeaterBook の応答が大きすぎます。検索条件を絞ってください。';
+
+  @override
+  String get rpbErrorNetwork => 'RepeaterBook に接続できませんでした。';
+
+  @override
+  String get rpbErrorRateLimited =>
+      'RepeaterBook へのリクエストが多すぎます。しばらくしてからお試しください。';
+
+  @override
+  String get rpbErrorTokenRejected =>
+      'RepeaterBook が API トークンを拒否しました。設定を確認してください。';
+
+  @override
+  String rpbErrorHttp(int code) {
+    return 'RepeaterBook が HTTP $code を返しました。';
+  }
+
+  @override
+  String get rpbErrorInvalidResponse => 'RepeaterBook の応答を読み取れませんでした。';
 }

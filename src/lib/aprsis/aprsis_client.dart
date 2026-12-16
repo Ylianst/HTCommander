@@ -114,11 +114,13 @@ class AprsIsClient {
     _sub = network.incoming.listen(
       _onData,
       onError: (Object e) {
-        onDiagnostic?.call('[APRS-IS] 网络数据流错误：$e');
+        onDiagnostic?.call('[APRS-IS] Network stream error: $e');
       },
     );
     network.sendLine(buildLoginLine());
-    onDiagnostic?.call('[APRS-IS] 已连接到 $host:$port，正在以 $callsign 登录');
+    onDiagnostic?.call(
+      '[APRS-IS] Connected to $host:$port, logging in as $callsign',
+    );
   }
 
   /// Sends a raw TNC2 packet line to APRS-IS only after the server verifies the
@@ -166,7 +168,7 @@ class AprsIsClient {
         _bufferedLineLength = 0;
         _discardingOversizedLine = newline < 0;
         onDiagnostic?.call(
-          '[APRS-IS] 收到超过 $_maxServerLineLength 字符的服务器数据行，已丢弃',
+          '[APRS-IS] Dropped server line exceeding $_maxServerLineLength characters',
         );
         if (newline < 0) return;
         start = newline + 1;
@@ -205,7 +207,9 @@ class AprsIsClient {
     if (lower.contains('logresp')) {
       _verified = lower.contains(' verified');
       _state = AprsIsConnectionState.connected;
-      onDiagnostic?.call('[APRS-IS] 服务器登录响应：${line.substring(1).trim()}');
+      onDiagnostic?.call(
+        '[APRS-IS] Server login response: ${line.substring(1).trim()}',
+      );
       onLogin?.call(_verified);
     }
   }

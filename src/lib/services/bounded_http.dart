@@ -34,7 +34,10 @@ Future<http.Response> sendBoundedRequest({
           responseTimeout ?? timeout,
           onTimeout: () {
             abortRequest();
-            throw TimeoutException('HTTP 响应超时', responseTimeout ?? timeout);
+            throw TimeoutException(
+              'HTTP response timed out',
+              responseTimeout ?? timeout,
+            );
           },
         );
     final length = streamed.contentLength;
@@ -46,7 +49,7 @@ Future<http.Response> sendBoundedRequest({
     final remaining = timeout - stopwatch.elapsed;
     if (remaining <= Duration.zero) {
       abortRequest();
-      throw TimeoutException('HTTP 响应超时', timeout);
+      throw TimeoutException('HTTP response timed out', timeout);
     }
 
     final builder = BytesBuilder(copy: false);
@@ -56,7 +59,10 @@ Future<http.Response> sendBoundedRequest({
         idleTimeout ?? timeout,
         onTimeout: (sink) {
           sink.addError(
-            TimeoutException('HTTP 响应读取超时', idleTimeout ?? timeout),
+            TimeoutException(
+              'HTTP response body read timed out',
+              idleTimeout ?? timeout,
+            ),
           );
           sink.close();
         },
@@ -76,7 +82,7 @@ Future<http.Response> sendBoundedRequest({
         remaining,
         onTimeout: () {
           abortRequest();
-          throw TimeoutException('HTTP 响应读取超时', timeout);
+          throw TimeoutException('HTTP response body read timed out', timeout);
         },
       );
     } catch (_) {
@@ -106,5 +112,6 @@ class HttpResponseTooLargeException implements Exception {
   final int maxBytes;
 
   @override
-  String toString() => 'HTTP 响应体 $actualBytes 字节超过上限 $maxBytes 字节';
+  String toString() =>
+      'HTTP response body is $actualBytes bytes, exceeding the $maxBytes-byte limit';
 }

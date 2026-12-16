@@ -5997,4 +5997,128 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get vfoDialogNarrow => 'Schmal';
+
+  @override
+  String get webBbsUpload => 'Datei hochladen';
+
+  @override
+  String get webBbsFontSize => 'Schriftgröße';
+
+  @override
+  String get webBbsFontSmall => 'K';
+
+  @override
+  String get webBbsFontMedium => 'M';
+
+  @override
+  String get webBbsFontLarge => 'G';
+
+  @override
+  String get webBbsCommand => 'Befehl eingeben und Eingabetaste drücken';
+
+  @override
+  String get webBbsLogin => 'Mit BBS verbinden';
+
+  @override
+  String get webBbsUseLight => 'Zum hellen Design wechseln';
+
+  @override
+  String get webBbsUseDark => 'Zum dunklen Design wechseln';
+
+  @override
+  String get webBbsInvalidCallsign =>
+      'Gültiges Rufzeichen eingeben, z. B. W1AW oder VE2ABC-7';
+
+  @override
+  String webBbsConnected(String callsign) {
+    return 'Verbunden als $callsign';
+  }
+
+  @override
+  String webBbsBytes(String size) {
+    return '$size Byte';
+  }
+
+  @override
+  String webBbsTooLarge(String file, String size, String limit) {
+    return 'Datei $file ist zu groß ($size, maximal $limit)';
+  }
+
+  @override
+  String webBbsUploading(String file, String size) {
+    return '$file wird hochgeladen ($size)...';
+  }
+
+  @override
+  String webBbsUploadHttpError(String status) {
+    return 'Hochladen fehlgeschlagen (HTTP $status)';
+  }
+
+  @override
+  String get webBbsUploadFailed => 'Hochladen fehlgeschlagen';
+
+  @override
+  String get webBbsConfirmClear => 'Gesamten Text im Terminal löschen?';
+
+  @override
+  String get webLoginTitle => 'HTCommander-Fernzugriff';
+
+  @override
+  String get webLoginPrompt =>
+      'Geben Sie das in den Einstellungen festgelegte Webzugriffspasswort ein.';
+
+  @override
+  String get webLoginSubmit => 'Anmelden';
+
+  @override
+  String get webLoginHttpsOnly =>
+      'Melden Sie sich über die HTTPS-Adresse an. Diese Verbindung ist nicht verschlüsselt.';
+
+  @override
+  String get webLoginBusy =>
+      'Der Anmeldedienst ist ausgelastet. Versuchen Sie es später erneut.';
+
+  @override
+  String get webLoginRateLimited =>
+      'Zu viele Anmeldeversuche. Versuchen Sie es später erneut.';
+
+  @override
+  String get webLoginWrongPassword =>
+      'Falsches Passwort. Versuchen Sie es erneut.';
+
+  @override
+  String get webLoginSessionsFull =>
+      'Die Höchstzahl der Fernsitzungen ist erreicht. Versuchen Sie es später erneut.';
+
+  @override
+  String get rpbErrorMissingToken =>
+      'Geben Sie in den Einstellungen ein RepeaterBook-API-Token ein.';
+
+  @override
+  String get rpbErrorTimeout =>
+      'Die RepeaterBook-Anfrage hat zu lange gedauert. Prüfen Sie die Verbindung und versuchen Sie es erneut.';
+
+  @override
+  String get rpbErrorTooLarge =>
+      'Die RepeaterBook-Antwort war zu groß. Grenzen Sie die Suche ein.';
+
+  @override
+  String get rpbErrorNetwork => 'Keine Verbindung zu RepeaterBook möglich.';
+
+  @override
+  String get rpbErrorRateLimited =>
+      'Zu viele RepeaterBook-Anfragen. Versuchen Sie es später erneut.';
+
+  @override
+  String get rpbErrorTokenRejected =>
+      'RepeaterBook hat das API-Token abgelehnt. Prüfen Sie die Einstellungen.';
+
+  @override
+  String rpbErrorHttp(int code) {
+    return 'RepeaterBook hat HTTP $code zurückgegeben.';
+  }
+
+  @override
+  String get rpbErrorInvalidResponse =>
+      'Die Antwort von RepeaterBook konnte nicht gelesen werden.';
 }

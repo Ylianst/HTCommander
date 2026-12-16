@@ -5945,4 +5945,126 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get vfoDialogNarrow => 'नैरो';
+
+  @override
+  String get webBbsUpload => 'फ़ाइल अपलोड करें';
+
+  @override
+  String get webBbsFontSize => 'फ़ॉन्ट का आकार';
+
+  @override
+  String get webBbsFontSmall => 'छोटा';
+
+  @override
+  String get webBbsFontMedium => 'मध्यम';
+
+  @override
+  String get webBbsFontLarge => 'बड़ा';
+
+  @override
+  String get webBbsCommand => 'कमांड लिखें और Enter दबाएँ';
+
+  @override
+  String get webBbsLogin => 'BBS से कनेक्ट करें';
+
+  @override
+  String get webBbsUseLight => 'लाइट थीम पर जाएँ';
+
+  @override
+  String get webBbsUseDark => 'डार्क थीम पर जाएँ';
+
+  @override
+  String get webBbsInvalidCallsign =>
+      'मान्य कॉलसाइन डालें, जैसे W1AW या VE2ABC-7';
+
+  @override
+  String webBbsConnected(String callsign) {
+    return '$callsign के रूप में कनेक्ट हैं';
+  }
+
+  @override
+  String webBbsBytes(String size) {
+    return '$size बाइट';
+  }
+
+  @override
+  String webBbsTooLarge(String file, String size, String limit) {
+    return 'फ़ाइल $file बहुत बड़ी है ($size, सीमा $limit)';
+  }
+
+  @override
+  String webBbsUploading(String file, String size) {
+    return '$file अपलोड हो रही है ($size)...';
+  }
+
+  @override
+  String webBbsUploadHttpError(String status) {
+    return 'अपलोड विफल (HTTP $status)';
+  }
+
+  @override
+  String get webBbsUploadFailed => 'अपलोड विफल';
+
+  @override
+  String get webBbsConfirmClear => 'टर्मिनल का सारा टेक्स्ट साफ़ करें?';
+
+  @override
+  String get webLoginTitle => 'HTCommander रिमोट एक्सेस';
+
+  @override
+  String get webLoginPrompt =>
+      'सेटिंग्स में तय किया गया वेब एक्सेस पासवर्ड डालें।';
+
+  @override
+  String get webLoginSubmit => 'लॉग इन करें';
+
+  @override
+  String get webLoginHttpsOnly =>
+      'लॉग इन करने के लिए HTTPS पते का उपयोग करें। यह कनेक्शन एन्क्रिप्टेड नहीं है।';
+
+  @override
+  String get webLoginBusy => 'लॉगिन सेवा व्यस्त है। बाद में फिर कोशिश करें।';
+
+  @override
+  String get webLoginRateLimited =>
+      'लॉगिन के बहुत ज़्यादा प्रयास हुए। बाद में फिर कोशिश करें।';
+
+  @override
+  String get webLoginWrongPassword => 'गलत पासवर्ड। फिर कोशिश करें।';
+
+  @override
+  String get webLoginSessionsFull =>
+      'रिमोट सेशन की सीमा पूरी हो गई है। बाद में फिर कोशिश करें।';
+
+  @override
+  String get rpbErrorMissingToken =>
+      'सेटिंग्स में RepeaterBook API टोकन डालें।';
+
+  @override
+  String get rpbErrorTimeout =>
+      'RepeaterBook अनुरोध का समय समाप्त हो गया। कनेक्शन जाँचें और फिर कोशिश करें।';
+
+  @override
+  String get rpbErrorTooLarge =>
+      'RepeaterBook का जवाब बहुत बड़ा था। खोज का दायरा कम करें।';
+
+  @override
+  String get rpbErrorNetwork => 'RepeaterBook से कनेक्ट नहीं हो पाया।';
+
+  @override
+  String get rpbErrorRateLimited =>
+      'RepeaterBook को बहुत ज़्यादा अनुरोध भेजे गए। बाद में फिर कोशिश करें।';
+
+  @override
+  String get rpbErrorTokenRejected =>
+      'RepeaterBook ने API टोकन अस्वीकार कर दिया। सेटिंग्स जाँचें।';
+
+  @override
+  String rpbErrorHttp(int code) {
+    return 'RepeaterBook ने HTTP $code लौटाया।';
+  }
+
+  @override
+  String get rpbErrorInvalidResponse =>
+      'RepeaterBook का जवाब पढ़ा नहीं जा सका।';
 }

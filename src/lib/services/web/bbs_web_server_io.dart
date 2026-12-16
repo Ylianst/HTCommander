@@ -29,6 +29,7 @@ import 'package:crypto/crypto.dart' show sha1;
 import '../../utils/callsign_format.dart';
 import '../data_broker_client.dart';
 import 'bbs_web_page.dart';
+import 'browser_localizations.dart';
 
 /// Callback raised when an HTTP BBS [client] connects or disconnects.
 typedef BbsWebClientCallback = void Function(BbsWebClient client);
@@ -152,7 +153,7 @@ class BbsWebClient {
     _idleTimer?.cancel();
     _idleTimer = Timer(
       BbsWebServer.idleTimeout,
-      () => close(1000, '连接空闲超时'),
+      () => close(1000, 'Idle timeout'),
     );
   }
 
@@ -367,10 +368,10 @@ class BbsWebServer {
       _server!.idleTimeout = const Duration(seconds: 30);
       _running = true;
       _server!.listen(_handleRequest, onError: (Object _) {});
-      _broker.logInfo('[Web BBS] 已在端口 $boundPort 启动');
+      _broker.logInfo('[Web BBS] Listening on port $boundPort');
       return true;
     } catch (ex) {
-      _broker.logError('[Web BBS] 端口 $port 启动失败：$ex');
+      _broker.logError('[Web BBS] Failed to listen on port $port: $ex');
       _running = false;
       _server = null;
       return false;
@@ -382,12 +383,12 @@ class BbsWebServer {
     if (!_running && _server == null) return;
     _running = false;
     for (final client in List<BbsWebClient>.from(_clients.values)) {
-      client.close(1001, '服务器正在关闭');
+      client.close(1001, 'Server shutting down');
     }
     _clients.clear();
     _server?.close(force: true);
     _server = null;
-    _broker.logInfo('[Web BBS] 服务已停止');
+    _broker.logInfo('[Web BBS] Stopped');
   }
 
   void dispose() {
@@ -448,19 +449,19 @@ class BbsWebServer {
     final response = request.response;
     if (request.method != 'GET') {
       response.headers.set(HttpHeaders.allowHeader, 'GET');
-      await _plain(response, HttpStatus.methodNotAllowed, '请求方法不受支持');
+      await _plain(response, HttpStatus.methodNotAllowed, 'Method not allowed');
       return;
     }
     final client = _clientForToken(request);
     if (client == null) {
-      await _plain(response, HttpStatus.forbidden, '尚未连接到 BBS');
+      await _plain(response, HttpStatus.forbidden, 'Not connected to the BBS');
       return;
     }
     client._resetIdleTimer();
     final id = request.uri.path.substring(filesPath.length);
     final file = onFileDownload?.call(client, id);
     if (file == null) {
-      await _plain(response, HttpStatus.notFound, '文件不存在');
+      await _plain(response, HttpStatus.notFound, 'File not found');
       return;
     }
     final ascii = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
@@ -502,23 +503,23 @@ class BbsWebServer {
 
     if (request.method != 'POST') {
       response.headers.set(HttpHeaders.allowHeader, 'POST');
-      await reply(HttpStatus.methodNotAllowed, '请求方法不受支持');
+      await reply(HttpStatus.methodNotAllowed, 'Method not allowed');
       return;
     }
     final client = _clientForToken(request);
     if (client == null) {
-      await reply(HttpStatus.forbidden, '尚未连接到 BBS');
+      await reply(HttpStatus.forbidden, 'Not connected to the BBS');
       return;
     }
     final name = request.uri.queryParameters['name'] ?? '';
     final max = maxUploadBytes;
-    final tooLarge = '文件过大（最大 $max 字节）';
+    final tooLarge = 'File too large (max $max bytes)';
     if (request.contentLength > max) {
       await reply(HttpStatus.requestEntityTooLarge, tooLarge);
       return;
     }
     if (client._uploading) {
-      await reply(HttpStatus.tooManyRequests, '当前已有文件正在上传');
+      await reply(HttpStatus.tooManyRequests, 'An upload is already running');
       return;
     }
     client._uploading = true;
@@ -534,7 +535,7 @@ class BbsWebServer {
       client._resetIdleTimer();
       final handler = onFileUpload;
       if (handler == null || client._closed) {
-        await reply(HttpStatus.serviceUnavailable, '文件上传暂不可用');
+        await reply(HttpStatus.serviceUnavailable, 'Uploads are unavailable');
         return;
       }
       final result = handler(client, name, body.takeBytes());
@@ -544,7 +545,7 @@ class BbsWebServer {
         notified: result.notified,
       );
     } on TimeoutException {
-      await reply(HttpStatus.requestTimeout, '文件上传超时');
+      await reply(HttpStatus.requestTimeout, 'Upload timed out');
     } finally {
       client._uploading = false;
     }
@@ -556,7 +557,7 @@ class BbsWebServer {
     if (path != '/' && path != '/index.html') {
       response.statusCode = HttpStatus.notFound;
       response.headers.contentType = ContentType.text;
-      response.write('404 - 页面不存在');
+      response.write('404 - Not Found');
       await response.close();
       return;
     }
@@ -566,10 +567,13 @@ class BbsWebServer {
       await response.close();
       return;
     }
-    final body = utf8.encode(bbsWebPageHtml);
+    final l10n = browserLocalizations(request.headers);
+    final body = utf8.encode(renderBbsWebPage(l10n));
     response.headers
       ..contentType = ContentType.html
       ..contentLength = body.length
+      ..set('Content-Language', l10n.localeName)
+      ..set(HttpHeaders.varyHeader, HttpHeaders.acceptLanguageHeader)
       ..set(HttpHeaders.cacheControlHeader, 'no-store')
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('X-Frame-Options', 'DENY')
@@ -648,16 +652,16 @@ class BbsWebServer {
     client._start();
 
     if (callsign == null) {
-      client.close(closeInvalidCallsign, '呼号无效');
+      client.close(closeInvalidCallsign, 'Invalid callsign');
       return;
     }
     if (_clients.length > maxClients || fromAddress >= maxClientsPerAddress) {
-      client.close(closeServerBusy, '服务器繁忙，请稍后重试');
+      client.close(closeServerBusy, 'Server busy, try again later');
       return;
     }
     client._accepted = true;
     _broker.logInfo(
-      '[Web BBS] 客户端 ${client.id}（$callsign）已连接，来源地址：$remoteAddress',
+      '[Web BBS] Client ${client.id} ($callsign) connected from $remoteAddress',
     );
     onClientConnected?.call(client);
   }

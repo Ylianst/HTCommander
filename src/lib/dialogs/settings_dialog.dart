@@ -13,6 +13,7 @@ import 'package:pasteboard/pasteboard.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dialog_utils.dart';
 import '../l10n/app_localizations.dart';
+import '../l10n/repeaterbook_messages.dart';
 import '../aprs/aprs_util.dart';
 import '../aprs/weather_data.dart';
 import '../allstar/allstar_node.dart';
@@ -926,7 +927,7 @@ class _SettingsDialogState extends State<SettingsDialog>
         _repeaterBookTesting = false;
         _repeaterBookTestOk = false;
         _repeaterBookTestResult = l10n.settingsRepeaterBookTokenFailure(
-          e.message,
+          repeaterBookErrorMessage(l10n, e),
         );
       });
     } catch (e) {

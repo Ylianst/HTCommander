@@ -26,7 +26,8 @@ void main() {
     try {
       final loginPage = await _request(port, 'GET', '/');
       expect(loginPage.statusCode, HttpStatus.ok);
-      expect(loginPage.body, contains('HTCommander 远程访问'));
+      expect(loginPage.body, contains('HTCommander Remote Access'));
+      expect(loginPage.headers['content-language'], 'en');
       expect(loginPage.body, isNot(contains('Flutter web build not found')));
 
       await expectLater(
@@ -38,11 +39,14 @@ void main() {
         port,
         'POST',
         '/remote-login',
+        acceptLanguage: 'zh-CN',
         body: Uri(
           queryParameters: <String, String>{'password': 'not-the-password'},
         ).query,
       );
       expect(badLogin.statusCode, HttpStatus.unauthorized);
+      expect(badLogin.headers['content-language'], 'zh');
+      expect(badLogin.body, contains('HTCommander 远程访问'));
       expect(badLogin.body, contains('密码不正确'));
 
       final crossSiteLogin = await _request(
@@ -88,7 +92,7 @@ void main() {
         cookie: '${cookie.name}=${cookie.value}',
       );
       expect(response.statusCode, HttpStatus.notFound);
-      expect(response.body, isNot(contains('HTCommander 远程访问')));
+      expect(response.body, isNot(contains('HTCommander Remote Access')));
 
       await expectLater(
         WebSocket.connect(
@@ -262,7 +266,7 @@ void main() {
       );
       expect(overflow.statusCode, HttpStatus.serviceUnavailable);
       expect(overflow.headers[HttpHeaders.retryAfterHeader], '60');
-      expect(overflow.body, contains('远程会话已达上限'));
+      expect(overflow.body, contains('The remote session limit'));
 
       final stillAuthenticated = await _request(
         port,
@@ -386,7 +390,10 @@ void main() {
       final server = WebServer(occupied.port, 'test-access-password-12');
       try {
         expect(await server.start(), isFalse);
-        expect(diagnostics.single, contains('无法监听此端口'));
+        expect(
+          diagnostics.single,
+          matches(r'^\[WebServer\] (Port already in use|Access denied|Cannot listen on this port)'),
+        );
         expect(diagnostics.single, contains('${occupied.port}'));
       } finally {
         server.dispose();
@@ -461,6 +468,7 @@ Future<_HttpResponse> _request(
   String? forwardedHost,
   String? forwardedFor,
   String? origin,
+  String? acceptLanguage,
 }) async {
   final socket = await Socket.connect('127.0.0.1', port);
   final request = StringBuffer()
@@ -469,6 +477,9 @@ Future<_HttpResponse> _request(
     ..write('Connection: close\r\n');
   if (cookie != null) request.write('Cookie: $cookie\r\n');
   if (origin != null) request.write('Origin: $origin\r\n');
+  if (acceptLanguage != null) {
+    request.write('Accept-Language: $acceptLanguage\r\n');
+  }
   if (forwardedProto != null) {
     request.write('X-Forwarded-Proto: $forwardedProto\r\n');
   }

@@ -14,11 +14,55 @@ session token used for file downloads / uploads, and download requests. The
 Upload button posts a file to `/upload` (see BbsWebServer).
 */
 
-/// HTML for the HTTP BBS terminal page.
+import 'dart:convert';
+
+import '../../l10n/app_localizations.dart';
+
+String renderBbsWebPage(AppLocalizations l10n) {
+  const escape = HtmlEscape();
+  final labels = {
+    'language': l10n.localeName,
+    'upload': l10n.webBbsUpload,
+    'connect': l10n.commonConnect,
+    'clear': l10n.tabClear,
+    'fontSize': l10n.webBbsFontSize,
+    'small': l10n.webBbsFontSmall,
+    'medium': l10n.webBbsFontMedium,
+    'large': l10n.webBbsFontLarge,
+    'command': l10n.webBbsCommand,
+    'send': l10n.commonSend,
+    'login': l10n.webBbsLogin,
+    'callsign': l10n.contactsColCallsign,
+    'cancel': l10n.commonCancel,
+  };
+  final copy = jsonEncode({
+    'connect': l10n.commonConnect,
+    'disconnect': l10n.commonDisconnect,
+    'light': l10n.webBbsUseLight,
+    'dark': l10n.webBbsUseDark,
+    'invalidCallsign': l10n.webBbsInvalidCallsign,
+    'cannotConnect': l10n.stateUnableToConnect,
+    'connecting': l10n.stateConnecting,
+    'connected': l10n.webBbsConnected('{callsign}'),
+    'disconnected': l10n.stateDisconnected,
+    'bytes': l10n.webBbsBytes('{size}'),
+    'tooLarge': l10n.webBbsTooLarge('{file}', '{size}', '{limit}'),
+    'uploading': l10n.webBbsUploading('{file}', '{size}'),
+    'uploadHttpError': l10n.webBbsUploadHttpError('{status}'),
+    'uploadFailed': l10n.webBbsUploadFailed,
+    'confirmClear': l10n.webBbsConfirmClear,
+  }).replaceAll('<', r'\u003c');
+  return bbsWebPageHtml.replaceAllMapped(
+    RegExp(r'@@(\w+)@@'),
+    (match) => match[1] == 'copy' ? copy : escape.convert(labels[match[1]]!),
+  );
+}
+
+/// HTML template for the HTTP BBS terminal page.
 ///
 /// `isValidCallsign` must stay in sync with utils/callsign_format.dart.
 const String bbsWebPageHtml = r'''<!DOCTYPE html>
-<html lang="en">
+<html lang="@@language@@">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -140,17 +184,17 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   <h1>HTCommander BBS<span id="titlecall"></span></h1>
   <span id="status"></span>
   <span class="grow"></span>
-  <button id="uploadbtn" type="button" title="向 BBS 上传文件" hidden>上传文件</button>
+  <button id="uploadbtn" type="button" hidden>@@upload@@</button>
   <input id="uploadfile" type="file" hidden>
-  <button id="connect" class="primary" type="button">连接</button>
-  <button id="clearbtn" class="subtle" type="button" title="清空终端内容">清空</button>
+  <button id="connect" class="primary" type="button">@@connect@@</button>
+  <button id="clearbtn" class="subtle" type="button">@@clear@@</button>
   <span class="fontsize">
-    <button id="sizebtn" class="subtle" type="button" title="字号"
-      aria-haspopup="listbox" aria-expanded="false">中 &#9662;</button>
-    <ul id="sizemenu" role="listbox" aria-label="字号" hidden>
-      <li role="option" tabindex="-1" data-size="small">小</li>
-      <li role="option" tabindex="-1" data-size="medium">中</li>
-      <li role="option" tabindex="-1" data-size="large">大</li>
+    <button id="sizebtn" class="subtle" type="button" title="@@fontSize@@"
+      aria-haspopup="listbox" aria-expanded="false">@@medium@@ &#9662;</button>
+    <ul id="sizemenu" role="listbox" aria-label="@@fontSize@@" hidden>
+      <li role="option" tabindex="-1" data-size="small">@@small@@</li>
+      <li role="option" tabindex="-1" data-size="medium">@@medium@@</li>
+      <li role="option" tabindex="-1" data-size="large">@@large@@</li>
     </ul>
   </span>
   <button id="themebtn" class="subtle" type="button"></button>
@@ -158,25 +202,26 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
 <pre id="terminal" class="medium" aria-live="polite"></pre>
 <form id="inputbar" novalidate>
   <input id="line" maxlength="1000" autocomplete="off" spellcheck="false"
-    placeholder="输入命令并按回车" disabled>
-  <button id="send" type="submit" disabled>发送</button>
+    placeholder="@@command@@" disabled>
+  <button id="send" type="submit" disabled>@@send@@</button>
 </form>
 <dialog id="logindlg" aria-labelledby="logintitle">
   <form id="login" novalidate>
-    <h2 id="logintitle">连接到 BBS</h2>
-    <label for="callsign">业余电台呼号</label>
+    <h2 id="logintitle">@@login@@</h2>
+    <label for="callsign">@@callsign@@</label>
     <input id="callsign" maxlength="9" autocomplete="off" autocapitalize="characters"
       spellcheck="false" placeholder="N0CALL" required>
     <div id="loginerr" class="error" aria-live="polite"></div>
     <div class="actions">
-      <button id="logincancel" type="button">取消</button>
-      <button id="loginok" class="primary" type="submit">连接</button>
+      <button id="logincancel" type="button">@@cancel@@</button>
+      <button id="loginok" class="primary" type="submit">@@connect@@</button>
     </div>
   </form>
 </dialog>
 <script>
 (function () {
   'use strict';
+  var copy = @@copy@@;
   var MAX_CHARS = 200000;
   var $ = function (id) { return document.getElementById(id); };
   var terminal = $('terminal'), loginForm = $('login'), callInput = $('callsign');
@@ -197,6 +242,11 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
 
   function store(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
   function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+  function format(template, values) {
+    return template.replace(/\{(\w+)\}/g, function (match, key) {
+      return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : match;
+    });
+  }
 
   var sizeBtn = $('sizebtn'), sizeMenu = $('sizemenu'), themeBtn = $('themebtn');
   var sizeItems = sizeMenu.querySelectorAll('li');
@@ -231,11 +281,9 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   function setTheme(theme) {
     if (theme !== 'light') theme = 'dark';
     document.documentElement.setAttribute('data-theme', theme);
-    var next = theme === 'dark' ? 'light' : 'dark';
     themeBtn.textContent = theme === 'dark' ? '\u263E' : '\u2600';
-    var nextLabel = next === 'light' ? '浅色' : '深色';
-    themeBtn.title = '切换到' + nextLabel + '主题';
-    themeBtn.setAttribute('aria-label', '切换到' + nextLabel + '主题');
+    themeBtn.title = theme === 'dark' ? copy.light : copy.dark;
+    themeBtn.setAttribute('aria-label', themeBtn.title);
   }
 
   function setStatus(text, kind) {
@@ -263,7 +311,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   // state: 'idle' | 'connecting' | 'connected'
   function setState(state, call) {
     var busy = state !== 'idle';
-    connectBtn.textContent = busy ? '断开' : '连接';
+    connectBtn.textContent = busy ? copy.disconnect : copy.connect;
     connectBtn.className = busy ? 'danger' : 'primary';
     titleCall.textContent = busy && call ? ' - ' + call : '';
     document.title = 'HTCommander BBS' + titleCall.textContent;
@@ -296,7 +344,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   function connect() {
     if (socket) return;
     if (!validateCall()) {
-      loginErr.textContent = '请输入有效呼号，例如 W1AW 或 VE2ABC-7';
+      loginErr.textContent = copy.invalidCallsign;
       callInput.focus();
       return;
     }
@@ -308,17 +356,17 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
       '/bbs?callsign=' + encodeURIComponent(call);
     var ws;
     try { ws = new WebSocket(url); } catch (e) {
-      setStatus('无法连接', 'error');
+      setStatus(copy.cannotConnect, 'error');
       return;
     }
     socket = ws;
     setState('connecting', call);
-    setStatus('正在连接…');
+    setStatus(copy.connecting);
     var opened = false;
     ws.onopen = function () {
       opened = true;
       setStatus('');
-      append('*** 已连接，呼号：' + call + ' ***\n', 'info');
+      appendNotice(format(copy.connected, {callsign: call}));
       setState('connected', call);
     };
     ws.onmessage = function (ev) {
@@ -334,8 +382,9 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
       socket = null;
       fileToken = null;
       uploadBtn.hidden = true;
-      var reason = ev.reason || (opened ? '连接已断开' : '无法连接');
-      append('*** ' + reason + ' ***\n', 'info');
+      var reason = ev.reason === 'Disconnected' ? copy.disconnected :
+        ev.reason || (opened ? copy.disconnected : copy.cannotConnect);
+      appendNotice(reason);
       setStatus(reason, ev.code === 1000 || ev.code === 1001 ? '' : 'error');
       setState('idle');
     };
@@ -343,7 +392,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
 
   function disconnect() {
     if (!socket) return;
-    try { socket.close(1000, '连接已断开'); } catch (e) {}
+    try { socket.close(1000, 'Disconnected'); } catch (e) {}
   }
 
   function onControl(text) {
@@ -367,17 +416,24 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
   }
 
   function kb(bytes) {
-    return bytes < 1024 ? bytes + ' 字节' : (bytes / 1024).toFixed(1) + ' KB';
+    return bytes < 1024
+      ? format(copy.bytes, {size: bytes})
+      : (bytes / 1024).toFixed(1) + ' KB';
+  }
+
+  function appendNotice(message) {
+    append('*** ' + message + ' ***\n', 'info');
   }
 
   function upload(file) {
     if (!file || !fileToken) return;
     if (file.size > maxUpload) {
-      append('*** 文件 ' + file.name + ' 太大（' + kb(file.size) + '，上限 ' +
-        kb(maxUpload) + '）***\n', 'info');
+      appendNotice(format(copy.tooLarge, {
+        file: file.name, size: kb(file.size), limit: kb(maxUpload)
+      }));
       return;
     }
-    append('*** 正在上传 ' + file.name + '（' + kb(file.size) + '）… ***\n', 'info');
+    appendNotice(format(copy.uploading, {file: file.name, size: kb(file.size)}));
     uploadBtn.disabled = true;
     fetch('/upload?token=' + encodeURIComponent(fileToken) +
         '&name=' + encodeURIComponent(file.name), {
@@ -386,13 +442,13 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
       headers: { 'Content-Type': 'application/octet-stream' }
     }).then(function (res) {
       return res.json().catch(function () {
-        return { ok: false, message: '上传失败（HTTP ' + res.status + '）' };
+        return { ok: false, message: format(copy.uploadHttpError, {status: res.status}) };
       });
     }).then(function (result) {
       // The BBS already reported the outcome in the terminal when notified.
-      if (!result.notified) append('*** ' + result.message + ' ***\n', 'info');
+      if (!result.notified) appendNotice(result.message);
     }, function () {
-      append('*** 上传失败 ***\n', 'info');
+      appendNotice(copy.uploadFailed);
     }).then(function () { uploadBtn.disabled = false; });
   }
 
@@ -412,7 +468,7 @@ const String bbsWebPageHtml = r'''<!DOCTYPE html>
     if (socket) disconnect(); else openLogin();
   });
   $('clearbtn').addEventListener('click', function () {
-    if (!window.confirm('确定清空终端中的所有文字吗？')) return;
+    if (!window.confirm(copy.confirmClear)) return;
     terminal.textContent = '';
     if (!lineInput.disabled) lineInput.focus();
   });

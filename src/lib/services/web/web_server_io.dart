@@ -25,7 +25,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../l10n/app_localizations.dart';
 import '../data_broker_client.dart';
+import 'browser_localizations.dart';
 
 /// Callback raised when a WebSocket [client] connects or disconnects.
 typedef WebSocketClientCallback = void Function(WebSocketClient client);
@@ -78,7 +80,7 @@ class WebSocketClient {
       _closing = true;
       _close(
         WebSocketStatus.policyViolation,
-        '客户端接收过慢，已断开以保护主机资源',
+        'Client too slow to receive messages',
       );
       return;
     }
@@ -206,7 +208,9 @@ class WebServer {
   Future<bool> start() async {
     if (_running) return true;
     if (_accessPassword.runes.length < 12) {
-      _broker.logError('[WebServer] 网页服务未启动：访问密码至少需要 12 个字符。');
+      _broker.logError(
+        '[WebServer] Web access password must be at least 12 characters.',
+      );
       return false;
     }
     try {
@@ -221,7 +225,7 @@ class WebServer {
           // Ignore individual request errors while running.
         },
       );
-      _broker.logInfo('[WebServer] 网页服务已启动，端口 $port');
+      _broker.logInfo('[WebServer] Listening on port $port');
       return true;
     } catch (ex) {
       final hint = switch (ex) {
@@ -229,16 +233,17 @@ class WebServer {
             when osError?.errorCode == 10048 ||
                 osError?.errorCode == 98 ||
                 osError?.errorCode == 48 =>
-          '端口已被占用，请更换网页服务端口',
+          'Port already in use; choose a different web server port',
         SocketException(:final osError)
             when osError?.errorCode == 10013 ||
                 osError?.errorCode == 13 ||
                 osError?.errorCode == 1 =>
-          '系统禁止监听此端口；该端口可能被保留或受防火墙策略限制，请更换端口',
-        SocketException() => '无法监听此端口，可能已被占用或受系统限制，请更换端口',
-        _ => '网络监听失败',
+          'Access denied; the port may be reserved or blocked by policy',
+        SocketException() =>
+          'Cannot listen on this port; it may be in use or restricted',
+        _ => 'Could not start the network listener',
       };
-      _broker.logError('[WebServer] $hint（端口 $port）：$ex');
+      _broker.logError('[WebServer] $hint (port $port): $ex');
       _running = false;
       return false;
     }
@@ -256,7 +261,7 @@ class WebServer {
     _server = null;
     _sessions.clear();
     _loginRateLimits.clear();
-    _broker.logInfo('[WebServer] 网页服务已停止');
+    _broker.logInfo('[WebServer] Stopped');
   }
 
   void dispose() {
@@ -303,7 +308,7 @@ class WebServer {
         request.response.statusCode = HttpStatus.unauthorized;
         await request.response.close();
       } else {
-        await _sendLoginPage(request);
+        await _sendLoginPage(request, browserLocalizations(request.headers));
       }
       return;
     }
@@ -441,13 +446,14 @@ class WebServer {
 
   Future<void> _handleRemoteLogin(HttpRequest request) async {
     final response = request.response;
+    final l10n = browserLocalizations(request.headers);
     if (!_isSecureOrLocalRequest(request)) {
       response.statusCode = HttpStatus.forbidden;
-      response.headers.set(
-        HttpHeaders.contentTypeHeader,
-        'text/plain; charset=utf-8',
-      );
-      response.write('远程登录必须通过 HTTPS 入口访问。');
+      response.headers
+        ..set(HttpHeaders.contentTypeHeader, 'text/plain; charset=utf-8')
+        ..set('Content-Language', l10n.localeName)
+        ..set(HttpHeaders.varyHeader, HttpHeaders.acceptLanguageHeader);
+      response.write(l10n.webLoginHttpsOnly);
       await response.close();
       return;
     }
@@ -478,7 +484,7 @@ class WebServer {
         if (_loginRateLimits.length >= _maxLoginRateLimitEntries) {
           response.statusCode = HttpStatus.tooManyRequests;
           response.headers.set(HttpHeaders.retryAfterHeader, '60');
-          await _sendLoginPage(request, message: '登录服务繁忙，请稍后再试。');
+          await _sendLoginPage(request, l10n, message: l10n.webLoginBusy);
           return;
         }
       }
@@ -489,7 +495,7 @@ class WebServer {
     if (rateLimit.lockedUntil?.isAfter(now) == true) {
       response.statusCode = HttpStatus.tooManyRequests;
       response.headers.set(HttpHeaders.retryAfterHeader, '60');
-      await _sendLoginPage(request, message: '登录尝试过多，请稍后再试。');
+      await _sendLoginPage(request, l10n, message: l10n.webLoginRateLimited);
       return;
     }
 
@@ -542,7 +548,7 @@ class WebServer {
         rateLimit.lockedUntil = now.add(const Duration(minutes: 1));
       }
       response.statusCode = HttpStatus.unauthorized;
-      await _sendLoginPage(request, message: '密码不正确，请重试。');
+      await _sendLoginPage(request, l10n, message: l10n.webLoginWrongPassword);
       return;
     }
 
@@ -550,7 +556,7 @@ class WebServer {
     if (_sessions.length >= _maxSessions) {
       response.statusCode = HttpStatus.serviceUnavailable;
       response.headers.set(HttpHeaders.retryAfterHeader, '60');
-      await _sendLoginPage(request, message: '远程会话已达上限，请稍后重试。');
+      await _sendLoginPage(request, l10n, message: l10n.webLoginSessionsFull);
       return;
     }
 
@@ -572,11 +578,17 @@ class WebServer {
     await response.close();
   }
 
-  Future<void> _sendLoginPage(HttpRequest request, {String? message}) async {
+  Future<void> _sendLoginPage(
+    HttpRequest request,
+    AppLocalizations l10n, {
+    String? message,
+  }) async {
     final response = request.response;
     response.statusCode = message == null ? HttpStatus.ok : response.statusCode;
     response.headers
       ..set(HttpHeaders.contentTypeHeader, 'text/html; charset=utf-8')
+      ..set('Content-Language', l10n.localeName)
+      ..set(HttpHeaders.varyHeader, HttpHeaders.acceptLanguageHeader)
       ..set(HttpHeaders.cacheControlHeader, 'no-store')
       ..set('X-Content-Type-Options', 'nosniff')
       ..set('X-Frame-Options', 'DENY')
@@ -584,15 +596,19 @@ class WebServer {
         'Content-Security-Policy',
         "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       );
+    const escape = HtmlEscape();
+    final title = escape.convert(l10n.webLoginTitle);
     final warning = _isSecureOrLocalRequest(request)
         ? ''
-        : '<p class="warning">请通过 HTTPS 入口登录；此连接未加密，密码不会提交。</p>';
-    final error = message == null ? '' : '<p class="error">$message</p>';
+        : '<p class="warning">${escape.convert(l10n.webLoginHttpsOnly)}</p>';
+    final error = message == null
+        ? ''
+        : '<p class="error">${escape.convert(message)}</p>';
     response.write('''<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HTCommander 远程访问</title>
+<html lang="${escape.convert(l10n.localeName)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>$title</title>
 <style>body{font:16px system-ui;background:#101923;color:#edf2f7;min-height:100vh;display:grid;place-items:center;margin:0}.card{width:min(360px,calc(100% - 40px));padding:24px;background:#1c2a38;border-radius:12px}h1{font-size:21px}p{color:#c5d1dd;line-height:1.5}input,button{box-sizing:border-box;width:100%;padding:12px;margin-top:10px;border-radius:7px;font:inherit}input{border:1px solid #718096;background:#101923;color:#fff}button{border:0;background:#1684e8;color:#fff;font-weight:600}.error{color:#ffb4ab}.warning{color:#ffd180}</style>
-<main class="card"><h1>HTCommander 远程访问</h1><p>请输入设置中配置的网页访问密码。</p>$warning$error<form method="post" action="/remote-login"><label for="password">访问密码</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus><button type="submit">登录</button></form></main>
+<main class="card"><h1>$title</h1><p>${escape.convert(l10n.webLoginPrompt)}</p>$warning$error<form method="post" action="/remote-login"><label for="password">${escape.convert(l10n.settingsWebServerPassword)}</label><input id="password" name="password" type="password" autocomplete="current-password" required autofocus><button type="submit">${escape.convert(l10n.webLoginSubmit)}</button></form></main>
 </html>''');
     await response.close();
   }
@@ -600,7 +616,7 @@ class WebServer {
   Future<void> _handleWebSocket(HttpRequest request) async {
     if (request.uri.path != _webSocketPath) {
       request.response.statusCode = HttpStatus.notFound;
-      request.response.write('404 - 页面不存在');
+      request.response.write('404 - Not Found');
       await request.response.close();
       return;
     }
@@ -612,12 +628,11 @@ class WebServer {
       return;
     }
 
-    if (_clients.length + _pendingWebSocketUpgrades >=
-        _maxWebSocketClients) {
+    if (_clients.length + _pendingWebSocketUpgrades >= _maxWebSocketClients) {
       request.response
         ..statusCode = HttpStatus.serviceUnavailable
         ..headers.set(HttpHeaders.retryAfterHeader, '5')
-        ..write('远程连接数已达上限，请稍后重试。');
+        ..write('Remote connection limit reached. Try again later.');
       await request.response.close();
       return;
     }
@@ -630,7 +645,7 @@ class WebServer {
         maxPayloadLength: maxWebSocketMessageBytes,
       );
     } catch (error) {
-      _broker.logError('[WebServer] WebSocket 升级失败：$error');
+      _broker.logError('[WebServer] WebSocket upgrade failed: $error');
       return;
     } finally {
       _pendingWebSocketUpgrades--;
@@ -647,7 +662,7 @@ class WebServer {
       maxQueuedBytes: _maxWebSocketQueuedBytes,
     );
     _clients[clientId] = client;
-    _broker.logInfo('[WebServer] WebSocket 客户端 $clientId 已连接');
+    _broker.logInfo('[WebServer] WebSocket client $clientId connected');
     onClientConnected?.call(client);
 
     socket.listen(
@@ -658,20 +673,24 @@ class WebServer {
           // allocation for oversized text messages.
           if (message.length > maxWebSocketMessageBytes ||
               utf8.encode(message).length > maxWebSocketMessageBytes) {
-            _broker.logError('[WebServer] 已关闭发送超大文本消息的 WebSocket 客户端');
+            _broker.logError(
+              '[WebServer] Closing client after oversized text message',
+            );
             client._close(
               WebSocketStatus.messageTooBig,
-              '消息超过 64 KiB 限制',
+              'Message exceeds 64 KiB limit',
             );
             return;
           }
           onTextMessage?.call(client, message);
         } else if (message is List<int>) {
           if (message.length > maxWebSocketMessageBytes) {
-            _broker.logError('[WebServer] 已关闭发送超大二进制消息的 WebSocket 客户端');
+            _broker.logError(
+              '[WebServer] Closing client after oversized binary message',
+            );
             client._close(
               WebSocketStatus.messageTooBig,
-              '消息超过 64 KiB 限制',
+              'Message exceeds 64 KiB limit',
             );
             return;
           }
@@ -690,7 +709,7 @@ class WebServer {
 
   void _removeClient(WebSocketClient client) {
     if (_clients.remove(client.id) == null) return;
-    _broker.logInfo('[WebServer] WebSocket 客户端 ${client.id} 已断开');
+    _broker.logInfo('[WebServer] WebSocket client ${client.id} disconnected');
     onClientDisconnected?.call(client);
   }
 
@@ -702,7 +721,7 @@ class WebServer {
         response.statusCode = HttpStatus.notFound;
         response.headers.contentType = ContentType.text;
         response.write(
-          '404 - 未找到网页应用文件。请先运行 tools/build_web_app.ps1，或将构建结果放入应用旁边的 web_app 文件夹。',
+          '404 - Flutter web build not found. Run tools/build_web_app.ps1 or put the build in the web_app folder next to the app.',
         );
         await response.close();
         return;
@@ -719,7 +738,7 @@ class WebServer {
           relativePath.startsWith('/')) {
         response.statusCode = HttpStatus.badRequest;
         response.headers.contentType = ContentType.text;
-        response.write('400 - 请求路径无效');
+        response.write('400 - Invalid request path');
         await response.close();
         return;
       }
@@ -751,7 +770,7 @@ class WebServer {
       if (!file.existsSync()) {
         response.statusCode = HttpStatus.notFound;
         response.headers.contentType = ContentType.text;
-        response.write('404 - 文件不存在');
+        response.write('404 - File Not Found');
         await response.close();
         return;
       }
@@ -763,11 +782,11 @@ class WebServer {
       response.add(bytes);
       await response.close();
     } catch (ex) {
-      _broker.logError('[WebServer] 网页资源请求失败：$ex');
+      _broker.logError('[WebServer] Failed to serve web resource: $ex');
       try {
         response.statusCode = HttpStatus.internalServerError;
         response.headers.contentType = ContentType.text;
-        response.write('500 - 服务器内部错误');
+        response.write('500 - Internal Server Error');
         await response.close();
       } catch (_) {
         // Response already (partly) sent; nothing more to do.

@@ -5763,4 +5763,115 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vfoDialogNarrow => '窄带';
+
+  @override
+  String get webBbsUpload => '上传文件';
+
+  @override
+  String get webBbsFontSize => '字号';
+
+  @override
+  String get webBbsFontSmall => '小';
+
+  @override
+  String get webBbsFontMedium => '中';
+
+  @override
+  String get webBbsFontLarge => '大';
+
+  @override
+  String get webBbsCommand => '输入命令并按回车';
+
+  @override
+  String get webBbsLogin => '连接到 BBS';
+
+  @override
+  String get webBbsUseLight => '切换到浅色主题';
+
+  @override
+  String get webBbsUseDark => '切换到深色主题';
+
+  @override
+  String get webBbsInvalidCallsign => '请输入有效呼号，例如 W1AW 或 VE2ABC-7';
+
+  @override
+  String webBbsConnected(String callsign) {
+    return '已连接，呼号：$callsign';
+  }
+
+  @override
+  String webBbsBytes(String size) {
+    return '$size 字节';
+  }
+
+  @override
+  String webBbsTooLarge(String file, String size, String limit) {
+    return '文件 $file 太大（$size，上限 $limit）';
+  }
+
+  @override
+  String webBbsUploading(String file, String size) {
+    return '正在上传 $file（$size）…';
+  }
+
+  @override
+  String webBbsUploadHttpError(String status) {
+    return '上传失败（HTTP $status）';
+  }
+
+  @override
+  String get webBbsUploadFailed => '上传失败';
+
+  @override
+  String get webBbsConfirmClear => '确定清空终端中的所有文字吗？';
+
+  @override
+  String get webLoginTitle => 'HTCommander 远程访问';
+
+  @override
+  String get webLoginPrompt => '请输入设置中配置的网页访问密码。';
+
+  @override
+  String get webLoginSubmit => '登录';
+
+  @override
+  String get webLoginHttpsOnly => '请通过 HTTPS 地址登录。此连接未加密。';
+
+  @override
+  String get webLoginBusy => '登录服务繁忙，请稍后再试。';
+
+  @override
+  String get webLoginRateLimited => '登录尝试过多，请稍后再试。';
+
+  @override
+  String get webLoginWrongPassword => '密码不正确，请重试。';
+
+  @override
+  String get webLoginSessionsFull => '远程会话已达上限，请稍后重试。';
+
+  @override
+  String get rpbErrorMissingToken => '请在设置中填写 RepeaterBook API 令牌。';
+
+  @override
+  String get rpbErrorTimeout => 'RepeaterBook 请求超时，请检查网络后重试。';
+
+  @override
+  String get rpbErrorTooLarge => 'RepeaterBook 响应过大，请缩小搜索范围后重试。';
+
+  @override
+  String get rpbErrorNetwork => '无法连接 RepeaterBook。';
+
+  @override
+  String get rpbErrorRateLimited => 'RepeaterBook 请求过于频繁，请稍后重试。';
+
+  @override
+  String get rpbErrorTokenRejected => 'RepeaterBook 拒绝了 API 令牌，请检查设置。';
+
+  @override
+  String rpbErrorHttp(int code) {
+    return 'RepeaterBook 返回 HTTP $code。';
+  }
+
+  @override
+  String get rpbErrorInvalidResponse => '无法读取 RepeaterBook 响应。';
 }

@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../aprs/weather_data.dart';
 import '../callsign/callsign_record.dart';
 import '../l10n/app_localizations.dart';
+import '../l10n/repeaterbook_messages.dart';
 import '../radio/radio_models.dart';
 import '../radio/repeaterbook_client.dart';
 import '../services/data_broker.dart';
@@ -283,7 +284,7 @@ class _RepeaterBookDialogState extends State<RepeaterBookDialog> {
       if (!mounted) return;
       setState(() {
         _searching = false;
-        _status = e.message;
+        _status = repeaterBookErrorMessage(l10n, e);
         _statusIsError = true;
       });
     } catch (e) {

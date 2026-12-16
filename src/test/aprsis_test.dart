@@ -245,7 +245,7 @@ void main() {
 
       await client.open('example.com', 14580);
       expect(net.sent.single, client.buildLoginLine());
-      expect(diagnostics.single, contains('已连接到 example.com:14580'));
+      expect(diagnostics.single, contains('Connected to example.com:14580'));
 
       net.serverSend('# aprsc 2.1 server\r\n');
       net.serverSend('# logresp K7VZT-5 verified, server T2XYZ\r\n');
@@ -254,7 +254,7 @@ void main() {
       expect(verified, isTrue);
       expect(client.isVerified, isTrue);
       expect(client.state, AprsIsConnectionState.connected);
-      expect(diagnostics.last, contains('服务器登录响应'));
+      expect(diagnostics.last, contains('Server login response'));
       expect(diagnostics.last, contains('verified, server T2XYZ'));
     });
 
@@ -303,7 +303,9 @@ void main() {
 
         expect(lines, ['N0CALL>APRS:valid']);
         expect(
-          diagnostics.where((line) => line.contains('超过 8192 字符')),
+          diagnostics.where(
+            (line) => line.contains('exceeding 8192 characters'),
+          ),
           hasLength(1),
         );
         await client.close();

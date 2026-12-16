@@ -102,6 +102,8 @@ XARA session traffic (connect requests, control codes such as ACKs and connect r
 
 ## HTTP BBS (web terminal)
 
+The terminal page uses the browser's preferred supported language, defaulting to English. BBS commands and the text sent by the BBS itself are unchanged.
+
 On desktop, the BBS menu can also be offered over the Internet. In "File" -> "Settings", "Servers" tab, check "Enable HTTP BBS Server" and pick a port (default 8023). Browsers that open `http://<your-ip>:<port>/` get a fixed-width terminal with small / medium / large font sizes and a Disconnect button. **Clear** asks for OK/Cancel confirmation and clears only the displayed terminal text, without disconnecting or deleting command history. The visitor enters a callsign (checked for a valid amateur callsign format, with optional SSID -0 to -15, by both the page and the server) and is connected to the BBS menu over a WebSocket. No password is required, so anyone who can reach the port can connect.
 
 Web sessions do not use a radio and work whether or not the radio BBS is active; several visitors can be connected at once. Only the text menu and the [file area](#file-area) are offered over the web: Winlink mail exchange and the Winlink CMS relay remain radio-only. Web visitors appear in the BBS tab traffic and statistics with the "Web" protocol. Connections are limited in number (32 total, 4 per IP address), message size and rate, and are dropped after 30 minutes without input. The server speaks plain HTTP; put it behind a TLS reverse proxy if you need HTTPS.

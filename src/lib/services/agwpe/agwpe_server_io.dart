@@ -65,10 +65,12 @@ class AgwpeServer {
           // Ignore accept errors while running.
         },
       );
-      _broker.logInfo('[AgwpeServer] 已在 127.0.0.1:$port 启动（仅本机可访问）');
+      _broker.logInfo(
+        '[AgwpeServer] Listening on 127.0.0.1:$port (loopback only)',
+      );
       return true;
     } catch (ex) {
-      _broker.logError('[AgwpeServer] 无法在端口 $port 启动：$ex');
+      _broker.logError('[AgwpeServer] Failed to listen on port $port: $ex');
       _running = false;
       return false;
     }
@@ -84,7 +86,7 @@ class AgwpeServer {
     _clients[clientId] = client;
     client.run();
     _broker.logInfo(
-      '[AgwpeServer] 客户端 $clientId 已连接：'
+      '[AgwpeServer] Client $clientId connected: '
       '${socket.remoteAddress.address}:${socket.remotePort}',
     );
     onClientConnected?.call(clientId);
@@ -101,7 +103,7 @@ class AgwpeServer {
       client.close();
     }
     _clients.clear();
-    _broker.logInfo('[AgwpeServer] 已停止');
+    _broker.logInfo('[AgwpeServer] Stopped');
   }
 
   void dispose() {
@@ -135,7 +137,7 @@ class AgwpeServer {
 
   void _removeClient(int clientId) {
     if (_clients.remove(clientId) != null) {
-      _broker.logInfo('[AgwpeServer] 客户端 $clientId 已断开');
+      _broker.logInfo('[AgwpeServer] Client $clientId disconnected');
       onClientDisconnected?.call(clientId);
     }
   }

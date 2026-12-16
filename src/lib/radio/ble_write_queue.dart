@@ -92,6 +92,6 @@ class BleWriteQueueFullException implements Exception {
 
   @override
   String toString() =>
-      'BLE 写入队列已满（$pendingOperations/$maxPendingOperations 项，'
-      '$pendingBytes/$maxPendingBytes 字节）';
+      'BLE write queue is full ($pendingOperations/$maxPendingOperations operations, '
+      '$pendingBytes/$maxPendingBytes bytes)';
 }

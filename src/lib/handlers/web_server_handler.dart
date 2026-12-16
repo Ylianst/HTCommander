@@ -430,7 +430,7 @@ class WebServerHandler {
     try {
       client.sendText(_encodeAirplanes(airplanes));
     } catch (ex) {
-      _broker.logError('[WebServer] 发送飞机列表失败：$ex');
+      _broker.logError('[WebServer] Could not send aircraft list: $ex');
     }
   }
 
@@ -519,7 +519,7 @@ class WebServerHandler {
       if (safe.isEmpty) return;
       client.sendText('settings:${jsonEncode(safe)}');
     } catch (ex) {
-      _broker.logError('[WebServer] 发送设置失败：$ex');
+      _broker.logError('[WebServer] Could not send settings: $ex');
     }
   }
 
@@ -572,7 +572,7 @@ class WebServerHandler {
       }
       _broker.dispatch(deviceId: 0, name: name, data: value, store: true);
     } catch (ex) {
-      _broker.logError('[WebServer] 应用远程客户端设置失败：$ex');
+      _broker.logError('[WebServer] Could not apply remote client settings: $ex');
     }
   }
 
@@ -635,7 +635,7 @@ class WebServerHandler {
           break;
       }
     } catch (ex) {
-      _broker.logError('[WebServer] 处理远程邮件操作失败：$ex');
+      _broker.logError('[WebServer] Remote mail operation failed: $ex');
     }
   }
 
@@ -665,7 +665,7 @@ class WebServerHandler {
         store: false,
       );
     } catch (ex) {
-      _broker.logError('[WebServer] 处理远程清理请求失败：$ex');
+      _broker.logError('[WebServer] Remote clear request failed: $ex');
     }
   }
 
@@ -702,7 +702,7 @@ class WebServerHandler {
         );
       }
     } catch (ex) {
-      _broker.logError('[WebServer] 处理远程 Winlink 同步失败：$ex');
+      _broker.logError('[WebServer] Remote Winlink sync failed: $ex');
     }
   }
 
@@ -711,7 +711,7 @@ class WebServerHandler {
     try {
       client.sendText(_encodeMailSnapshot());
     } catch (ex) {
-      _broker.logError('[WebServer] 发送邮件列表失败：$ex');
+      _broker.logError('[WebServer] Could not send mail list: $ex');
     }
   }
 
@@ -755,7 +755,7 @@ class WebServerHandler {
       if (payload.isEmpty) return;
       client.sendText('history:${jsonEncode(payload)}');
     } catch (ex) {
-      _broker.logError('[WebServer] 发送历史记录失败：$ex');
+      _broker.logError('[WebServer] Could not send history: $ex');
     }
   }
 
@@ -767,12 +767,12 @@ class WebServerHandler {
         'StoredChatHistory',
       );
       if (history == null) {
-        throw StateError('聊天历史记录暂不可用');
+        throw StateError('Chat history is unavailable');
       }
       final page = await history.page(request);
       if (!_disposed) client.sendText('storedhistory:${jsonEncode(page)}');
     } catch (error) {
-      _broker.logError('[WebServer] 获取已存储历史记录失败：$error');
+      _broker.logError('[WebServer] Could not fetch stored history: $error');
       if (!_disposed) {
         client.sendText(
           'storedhistory:${jsonEncode({'requestId': request is Map ? request['requestId'] : null, 'error': '$error'})}',
@@ -841,7 +841,7 @@ class WebServerHandler {
           throw const FormatException('APRS 操作无效');
         }
       } catch (error) {
-        _broker.logError('[WebServer] 处理 APRS 请求失败：$error');
+        _broker.logError('[WebServer] APRS request failed: $error');
         client.sendText(
           'aprserror:${jsonEncode({'reason': 'host', 'detail': '$error'})}',
         );

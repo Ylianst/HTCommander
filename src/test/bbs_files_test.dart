@@ -532,7 +532,7 @@ void main() {
         _bytes(BbsFileStore.maxUploadBytes + 1),
       );
       expect(bigStatus, 413);
-      expect(big['message'], contains('文件过大'));
+      expect(big['message'], contains('File too large'));
 
       http.close();
       await ws.close();

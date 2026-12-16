@@ -87,7 +87,7 @@ class DartIoIax2Network implements Iax2Network {
       _sockets[InternetAddressType.IPv4] = ipv4;
     } catch (error) {
       ipv4Error = error;
-      onDiagnostic?.call('无法绑定 IPv4 UDP 套接字：$error');
+      onDiagnostic?.call('Could not bind IPv4 UDP socket: $error');
     }
     try {
       final RawDatagramSocket ipv6 = await _bindSocket(
@@ -97,11 +97,11 @@ class DartIoIax2Network implements Iax2Network {
       _sockets[InternetAddressType.IPv6] = ipv6;
     } catch (error) {
       ipv6Error = error;
-      onDiagnostic?.call('无法绑定 IPv6 UDP 套接字：$error');
+      onDiagnostic?.call('Could not bind IPv6 UDP socket: $error');
     }
     if (_sockets.isEmpty) {
       throw SocketException(
-        '无法绑定 IPv4 或 IPv6 UDP 套接字（IPv4：$ipv4Error；IPv6：$ipv6Error）',
+        'Could not bind an IPv4 or IPv6 UDP socket (IPv4: $ipv4Error; IPv6: $ipv6Error)',
       );
     }
     for (final RawDatagramSocket socket in _sockets.values) {
@@ -141,7 +141,7 @@ class DartIoIax2Network implements Iax2Network {
     if (literal != null) {
       _resolved[host] = <InternetAddress>[literal];
       _resolvedAt[host] = _clock();
-      onDiagnostic?.call('正在连接 ${literal.address}:$port');
+      onDiagnostic?.call('Connecting to ${literal.address}:$port');
       _sendToResolvedAddress(<InternetAddress>[literal], port, data, host);
       return;
     }
@@ -191,18 +191,20 @@ class DartIoIax2Network implements Iax2Network {
           ).timeout(_dnsTimeout);
           if (generation != _generation) return null;
           if (addrs.isEmpty) {
-            onDiagnostic?.call('域名 $host 未解析到 IP 地址');
+            onDiagnostic?.call('No IP addresses resolved for $host');
             return null;
           }
           _resolved[host] = List<InternetAddress>.unmodifiable(addrs);
           _resolvedAt[host] = _clock();
           _lookupRetryAt.remove(host);
           onDiagnostic?.call(
-            '域名 $host 已解析为 ${addrs.map((InternetAddress addr) => addr.address).join('、')}',
+            'Resolved $host to ${addrs.map((InternetAddress addr) => addr.address).join(', ')}',
           );
           return addrs;
         } catch (error) {
-          onDiagnostic?.call('解析域名 $host 失败或超时：$error');
+          onDiagnostic?.call(
+            'DNS lookup for $host failed or timed out: $error',
+          );
           return null;
         }
       }();
@@ -236,14 +238,16 @@ class DartIoIax2Network implements Iax2Network {
         if (_lastRouteByEndpoint[endpoint] != route) {
           _lastRouteByEndpoint[endpoint] = route;
           onDiagnostic?.call(
-            '正在通过 ${addr.type.name} 连接 $host（${addr.address}:$port）',
+            'Connecting via ${addr.type.name} to $host (${addr.address}:$port)',
           );
         }
         return true;
       }
     }
     if (_reportedUnavailableEndpoints.add(endpoint)) {
-      onDiagnostic?.call('本机没有可用的 IP 地址族套接字，无法发送到 $host:$port');
+      onDiagnostic?.call(
+        'No socket with a compatible address family for $host:$port',
+      );
     }
     return false;
   }

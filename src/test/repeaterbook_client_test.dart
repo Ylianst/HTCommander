@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/l10n/app_localizations.dart';
+import 'package:htcommander/l10n/repeaterbook_messages.dart';
 import 'package:htcommander/radio/repeaterbook_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  test('reports missing RepeaterBook token in Chinese', () async {
+  test('reports a missing RepeaterBook token', () async {
     final mockClient = MockClient((_) async => http.Response('{}', 200));
     final client = RepeaterBookClient(httpClient: mockClient);
     addTearDown(mockClient.close);
@@ -15,53 +18,50 @@ void main() {
       client.search(RepeaterBookQuery(), '  '),
       throwsA(
         isA<RepeaterBookException>().having(
-          (error) => error.message,
-          'message',
-          contains('缺少 RepeaterBook API 令牌'),
+          (error) => error.failure,
+          'failure',
+          RepeaterBookFailure.missingToken,
         ),
       ),
     );
   });
 
-  test('reports malformed RepeaterBook responses in Chinese', () {
+  test('reports malformed RepeaterBook responses', () {
     expect(
       () => RepeaterBookClient.parse('not valid JSON'),
       throwsA(
         isA<RepeaterBookException>().having(
-          (error) => error.message,
-          'message',
-          startsWith('无法解析 RepeaterBook 响应：'),
+          (error) => error.failure,
+          'failure',
+          RepeaterBookFailure.invalidResponse,
         ),
       ),
     );
   });
 
-  test(
-    'times out a stalled RepeaterBook request and reports Chinese guidance',
-    () async {
-      final never = Completer<void>();
-      final http = MockClient((_) async {
-        await never.future;
-        throw StateError('unreachable');
-      });
-      final client = RepeaterBookClient(
-        httpClient: http,
-        requestTimeout: const Duration(milliseconds: 50),
-      );
-      addTearDown(http.close);
+  test('times out a stalled RepeaterBook request', () async {
+    final never = Completer<void>();
+    final http = MockClient((_) async {
+      await never.future;
+      throw StateError('unreachable');
+    });
+    final client = RepeaterBookClient(
+      httpClient: http,
+      requestTimeout: const Duration(milliseconds: 50),
+    );
+    addTearDown(http.close);
 
-      await expectLater(
-        client.search(RepeaterBookQuery(), 'test-token'),
-        throwsA(
-          isA<RepeaterBookException>().having(
-            (error) => error.message,
-            'message',
-            contains('请求超时'),
-          ),
+    await expectLater(
+      client.search(RepeaterBookQuery(), 'test-token'),
+      throwsA(
+        isA<RepeaterBookException>().having(
+          (error) => error.failure,
+          'failure',
+          RepeaterBookFailure.timeout,
         ),
-      );
-    },
-  );
+      ),
+    );
+  });
 
   test('aborts a RepeaterBook response whose body stops streaming', () async {
     final http = _StalledBodyClient();
@@ -75,9 +75,9 @@ void main() {
       client.search(RepeaterBookQuery(), 'test-token'),
       throwsA(
         isA<RepeaterBookException>().having(
-          (error) => error.message,
-          'message',
-          contains('超时'),
+          (error) => error.failure,
+          'failure',
+          RepeaterBookFailure.timeout,
         ),
       ),
     );
@@ -106,9 +106,9 @@ void main() {
           client.search(RepeaterBookQuery(), 'test-token'),
           throwsA(
             isA<RepeaterBookException>().having(
-              (error) => error.message,
-              'message',
-              contains('响应过大'),
+              (error) => error.failure,
+              'failure',
+              RepeaterBookFailure.responseTooLarge,
             ),
           ),
         );
@@ -117,6 +117,45 @@ void main() {
       }
     },
   );
+
+  test('localizes a rejected token but preserves the server message', () async {
+    final mockClient = MockClient(
+      (_) async => http.Response(
+        '{"error_code":"auth_revoked","message":"Token revoked"}',
+        403,
+      ),
+    );
+    addTearDown(mockClient.close);
+    final client = RepeaterBookClient(httpClient: mockClient);
+
+    await expectLater(
+      client.search(RepeaterBookQuery(), 'test-token'),
+      throwsA(
+        isA<RepeaterBookException>()
+            .having(
+              (error) => error.message,
+              'diagnostic',
+              contains('rejected'),
+            )
+            .having(
+              (error) => repeaterBookErrorMessage(
+                lookupAppLocalizations(const Locale('en')),
+                error,
+              ),
+              'English',
+              'RepeaterBook rejected the API token. Check Settings. (auth_revoked: Token revoked)',
+            )
+            .having(
+              (error) => repeaterBookErrorMessage(
+                lookupAppLocalizations(const Locale('zh')),
+                error,
+              ),
+              'Chinese',
+              'RepeaterBook 拒绝了 API 令牌，请检查设置。 (auth_revoked: Token revoked)',
+            ),
+      ),
+    );
+  });
 }
 
 class _StalledBodyClient extends http.BaseClient {

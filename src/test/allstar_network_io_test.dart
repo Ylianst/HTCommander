@@ -41,7 +41,7 @@ void main() {
         const Duration(seconds: 2),
       );
       expect(datagram.data, <int>[1, 2, 3]);
-      expect(diagnostics, contains(contains('正在通过 IPv4')));
+      expect(diagnostics, contains(contains('Connecting via IPv4')));
     } finally {
       await network.close();
       await serverSub.cancel();
@@ -85,7 +85,7 @@ void main() {
         const Duration(seconds: 2),
       );
       expect(datagram.data, <int>[4, 5, 6]);
-      expect(diagnostics, contains(contains('正在通过 IPv6')));
+      expect(diagnostics, contains(contains('Connecting via IPv6')));
     } finally {
       await network.close();
       await serverSub.cancel();
@@ -299,7 +299,7 @@ void main() {
       }
 
       expect(
-        diagnostics.where((message) => message.contains('正在通过')),
+        diagnostics.where((message) => message.contains('Connecting via')),
         hasLength(1),
       );
     } finally {
@@ -327,7 +327,10 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       expect(
-        diagnostics.where((message) => message.contains('没有可用的 IP 地址族')),
+        diagnostics.where(
+          (message) =>
+              message.contains('No socket with a compatible address family'),
+        ),
         hasLength(1),
       );
     } finally {

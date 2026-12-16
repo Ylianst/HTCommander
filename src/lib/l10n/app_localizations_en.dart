@@ -5927,4 +5927,125 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vfoDialogNarrow => 'Narrow';
+
+  @override
+  String get webBbsUpload => 'Upload File';
+
+  @override
+  String get webBbsFontSize => 'Font size';
+
+  @override
+  String get webBbsFontSmall => 'S';
+
+  @override
+  String get webBbsFontMedium => 'M';
+
+  @override
+  String get webBbsFontLarge => 'L';
+
+  @override
+  String get webBbsCommand => 'Type a command and press Enter';
+
+  @override
+  String get webBbsLogin => 'Connect to BBS';
+
+  @override
+  String get webBbsUseLight => 'Switch to light theme';
+
+  @override
+  String get webBbsUseDark => 'Switch to dark theme';
+
+  @override
+  String get webBbsInvalidCallsign =>
+      'Enter a valid callsign, e.g. W1AW or VE2ABC-7';
+
+  @override
+  String webBbsConnected(String callsign) {
+    return 'Connected as $callsign';
+  }
+
+  @override
+  String webBbsBytes(String size) {
+    return '$size bytes';
+  }
+
+  @override
+  String webBbsTooLarge(String file, String size, String limit) {
+    return 'File $file is too large ($size, limit $limit)';
+  }
+
+  @override
+  String webBbsUploading(String file, String size) {
+    return 'Uploading $file ($size)...';
+  }
+
+  @override
+  String webBbsUploadHttpError(String status) {
+    return 'Upload failed (HTTP $status)';
+  }
+
+  @override
+  String get webBbsUploadFailed => 'Upload failed';
+
+  @override
+  String get webBbsConfirmClear => 'Clear all text from the terminal?';
+
+  @override
+  String get webLoginTitle => 'HTCommander Remote Access';
+
+  @override
+  String get webLoginPrompt =>
+      'Enter the web access password configured in Settings.';
+
+  @override
+  String get webLoginSubmit => 'Log in';
+
+  @override
+  String get webLoginHttpsOnly =>
+      'Use the HTTPS address to log in. This connection is not encrypted.';
+
+  @override
+  String get webLoginBusy => 'The login service is busy. Try again later.';
+
+  @override
+  String get webLoginRateLimited => 'Too many login attempts. Try again later.';
+
+  @override
+  String get webLoginWrongPassword => 'Incorrect password. Try again.';
+
+  @override
+  String get webLoginSessionsFull =>
+      'The remote session limit has been reached. Try again later.';
+
+  @override
+  String get rpbErrorMissingToken =>
+      'Enter a RepeaterBook API token in Settings.';
+
+  @override
+  String get rpbErrorTimeout =>
+      'The RepeaterBook request timed out. Check your connection and try again.';
+
+  @override
+  String get rpbErrorTooLarge =>
+      'The RepeaterBook response was too large. Try a narrower search.';
+
+  @override
+  String get rpbErrorNetwork => 'Could not connect to RepeaterBook.';
+
+  @override
+  String get rpbErrorRateLimited =>
+      'Too many RepeaterBook requests. Try again later.';
+
+  @override
+  String get rpbErrorTokenRejected =>
+      'RepeaterBook rejected the API token. Check Settings.';
+
+  @override
+  String rpbErrorHttp(int code) {
+    return 'RepeaterBook returned HTTP $code.';
+  }
+
+  @override
+  String get rpbErrorInvalidResponse =>
+      'Could not read the RepeaterBook response.';
 }

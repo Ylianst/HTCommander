@@ -43,11 +43,50 @@ class RepeaterBookQuery {
   });
 }
 
-/// Thrown when a RepeaterBook request fails. [rateLimited] is set on HTTP 429.
+enum RepeaterBookFailure {
+  missingToken,
+  timeout,
+  responseTooLarge,
+  network,
+  rateLimited,
+  tokenRejected,
+  http,
+  invalidResponse,
+}
+
+/// Thrown when a RepeaterBook request fails.
 class RepeaterBookException implements Exception {
-  final String message;
-  final bool rateLimited;
-  RepeaterBookException(this.message, {this.rateLimited = false});
+  const RepeaterBookException._(
+    this.failure, {
+    this.cause,
+    this.statusCode,
+    this.serverMessage,
+  });
+
+  final RepeaterBookFailure failure;
+  final Object? cause;
+  final int? statusCode;
+  final String? serverMessage;
+
+  bool get rateLimited => failure == RepeaterBookFailure.rateLimited;
+
+  String get message {
+    final summary = switch (failure) {
+      RepeaterBookFailure.missingToken => 'Missing RepeaterBook API token',
+      RepeaterBookFailure.timeout => 'RepeaterBook request timed out',
+      RepeaterBookFailure.responseTooLarge => 'RepeaterBook response too large',
+      RepeaterBookFailure.network => 'Could not connect to RepeaterBook',
+      RepeaterBookFailure.rateLimited => 'RepeaterBook rate limit reached',
+      RepeaterBookFailure.tokenRejected =>
+        'RepeaterBook rejected the API token',
+      RepeaterBookFailure.http => 'RepeaterBook returned HTTP $statusCode',
+      RepeaterBookFailure.invalidResponse =>
+        'Could not parse RepeaterBook response',
+    };
+    final detail = serverMessage ?? cause;
+    return detail == null ? summary : '$summary: $detail';
+  }
+
   @override
   String toString() => message;
 }
@@ -184,7 +223,7 @@ class RepeaterBookClient {
     String appToken,
   ) async {
     if (appToken.trim().isEmpty) {
-      throw RepeaterBookException('缺少 RepeaterBook API 令牌，请先在设置中填写。');
+      throw const RepeaterBookException._(RepeaterBookFailure.missingToken);
     }
     // A pasted token often carries a trailing newline → auth_invalid.
     final token = appToken.trim();
@@ -206,29 +245,27 @@ class RepeaterBookClient {
         maxResponseBytes: _maxResponseBytes,
       );
     } on TimeoutException catch (e) {
-      throw RepeaterBookException('RepeaterBook 请求超时，请检查网络后重试：$e');
+      throw RepeaterBookException._(RepeaterBookFailure.timeout, cause: e);
     } on HttpResponseTooLargeException catch (e) {
-      throw RepeaterBookException('RepeaterBook 响应过大，已停止下载：$e');
+      throw RepeaterBookException._(
+        RepeaterBookFailure.responseTooLarge,
+        cause: e,
+      );
     } catch (e) {
-      throw RepeaterBookException('连接 RepeaterBook 失败：$e');
+      throw RepeaterBookException._(RepeaterBookFailure.network, cause: e);
     }
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       // The API returns {"error_code":"...","message":"..."} — surface it so the
       // user can tell auth_invalid (bad token) from auth_inactive/auth_revoked.
-      final err = _extractError(resp.body);
-      final server = err == null ? '' : ' ($err)';
-      if (resp.statusCode == 429) {
-        throw RepeaterBookException(
-          'RepeaterBook 请求过于频繁，请稍后重试。$server',
-          rateLimited: true,
-        );
-      }
-      if (resp.statusCode == 401 || resp.statusCode == 403) {
-        throw RepeaterBookException('RepeaterBook 拒绝了 API 令牌，请检查设置。$server');
-      }
-      throw RepeaterBookException(
-        'RepeaterBook 返回 HTTP ${resp.statusCode}。$server',
+      throw RepeaterBookException._(
+        switch (resp.statusCode) {
+          429 => RepeaterBookFailure.rateLimited,
+          401 || 403 => RepeaterBookFailure.tokenRejected,
+          _ => RepeaterBookFailure.http,
+        },
+        statusCode: resp.statusCode,
+        serverMessage: _extractError(resp.body),
       );
     }
 
@@ -269,7 +306,10 @@ class RepeaterBookClient {
           .map((m) => RepeaterBookResult.fromJson(m.cast<String, dynamic>()))
           .toList();
     } catch (e) {
-      throw RepeaterBookException('无法解析 RepeaterBook 响应：$e');
+      throw RepeaterBookException._(
+        RepeaterBookFailure.invalidResponse,
+        cause: e,
+      );
     }
   }
 

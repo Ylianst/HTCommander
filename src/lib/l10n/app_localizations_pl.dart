@@ -5987,4 +5987,127 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get vfoDialogNarrow => 'Wąski';
+
+  @override
+  String get webBbsUpload => 'Prześlij plik';
+
+  @override
+  String get webBbsFontSize => 'Rozmiar czcionki';
+
+  @override
+  String get webBbsFontSmall => 'Mały';
+
+  @override
+  String get webBbsFontMedium => 'Średni';
+
+  @override
+  String get webBbsFontLarge => 'Duży';
+
+  @override
+  String get webBbsCommand => 'Wpisz polecenie i naciśnij Enter';
+
+  @override
+  String get webBbsLogin => 'Połącz z BBS';
+
+  @override
+  String get webBbsUseLight => 'Przełącz na jasny motyw';
+
+  @override
+  String get webBbsUseDark => 'Przełącz na ciemny motyw';
+
+  @override
+  String get webBbsInvalidCallsign =>
+      'Wpisz poprawny znak wywoławczy, np. W1AW lub VE2ABC-7';
+
+  @override
+  String webBbsConnected(String callsign) {
+    return 'Połączono jako $callsign';
+  }
+
+  @override
+  String webBbsBytes(String size) {
+    return 'Liczba bajtów: $size';
+  }
+
+  @override
+  String webBbsTooLarge(String file, String size, String limit) {
+    return 'Plik $file jest za duży ($size, limit $limit)';
+  }
+
+  @override
+  String webBbsUploading(String file, String size) {
+    return 'Przesyłanie pliku $file ($size)...';
+  }
+
+  @override
+  String webBbsUploadHttpError(String status) {
+    return 'Nie udało się przesłać pliku (HTTP $status)';
+  }
+
+  @override
+  String get webBbsUploadFailed => 'Nie udało się przesłać pliku';
+
+  @override
+  String get webBbsConfirmClear => 'Wyczyścić cały tekst w terminalu?';
+
+  @override
+  String get webLoginTitle => 'Zdalny dostęp do HTCommander';
+
+  @override
+  String get webLoginPrompt =>
+      'Wpisz hasło dostępu przez WWW skonfigurowane w ustawieniach.';
+
+  @override
+  String get webLoginSubmit => 'Zaloguj się';
+
+  @override
+  String get webLoginHttpsOnly =>
+      'Zaloguj się przez adres HTTPS. To połączenie nie jest szyfrowane.';
+
+  @override
+  String get webLoginBusy =>
+      'Usługa logowania jest zajęta. Spróbuj ponownie później.';
+
+  @override
+  String get webLoginRateLimited =>
+      'Zbyt wiele prób logowania. Spróbuj ponownie później.';
+
+  @override
+  String get webLoginWrongPassword => 'Nieprawidłowe hasło. Spróbuj ponownie.';
+
+  @override
+  String get webLoginSessionsFull =>
+      'Osiągnięto limit sesji zdalnych. Spróbuj ponownie później.';
+
+  @override
+  String get rpbErrorMissingToken =>
+      'Wpisz token API RepeaterBook w ustawieniach.';
+
+  @override
+  String get rpbErrorTimeout =>
+      'Przekroczono czas oczekiwania na RepeaterBook. Sprawdź połączenie i spróbuj ponownie.';
+
+  @override
+  String get rpbErrorTooLarge =>
+      'Odpowiedź RepeaterBook była zbyt duża. Zawęź wyszukiwanie.';
+
+  @override
+  String get rpbErrorNetwork => 'Nie udało się połączyć z RepeaterBook.';
+
+  @override
+  String get rpbErrorRateLimited =>
+      'Zbyt wiele żądań do RepeaterBook. Spróbuj ponownie później.';
+
+  @override
+  String get rpbErrorTokenRejected =>
+      'RepeaterBook odrzucił token API. Sprawdź ustawienia.';
+
+  @override
+  String rpbErrorHttp(int code) {
+    return 'RepeaterBook zwrócił HTTP $code.';
+  }
+
+  @override
+  String get rpbErrorInvalidResponse =>
+      'Nie udało się odczytać odpowiedzi RepeaterBook.';
 }
