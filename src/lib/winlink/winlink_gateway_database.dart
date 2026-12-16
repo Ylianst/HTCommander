@@ -66,15 +66,15 @@ class WinlinkGatewayDatabase {
   /// header, unsupported version, or truncated body.
   factory WinlinkGatewayDatabase.fromBytes(Uint8List bytes) {
     if (bytes.length < headerSize) {
-      throw const FormatException('Winlink 网关数据库过短');
+      throw const FormatException('Winlink gateway database is too small');
     }
     final data = ByteData.sublistView(bytes);
     if (data.getUint32(0, Endian.little) != magic) {
-      throw const FormatException('文件不是有效的 Winlink 网关数据库（标识不匹配）');
+      throw const FormatException('Not a Winlink gateway database (bad magic)');
     }
     final version = data.getUint16(4, Endian.little);
     if (version != 1 && version != formatVersion) {
-      throw FormatException('不支持的 .wdb 数据库版本：$version');
+      throw FormatException('Unsupported .wdb version $version');
     }
     final count = data.getUint32(8, Endian.little);
     final sourceDate = data.getUint32(12, Endian.little);
@@ -82,7 +82,7 @@ class WinlinkGatewayDatabase {
     final rowSize = version == 1 ? 14 : recordSize;
     if (recordsOffset < headerSize ||
         recordsOffset + count * rowSize > bytes.length) {
-      throw const FormatException('Winlink 网关数据库内容不完整');
+      throw const FormatException('Winlink gateway database is truncated');
     }
 
     final gateways = <WinlinkGateway>[];
@@ -115,7 +115,7 @@ class WinlinkGatewayDatabase {
           ? WinlinkGatewayChannel.packetMode
           : bytes[off + 14];
       if (modes == 0 || (modes & ~3) != 0) {
-        throw FormatException('Winlink 信道模式标记无效：$modes');
+        throw FormatException('Invalid Winlink channel modes $modes');
       }
       off += rowSize;
 

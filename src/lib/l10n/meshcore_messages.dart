@@ -15,13 +15,14 @@ String localizedMeshCoreError(AppLocalizations l10n, Object? error) {
     'Message is not available for retry' => l10n.meshErrorMessageNotRetryable,
     'Timed out waiting for the host to accept the message' =>
       l10n.meshErrorHostAcceptTimeout,
-    '无法保存会话显示状态' => l10n.meshErrorSaveConversation,
-    '电台未能移除该群组' => l10n.meshErrorRemoveGroup,
-    '多字节路径需要固件代码 10 或更高版本' => l10n.meshErrorPathFirmware,
-    '联系人不存在或无法唯一识别' => l10n.meshErrorContactMissing,
-    _ when message.startsWith('无法保存消息：') => l10n.meshErrorSaveMessage(
-      message.substring('无法保存消息：'.length),
-    ),
+    'Unable to save chat visibility' => l10n.meshErrorSaveConversation,
+    'The radio did not remove the group' => l10n.meshErrorRemoveGroup,
+    'Multi-byte paths require firmware code 10+' => l10n.meshErrorPathFirmware,
+    'Unknown or ambiguous contact' => l10n.meshErrorContactMissing,
+    _ when message.startsWith('Unable to store message: ') =>
+      l10n.meshErrorSaveMessage(
+        message.substring('Unable to store message: '.length),
+      ),
     _ => message,
   };
 }

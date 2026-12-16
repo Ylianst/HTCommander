@@ -134,12 +134,12 @@ DirectoryListing parseStationList(Uint8List response) {
 
   int i = 0;
   if (i >= lines.length || lines[i] != '@@@') {
-    throw const DirectoryFormatException('缺少 @@@ 起始标记');
+    throw const DirectoryFormatException('missing @@@ start marker');
   }
   i++;
 
   if (i >= lines.length) {
-    throw const DirectoryFormatException('缺少电台数量');
+    throw const DirectoryFormatException('missing count');
   }
   int count = _atoi(lines[i]);
   i++;
@@ -149,7 +149,7 @@ DirectoryListing parseStationList(Uint8List response) {
 
   while (count > 0) {
     if (i + 4 > lines.length) {
-      throw const DirectoryFormatException('电台目录条目不完整');
+      throw const DirectoryFormatException('truncated station entry');
     }
     final String callsign = lines[i];
     final String data = lines[i + 1];
@@ -174,7 +174,7 @@ DirectoryListing parseStationList(Uint8List response) {
   }
 
   if (i >= lines.length || !lines[i].startsWith('+++')) {
-    throw const DirectoryFormatException('缺少 +++ 结束标记');
+    throw const DirectoryFormatException('missing +++ end marker');
   }
 
   final List<StationData> stations = <StationData>[];

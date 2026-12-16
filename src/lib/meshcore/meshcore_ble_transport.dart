@@ -172,7 +172,7 @@ class MeshCoreBleTransport implements MeshCoreTransport {
   }
 
   static const _pinRejected = MeshCorePairingException(
-    '配对失败。请检查 MeshCore 设备上显示的 PIN。',
+    'Pairing failed. Check the PIN shown on the MeshCore device.',
   );
 
   static const Duration _serviceDiscoveryTimeout = Duration(seconds: 15);
@@ -190,35 +190,40 @@ class MeshCoreBleTransport implements MeshCoreTransport {
     if (_isWindows) {
       // Avoid repeated GATT connection attempts to an offline companion on
       // the adapter that also carries the radio's real-time RFCOMM audio.
-      final available = await _nativeChannel.invokeMethod<bool>(
-        'bleIsAvailable',
-        {'address': remoteId},
-      ).timeout(
-        const Duration(seconds: 15),
-        onTimeout: () => throw const MeshCoreException('检查 MeshCore 蓝牙状态超时。'),
-      );
+      final available = await _nativeChannel
+          .invokeMethod<bool>('bleIsAvailable', {'address': remoteId})
+          .timeout(
+            const Duration(seconds: 15),
+            onTimeout: () => throw const MeshCoreException(
+              'Timed out checking MeshCore Bluetooth status.',
+            ),
+          );
       if (isCancelled?.call() ?? false) {
-        throw const MeshCoreException('MeshCore 连接已取消。');
+        throw const MeshCoreException('MeshCore connection cancelled.');
       }
       if (available == null) {
         throw const MeshCoreException(
-          '未能获取 MeshCore 蓝牙状态。',
+          'MeshCore availability check returned no result.',
         );
       }
       if (!available) {
         throw const MeshCoreException(
-          '未发现 MeshCore 设备广播。设备可能已关机或超出蓝牙范围。',
+          'MeshCore device is not advertising. It may be off or out of range.',
         );
       }
       onStatus?.call('pairing');
       final status =
-          await _nativeChannel.invokeMethod<String>('blePair', {
-            'address': remoteId,
-            'pin': pin,
-          }).timeout(
-            const Duration(seconds: 65),
-            onTimeout: () => throw const MeshCoreException('MeshCore 蓝牙配对超时。'),
-          ) ??
+          await _nativeChannel
+              .invokeMethod<String>('blePair', {
+                'address': remoteId,
+                'pin': pin,
+              })
+              .timeout(
+                const Duration(seconds: 65),
+                onTimeout: () => throw const MeshCoreException(
+                  'MeshCore Bluetooth pairing timed out.',
+                ),
+              ) ??
           'error';
       switch (status) {
         case 'paired':
@@ -228,9 +233,9 @@ class MeshCoreBleTransport implements MeshCoreTransport {
         case 'authFailed':
           throw _pinRejected;
         case 'notFound':
-          throw const MeshCoreException('未找到 MeshCore 设备。');
+          throw const MeshCoreException('MeshCore device not found.');
         default:
-          throw MeshCoreException('MeshCore 配对失败（$status）。');
+          throw MeshCoreException('Pairing failed ($status).');
       }
     } else if (_isLinux) {
       onStatus?.call('pairing');
@@ -238,7 +243,7 @@ class MeshCoreBleTransport implements MeshCoreTransport {
     }
 
     if (isCancelled?.call() ?? false) {
-      throw const MeshCoreException('MeshCore 连接已取消。');
+      throw const MeshCoreException('MeshCore connection cancelled.');
     }
     onStatus?.call('connecting');
     final device = BluetoothDevice.fromId(remoteId);
@@ -271,7 +276,9 @@ class MeshCoreBleTransport implements MeshCoreTransport {
       }
       final services = await device.discoverServices().timeout(
         _serviceDiscoveryTimeout,
-        onTimeout: () => throw const MeshCoreException('MeshCore GATT 服务发现超时。'),
+        onTimeout: () => throw const MeshCoreException(
+          'MeshCore GATT service discovery timed out.',
+        ),
       );
       BluetoothCharacteristic? rx;
       BluetoothCharacteristic? tx;
@@ -284,7 +291,7 @@ class MeshCoreBleTransport implements MeshCoreTransport {
       }
       if (rx == null || tx == null) {
         throw const MeshCoreException(
-          '此设备未提供 MeshCore companion 服务。',
+          'This device does not expose the MeshCore companion service.',
         );
       }
       transport = MeshCoreBleTransport._(device, rx, tx);
@@ -313,8 +320,8 @@ class MeshCoreBleTransport implements MeshCoreTransport {
       await _tx.setNotifyValue(true, timeout: supportsPinEntry ? 15 : 90);
     } catch (e) {
       throw MeshCoreException(
-        '无法订阅 MeshCore 设备通知（$e）。如果设备重新刷写过固件或 PIN 已更改，'
-        '请清除配对记录后重试。',
+        'Unable to subscribe to the MeshCore device ($e). If it was '
+        're-flashed or its PIN changed, forget the pairing and try again.',
       );
     }
     _stateSub = _device.connectionState.listen((state) {

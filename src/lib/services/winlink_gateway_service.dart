@@ -173,7 +173,7 @@ class WinlinkGatewayService {
         _notifyUpdated();
       }
     } catch (e) {
-      debugPrint('WinlinkGatewayService：无法加载缓存的 Winlink 网关目录：$e');
+      debugPrint('WinlinkGatewayService: failed to load cached directory: $e');
     }
     unawaited(_maybeAutoUpdate());
   }
@@ -207,10 +207,10 @@ class WinlinkGatewayService {
     WinlinkDownloadProgress? progress,
   }) async {
     if (!isSupported) {
-      throw StateError('此平台不支持 Winlink 网关目录');
+      throw StateError('Winlink directory is not supported on this platform');
     }
     if (manifest.url.isEmpty) {
-      throw const FormatException('Winlink 网关清单缺少下载地址');
+      throw const FormatException('Winlink manifest has no download URL');
     }
     final installedRecordsMd5 =
         DataBroker.getValue<String>(deviceId, _recordsMd5Key, '') ?? '';
@@ -226,7 +226,7 @@ class WinlinkGatewayService {
       final got = md5.convert(downloaded).toString();
       if (got != manifest.md5) {
         throw StateError(
-          'Winlink 网关目录 MD5 校验失败（预期 ${manifest.md5}，实际 $got）',
+          'Winlink gateway catalog failed MD5 verification (expected ${manifest.md5}, got $got)',
         );
       }
     }
@@ -303,12 +303,12 @@ class WinlinkGatewayService {
       );
       if (result == WinlinkUpdateResult.updated) {
         debugPrint(
-          'WinlinkGatewayService：已更新网关目录（$installedVersion）',
+          'WinlinkGatewayService: Updated the gateway catalog ($installedVersion)',
         );
       }
     } catch (e) {
       debugPrint(
-        'WinlinkGatewayService：后台刷新网关目录失败（${e.runtimeType}）：$e',
+        'WinlinkGatewayService: Background gateway catalog refresh failed (${e.runtimeType}): $e',
       );
     } finally {
       _updating = false;
@@ -379,7 +379,7 @@ class WinlinkGatewayService {
       );
       if (response.statusCode != 200) {
         throw http.ClientException(
-          'Winlink 网关清单下载失败（HTTP ${response.statusCode}）',
+          'Winlink gateway manifest download failed (HTTP ${response.statusCode})',
         );
       }
       return response.body;
@@ -426,7 +426,7 @@ class WinlinkGatewayService {
       );
       if (response.statusCode != 200) {
         throw http.ClientException(
-          'Winlink 目录下载失败（HTTP ${response.statusCode}）',
+          'Winlink catalog download failed (HTTP ${response.statusCode})',
         );
       }
       return response.bodyBytes;

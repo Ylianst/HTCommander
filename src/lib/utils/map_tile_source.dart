@@ -15,7 +15,7 @@ class MapTileSource {
   factory MapTileSource.custom(String url, {String attribution = ''}) {
     final template = url.trim();
     if (!isValidUrl(template)) {
-      throw const FormatException('自定义栅格 XYZ 地图网址无效');
+      throw const FormatException('Invalid custom raster XYZ map URL.');
     }
     return MapTileSource._(template, attribution.trim());
   }

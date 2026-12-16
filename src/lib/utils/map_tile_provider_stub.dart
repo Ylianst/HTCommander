@@ -75,19 +75,19 @@ class _CustomWebTileProvider extends TileProvider {
             onTimeout: () {
               timedOut = true;
               abortRequest();
-              throw TimeoutException('地图瓦片请求超时');
+              throw TimeoutException('Map tile request timed out');
             },
           );
       if (response.statusCode != 200) {
         abortRequest();
-        _report('服务器返回 HTTP ${response.statusCode}', isError: true);
+        _report('HTTP ${response.statusCode} or empty response', isError: true);
         return TileProvider.transparentImage;
       }
 
       final remaining = _requestTimeout - stopwatch.elapsed;
       if (remaining <= Duration.zero) {
         abortRequest();
-        throw TimeoutException('地图瓦片请求超时');
+        throw TimeoutException('Map tile request timed out');
       }
       final builder = BytesBuilder(copy: false);
       var received = 0;
@@ -96,7 +96,9 @@ class _CustomWebTileProvider extends TileProvider {
             received += chunk.length;
             if (received > _maxTileBytes) {
               abortRequest();
-              throw const FormatException('地图瓦片响应超过大小上限');
+              throw const FormatException(
+                'Map tile response exceeded the size limit',
+              );
             }
             builder.add(chunk);
           })
@@ -105,29 +107,41 @@ class _CustomWebTileProvider extends TileProvider {
             onTimeout: () {
               timedOut = true;
               abortRequest();
-              throw TimeoutException('地图瓦片响应超时');
+              throw TimeoutException('Map tile response timed out');
             },
           );
       final bytes = builder.takeBytes();
       if (bytes.isEmpty) {
-        _report('服务器返回了空瓦片', isError: true);
+        _report('Server returned an empty tile', isError: true);
         return TileProvider.transparentImage;
       }
-      _report('地图瓦片加载正常', isError: false);
+      _report('tiles are loading normally', isError: false);
       return bytes;
     } on http.RequestAbortedException {
       if (timedOut) {
-        _report('地图瓦片请求超时（${_requestTimeout.inSeconds} 秒）', isError: true);
+        _report(
+          'Map tile request timed out (${_requestTimeout.inSeconds} seconds)',
+          isError: true,
+        );
       }
       return TileProvider.transparentImage;
     } on TimeoutException {
-      _report('地图瓦片请求超时（${_requestTimeout.inSeconds} 秒）', isError: true);
+      _report(
+        'Map tile request timed out (${_requestTimeout.inSeconds} seconds)',
+        isError: true,
+      );
       return TileProvider.transparentImage;
     } on FormatException {
-      _report('服务器返回的地图瓦片超过大小限制', isError: true);
+      _report(
+        'The server returned a map tile that exceeded the size limit',
+        isError: true,
+      );
       return TileProvider.transparentImage;
     } on http.ClientException {
-      _report('网络请求失败，请检查连接和跨域设置', isError: true);
+      _report(
+        'Network request failed; check the connection and CORS settings',
+        isError: true,
+      );
       return TileProvider.transparentImage;
     } finally {
       timeout.cancel();
@@ -140,7 +154,7 @@ class _CustomWebTileProvider extends TileProvider {
     DataBroker.dispatch(
       deviceId: 1,
       name: isError ? 'LogError' : 'LogInfo',
-      data: '地图：${source.label}：$status。',
+      data: 'Map: ${source.label}: $status.',
       store: false,
     );
   }

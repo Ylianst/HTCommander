@@ -92,7 +92,7 @@ class AllStarPortalService {
       return AllStarWtAuthResult(
         success: false,
         token: '',
-        message: '网络请求失败：$e',
+        message: 'Network request failed: $e',
       );
     }
 

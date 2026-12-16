@@ -100,7 +100,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     _sub = sock.listen(
       _onData,
       onError: (Object e) => _onSocketDown(e),
-      onDone: () => _onSocketDown(const SocketException('EchoLink 代理连接已关闭')),
+      onDone: () => _onSocketDown(const SocketException('Proxy closed')),
       cancelOnError: true,
     );
     // Writes via sock.add() are buffered; a failing write (e.g. the socket was
@@ -114,8 +114,8 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     await opened.future.timeout(
       connectTimeout,
       onTimeout: () {
-        _onSocketDown(TimeoutException('EchoLink 代理握手超时'));
-        throw _fatalError ?? TimeoutException('EchoLink 代理握手超时');
+        _onSocketDown(TimeoutException('Proxy handshake timed out'));
+        throw _fatalError ?? TimeoutException('Proxy handshake timed out');
       },
     );
   }
@@ -149,7 +149,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     int? maxBytes,
   }) async {
     if (_state != _ProxyState.connected) {
-      throw StateError('EchoLink 代理尚未连接');
+      throw StateError('EchoLink proxy not connected');
     }
     Object? lastError = _fatalError;
     final responseLimit = (maxBytes ?? 512 * 1024)
@@ -182,7 +182,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
         }
       }
     }
-    throw StateError('通过 EchoLink 代理交换目录数据失败：$lastError');
+    throw StateError('Directory exchange via proxy failed: $lastError');
   }
 
   @override
@@ -192,7 +192,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     _sub = null;
     _sock?.destroy();
     _sock = null;
-    _failPending(const SocketException('EchoLink 代理连接已关闭'));
+    _failPending(const SocketException('Proxy closed'));
     if (!_audioIn.isClosed) await _audioIn.close();
     if (!_controlIn.isClosed) await _controlIn.close();
   }
@@ -244,7 +244,9 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     }
     if (res.hasOversizedMessage) {
       _onSocketDown(
-        StateError('EchoLink 代理帧超过 $echoLinkProxyMaxPayloadBytes 字节限制'),
+        StateError(
+          'EchoLink proxy frame exceeded $echoLinkProxyMaxPayloadBytes bytes',
+        ),
       );
     }
   }
@@ -292,7 +294,9 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     if (!ok) {
       if (!op.completer.isCompleted) {
         op.completer.completeError(
-        StateError('EchoLink 代理无法连接目录服务器'),
+          StateError(
+            'EchoLink proxy could not connect to the directory server',
+          ),
         );
       }
       return;
@@ -312,7 +316,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     final remaining = op.maxBytes - op.collected.length;
     if (remaining <= 0 || data.length > remaining) {
       op.completer.completeError(
-        StateError('EchoLink 目录响应超过 ${op.maxBytes} 字节上限'),
+        StateError('EchoLink directory response exceeded ${op.maxBytes} bytes'),
       );
       return;
     }
@@ -330,10 +334,10 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
   void _onSystem(Uint8List data) {
     final int code = data.isNotEmpty ? data[0] : 0;
     final String reason = code == echoLinkProxySystemBadPassword
-        ? 'EchoLink 代理拒绝了密码'
+        ? 'Proxy rejected the password'
         : code == echoLinkProxySystemAccessDenied
-        ? 'EchoLink 代理拒绝了此呼号的访问'
-        : 'EchoLink 代理返回错误（代码 $code）';
+        ? 'Proxy denied access to this callsign'
+        : 'Proxy reported an error ($code)';
     _onSocketDown(StateError(reason));
   }
 
@@ -362,7 +366,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
       type: InternetAddressType.IPv4,
     ).timeout(directoryTimeout);
     if (addrs.isEmpty) {
-      throw StateError('未能解析 EchoLink 目录服务器 $host');
+      throw StateError('Could not resolve directory server $host');
     }
     return addrs.first.address;
   }

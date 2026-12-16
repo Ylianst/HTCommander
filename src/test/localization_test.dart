@@ -169,14 +169,24 @@ void main() {
     () async {
       for (final locale in AppLocalizations.supportedLocales) {
         final l10n = await AppLocalizations.delegate.load(locale);
-        expect(localizedMeshCoreError(l10n, '无法保存会话显示状态'), isNotEmpty);
         expect(
-          localizedMeshCoreError(l10n, '无法保存消息：disk full'),
-          contains('disk full'),
+          localizedMeshCoreError(l10n, 'Unable to save chat visibility'),
+          l10n.meshErrorSaveConversation,
         );
         expect(
-          localizedMeshCoreError(l10n, '多字节路径需要固件代码 10 或更高版本'),
-          isNot('多字节路径需要固件代码 10 或更高版本'),
+          localizedMeshCoreError(l10n, 'Unable to store message: disk full'),
+          l10n.meshErrorSaveMessage('disk full'),
+        );
+        expect(
+          localizedMeshCoreError(
+            l10n,
+            'Multi-byte paths require firmware code 10+',
+          ),
+          l10n.meshErrorPathFirmware,
+        );
+        expect(
+          localizedMeshCoreError(l10n, 'Firmware error 123'),
+          'Firmware error 123',
         );
       }
     },

@@ -68,7 +68,7 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
   try {
     await client.connect().timeout(
       _bluezConnectTimeout,
-      onTimeout: () => throw TimeoutException('连接 BlueZ 超时。'),
+      onTimeout: () => throw TimeoutException('Timed out connecting to BlueZ.'),
     );
     final device = _find(client, address);
     // Unknown to BlueZ (not scanned yet) or already bonded: let the GATT
@@ -85,15 +85,17 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
           )
           .timeout(
             _bluezAgentTimeout,
-            onTimeout: () => throw TimeoutException('注册蓝牙配对代理超时。'),
+            onTimeout: () => throw TimeoutException(
+              'Timed out registering the Bluetooth pairing agent.',
+            ),
           );
       try {
-        await client
-            .requestDefaultAgent()
-            .timeout(
-              _bluezAgentTimeout,
-              onTimeout: () => throw TimeoutException('设置蓝牙配对代理超时。'),
-            );
+        await client.requestDefaultAgent().timeout(
+          _bluezAgentTimeout,
+          onTimeout: () => throw TimeoutException(
+            'Timed out setting the Bluetooth pairing agent.',
+          ),
+        );
       } catch (_) {
         // Another default agent is fine; BlueZ still asks the registering one.
       }
@@ -101,14 +103,14 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
     await device.pair().timeout(_bluezPairTimeout);
   } on BlueZAuthenticationFailedException {
     throw const MeshCorePairingException(
-      'MeshCore 配对失败，请检查设备屏幕上显示的 PIN。',
+      'Pairing failed. Check the PIN shown on the MeshCore device.',
     );
   } on BlueZAuthenticationRejectedException {
     throw const MeshCorePairingException(
-      'MeshCore 配对失败，请检查设备屏幕上显示的 PIN。',
+      'Pairing failed. Check the PIN shown on the MeshCore device.',
     );
   } on BlueZAuthenticationCanceledException {
-    throw const MeshCorePairingException('已取消 MeshCore 配对。');
+    throw const MeshCorePairingException('Pairing was canceled.');
   } on TimeoutException catch (error) {
     // BlueZ may still be pairing after the local deadline. Ask it to cancel
     // before closing this D-Bus client so a late reply cannot leave stale work.
@@ -118,7 +120,9 @@ Future<void> meshCoreLinuxPair(String address, String pin) async {
         await device.cancelPairing().timeout(_bluezCleanupTimeout);
       } catch (_) {}
     }
-    throw MeshCoreException(error.message ?? 'MeshCore 蓝牙配对超时。');
+    throw MeshCoreException(
+      error.message ?? 'MeshCore Bluetooth pairing timed out.',
+    );
   } on BlueZAlreadyExistsException {
     // Already paired.
   } finally {

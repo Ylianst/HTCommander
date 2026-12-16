@@ -796,7 +796,7 @@ class WebServerHandler {
             Map<String, dynamic>.from(op['message'] as Map),
           );
           if (request.policy.permitsRf && request.radioDeviceId <= 0) {
-            throw StateError('射频发送策略需要选择一台共享电台');
+            throw StateError('RF policy requires a selected shared radio');
           }
           final needsRadio =
               request.policy.permitsRf ||
@@ -804,11 +804,13 @@ class WebServerHandler {
                   request.radioDeviceId >= 0);
           if (needsRadio &&
               (DataBroker.getValue<int>(0, 'AllowTransmit', 0) ?? 0) != 1) {
-            throw StateError('主机未允许远程射频发射，已拒绝该请求');
+            throw StateError(
+              'The host does not allow remote RF transmission; request denied.',
+            );
           }
           final radioId = needsRadio ? _targetRadioDeviceId : -1;
           if (needsRadio && radioId < 0) {
-            throw StateError('没有可用的共享电台');
+            throw StateError('No shared radio is available');
           }
           _broker.dispatch(
             deviceId: 1,
@@ -838,7 +840,7 @@ class WebServerHandler {
             store: false,
           );
         } else {
-          throw const FormatException('APRS 操作无效');
+          throw const FormatException('Invalid APRS operation');
         }
       } catch (error) {
         _broker.logError('[WebServer] APRS request failed: $error');
@@ -896,7 +898,7 @@ class WebServerHandler {
       case 'connect':
         if (target < 0) {
           client.sendText(
-            'log:没有已连接的电台。请先在桌面版 HTCommander 中连接电台。',
+            'log:No radio is connected. Connect a radio in the desktop HTCommander app first.',
           );
         } else {
           // Already connected; resend status so the browser fetches state.
@@ -924,7 +926,9 @@ class WebServerHandler {
         data[2] == 0 &&
         data[3] == 31 &&
         (DataBroker.getValue<int>(0, 'AllowTransmit', 0) ?? 0) != 1) {
-      client.sendText('log:主机未允许远程射频发射，已阻止射频数据发送。');
+      client.sendText(
+        'log:The host does not allow remote RF transmission; RF data was not sent.',
+      );
       return;
     }
     // The browser sends raw GATT command frames; hand them to the radio.

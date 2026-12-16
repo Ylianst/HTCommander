@@ -148,7 +148,7 @@ class AirplaneHandler {
         }
         final decoded = jsonDecode(response.body);
         if (decoded is! Map || decoded['aircraft'] is! List) {
-          throw const FormatException('飞机数据格式无效');
+          throw const FormatException('Invalid aircraft data');
         }
         final rawAircraft = decoded['aircraft'] as List;
         final aircraft = rawAircraft
@@ -159,7 +159,7 @@ class AirplaneHandler {
         if (rawAircraft.length > _maxAircraft) {
           if (!_aircraftCapWarned) {
             _broker.logError(
-              '[飞机数据] 返回数量超过 $_maxAircraft 架，已截取前 $_maxAircraft 架。',
+              '[Aircraft data] Response exceeded $_maxAircraft aircraft; kept only the first $_maxAircraft.',
             );
             _aircraftCapWarned = true;
           }
@@ -176,7 +176,9 @@ class AirplaneHandler {
         failureDelay = const Duration(seconds: 2);
       } catch (e) {
         if (_polling && !_disposed && _currentUrl == url) {
-          _broker.logError('[飞机数据] ${_pollErrorMessage(e)}，稍后重试。');
+          _broker.logError(
+            '[Aircraft data] ${_pollErrorMessage(e)}; will retry.',
+          );
         }
       } finally {
         if (identical(_activePollAbort, abort)) _activePollAbort = null;
@@ -194,11 +196,13 @@ class AirplaneHandler {
   }
 
   String _pollErrorMessage(Object error) {
-    if (error is TimeoutException) return '请求超时';
-    if (error is HttpResponseTooLargeException) return '服务器返回数据超过 2 MiB';
+    if (error is TimeoutException) return 'Request timed out';
+    if (error is HttpResponseTooLargeException) {
+      return 'Server response exceeded 2 MiB';
+    }
     if (error is HttpException) return error.message;
-    if (error is FormatException) return '服务器返回的数据格式无效';
-    return '网络连接失败（${error.runtimeType}）';
+    if (error is FormatException) return 'Invalid data returned by the server';
+    return 'Network connection failed (${error.runtimeType})';
   }
 
   void _stopPolling() {

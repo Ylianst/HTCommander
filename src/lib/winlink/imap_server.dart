@@ -48,11 +48,11 @@ class ImapServer {
         },
       );
       _broker.logInfo(
-        '[IMAP 服务器] 已在 127.0.0.1:$boundPort 启动（仅本机可访问）',
+        '[IMAP Server] Listening on 127.0.0.1:$boundPort (loopback only)',
       );
       return true;
     } catch (ex) {
-      _broker.logError('[IMAP 服务器] 启动失败：$ex');
+      _broker.logError('[ImapServer] Failed to start: $ex');
       return false;
     }
   }
@@ -77,7 +77,7 @@ class ImapServer {
       session.close();
     }
     _sessions.clear();
-    _broker.logInfo('[IMAP 服务器] 已停止');
+    _broker.logInfo('[ImapServer] Stopped');
   }
 
   void removeSession(ImapSession session) {
@@ -384,7 +384,7 @@ class ImapSession {
     _broker.dispatch(deviceId: 0, name: 'MailAdd', data: mail, store: false);
 
     _broker.logInfo(
-      '[ImapServer] 已将邮件写入文件夹 $_appendFolder，主题：${mail.subject}',
+      '[ImapServer] Email appended to $_appendFolder - Subject: ${mail.subject}',
     );
     _sendResponse(_appendTag, 'OK APPEND completed');
   }

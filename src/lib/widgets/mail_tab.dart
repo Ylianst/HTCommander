@@ -284,51 +284,64 @@ class _MailTabState extends State<MailTab>
   }
 
   String _localizedWinlinkError(AppLocalizations l10n, String message) {
-    final missingChannel = RegExp(r'^电台上找不到信道“(.+)”。$').firstMatch(message);
+    final missingChannel = RegExp(
+      r'^Channel "(.+)" not found on the radio\.$',
+    ).firstMatch(message);
     if (missingChannel != null) {
       return l10n.winlinkErrorMissingChannel(missingChannel[1]!);
     }
-    if (message == '请启用电台音频后再使用 XARA。') {
+    if (message == 'Enable the radio audio to use XARA.') {
       return l10n.terminalXaraRequiresAudio;
     }
-    if (message == 'AX.25 会话的呼号无效。') {
+    if (message == 'Invalid callsign for AX25 session.') {
       return l10n.winlinkErrorInvalidCallsign;
     }
-    if (message == 'XARA 路径无效，最多只能包含两个数字中继。') {
+    if (message == 'XARA requires a valid path with up to two digipeaters.') {
       return l10n.terminalXaraPathInvalid;
     }
-    if (message.startsWith('XARA 未收到 ') ||
-        message.startsWith('与 ') && message.contains(' 的 XARA 连接超时')) {
+    if (message.startsWith('No answer from ') &&
+            message.endsWith(' over XARA.') ||
+        message.startsWith('XARA link to ') &&
+            message.endsWith(' timed out.')) {
       return l10n.terminalXaraNoAnswer;
     }
-    if (message == '无法将电台切换到 Winlink 频道。') {
+    if (message == 'Could not switch the radio to the Winlink channel.') {
       return l10n.terminalXaraLockTimeout;
     }
-    if (message == '电台已断开，Winlink 会话结束。') {
+    if (message == 'Radio disconnected, Winlink session ended.') {
       return l10n.winlinkErrorRadioDisconnected;
     }
-    if (message.startsWith('TCP 发送失败：')) {
-      return l10n.winlinkErrorTcpSend(message.substring('TCP 发送失败：'.length));
+    if (message.startsWith('TCP Send error: ')) {
+      return l10n.winlinkErrorTcpSend(
+        message.substring('TCP Send error: '.length),
+      );
     }
-    if (message.startsWith('TCP 连接失败：')) {
-      return l10n.winlinkErrorTcpConnect(message.substring('TCP 连接失败：'.length));
+    if (message.startsWith('TCP Connection failed: ')) {
+      return l10n.winlinkErrorTcpConnect(
+        message.substring('TCP Connection failed: '.length),
+      );
     }
-    if (message.startsWith('TCP 接收错误：')) {
-      return l10n.winlinkErrorTcpReceive(message.substring('TCP 接收错误：'.length));
+    if (message.startsWith('TCP Receive error: ')) {
+      return l10n.winlinkErrorTcpReceive(
+        message.substring('TCP Receive error: '.length),
+      );
     }
-    if (message.startsWith('会话错误：')) {
-      return l10n.winlinkErrorSession(message.substring('会话错误：'.length));
+    if (message.startsWith('Session error: ')) {
+      return l10n.winlinkErrorSession(
+        message.substring('Session error: '.length),
+      );
     }
-    if (message == '无法建立 Winlink 会话：服务器连续关闭连接，请稍后重试。') {
+    if (message ==
+        'The server repeatedly closed the connection. Please try again later.') {
       return l10n.winlinkErrorServerClosed;
     }
-    if (message == '收到的 Winlink 邮件超过大小限制。') {
+    if (message == 'Received Winlink mail exceeds the size limit.') {
       return l10n.winlinkErrorMailTooLarge;
     }
-    if (message == '校验和验证失败。') {
+    if (message == 'Checksum Failed') {
       return l10n.winlinkErrorChecksum;
     }
-    if (message == '邮件解码失败。') {
+    if (message == 'Failed to decode mail.') {
       return l10n.winlinkErrorMailDecode;
     }
     return message;

@@ -113,7 +113,7 @@ class AllStarNodeHandler {
       radioId = data;
     }
     if (radioId < 0) {
-      _broker.logError('[AllStarNode] 未选择电台，已忽略启动请求');
+      _broker.logError('[AllStarNode] Start ignored: no radio selected');
       return;
     }
     unawaited(start(radioId));
@@ -129,7 +129,7 @@ class AllStarNodeHandler {
         _broker.getValue<String>(0, allStarNodePasswordKey, '') ?? '';
     if (nodeNumber.isEmpty || secret.isEmpty) {
       _broker.logError(
-        '[AllStarNode] 未配置节点号或密码，无法启动托管',
+        '[AllStarNode] Cannot start hosting: node number or password is not configured',
       );
       _publishState('Error');
       return;
@@ -149,7 +149,7 @@ class AllStarNodeHandler {
     try {
       await network.open(bindPort: bindPort);
     } catch (e) {
-      _broker.logError('[AllStarNode] 无法绑定 UDP 端口 $bindPort：$e');
+      _broker.logError('[AllStarNode] Could not bind UDP $bindPort: $e');
       _publishState('Error');
       return;
     }
@@ -185,7 +185,9 @@ class AllStarNodeHandler {
         onDiagnostic: (String m) => _broker.logInfo('[AllStarNode] $m'),
       )..start();
     } else if (regMethod == AllStarRegMethod.http) {
-      _broker.logInfo('[AllStarNode] 暂不支持 HTTP 注册，节点只能通过 IP/DNS 直接访问');
+      _broker.logInfo(
+        '[AllStarNode] HTTP registration is not supported; the node can only be reached directly by IP or DNS',
+      );
       _publishRegState(Iax2RegState.idle);
     } else {
       _publishRegState(Iax2RegState.idle);
@@ -210,8 +212,8 @@ class AllStarNodeHandler {
         deviceId: 0, name: allStarHostEnabledKey, data: true, store: true);
     _publishState('Hosting');
     _broker.logInfo(
-      '[AllStarNode] 正在 UDP $bindPort 托管节点 $nodeNumber，'
-      '电台设备 $radioDeviceId${allowWt ? '，已启用 Web Transceiver' : ''}',
+      '[AllStarNode] Hosting node $nodeNumber on UDP port $bindPort,'
+      'radio device $radioDeviceId${allowWt ? ', Web Transceiver enabled' : ''}',
     );
   }
 
@@ -257,7 +259,7 @@ class AllStarNodeHandler {
     _publishState('Stopped');
     _publishRegState(Iax2RegState.idle);
     _publishPeers();
-    _broker.logInfo('[AllStarNode] 节点托管已停止');
+    _broker.logInfo('[AllStarNode] Hosting stopped');
   }
 
   // --- Datagram routing ------------------------------------------------------
@@ -454,8 +456,7 @@ class AllStarNodeHandler {
   }
 
   void _onPeerText(Iax2ServerSession session, String text) {
-    _broker.logInfo(
-        '[AllStarNode] 收到 ${session.callerIdNumber} 的文本：$text');
+    _broker.logInfo('[AllStarNode] Text from ${session.callerIdNumber}: $text');
   }
 
   // --- State publishing ------------------------------------------------------

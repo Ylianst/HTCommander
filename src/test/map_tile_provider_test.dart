@@ -215,7 +215,7 @@ void main() {
       expect(await File('${dir.path}/0_0_0.png').exists(), isFalse);
       final log = logs.join('\n');
       expect(log, contains('HTTP 403'));
-      expect(log, contains('地图：'));
+      expect(log, contains('Map:'));
       expect(log, isNot(contains('key=test')));
     },
   );
@@ -238,7 +238,7 @@ void main() {
       );
       expect(bytes, isNull);
       expect(errors, hasLength(1));
-      expect(errors.single, contains('超过 4 MiB 大小限制'));
+      expect(errors.single, contains('exceeded 4 MiB'));
     } finally {
       provider.dispose();
       broker.dispose();
@@ -265,7 +265,7 @@ void main() {
     final bytes = await provider.fetchTile(first.tileUrl(0, 0, 0), const {});
 
     expect(bytes, isNull);
-    expect(logs.single, contains('超时'));
+    expect(logs.single, contains('timed out'));
     expect(requests, hasLength(1));
   });
 

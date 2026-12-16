@@ -153,7 +153,8 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
       DataBroker.dispatch(
         deviceId: 1,
         name: 'LogError',
-        data: '气象雷达数据获取失败：${_describeWeatherError(error)}',
+        data:
+            'Weather radar data request failed: ${_describeWeatherError(error)}',
         store: false,
       );
     }
@@ -171,7 +172,8 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
     DataBroker.dispatch(
       deviceId: 1,
       name: 'LogError',
-      data: '气象雷达瓦片获取失败：${_describeWeatherError(error)}',
+      data:
+          'Weather radar tile request failed: ${_describeWeatherError(error)}',
       store: false,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -184,16 +186,16 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
   }
 
   String _describeWeatherError(Object error) {
-    if (error is TimeoutException) return '请求超时';
+    if (error is TimeoutException) return 'Request timed out';
     if (error is WeatherRadarTileTooLargeException) {
-      return '雷达瓦片超过大小限制';
+      return 'Radar tile exceeded the size limit';
     }
     if (error is WeatherRadarHttpException) {
-      return '服务器返回 HTTP ${error.statusCode}';
+      return 'Server returned HTTP ${error.statusCode}';
     }
-    if (error is FormatException) return '服务器返回的数据无效';
-    if (error is http.ClientException) return '网络连接失败';
-    return '请求失败';
+    if (error is FormatException) return 'Server returned invalid data';
+    if (error is http.ClientException) return 'Network connection failed';
+    return 'Request failed';
   }
 
   @override

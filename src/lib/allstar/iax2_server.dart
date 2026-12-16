@@ -210,8 +210,10 @@ class Iax2Server {
     final String username = ies.getString(Iax2Ie.username) ?? '';
     if (denyList.contains(callerNum) ||
         (allowList.isNotEmpty && !allowList.contains(callerNum))) {
-      onDiagnostic?.call('已拒绝来自节点的呼叫：'
-          '${callerNum.isEmpty ? '?' : callerNum}（$host），不在允许列表中');
+      onDiagnostic?.call(
+        'Rejected inbound call from node '
+        '${callerNum.isEmpty ? '?' : callerNum} ($host): not permitted',
+      );
       _rejectBare(host, port, f, 'Not permitted');
       return;
     }
@@ -234,8 +236,10 @@ class Iax2Server {
     );
     _byLocalCall[localCall] = s;
     _byPeer[peerKey] = s;
-    onDiagnostic?.call('收到 IAX2${viaWt ? '网页电台' : ''}呼叫，来源：'
-        '节点 ${callerNum.isEmpty ? '?' : callerNum}（$host:$port）');
+    onDiagnostic?.call(
+      'Incoming IAX2${viaWt ? ' Web Transceiver' : ''} call from '
+      'node ${callerNum.isEmpty ? '?' : callerNum} ($host:$port)',
+    );
     s._start(f);
   }
 
@@ -498,7 +502,8 @@ class Iax2ServerSession {
     final String expected = iax2Md5Response(challenge, authSecret);
     if (md5 == null || md5.toLowerCase() != expected.toLowerCase()) {
       _server.onDiagnostic?.call(
-          '节点 ${callerIdNumber.isEmpty ? '?' : callerIdNumber} 认证失败');
+        'Auth failed for node ${callerIdNumber.isEmpty ? '?' : callerIdNumber}',
+      );
       _sendReject('Authentication failed');
       return;
     }
@@ -510,27 +515,34 @@ class Iax2ServerSession {
       // Acknowledge the AUTHREP so the peer stops retransmitting while the
       // portal token is validated over the network (may take a moment).
       _sendAck(f.timestamp);
-      validator(callerIdName).then((bool ok) {
-        _validating = false;
-        if (_state != Iax2ServerSessionState.authenticating) return;
-        if (ok) {
-          _server.onDiagnostic?.call('网页电台令牌验证通过，账户：'
-              '${callerIdNumber.isEmpty ? '?' : callerIdNumber}');
-          _accept();
-        } else {
-          _server.onDiagnostic?.call('网页电台令牌验证失败，账户：'
-              '${callerIdNumber.isEmpty ? '?' : callerIdNumber}');
-          _sendReject('Web Transceiver token invalid');
-        }
-      }).catchError((Object _) {
-        _validating = false;
-        // Fail open on validator error, matching the node dialplan.
-        if (_state == Iax2ServerSessionState.authenticating) _accept();
-      });
+      validator(callerIdName)
+          .then((bool ok) {
+            _validating = false;
+            if (_state != Iax2ServerSessionState.authenticating) return;
+            if (ok) {
+              _server.onDiagnostic?.call(
+                'WT token accepted for '
+                '${callerIdNumber.isEmpty ? '?' : callerIdNumber}',
+              );
+              _accept();
+            } else {
+              _server.onDiagnostic?.call(
+                'WT token rejected for '
+                '${callerIdNumber.isEmpty ? '?' : callerIdNumber}',
+              );
+              _sendReject('Web Transceiver token invalid');
+            }
+          })
+          .catchError((Object _) {
+            _validating = false;
+            // Fail open on validator error, matching the node dialplan.
+            if (_state == Iax2ServerSessionState.authenticating) _accept();
+          });
       return;
     }
     _server.onDiagnostic?.call(
-        '节点 ${callerIdNumber.isEmpty ? '?' : callerIdNumber} 认证成功');
+      'Auth OK for node ${callerIdNumber.isEmpty ? '?' : callerIdNumber}',
+    );
     _accept();
   }
 
@@ -706,7 +718,8 @@ class Iax2ServerSession {
     });
     if (drop.isNotEmpty) {
       _server.onDiagnostic?.call(
-          '对端 ${callerIdNumber.isEmpty ? host : callerIdNumber} 多次未确认，已断开');
+        'Disconnected peer ${callerIdNumber.isEmpty ? host : callerIdNumber} after repeated missing acknowledgments',
+      );
       _teardown(sendHangup: false, notify: true);
     }
   }
@@ -714,7 +727,8 @@ class Iax2ServerSession {
   void _checkAlive() {
     if (DateTime.now().difference(_lastRx).inMilliseconds > _inactivityMs) {
       _server.onDiagnostic?.call(
-          '对端 ${callerIdNumber.isEmpty ? host : callerIdNumber} 连接超时');
+        'Peer ${callerIdNumber.isEmpty ? host : callerIdNumber} timed out',
+      );
       _teardown(sendHangup: true, notify: true);
     }
   }

@@ -63,7 +63,7 @@ class BluetoothClassicTransport implements RadioTransport {
           if (connectedAddress == eventAddress) {
             if (event.type == BluetoothClassicEventType.disconnected) {
               _logInfo(
-                '原生断开事件与当前传输设备匹配：$eventAddress',
+                'Native disconnect matched active transport $eventAddress',
               );
               _updateState(TransportState.disconnected);
               _connectedDevice = null;
@@ -95,7 +95,7 @@ class BluetoothClassicTransport implements RadioTransport {
         );
       }
     } catch (e) {
-      _logError('枚举已配对的蓝牙经典设备失败：$e');
+      _logError('Failed to list paired Bluetooth Classic devices: $e');
     }
   }
 
@@ -108,7 +108,7 @@ class BluetoothClassicTransport implements RadioTransport {
   Future<bool> connect(DiscoveredDevice device) async {
     if (_state == TransportState.connected ||
         _state == TransportState.connecting) {
-      _logInfo('忽略设备 ${device.id} 的连接请求；当前状态=${_state.name}');
+      _logInfo('Connect ignored for ${device.id}; state=${_state.name}');
       return false;
     }
 
@@ -139,18 +139,18 @@ class BluetoothClassicTransport implements RadioTransport {
                 _dataController.add(data);
               },
               onError: (error) {
-                _logError('蓝牙经典连接 ${device.id} 接收流错误：$error');
+                _logError('RX stream error for ${device.id}: $error');
               },
             );
 
         return true;
       } else {
-        _logError('蓝牙经典连接 ${device.id} 连接失败');
+        _logError('Native Classic connect failed for ${device.id}');
         _updateState(TransportState.disconnected);
         return false;
       }
     } catch (e) {
-      _logError('蓝牙经典连接 ${device.id} 时发生异常：$e');
+      _logError('Classic connect threw for ${device.id}: $e');
       _updateState(TransportState.disconnected);
       return false;
     } finally {
@@ -163,7 +163,7 @@ class BluetoothClassicTransport implements RadioTransport {
     final deviceId = _connectedDevice?.id ?? _connectingAddress;
     if (deviceId == null) return;
 
-    _logInfo('正在断开设备 $deviceId');
+    _logInfo('Disconnecting device $deviceId');
 
     _updateState(TransportState.disconnecting);
 
@@ -172,7 +172,7 @@ class BluetoothClassicTransport implements RadioTransport {
         _ioTimeout,
       );
     } catch (e) {
-      _logError('断开设备 $deviceId 时出错：$e');
+      _logError('Error disconnecting device $deviceId: $e');
     }
 
     _dataSubscription?.cancel();
@@ -186,21 +186,24 @@ class BluetoothClassicTransport implements RadioTransport {
   Future<bool> send(Uint8List data) async {
     if (_state != TransportState.connected || _connectedDevice == null) {
       _logError(
-        '蓝牙发送被拒绝：状态=${_state.name}，设备=${_connectedDevice?.id ?? '无'}，'
+        'Bluetooth send rejected: state=${_state.name}, device=${_connectedDevice?.id ?? 'none'},'
         'len=${data.length}',
       );
       return false;
     }
 
     try {
-      final result = await BluetoothClassicMacOS.instance.send(
-        _connectedDevice!.id,
-        data,
-      ).timeout(_ioTimeout);
-      if (!result) _logError('蓝牙经典写入失败或远端未确认本帧。');
+      final result = await BluetoothClassicMacOS.instance
+          .send(_connectedDevice!.id, data)
+          .timeout(_ioTimeout);
+      if (!result) {
+        _logError(
+          'Bluetooth Classic write failed or the peer did not acknowledge the frame.',
+        );
+      }
       return result;
     } catch (e) {
-      _logError('向设备 ${_connectedDevice!.id} 发送数据时发生异常：$e');
+      _logError('Send threw for ${_connectedDevice!.id}: $e');
       return false;
     }
   }

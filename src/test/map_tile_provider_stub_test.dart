@@ -39,7 +39,7 @@ Future<ui.Image> _load(TileProvider provider) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('custom browser tile request times out and logs in Chinese', () async {
+  test('custom browser tile request times out and logs the failure', () async {
     final originalHttpOverrides = HttpOverrides.current;
     HttpOverrides.global = null;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -71,7 +71,7 @@ void main() {
         reason: 'errors=$errors; provider=${provider.runtimeType}',
       );
       expect(errors, hasLength(1));
-      expect(errors.single, contains('地图瓦片请求超时'));
+      expect(errors.single, contains('Map tile request timed out'));
     } finally {
       provider.dispose();
       broker.dispose();

@@ -104,7 +104,7 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
       await _listProvider(),
     );
     if (ready.isEmpty) {
-      throw StateError('当前没有可用的 EchoLink 公共代理');
+      throw StateError('No Ready public EchoLink proxies are available');
     }
     ready.shuffle(_random);
     final int attempts = ready.length < maxAttempts
@@ -115,7 +115,7 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
     for (int i = 0; i < attempts; i++) {
       final EchoLinkProxyListEntry entry = ready[i];
       onDiagnostic?.call(
-        '正在尝试 EchoLink 代理 ${entry.name}（${entry.host}:${entry.port}）',
+        'Trying EchoLink proxy ${entry.name} (${entry.host}:${entry.port})',
       );
       final EchoLinkNetwork delegate = _proxyFactory(entry);
       try {
@@ -124,7 +124,7 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
         _activeEntry = entry;
         _audioSub = delegate.audioIn.listen(_audioIn.add);
         _controlSub = delegate.controlIn.listen(_controlIn.add);
-        onDiagnostic?.call('已连接 EchoLink 代理 ${entry.name}');
+        onDiagnostic?.call('Connected to EchoLink proxy ${entry.name}');
         return;
       } catch (e) {
         lastError = e;
@@ -133,7 +133,9 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
         } catch (_) {}
       }
     }
-    throw StateError('无法连接任何 EchoLink 公共代理（已尝试 $attempts 个）：$lastError');
+    throw StateError(
+      'Could not connect to any EchoLink public proxy ($attempts tried): $lastError',
+    );
   }
 
   @override
@@ -151,7 +153,7 @@ class AutoEchoLinkProxyNetwork implements EchoLinkNetwork {
   }) {
     final EchoLinkNetwork? active = _active;
     if (active == null) {
-      throw StateError('EchoLink 代理尚未连接');
+      throw StateError('EchoLink proxy not connected');
     }
     return active.directoryExchange(servers, request, maxBytes: maxBytes);
   }

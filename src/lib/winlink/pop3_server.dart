@@ -77,7 +77,7 @@ class _Pop3Session extends MailSession {
             mail.mailbox = 'Inbox';
             server.store.updateMail(mail);
           }
-          server.broker.logError('[POP3] 无法保存邮件删除记录：$error');
+          server.broker.logError('[POP3] Cannot save deletions: $error');
           reply('-ERR Cannot save deletions');
           await finish();
           return;

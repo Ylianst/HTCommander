@@ -166,12 +166,12 @@ class CallsignDatabase {
       await raf.setPosition(h.keysOffset);
       final keys = await raf.read(h.recordCount * keyBytes);
       if (keys.length != h.recordCount * keyBytes) {
-        throw const FormatException('呼号数据库键数据不完整');
+        throw const FormatException('Callsign database keys are truncated');
       }
       await raf.setPosition(h.lengthsOffset);
       final lengths = await raf.read(h.recordCount * 2);
       if (lengths.length != h.recordCount * 2) {
-        throw const FormatException('呼号数据库长度数据不完整');
+        throw const FormatException('Callsign database lengths are truncated');
       }
       await raf.setPosition(h.stateOffset);
       final stateBytes = await raf.read(h.stateCount * 2);
@@ -209,11 +209,11 @@ class CallsignDatabase {
     final h = _parseHeader(bytes);
     final keyBlockBytes = h.recordCount * keyBytes;
     if (h.keysOffset + keyBlockBytes > bytes.length) {
-      throw const FormatException('呼号数据库键数据不完整');
+      throw const FormatException('Callsign database keys are truncated');
     }
     final lenBytes = h.recordCount * 2;
     if (h.lengthsOffset + lenBytes > bytes.length) {
-      throw const FormatException('呼号数据库长度数据不完整');
+      throw const FormatException('Callsign database lengths are truncated');
     }
     final keys = Uint8List.sublistView(
       bytes,
@@ -229,7 +229,7 @@ class CallsignDatabase {
         h.classStatusOffset + h.classStatusCount * 2 > bytes.length ||
         h.cityOffset > h.keysOffset ||
         h.keysOffset > bytes.length) {
-      throw const FormatException('呼号数据库字典数据不完整');
+      throw const FormatException('Callsign database dictionary is truncated');
     }
     final offsets = _buildOffsets(lengths, h.recordCount, h.recordsOffset);
     final classTable = <String>[];
@@ -259,15 +259,15 @@ class CallsignDatabase {
 
   static _Header _parseHeader(Uint8List header) {
     if (header.length < headerSize) {
-      throw const FormatException('呼号数据库文件头过短');
+      throw const FormatException('Callsign database header is too small');
     }
     final data = ByteData.sublistView(header);
     if (data.getUint32(0, Endian.little) != magic) {
-      throw const FormatException('文件不是有效的呼号数据库（标识不匹配）');
+      throw const FormatException('Not a callsign database (bad magic)');
     }
     final version = data.getUint16(4, Endian.little);
     if (version != formatVersion) {
-      throw FormatException('不支持的呼号数据库版本：$version');
+      throw FormatException('Unsupported callsign database version $version');
     }
     return _Header(
       recordCount: data.getUint32(8, Endian.little),
@@ -700,7 +700,7 @@ class CallsignDatabase {
     if (stateList.length > 0xFFFF ||
         csList.length > 0xFFFF ||
         cityList.length > 0xFFFFFF) {
-      throw StateError('字典大小超出数据库格式限制');
+      throw StateError('dictionary too large for the database format');
     }
 
     // Encode the city dictionary blob (u8 len + UTF-8 per entry).

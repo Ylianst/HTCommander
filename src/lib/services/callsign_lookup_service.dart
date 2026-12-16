@@ -357,7 +357,7 @@ class CallsignLookupService {
         }
       }
     } catch (e) {
-      debugPrint('呼号查询服务：初始化失败：$e');
+      debugPrint('CallsignLookupService: init failed: $e');
     }
   }
 
@@ -410,7 +410,7 @@ class CallsignLookupService {
           await update(source, manifest);
         } catch (e) {
           debugPrint(
-            '呼号查询服务：${source.id} 数据库后台更新失败：$e',
+            'CallsignLookupService: auto-update failed for ${source.id}: $e',
           );
         }
       }
@@ -441,7 +441,7 @@ class CallsignLookupService {
     } catch (e) {
       // If connectivity can't be determined, err on the side of not spending
       // the user's mobile data.
-      debugPrint('呼号查询服务：网络状态检查失败：$e');
+      debugPrint('CallsignLookupService: connectivity check failed: $e');
       return false;
     }
   }
@@ -453,7 +453,7 @@ class CallsignLookupService {
     try {
       _dbs[source] = await CallsignDatabase.open(path);
     } catch (e) {
-      debugPrint('呼号查询服务：无法打开 ${source.id} 数据库：$e');
+      debugPrint('CallsignLookupService: failed to open ${source.id} db: $e');
     }
   }
 
@@ -465,7 +465,7 @@ class CallsignLookupService {
       _overlays[source] = await CallsignDatabase.open(path);
     } catch (e) {
       debugPrint(
-        '呼号查询服务：无法打开 ${source.id} 覆盖数据库：$e',
+        'CallsignLookupService: failed to open ${source.id} overlay: $e',
       );
     }
   }
@@ -483,7 +483,7 @@ class CallsignLookupService {
         [_overlays[source], _dbs[source]],
         callsign,
         onError: (e) => debugPrint(
-          '呼号查询服务：${source.id} 数据库查询失败：$e',
+          'CallsignLookupService: lookup failed (${source.id}): $e',
         ),
       );
       if (record != null) {
@@ -551,7 +551,7 @@ class CallsignLookupService {
       );
       if (response.statusCode != 200) {
         throw http.ClientException(
-          '清单下载失败（HTTP ${response.statusCode}）',
+          'Manifest download failed (${response.statusCode})',
         );
       }
       return response.body;
@@ -572,10 +572,10 @@ class CallsignLookupService {
     CallsignDownloadProgress? progress,
   }) async {
     if (!isSupported) {
-      throw StateError('此平台不支持呼号数据库查询');
+      throw StateError('Callsign lookup is not supported on this platform');
     }
     if (manifest.url.isEmpty) {
-      throw const FormatException('呼号数据库清单缺少下载地址');
+      throw const FormatException('Manifest has no download URL');
     }
 
     // A promotion (or a first install) means the baseline itself moved; pull it
@@ -739,7 +739,7 @@ class CallsignLookupService {
     if (md5hex.isNotEmpty) {
       final digest = md5.convert(bytes).toString();
       if (digest.toLowerCase() != md5hex) {
-        throw const FormatException('下载的数据库 MD5 校验失败');
+        throw const FormatException('Downloaded database failed MD5 check');
       }
     }
     final dbBytes = compressed ? _extractDatabase(bytes) : bytes;
@@ -865,7 +865,9 @@ class CallsignLookupService {
         onProgress: progress,
       );
       if (response.statusCode != 200) {
-        throw http.ClientException('数据库下载失败（HTTP ${response.statusCode}）');
+        throw http.ClientException(
+          'Database download failed (HTTP ${response.statusCode})',
+        );
       }
       return response.bodyBytes;
     } finally {

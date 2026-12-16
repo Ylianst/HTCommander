@@ -181,7 +181,7 @@ class AllStarManager {
       if (!shouldEnable) {
         if (_client != null || _opened) {
           await _closeClient();
-          _broker.logInfo('[AllStar] 已停用（账户尚未授权）');
+          _broker.logInfo('[AllStar] Disabled (account not authorized)');
         }
         _publishAvailable(false);
         return;
@@ -201,7 +201,7 @@ class AllStarManager {
             ..onDiagnostic = _onDiagnostic;
       _client = client;
       _broker.logInfo(
-        '[AllStar] 已就绪（账号已授权，${nodes.length} 个频道）',
+        '[AllStar] Ready (account authorized, ${nodes.length} channel(s))',
       );
       unawaited(_maybeAutoReconnect());
     } finally {
@@ -227,7 +227,7 @@ class AllStarManager {
         );
       }
     } catch (e) {
-      _broker.logError('[AllStar] 自动重连失败：$e');
+      _broker.logError('[AllStar] Auto-reconnect failed: $e');
     }
   }
 
@@ -277,7 +277,7 @@ class AllStarManager {
         await client.open();
         _opened = true;
       } catch (e) {
-        _broker.logError('[AllStar] 上线失败：$e');
+        _broker.logError('[AllStar] Go online failed: $e');
       }
     }());
   }
@@ -304,12 +304,12 @@ class AllStarManager {
           data: result.token,
           store: true,
         );
-        _broker.logInfo('[AllStar] 身份验证通过，访问令牌已更新');
+        _broker.logInfo('[AllStar] Authenticated (token refreshed)');
       } else {
-        _broker.logError('[AllStar] 身份验证失败：${result.message}');
+        _broker.logError('[AllStar] Authentication failed: ${result.message}');
       }
     } catch (e) {
-      _broker.logError('[AllStar] 身份验证出错：$e');
+      _broker.logError('[AllStar] Authentication error: $e');
     } finally {
       service.dispose();
     }
@@ -335,7 +335,7 @@ class AllStarManager {
         await client.close();
         _opened = false;
       } catch (e) {
-        _broker.logError('[AllStar] 下线失败：$e');
+        _broker.logError('[AllStar] Go offline failed: $e');
       }
     }());
   }
@@ -345,7 +345,7 @@ class AllStarManager {
     if (client == null || data is! Map) return;
     final AllStarNode node = AllStarNode.fromMap(data);
     if (node.effectiveHost.isEmpty || node.nodeNumber.isEmpty) {
-      _broker.logError('[AllStar] 无法连接：节点缺少主机地址或节点号');
+      _broker.logError('[AllStar] Cannot connect: node missing host/number');
       return;
     }
     unawaited(() async {
@@ -361,7 +361,7 @@ class AllStarManager {
           callerNumber: _myNodeNumber(),
         );
       } catch (e) {
-        _broker.logError('[AllStar] 连接失败：$e');
+        _broker.logError('[AllStar] Connect failed: $e');
       }
     }());
   }
@@ -680,7 +680,7 @@ class AllStarManager {
       _player.start();
       _playerReady = true;
     } catch (e) {
-      _broker.logError('[AllStar] 音频播放器初始化失败：$e');
+      _broker.logError('[AllStar] PCM player init failed: $e');
     }
   }
 
@@ -727,7 +727,8 @@ class AllStarManager {
       if (bytes > 0) {
         if (_txFramesSent == 0) {
           _broker.logInfo(
-            '[AllStar] 开始向节点 ${_currentNode?.nodeNumber ?? '?'} 发送压缩语音',
+            '[AllStar] TX started: transmitting compressed audio to node '
+            '${_currentNode?.nodeNumber ?? '?'}',
           );
         }
         _txFramesSent++;
@@ -753,9 +754,10 @@ class AllStarManager {
     _txFlushRequested = false;
     if (_txHadAudio) {
       _broker.logInfo(
-        '[AllStar] 语音发送结束：向节点 ${_currentNode?.nodeNumber ?? '?'} '
-        '发送 $_txFramesSent 帧压缩语音（$_txBytesSent 字节，约 ${_txFramesSent * 20} 毫秒）'
-        '${_txFramesSent == 0 ? '（呼叫尚未接通，未发送数据）' : ''}',
+        '[AllStar] Sent $_txFramesSent compressed audio frames '
+        '($_txBytesSent bytes, about ${_txFramesSent * 20} ms) to node '
+        '${_currentNode?.nodeNumber ?? '?'}'
+        '${_txFramesSent == 0 ? ' (call not connected; no data sent)' : ''}',
       );
     }
     _txFramesSent = 0;

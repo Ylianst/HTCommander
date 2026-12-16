@@ -224,7 +224,7 @@ void main() {
     expect(sentTo('N1ABC').last.type, FrameType.uFrameUa);
     expect(bbs.links.map((l) => l.remoteCallsign), ['N2XYZ-3']);
     expect(
-      control.where((c) => c.message == '已断开连接').map((c) => c.callsign),
+      control.where((c) => c.message == 'Disconnected').map((c) => c.callsign),
       ['N1ABC'],
     );
     await settle();
@@ -269,7 +269,7 @@ void main() {
     expect(messages[otherId]!.lockId, 13);
     expect(messages[id], same(saved));
     bbs.closeLink(one);
-    expect(messages[id]!.text, 'N1ABC: 已断开连接');
+    expect(messages[id]!.text, 'N1ABC: Disconnected');
     expect(messages[otherId]!.text, contains('N3XYZ'));
   });
 

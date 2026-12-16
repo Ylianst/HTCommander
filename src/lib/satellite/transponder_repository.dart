@@ -93,7 +93,7 @@ class TransponderRepository {
       try {
         if (await cache.exists()) text = await cache.readAsString();
       } catch (e) {
-        debugPrint('卫星转发器目录：读取缓存失败：$e');
+        debugPrint('TransponderRepository: failed to read cache: $e');
       }
     }
 
@@ -132,15 +132,15 @@ class TransponderRepository {
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
         debugPrint(
-          '卫星转发器目录：下载失败，HTTP '
-          '${response.statusCode}；保留现有缓存。',
+          'Satellite transponder catalog: download failed with HTTP '
+          '${response.statusCode}; keeping the existing cache.',
         );
         return false;
       }
 
       final decoded = jsonDecode(response.body);
       if (decoded is! List) {
-        debugPrint('卫星转发器目录：SatNOGS 返回的数据格式无效。');
+        debugPrint('TransponderRepository: unexpected SatNOGS payload.');
         return false;
       }
 
@@ -167,7 +167,7 @@ class TransponderRepository {
       }
 
       if (repeaters.isEmpty) {
-        debugPrint('卫星转发器目录：没有可用的 FM 跨段中继卫星。');
+        debugPrint('TransponderRepository: no workable FM birds in payload.');
         return false;
       }
 
@@ -185,7 +185,7 @@ class TransponderRepository {
         ..addAll(next);
       return true;
     } catch (e) {
-      debugPrint('卫星转发器目录：更新失败：$e');
+      debugPrint('TransponderRepository: refresh failed: $e');
       return false;
     } finally {
       client?.close();
@@ -271,7 +271,7 @@ class TransponderRepository {
         result.putIfAbsent(t.noradId, () => []).add(t);
       }
     } catch (e) {
-      debugPrint('卫星转发器目录：解析内置初始数据失败：$e');
+      debugPrint('TransponderRepository: failed to parse seed: $e');
     }
     return result;
   }
@@ -304,7 +304,7 @@ class TransponderRepository {
         '${dir.path}${Platform.pathSeparator}transponders.json',
       );
     } catch (e) {
-      debugPrint('卫星转发器目录：无法定位缓存目录：$e');
+      debugPrint('TransponderRepository: failed to resolve cache dir: $e');
       _cacheFile = null;
     }
   }
@@ -333,7 +333,7 @@ class TransponderRepository {
       };
       await cache.writeAsString(jsonEncode(payload), flush: true);
     } catch (e) {
-      debugPrint('卫星转发器目录：写入缓存失败：$e');
+      debugPrint('TransponderRepository: failed to write cache: $e');
     }
   }
 
@@ -341,7 +341,7 @@ class TransponderRepository {
     try {
       return await rootBundle.loadString(_seedAsset);
     } catch (e) {
-      debugPrint('卫星转发器目录：读取内置初始数据失败：$e');
+      debugPrint('TransponderRepository: failed to load seed asset: $e');
       return '{}';
     }
   }
@@ -362,7 +362,7 @@ class TransponderRepository {
         }
       }
     } catch (e) {
-      debugPrint('卫星转发器目录：解析缓存失败：$e');
+      debugPrint('TransponderRepository: failed to parse catalog: $e');
     }
   }
 }

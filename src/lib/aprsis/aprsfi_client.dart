@@ -90,10 +90,10 @@ class AprsFiClient {
     final key = apiKey.trim();
     final dst = dstCallsign.trim();
     if (key.isEmpty) {
-      return AprsFiResult.failure('缺少 APRS.fi API 密钥');
+      return AprsFiResult.failure('Missing APRS.fi API key');
     }
     if (dst.isEmpty) {
-      return AprsFiResult.failure('缺少目标呼号');
+      return AprsFiResult.failure('Missing destination callsign');
     }
 
     final uri = Uri.https('api.aprs.fi', '/api/get', {
@@ -120,15 +120,15 @@ class AprsFiClient {
         maxResponseBytes: _maxResponseBytes,
       );
       if (response.statusCode != 200) {
-        return AprsFiResult.failure('服务器返回 HTTP ${response.statusCode}');
+        return AprsFiResult.failure('HTTP ${response.statusCode}');
       }
       return _parseResponse(response.body);
     } on TimeoutException {
-      return AprsFiResult.failure('连接 APRS.fi 超时');
+      return AprsFiResult.failure('APRS.fi request timed out');
     } on HttpResponseTooLargeException {
-      return AprsFiResult.failure('APRS.fi 返回的数据超过 1 MiB');
+      return AprsFiResult.failure('APRS.fi response exceeded 1 MiB');
     } catch (e) {
-      return AprsFiResult.failure('连接 APRS.fi 失败（${e.runtimeType}）');
+      return AprsFiResult.failure('APRS.fi request failed (${e.runtimeType})');
     } finally {
       if (ownsClient) httpClient.close();
     }
@@ -140,16 +140,16 @@ class AprsFiClient {
     try {
       decoded = jsonDecode(body);
     } catch (_) {
-      return AprsFiResult.failure('APRS.fi 响应格式无效');
+      return AprsFiResult.failure('Invalid response');
     }
-    if (decoded is! Map) return AprsFiResult.failure('APRS.fi 响应格式无效');
+    if (decoded is! Map) return AprsFiResult.failure('Invalid response');
 
     final result = decoded['result']?.toString();
     if (result != 'ok') {
       // aprs.fi reports errors in the "description" field.
       final desc = decoded['description']?.toString();
       return AprsFiResult.failure(
-        desc != null && desc.isNotEmpty ? desc : 'APRS.fi 请求失败',
+        desc != null && desc.isNotEmpty ? desc : 'aprs.fi request failed',
       );
     }
 

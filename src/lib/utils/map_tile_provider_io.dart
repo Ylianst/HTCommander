@@ -139,7 +139,7 @@ class CachedMapTileProvider extends TileProvider {
         timeout: requestTimeout,
       );
       if (bytes.isEmpty) {
-        _logger.onNetworkError('地图瓦片响应为空');
+        _logger.onNetworkError('empty tile response');
         return null;
       }
       _logger.onSuccess();
@@ -150,10 +150,12 @@ class CachedMapTileProvider extends TileProvider {
       _logger.onHttpError(e.statusCode);
       return null;
     } on TimeoutException {
-      _logger.onNetworkError('瓦片请求超时（${requestTimeout.inSeconds} 秒）');
+      _logger.onNetworkError(
+        'Tile request timed out (${requestTimeout.inSeconds} seconds)',
+      );
       return null;
     } on _TileResponseTooLargeException {
-      _logger.onNetworkError('地图瓦片响应超过 4 MiB 大小限制');
+      _logger.onNetworkError('Map tile response exceeded 4 MiB');
       return null;
     } on HandshakeException catch (e) {
       return _fetchViaFallback(url, headers, e);
@@ -185,7 +187,7 @@ class CachedMapTileProvider extends TileProvider {
         timeout: requestTimeout,
       );
       if (bytes.isEmpty) {
-        _logger.onNetworkError('地图瓦片响应为空');
+        _logger.onNetworkError('empty tile response');
         return null;
       }
       _logger.onFallbackSuccess();
@@ -194,10 +196,12 @@ class CachedMapTileProvider extends TileProvider {
       _logger.onHttpError(e.statusCode);
       return null;
     } on TimeoutException {
-      _logger.onNetworkError('瓦片请求超时（${requestTimeout.inSeconds} 秒）');
+      _logger.onNetworkError(
+        'Tile request timed out (${requestTimeout.inSeconds} seconds)',
+      );
       return null;
     } on _TileResponseTooLargeException {
-      _logger.onNetworkError('地图瓦片响应超过 4 MiB 大小限制');
+      _logger.onNetworkError('Map tile response exceeded 4 MiB');
       return null;
     } catch (e) {
       _logger.onTlsFailure(_safeError(e), bundledRootsAvailable: true);
@@ -225,7 +229,7 @@ class CachedMapTileProvider extends TileProvider {
             timeout,
             onTimeout: () {
               if (!abort.isCompleted) abort.complete();
-              throw TimeoutException('地图瓦片请求超时', timeout);
+              throw TimeoutException('Map tile request timed out', timeout);
             },
           );
       if (response.statusCode != 200) {
@@ -237,7 +241,7 @@ class CachedMapTileProvider extends TileProvider {
       }
       final remaining = timeout - stopwatch.elapsed;
       if (remaining <= Duration.zero) {
-        throw TimeoutException('地图瓦片请求超时', timeout);
+        throw TimeoutException('Map tile request timed out', timeout);
       }
       final builder = BytesBuilder(copy: false);
       var received = 0;
@@ -253,7 +257,7 @@ class CachedMapTileProvider extends TileProvider {
             remaining,
             onTimeout: () {
               if (!abort.isCompleted) abort.complete();
-              throw TimeoutException('地图瓦片请求超时', timeout);
+              throw TimeoutException('Map tile request timed out', timeout);
             },
           );
       return builder.takeBytes();
@@ -465,7 +469,9 @@ class _TileLoadLogger {
     _fallbackActive = false;
     _lastErrorSignature = null;
     _log(
-      recovering ? '地图：$sourceLabel 瓦片已恢复加载。' : '地图：$sourceLabel 瓦片加载正常。',
+      recovering
+          ? 'Map: $sourceLabel tile loading recovered.'
+          : 'Map: $sourceLabel tiles loaded successfully.',
       isError: false,
     );
   }
@@ -477,26 +483,32 @@ class _TileLoadLogger {
     _lastErrorSignature = null;
     if (_fallbackActive) return;
     _fallbackActive = true;
-    _log('地图：系统无法验证 $sourceLabel 的证书，现改用应用内置 CA 根证书加载瓦片。', isError: false);
+    _log(
+      'Map: The system could not verify the $sourceLabel certificate; retrying with bundled CA roots.',
+      isError: false,
+    );
   }
 
   void onHttpError(int statusCode) {
     _fail(
       'http:$statusCode',
-      '地图：$sourceLabel 瓦片请求返回 HTTP $statusCode，无法显示瓦片。',
+      'Map: $sourceLabel tile request returned HTTP $statusCode; tiles cannot be displayed.',
     );
   }
 
   void onNetworkError(Object error) {
-    _fail('net:$error', '地图：无法下载 $sourceLabel 瓦片（$error）。请检查网络连接或防火墙。');
+    _fail(
+      'net:$error',
+      'Map: Could not download $sourceLabel tiles ($error). Check the network connection or firewall.',
+    );
   }
 
   void onTlsFailure(Object cause, {required bool bundledRootsAvailable}) {
     _fail(
       'tls:$bundledRootsAvailable',
       bundledRootsAvailable
-          ? '地图：使用应用内置 CA 根证书仍无法验证 $sourceLabel 的 TLS 证书（$cause），无法显示瓦片。'
-          : '地图：无法验证 $sourceLabel 的 TLS 证书，且应用内没有可用的 CA 根证书（$cause），无法显示瓦片。',
+          ? 'Map: Bundled CA roots could not verify the $sourceLabel TLS certificate ($cause); tiles cannot be displayed.'
+          : 'Map: Could not verify the $sourceLabel TLS certificate and no bundled CA roots were available ($cause); tiles cannot be displayed.',
     );
   }
 

@@ -496,7 +496,7 @@ void main() {
             isA<FirmwareUpdateException>().having(
               (error) => error.message,
               'message',
-              contains('无法确认固件更新结果'),
+              contains('Could not verify the firmware update'),
             ),
           ),
         );
@@ -735,7 +735,7 @@ void main() {
           isA<FirmwareUpdateException>().having(
             (e) => e.message,
             'message',
-            contains('registerBtNotification 被拒绝'),
+            contains('registerBtNotification rejected'),
           ),
         ),
       );
@@ -783,7 +783,7 @@ void main() {
           isA<FirmwareUpdateException>().having(
             (e) => e.message,
             'message',
-            contains('超时'),
+            contains('Timed out'),
           ),
         ),
       );

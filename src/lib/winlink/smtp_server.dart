@@ -59,13 +59,13 @@ class _SmtpSession extends MailSession {
               recipients: _recipients,
             );
             await server.store.addMailDurably(mail);
-            server.broker.logInfo('[SMTP] 邮件 ${mail.mid} 已加入发件箱队列');
+            server.broker.logInfo('[SMTP] Queued mail ${mail.mid} in Outbox');
             reply('250 Queued in HTCommander Outbox; Winlink sync required');
           } on FormatException catch (error) {
             final message = error.message.replaceAll(RegExp(r'[\r\n]'), ' ');
             reply('554 $message');
           } catch (error) {
-            server.broker.logError('[SMTP] 无法保存提交的邮件：$error');
+            server.broker.logError('[SMTP] Cannot persist submission: $error');
             reply('451 Cannot save message; please retry');
           }
         }

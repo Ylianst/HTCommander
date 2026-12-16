@@ -153,7 +153,9 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
           const Duration(seconds: 30),
           onTimeout: () {
             socket?.destroy();
-            throw TimeoutException('EchoLink 目录服务器响应总超时');
+            throw TimeoutException(
+              'EchoLink directory response deadline exceeded',
+            );
           },
         );
         return await response;
@@ -163,7 +165,7 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
         socket?.destroy();
       }
     }
-    throw StateError('EchoLink 目录连接失败：$lastError');
+    throw StateError('Directory exchange failed: $lastError');
   }
 
   Future<Uint8List> _readDirectoryResponse(Socket socket, int maxBytes) async {
@@ -171,7 +173,9 @@ class DartIoEchoLinkNetwork implements EchoLinkNetwork {
     await for (final chunk in socket.timeout(directoryTimeout)) {
       final remaining = maxBytes - buffer.length;
       if (chunk.length > remaining) {
-        throw StateError('EchoLink 目录响应超过 $maxBytes 字节上限');
+        throw StateError(
+          'EchoLink directory response exceeded $maxBytes bytes',
+        );
       }
       buffer.add(chunk);
     }

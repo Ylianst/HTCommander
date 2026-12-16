@@ -265,7 +265,7 @@ class WebSocketRadioTransport implements RadioTransport {
       }
       _lastConnectionError = null;
       _nextReconnectDelay = _minReconnectDelay;
-      onDiagnostic?.call('已连接到远程主机 WebSocket。');
+      onDiagnostic?.call('Connected to the remote host WebSocket.');
       _sub = channel.stream.listen(
         _onMessage,
         onError: (Object error) => _onSocketClosed(channel, generation, error),
@@ -300,8 +300,8 @@ class WebSocketRadioTransport implements RadioTransport {
     final seconds = delay.inMilliseconds / 1000;
     onDiagnostic?.call(
       _lastConnectionError == null
-          ? '远程连接已断开，将在 ${seconds.toStringAsFixed(seconds % 1 == 0 ? 0 : 1)} 秒后重连。'
-          : '远程连接失败：$_lastConnectionError；将在 ${seconds.toStringAsFixed(seconds % 1 == 0 ? 0 : 1)} 秒后重试。',
+          ? 'Remote connection lost; reconnecting in ${seconds.toStringAsFixed(seconds % 1 == 0 ? 0 : 1)} seconds.'
+          : 'Remote connection failed: $_lastConnectionError; retrying in ${seconds.toStringAsFixed(seconds % 1 == 0 ? 0 : 1)} seconds.',
     );
     _reconnectTimer = Timer(delay, () {
       if (_sessionActive) unawaited(_openSocket());

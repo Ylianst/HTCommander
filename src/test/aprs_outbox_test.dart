@@ -344,7 +344,7 @@ void main() {
           isA<FormatException>().having(
             (error) => error.message,
             'message',
-            contains('没有允许使用的链路'),
+            contains('no permitted link'),
           ),
         ),
       );

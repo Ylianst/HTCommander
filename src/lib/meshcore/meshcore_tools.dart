@@ -22,7 +22,7 @@ class MeshCoreRoute {
         width is! int ||
         width < 1 ||
         width > 3) {
-      throw const FormatException('路由模式或哈希宽度无效');
+      throw const FormatException('Invalid routing mode or hash width');
     }
     final bytes = hexToBytes('${map['path'] ?? ''}');
     if ((mode == 'manual' &&
@@ -31,7 +31,7 @@ class MeshCoreRoute {
                 bytes.length > 64 ||
                 bytes.length ~/ width > 63)) ||
         (mode != 'manual' && bytes.isNotEmpty)) {
-      throw const FormatException('路由路径无效');
+      throw const FormatException('Invalid route path');
     }
     return MeshCoreRoute(mode, mode == 'manual' ? width : 1, bytes);
   }
@@ -57,7 +57,7 @@ class MeshCoreRoute {
 
 Map<String, num> parseMeshCoreStats(Uint8List frame, int type) {
   if (frame.length < 2 || frame[0] != MeshCoreResp.stats || frame[1] != type) {
-    throw const FormatException('统计响应无效');
+    throw const FormatException('Invalid statistics response');
   }
   final data = ByteData.sublistView(frame);
   if (type == 0 && frame.length >= 8) {
@@ -92,7 +92,7 @@ Map<String, num> parseMeshCoreStats(Uint8List frame, int type) {
       if (frame.length >= 30) 'rxErrors': data.getUint32(26, Endian.little),
     };
   }
-  throw const FormatException('统计响应数据不完整或不受支持');
+  throw const FormatException('Truncated or unsupported statistics response');
 }
 
 List<Map<String, dynamic>> parseMeshCoreTelemetry(Uint8List bytes) {
@@ -125,7 +125,7 @@ List<Map<String, dynamic>> parseMeshCoreTelemetry(Uint8List bytes) {
   };
   while (offset < bytes.length) {
     if (bytes.length - offset < 2) {
-      throw const FormatException('遥测数据头不完整');
+      throw const FormatException('Truncated telemetry header');
     }
     final channel = bytes[offset++];
     final type = bytes[offset++];
@@ -140,9 +140,9 @@ List<Map<String, dynamic>> parseMeshCoreTelemetry(Uint8List bytes) {
         136 => 9,
         _ => 0,
       };
-      if (size == 0) throw FormatException('不支持的遥测类型 $type');
+      if (size == 0) throw FormatException('Unsupported telemetry type $type');
       if (bytes.length - offset < size) {
-        throw const FormatException('遥测数据不完整');
+        throw const FormatException('Truncated telemetry value');
       }
       final values = <num>[];
       if (type == 136) {
@@ -176,7 +176,7 @@ List<Map<String, dynamic>> parseMeshCoreTelemetry(Uint8List bytes) {
     }
     final (size, scale, signed, unit) = format;
     if (bytes.length - offset < size) {
-      throw const FormatException('遥测数据不完整');
+      throw const FormatException('Truncated telemetry value');
     }
     final num value = switch (size) {
       1 => bytes[offset],
@@ -224,13 +224,13 @@ class MeshCorePacket {
 
   factory MeshCorePacket.parse(Uint8List frame) {
     if (frame.length < 5 || frame[0] != MeshCorePush.logRxData) {
-      throw const FormatException('收到的数据包不完整');
+      throw const FormatException('Truncated received packet');
     }
     final header = frame[3];
     final routeType = header & 3;
     var offset = (routeType == 0 || routeType == 3) ? 8 : 4;
     if (offset >= frame.length) {
-      throw const FormatException('数据包传输头不完整');
+      throw const FormatException('Truncated packet transport header');
     }
     final packed = frame[offset++];
     final width = (packed >> 6) + 1;
@@ -240,7 +240,7 @@ class MeshCorePacket {
         width > 3 ||
         length > 64 ||
         frame.length - offset < length) {
-      throw const FormatException('收到的数据包路由路径无效');
+      throw const FormatException('Invalid received packet path');
     }
     final path = Uint8List.sublistView(frame, offset, offset + length);
     offset += length;
@@ -284,7 +284,7 @@ Uint8List meshCoreGroupPayload(
       body.length > MeshCoreConst.maxTextBytes ||
       timestamp < 0 ||
       timestamp > 0xffffffff) {
-    throw const FormatException('发出的信道数据格式无效');
+    throw const FormatException('Invalid outgoing channel payload');
   }
   final plain = Uint8List(((5 + body.length + 15) ~/ 16) * 16);
   ByteData.sublistView(plain).setUint32(0, timestamp, Endian.little);

@@ -5,20 +5,20 @@ import 'package:htcommander/aprsis/aprsfi_client.dart';
 
 void main() {
   group('AprsFiClient', () {
-    test('validates required fields in Chinese', () async {
+    test('validates required fields', () async {
       final missingKey = await AprsFiClient.fetchMessages(
         apiKey: '',
         dstCallsign: 'K7VZT',
       );
       expect(missingKey.ok, isFalse);
-      expect(missingKey.error, '缺少 APRS.fi API 密钥');
+      expect(missingKey.error, 'Missing APRS.fi API key');
 
       final missingDestination = await AprsFiClient.fetchMessages(
         apiKey: 'secret-token',
         dstCallsign: '',
       );
       expect(missingDestination.ok, isFalse);
-      expect(missingDestination.error, '缺少目标呼号');
+      expect(missingDestination.error, 'Missing destination callsign');
     });
 
     test('uses the bounded request and parses a successful response', () async {
@@ -42,7 +42,7 @@ void main() {
       expect(result.messages.single.message, 'hello');
     });
 
-    test('reports malformed responses in Chinese', () async {
+    test('reports malformed responses', () async {
       final client = MockClient((_) async => http.Response('not JSON', 200));
       addTearDown(client.close);
 
@@ -53,7 +53,7 @@ void main() {
       );
 
       expect(result.ok, isFalse);
-      expect(result.error, 'APRS.fi 响应格式无效');
+      expect(result.error, 'Invalid response');
     });
 
     test('rejects oversized responses without exposing the API key', () async {
@@ -68,7 +68,7 @@ void main() {
         client: client,
       );
       expect(result.ok, isFalse);
-      expect(result.error, contains('超过 1 MiB'));
+      expect(result.error, contains('exceeded 1 MiB'));
       expect(result.error, isNot(contains('secret-token')));
     });
 
@@ -86,7 +86,7 @@ void main() {
           client: client,
         );
         expect(result.ok, isFalse);
-        expect(result.error, contains('连接 APRS.fi 失败'));
+        expect(result.error, contains('APRS.fi request failed'));
         expect(result.error, isNot(contains('secret-token')));
       },
     );

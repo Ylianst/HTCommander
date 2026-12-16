@@ -4,6 +4,8 @@ Audit baseline: official `Ylianst/HTCommander` `main` at `7a3863bfc453985a4e8ecc
 
 This plan is based on a fresh checkout of the upstream tree. It covers network paths, reliability, remote-access boundaries, diagnostics, and Chinese user-facing network copy. Protocol wire text and server-defined field names must remain unchanged.
 
+Integration follow-up: the checkpoints below describe the fork's translation work. The upstream integration uses English for raw diagnostics and fallback messages. Localized UI messages use the app's locale resources; hosted login and BBS pages use the browser's preferred supported language.
+
 ## Initial findings
 
 - The desktop hosted web server binds to `0.0.0.0` and accepts `/websocket.aspx` clients without a normal-user authentication check. The bridge sends settings, APRS state, Winlink mail, audio, and radio responses, and accepts raw radio command frames and control operations. This is the highest-priority issue before Internet exposure.

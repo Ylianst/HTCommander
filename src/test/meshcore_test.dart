@@ -87,16 +87,16 @@ class _FakeTransport implements MeshCoreTransport {
 }
 
 void main() {
-  test('MeshCore radio error descriptions are localized', () {
-    expect(MeshCoreErr.describe(MeshCoreErr.unsupportedCmd), '不支持此命令');
-    expect(MeshCoreErr.describe(MeshCoreErr.tableFull), '表或队列已满');
+  test('MeshCore radio errors have English diagnostics', () {
+    expect(MeshCoreErr.describe(MeshCoreErr.unsupportedCmd), 'unsupported command');
+    expect(MeshCoreErr.describe(MeshCoreErr.tableFull), 'table or queue full');
     expect(
       () => MeshCoreRoute.fromJson({'mode': 'invalid'}),
       throwsA(
         isA<FormatException>().having(
           (error) => error.message,
           'message',
-          '路由模式或哈希宽度无效',
+          'Invalid routing mode or hash width',
         ),
       ),
     );
@@ -106,7 +106,7 @@ void main() {
         isA<FormatException>().having(
           (error) => error.message,
           'message',
-          '名称 UTF-8 编码后不能超过 31 字节',
+          'Name must fit in 31 UTF-8 bytes',
         ),
       ),
     );
@@ -363,14 +363,14 @@ void main() {
       expect(parseMeshCoreTcpTarget(''), isNull);
     });
 
-    test('reports TCP connection failures in Chinese', () async {
+    test('reports TCP connection failures with the destination', () async {
       await expectLater(
         MeshCoreTcpTransport.connect('127.0.0.1', 0),
         throwsA(
           isA<MeshCoreException>().having(
             (error) => error.message,
             'message',
-            startsWith('无法连接 MeshCore 设备'),
+            startsWith('Unable to connect to 127.0.0.1:0'),
           ),
         ),
       );
@@ -876,7 +876,7 @@ void main() {
 
     tearDown(() => client.close());
 
-    test('disabled firmware commands report a Chinese error', () async {
+    test('disabled firmware commands report an error', () async {
       transport.onSend = (_) => scheduleMicrotask(
         () => transport.receive(Uint8List.fromList([MeshCoreResp.disabled])),
       );
@@ -887,7 +887,7 @@ void main() {
           isA<MeshCoreException>().having(
             (error) => error.message,
             'message',
-            '电台不支持此命令。',
+            'Command disabled',
           ),
         ),
       );
@@ -1092,7 +1092,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(
         events.whereType<MeshCoreErrorEvent>().single.error,
-        contains('无法同步消息'),
+        contains('Unable to sync messages'),
       );
     });
 
@@ -1107,7 +1107,7 @@ void main() {
           isA<MeshCoreException>().having(
             (error) => error.message,
             'message',
-            'MeshCore 连接已断开。',
+            'Disconnected',
           ),
         ),
       );

@@ -1737,7 +1737,7 @@ class _MainFormState extends State<MainForm>
     try {
       await BluetoothService().connectToHostRadio();
     } catch (e) {
-      _broker.logError('连接主机电台失败：$e');
+      _broker.logError('Host radio connect failed: $e');
     }
   }
 
@@ -1766,7 +1766,7 @@ class _MainFormState extends State<MainForm>
         timeout: const Duration(seconds: 5),
       );
     } catch (e) {
-      _broker.logError('自动重连扫描失败：$e');
+      _broker.logError('Auto-reconnect scan failed: $e');
       return;
     }
     if (allDevices.isEmpty) return;
@@ -1787,11 +1787,11 @@ class _MainFormState extends State<MainForm>
     // Reuse the stored friendly names so reconnected radios keep their labels.
     final compatibleDevices = _applyStoredFriendlyNames(devicesToReconnect);
     for (final device in compatibleDevices) {
-      _broker.logInfo('正在自动重连 ${device.name}…');
+      _broker.logInfo('Auto-reconnecting to ${device.name}...');
       try {
         await bluetoothService.connectToRadio(device.mac, device.name);
       } catch (e) {
-        _broker.logError('自动重连 ${device.name} 失败：$e');
+        _broker.logError('Auto-reconnect to ${device.name} failed: $e');
       }
     }
   }
@@ -4932,23 +4932,23 @@ class _MainFormState extends State<MainForm>
   }
 
   Future<RadioScanOutcome> _runRadioScan() async {
-    _broker.logInfo('收到连接请求，正在检查蓝牙…');
+    _broker.logInfo('Connect requested - checking Bluetooth...');
     final availability = await BluetoothService.getBluetoothAvailability();
     if (availability == BluetoothAvailability.unauthorized) {
-      _broker.logError('此应用没有蓝牙权限');
+      _broker.logError('Bluetooth permission denied for this app');
       return RadioScanOutcome.bluetoothUnauthorized;
     }
     if (availability != BluetoothAvailability.available) {
-      _broker.logError('蓝牙不可用（${availability.name}）');
+      _broker.logError('Bluetooth not available (${availability.name})');
       return RadioScanOutcome.bluetoothUnavailable;
     }
 
-    _broker.logInfo('正在扫描兼容电台…');
+    _broker.logInfo('Scanning for compatible radios...');
     try {
       final devices = await BluetoothService().findCompatibleDevices(
         timeout: const Duration(seconds: 5),
         onDeviceFound: (device) {
-          _broker.logInfo('  发现 ${device.name}（${device.id}）');
+          _broker.logInfo('  Found ${device.name} (${device.id})');
           final compatible = _applyStoredFriendlyNames([device]).first;
           _radioScanFound.add(compatible);
           for (final listener in List.of(_radioScanListeners)) {
@@ -4956,10 +4956,10 @@ class _MainFormState extends State<MainForm>
           }
         },
       );
-      _broker.logInfo('共发现 ${devices.length} 台兼容设备');
+      _broker.logInfo('Found ${devices.length} compatible device(s)');
       return RadioScanOutcome.completed;
     } catch (e) {
-      _broker.logError('扫描电台时出错：$e');
+      _broker.logError('Error scanning for radios: $e');
       rethrow;
     }
   }
@@ -5023,7 +5023,7 @@ class _MainFormState extends State<MainForm>
     // Disconnect the radio currently being viewed. EchoLink (device 200) is not
     // part of `ConnectedRadios`; going offline is its disconnect.
     if (_isEchoLink && _echoLinkOnline) {
-      _broker.logInfo('正在断开 EchoLink…');
+      _broker.logInfo('Disconnecting EchoLink...');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5038,7 +5038,7 @@ class _MainFormState extends State<MainForm>
 
     // AllStarLink (device 202): going offline is its disconnect.
     if (_isAllStar && _allStarOnline) {
-      _broker.logInfo('正在断开 AllStarLink…');
+      _broker.logInfo('Disconnecting AllStarLink...');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5058,7 +5058,7 @@ class _MainFormState extends State<MainForm>
     // On the hosted web build, "Disconnect" means disconnect the radio on the
     // desktop host, not tear down this browser's session.
     if (HostBridge.isHosted) {
-      _broker.logInfo('正在请求主机断开电台…');
+      _broker.logInfo('Requesting host radio disconnect...');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5069,7 +5069,7 @@ class _MainFormState extends State<MainForm>
     // If only one radio, disconnect it directly
     if (_connectedRadioIds.length == 1) {
       final deviceId = _connectedRadioIds.first;
-      _broker.logInfo('正在断开电台（设备 ID：$deviceId）…');
+      _broker.logInfo('Disconnecting radio (deviceId: $deviceId)...');
       setState(() {
         _statusText = AppLocalizations.of(context).statusDisconnecting;
       });
@@ -5077,7 +5077,7 @@ class _MainFormState extends State<MainForm>
       await bluetoothService.disconnectRadio(deviceId);
 
       if (!mounted) return;
-      _broker.logInfo('已断开连接');
+      _broker.logInfo('Disconnected');
       setState(() {
         _statusText = AppLocalizations.of(context).stateDisconnected;
       });
@@ -5095,7 +5095,7 @@ class _MainFormState extends State<MainForm>
         await bluetoothService.disconnectRadio(_currentRadioDeviceId);
 
         if (!mounted) return;
-        _broker.logInfo('已断开连接');
+        _broker.logInfo('Disconnected');
         setState(() {
           _statusText = AppLocalizations.of(context).stateDisconnected;
         });

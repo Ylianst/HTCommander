@@ -267,7 +267,7 @@ class AprsCloudService {
 
       await _ensureFirebase();
       if (_pushToken == null || _pushToken!.isEmpty) {
-        _broker.logError('[APRS-Cloud] 未取得推送令牌，稍后重试注册。');
+        _broker.logError('[APRS-Cloud] No push token; cannot register.');
         _scheduleRetry();
         return;
       }
@@ -307,7 +307,7 @@ class AprsCloudService {
         _scheduleRetry();
       }
     } catch (e) {
-      _broker.logError('[APRS-Cloud] 注册同步失败，将稍后重试：$e');
+      _broker.logError('[APRS-Cloud] Reconcile failed: $e');
       _scheduleRetry();
     } finally {
       _reconciling = false;
@@ -389,14 +389,14 @@ class AprsCloudService {
     final resp = await _post('/v1/register', body);
     if (resp == null) return;
     if (resp['error'] != null) {
-      _broker.logError('[APRS-Cloud] 云端拒绝注册：${resp['error']}');
+      _broker.logError('[APRS-Cloud] Register rejected: ${resp['error']}');
       return;
     }
 
     _registeredCallsign = callsign;
     _registeredSsid = ssid;
     _registeredToken = _pushToken;
-    _broker.logInfo('[APRS-Cloud] 已注册 $callsign-$ssid 推送服务。');
+    _broker.logInfo('[APRS-Cloud] Registered $callsign-$ssid for push.');
 
     _handleAvatarResponse(resp);
     _injectMessages(resp['messages']);
@@ -462,7 +462,7 @@ class AprsCloudService {
         'ssid': ssid,
         'auth': AprsUtil.aprsValidationCode(callsign),
       });
-      _broker.logInfo('[APRS-Cloud] 已注销 $callsign-$ssid 推送服务。');
+      _broker.logInfo('[APRS-Cloud] Unregistered $callsign-$ssid.');
     } catch (_) {
       // Best-effort; the server prunes stale tokens on its own.
     }
@@ -772,7 +772,7 @@ class AprsCloudService {
         maxResponseBytes: _maxResponseBytes,
       );
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        _broker.logError('[APRS-Cloud] $path 返回 HTTP ${resp.statusCode}。');
+        _broker.logError('[APRS-Cloud] $path -> HTTP ${resp.statusCode}');
         // Still try to decode an error body for callers to inspect.
       }
       if (resp.body.isEmpty) return <String, Object?>{};
@@ -781,7 +781,7 @@ class AprsCloudService {
           ? decoded
           : (decoded is Map ? decoded.cast<String, Object?>() : null);
     } catch (e) {
-      _broker.logError('[APRS-Cloud] $path 请求失败：$e');
+      _broker.logError('[APRS-Cloud] $path failed: $e');
       return null;
     }
   }

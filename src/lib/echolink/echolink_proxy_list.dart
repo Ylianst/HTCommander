@@ -138,7 +138,7 @@ Future<List<EchoLinkProxyListEntry>> fetchEchoLinkProxyList({
       maxResponseBytes: 1024 * 1024,
     );
     if (resp.statusCode != 200) {
-      throw StateError('EchoLink 代理列表获取失败（HTTP ${resp.statusCode}）');
+      throw StateError('Proxy list HTTP ${resp.statusCode}');
     }
     return parseEchoLinkProxyList(resp.body);
   } finally {

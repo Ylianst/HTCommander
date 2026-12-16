@@ -141,5 +141,6 @@ class WeatherRadarTileTooLargeException implements Exception {
   final int maxBytes;
 
   @override
-  String toString() => '雷达瓦片响应 $actualBytes 字节超过上限 $maxBytes 字节';
+  String toString() =>
+      'Radar tile response of $actualBytes bytes exceeded the $maxBytes-byte limit';
 }

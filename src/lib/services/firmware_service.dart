@@ -149,16 +149,16 @@ class FirmwareService {
 
       final info = _decodeResult(respBytes);
       if (info == null) {
-        log?.call('固件检查结果：未找到固件信息');
+        log?.call('Firmware check parsed: no firmware information');
         return null;
       }
       log?.call(
-        '固件检查结果：版本=${info.version}，'
-        '补丁地址和基础固件地址已获取',
+        'Firmware check parsed: version=${info.version} '
+        'Patch and base firmware URLs obtained',
       );
       return info;
     } catch (e) {
-      log?.call('固件检查失败（${e.runtimeType}）：$e');
+      log?.call('Firmware check failed (${e.runtimeType}): $e');
       rethrow;
     } finally {
       await channel.shutdown();
@@ -183,13 +183,13 @@ class FirmwareService {
       }
     }
     if (binFile == null) {
-      throw const FormatException('基础固件压缩包中没有 .bin 文件');
+      throw const FormatException('No .bin file found inside base zip');
     }
     final baseBytes = Uint8List.fromList(binFile.content as List<int>);
 
     if (!BsPatch.isBsdiff40(patchBytes)) {
       throw const FormatException(
-        '固件补丁格式无效（需要 BSDIFF40）',
+        'Invalid firmware patch format (expected BSDIFF40)',
       );
     }
 
@@ -202,7 +202,7 @@ class FirmwareService {
     // authoritative end-to-end check: it confirms the patch + base downloaded
     // and reassembled into exactly the vendor's firmware image (and it is the
     // same digest whose last 4 bytes the radio validates while flashing).
-    _verifyMd5(firmware, info.firmwareMd5, '合成后的固件');
+    _verifyMd5(firmware, info.firmwareMd5, 'assembled firmware image');
 
     return FirmwareBundle(firmware, updateInfo: info);
   }
@@ -211,7 +211,7 @@ class FirmwareService {
   static Uint8List assembleFromBytes(Uint8List baseBin, Uint8List patchBin) {
     if (!BsPatch.isBsdiff40(patchBin)) {
       throw const FormatException(
-        '固件补丁格式无效（需要 BSDIFF40）',
+        'Invalid firmware patch format (expected BSDIFF40)',
       );
     }
     return BsPatch.apply(baseBin, patchBin);
@@ -225,7 +225,7 @@ class FirmwareService {
     final actual = md5.convert(bytes).toString();
     if (actual != expected) {
       throw FormatException(
-        '下载的$label MD5 校验失败（预期 $expected，实际 $actual）',
+        'Downloaded $label failed MD5 verification (expected $expected, got $actual)',
       );
     }
   }
@@ -252,7 +252,7 @@ class FirmwareService {
     FirmwareProgress? progress,
   ) async {
     final uri = _validatedArtifactUri(url);
-    final stageLabel = stage == 'patch' ? '补丁' : '基础固件';
+    final stageLabel = stage == 'patch' ? 'patch' : 'base firmware';
     final client = http.Client();
     final abort = Completer<void>();
     try {
@@ -269,14 +269,16 @@ class FirmwareService {
         maxResponseBytes: _maxFirmwareArtifactBytes,
       );
       if (response.statusCode != 200) {
-        throw http.ClientException('固件文件下载失败（HTTP ${response.statusCode}）');
+        throw http.ClientException(
+          'Firmware download failed (HTTP ${response.statusCode})',
+        );
       }
       final total = response.contentLength ?? 0;
       progress?.call(stage, response.bodyBytes.length, total);
       return response.bodyBytes;
     } on TimeoutException {
       if (!abort.isCompleted) abort.complete();
-      throw TimeoutException('$stageLabel 下载超时');
+      throw TimeoutException('$stageLabel download timed out');
     } on HttpResponseTooLargeException {
       if (!abort.isCompleted) abort.complete();
       rethrow;
@@ -286,7 +288,7 @@ class FirmwareService {
       // temporary credentials in its query string. Preserve the error class
       // for diagnostics without copying the URL into logs or UI.
       throw http.ClientException(
-        '$stageLabel 下载失败（${error.runtimeType}）',
+        '$stageLabel download failed (${error.runtimeType})',
       );
     } catch (_) {
       if (!abort.isCompleted) abort.complete();
@@ -299,7 +301,9 @@ class FirmwareService {
   static Uri _validatedArtifactUri(String url) {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      throw const FormatException('固件下载地址无效或未使用 HTTPS');
+      throw const FormatException(
+        'Firmware download URL is invalid or does not use HTTPS',
+      );
     }
     return uri;
   }

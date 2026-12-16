@@ -141,7 +141,7 @@ void main() {
       );
       expect(r.success, isFalse);
       expect(r.token, isEmpty);
-      expect(r.message, contains('网络请求失败'));
+      expect(r.message, contains('Network request failed'));
     });
   });
 

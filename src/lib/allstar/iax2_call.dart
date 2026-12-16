@@ -166,7 +166,7 @@ class Iax2Call {
         Timer.periodic(const Duration(milliseconds: _retransmitMs), (_) => _onRetransmit());
     _connectTimer = Timer(const Duration(milliseconds: _connectTimeoutMs), () {
       if (_state == Iax2CallState.connecting) {
-        _diag('呼叫连接超时（未收到 ACCEPT/ANSWER 响应）');
+        _diag('Connect timed out (no ACCEPT/ANSWER)');
         _teardown(Iax2CallState.hungUp);
       }
     });
@@ -263,7 +263,7 @@ class Iax2Call {
     });
     if (drop.isNotEmpty) {
       if (!_hangingUp) {
-        _diag('重试 $_maxRetransmits 次仍未收到确认，已结束呼叫');
+        _diag('No ACK after $_maxRetransmits retries; dropping call');
       }
       _teardown(Iax2CallState.hungUp);
     }
@@ -371,7 +371,7 @@ class Iax2Call {
         _onReject(f);
         break;
       case Iax2Subclass.inval:
-        _diag('收到无效请求响应，呼叫已失效');
+        _diag('Received INVAL; call no longer valid');
         _teardown(Iax2CallState.hungUp);
         break;
       default:
@@ -385,15 +385,15 @@ class Iax2Call {
     final int methods = ies.getUint(Iax2Ie.authMethods) ?? 0;
     final String? challenge = ies.getString(Iax2Ie.challenge);
     if ((methods & Iax2AuthMethod.md5) == 0 || challenge == null) {
-      _diag('对端未提供支持的 MD5 认证方式（方法=$methods）');
-      _sendReject('不支持的认证方式');
+      _diag('AUTHREQ without MD5 support (methods=$methods)');
+      _sendReject('Unsupported auth method');
       return;
     }
     final Iax2IeSet rep = Iax2IeSet();
     rep.addString(Iax2Ie.md5Result, iax2Md5Response(challenge, secret));
     _authSent = true;
     _sendReliable(Iax2FrameType.iax, Iax2Subclass.authRep, ies: rep);
-    _diag('已发送 MD5 认证响应');
+    _diag('Sent AUTHREP (MD5)');
   }
 
   void _onAccept(Iax2FullFrame f) {
@@ -404,7 +404,7 @@ class Iax2Call {
     _decoder.format = _format;
     _acceptReceived = true;
     _sendAck(Iax2Subclass.ack, f.timestamp);
-    _diag('呼叫已接受，音频格式：${Iax2Format.name(_format)}');
+    _diag('Call accepted, format=${Iax2Format.name(_format)}');
     // Some nodes answer immediately; treat ACCEPT as enough to start media if
     // ANSWER is slow, but only mark "up" on ANSWER.
     _startPingKeepalive();
@@ -413,7 +413,7 @@ class Iax2Call {
   void _handleControl(Iax2FullFrame f) {
     switch (f.subclass) {
       case Iax2Control.answer:
-        _diag('节点已应答');
+        _diag('Node answered');
         _connectTimer?.cancel();
         _setState(Iax2CallState.up);
         break;
@@ -421,11 +421,11 @@ class Iax2Call {
         _onHangup(f);
         break;
       case Iax2Control.busy:
-        _diag('节点忙');
+        _diag('Node busy');
         _teardown(Iax2CallState.hungUp);
         break;
       case Iax2Control.congestion:
-        _diag('网络拥塞');
+        _diag('Network congestion');
         _teardown(Iax2CallState.hungUp);
         break;
       default:
@@ -438,7 +438,9 @@ class Iax2Call {
     _sendAck(Iax2Subclass.ack, f.timestamp);
     final String? translatedCause = cause == null ? null : _translatePeerCause(cause);
     if (translatedCause != null) onHangupCause?.call(translatedCause);
-    _diag('节点已挂断${translatedCause != null ? '（$translatedCause）' : ''}');
+    _diag(
+      'Node hung up${translatedCause != null ? ' ($translatedCause)' : ''}',
+    );
     _teardown(Iax2CallState.hungUp);
   }
 
@@ -447,11 +449,15 @@ class Iax2Call {
     _sendAck(Iax2Subclass.ack, f.timestamp);
     final String? translatedCause = cause == null ? null : _translatePeerCause(cause);
     if (translatedCause != null) onHangupCause?.call(translatedCause);
-    _diag('呼叫被拒绝${translatedCause != null ? '（$translatedCause）' : ''}');
+    _diag(
+      'Call rejected${translatedCause != null ? ' ($translatedCause)' : ''}',
+    );
     // A "No such context/extension" reject means auth succeeded but the node
     // has no dialplan route for us: Web Transceiver access is not enabled there.
     if (cause != null && cause.toLowerCase().contains('no such context')) {
-      _diag('此节点未开放网页电台访问；请使用已在 AllStarLink 门户启用该功能的节点。');
+      _diag(
+        'This node does not allow Web Transceiver access. Use a node with that feature enabled in the AllStarLink portal.',
+      );
     }
     _teardown(Iax2CallState.hungUp);
   }
@@ -465,12 +471,14 @@ class Iax2Call {
 
   String _translatePeerCause(String cause) {
     final String normalized = cause.toLowerCase();
-    if (normalized.contains('no such context')) return '节点未配置此呼叫路由';
-    if (normalized.contains('not authorized') || normalized.contains('auth')) {
-      return '认证失败';
+    if (normalized.contains('no such context')) {
+      return 'The node has no route configured for this call';
     }
-    if (normalized.contains('busy')) return '节点忙';
-    if (normalized.contains('congestion')) return '网络拥塞';
+    if (normalized.contains('not authorized') || normalized.contains('auth')) {
+      return 'Authentication failed';
+    }
+    if (normalized.contains('busy')) return 'Node busy';
+    if (normalized.contains('congestion')) return 'Network congestion';
     return cause;
   }
 

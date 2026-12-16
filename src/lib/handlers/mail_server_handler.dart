@@ -42,7 +42,7 @@ class MailServerHandler {
   void _schedule() {
     if (_disposed) return;
     _pending = _pending.then((_) => _apply()).catchError((Object error) {
-      _broker.logError('[MailServerHandler] 更新邮件服务器失败：$error');
+      _broker.logError('[MailServerHandler] Cannot update servers: $error');
     });
   }
 
@@ -82,7 +82,7 @@ class MailServerHandler {
         (smtpEnabled && (smtpPort < 1 || smtpPort > 65535)) ||
         (popEnabled && (popPort < 1 || popPort > 65535)) ||
         (smtpEnabled && popEnabled && smtpPort == popPort)) {
-      _broker.logError('[MailServerHandler] 邮件服务器设置无效');
+      _broker.logError('[MailServerHandler] Invalid mail server settings');
       return;
     }
     if (smtpEnabled) {

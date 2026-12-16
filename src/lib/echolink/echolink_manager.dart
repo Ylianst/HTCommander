@@ -256,7 +256,7 @@ class EchoLinkManager {
         // Missing callsign or password: tear down any live client and hide it.
         if (_client != null || _opened) {
           await _closeClient();
-          _broker.logInfo('[EchoLink] 已停用（呼号或密码已清空）');
+          _broker.logInfo('[EchoLink] Disabled (callsign/password cleared)');
         }
         _publishAvailable(false);
         return;
@@ -293,7 +293,7 @@ class EchoLinkManager {
         // Already enabled; reopen only if the transport config changed.
         if (networkKey == _appliedNetworkKey) return;
         await _closeClient();
-        _broker.logInfo('[EchoLink] 连接方式已更改，正在重新连接');
+        _broker.logInfo('[EchoLink] Reopening for transport change');
       }
 
       final String location =
@@ -337,11 +337,11 @@ class EchoLinkManager {
         _appliedNetworkKey = networkKey;
         _publishAvailable(true);
         _broker.logInfo(
-          '[EchoLink] 呼号 $callsign 的网络客户端已启动'
+          '[EchoLink] Client opened for $callsign'
           '${useAutoProxy
-              ? '（自动公共代理）'
+              ? ' via automatic public proxy'
               : useManualProxy
-              ? '（代理 $proxyHost:$proxyPort）'
+              ? ' via proxy $proxyHost:$proxyPort'
               : ''}',
         );
         // Restore the previous session: go online (and reconnect the QSO
@@ -351,7 +351,7 @@ class EchoLinkManager {
         _client = null;
         _appliedNetworkKey = null;
         _publishAvailable(false);
-        _broker.logError('[EchoLink] 启动网络客户端失败：$e');
+        _broker.logError('[EchoLink] Failed to open client: $e');
       }
     } finally {
       _reconciling = false;
@@ -467,17 +467,17 @@ class EchoLinkManager {
           : target;
       if (connectTarget.ip.isEmpty) {
         _broker.logInfo(
-          '[EchoLink] 自动重连失败：目录中找不到 ${target.callsign}',
+          '[EchoLink] Auto-reconnect: ${target.callsign} not in directory',
         );
         return;
       }
 
       _broker.logInfo(
-        '[EchoLink] 正在自动重连到 ${connectTarget.callsign}',
+        '[EchoLink] Auto-reconnecting to ${connectTarget.callsign}...',
       );
       client.connectTo(connectTarget);
     } catch (e) {
-      _broker.logError('[EchoLink] 自动重连失败：$e');
+      _broker.logError('[EchoLink] Auto-reconnect failed: $e');
     }
   }
 
@@ -511,7 +511,7 @@ class EchoLinkManager {
         await client.goOnline();
         await client.refreshStations();
       } catch (e) {
-        _broker.logError('[EchoLink] 上线失败：$e');
+        _broker.logError('[EchoLink] Go online failed: $e');
       }
     }());
   }
@@ -539,7 +539,7 @@ class EchoLinkManager {
         client.disconnect();
         await client.goOnline(status: DirectoryStatus.offline);
       } catch (e) {
-        _broker.logError('[EchoLink] 下线失败：$e');
+        _broker.logError('[EchoLink] Go offline failed: $e');
       }
     }());
   }
@@ -551,7 +551,7 @@ class EchoLinkManager {
       try {
         await client.refreshStations();
       } catch (e) {
-        _broker.logError('[EchoLink] 刷新电台目录失败：$e');
+        _broker.logError('[EchoLink] Refresh stations failed: $e');
       }
     }());
   }
@@ -561,7 +561,7 @@ class EchoLinkManager {
     if (client == null || data is! Map) return;
     final StationData station = _stationFromMap(data);
     if (station.ip.isEmpty) {
-      _broker.logError('[EchoLink] 无法连接：所选电台没有可用地址');
+      _broker.logError('[EchoLink] Cannot connect: station has no address');
       return;
     }
     // If already connecting to or in a QSO with another station, tear down the
@@ -635,7 +635,7 @@ class EchoLinkManager {
     );
     if (text.isNotEmpty && text != _lastStationInfo) {
       _lastStationInfo = text;
-      _broker.logInfo('[EchoLink] 频道信息：\n$text');
+      _broker.logInfo('[EchoLink] Channel information:\n$text');
     }
   }
 
@@ -896,7 +896,7 @@ class EchoLinkManager {
       _player.start();
       _playerReady = true;
     } catch (e) {
-      _broker.logError('[EchoLink] 音频播放器初始化失败：$e');
+      _broker.logError('[EchoLink] PCM player init failed: $e');
     }
   }
 
@@ -954,7 +954,8 @@ class EchoLinkManager {
       final int sent = client.sendAudio(packet);
       if (sent > 0 && _txBytesSent == 0) {
         _broker.logInfo(
-          '[EchoLink] 开始向 ${client.connectedStation?.callsign ?? '?'} 发送语音',
+          '[EchoLink] TX started: transmitting voice to '
+          '${client.connectedStation?.callsign ?? '?'}',
         );
       }
       _txBytesSent += sent;
@@ -1000,8 +1001,8 @@ class EchoLinkManager {
   void _finishTxLog() {
     if (!_txHadAudio) return;
     _broker.logInfo(
-      '[EchoLink] 语音发送结束：向 ${_client?.connectedStation?.callsign ?? '?'} 发送 $_txBytesSent 字节'
-      '${_txBytesSent == 0 ? '（当前未建立通联，未发送数据）' : ''}',
+      '[EchoLink] Voice transmission ended: sent $_txBytesSent bytes to ${_client?.connectedStation?.callsign ?? '?'}'
+      '${_txBytesSent == 0 ? ' (not connected; no data sent)' : ''}',
     );
     _txBytesSent = 0;
     _txHadAudio = false;

@@ -203,19 +203,23 @@ class HomeAssistantHandler {
       return;
     }
     if (!result.ok) {
-      _broker.logError('Home Assistant：MQTT 连接失败：${result.error}');
+      _broker.logError(
+        'Home Assistant: MQTT connection failed: ${result.error}',
+      );
       _mqtt = null;
       mqtt.dispose();
       _scheduleMqttReconnect();
       return;
     }
     _mqttRetryAttempt = 0;
-    _broker.logInfo('Home Assistant：已连接到 MQTT 服务器。');
+    _broker.logInfo('Home Assistant: Connected to the MQTT server.');
   }
 
   void _onMqttDisconnected() {
     if (_disposed) return;
-    _broker.logInfo('Home Assistant：MQTT 连接断开，客户端将尝试自动重连。');
+    _broker.logInfo(
+      'Home Assistant: MQTT connection lost; the client will try to reconnect.',
+    );
   }
 
   void _scheduleMqttReconnect() {

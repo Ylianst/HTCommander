@@ -91,7 +91,7 @@ class WinlinkGatewayRelay {
     if (_disposed) return false;
     try {
       _broker.logInfo(
-        '[BBS/$_deviceId/Relay] 正在连接 CMS 网关 $server:$port（电台 $stationCallsign）',
+        '[BBS/$_deviceId/Relay] Connecting to CMS gateway $server:$port for station $stationCallsign',
       );
 
       final timeout = Duration(milliseconds: timeoutMs);
@@ -108,7 +108,7 @@ class WinlinkGatewayRelay {
             onError: (Object _, StackTrace _) {},
           ),
         );
-        throw TimeoutException('Winlink TCP/TLS 连接初始化超时');
+        throw TimeoutException('Winlink TCP/TLS connection setup timed out');
       }
       _connectionTask = task;
       if (_disposed) task.cancel();
@@ -121,7 +121,7 @@ class WinlinkGatewayRelay {
         _socket = socket;
       } on TimeoutException {
         task.cancel();
-        _broker.logError('[BBS/$_deviceId/Relay] 连接超时');
+        _broker.logError('[BBS/$_deviceId/Relay] Connection timed out');
         _cleanupTcp();
         return false;
       } finally {
@@ -139,7 +139,7 @@ class WinlinkGatewayRelay {
         _onData,
         onError: (Object error) {
           if (_tcpRunning) {
-            _broker.logError('[BBS/$_deviceId/Relay] 接收数据出错：$error');
+            _broker.logError('[BBS/$_deviceId/Relay] Receive error: $error');
           }
           _handleDisconnect();
         },
@@ -156,18 +156,18 @@ class WinlinkGatewayRelay {
       if (_disposed) return false;
 
       if (!handshakeOk) {
-        _broker.logError('[BBS/$_deviceId/Relay] 握手失败');
+        _broker.logError('[BBS/$_deviceId/Relay] Handshake failed');
         disconnect();
         return false;
       }
 
       _broker.logInfo(
-        '[BBS/$_deviceId/Relay] 已连接，握手完成。PQ=${pqChallenge ?? "（无）"}',
+        '[BBS/$_deviceId/Relay] Connected and handshake complete. PQ=${pqChallenge ?? "(none)"}',
       );
       return true;
     } catch (ex) {
       if (_disposed) return false;
-      _broker.logError('[BBS/$_deviceId/Relay] 连接失败：$ex');
+      _broker.logError('[BBS/$_deviceId/Relay] Connection failed: $ex');
       _cleanupTcp();
       return false;
     }
@@ -196,7 +196,7 @@ class WinlinkGatewayRelay {
     _handshakeBytesReceived += data.length;
     if (_handshakeBytesReceived > _maxHandshakeBytes) {
       _broker.logError(
-        '[BBS/$_deviceId/Relay] CMS 握手数据超过 64 KiB 上限，已断开',
+        '[BBS/$_deviceId/Relay] CMS handshake exceeded 64 KiB; disconnected',
       );
       disconnect();
       return;
@@ -243,7 +243,7 @@ class WinlinkGatewayRelay {
       }
 
       if (trimmed.toLowerCase() == 'password :') {
-        _broker.logInfo('[BBS/$_deviceId/Relay] 正在发送密码');
+        _broker.logInfo('[BBS/$_deviceId/Relay] Sending password');
         sendRaw('CMSTelnet\r');
         continue;
       }
@@ -251,7 +251,7 @@ class WinlinkGatewayRelay {
       // Capture [WL2K-...] banner
       if (trimmed.startsWith('[WL2K-') && trimmed.endsWith(r'$]')) {
         wl2kBanner = trimmed;
-        _broker.logInfo('[BBS/$_deviceId/Relay] 收到 WL2K 横幅：$wl2kBanner');
+        _broker.logInfo('[BBS/$_deviceId/Relay] Got WL2K banner: $wl2kBanner');
         continue;
       }
 
@@ -287,7 +287,7 @@ class WinlinkGatewayRelay {
     try {
       _socket!.add(utf8.encode(data));
     } catch (ex) {
-      _broker.logError('[BBS/$_deviceId/Relay] 发送数据失败：$ex');
+      _broker.logError('[BBS/$_deviceId/Relay] Send error: $ex');
       disconnect();
     }
   }
@@ -298,7 +298,7 @@ class WinlinkGatewayRelay {
     try {
       _socket!.add(data);
     } catch (ex) {
-      _broker.logError('[BBS/$_deviceId/Relay] 发送二进制数据失败：$ex');
+      _broker.logError('[BBS/$_deviceId/Relay] Binary send error: $ex');
       disconnect();
     }
   }
@@ -306,7 +306,7 @@ class WinlinkGatewayRelay {
   /// Disconnects from the CMS gateway.
   void disconnect() {
     if (!_tcpRunning && _socket == null) return;
-    _broker.logInfo('[BBS/$_deviceId/Relay] 正在断开 CMS 网关');
+    _broker.logInfo('[BBS/$_deviceId/Relay] Disconnecting from CMS gateway');
     _tcpRunning = false;
     _cleanupTcp();
     disconnected?.call();
@@ -317,7 +317,7 @@ class WinlinkGatewayRelay {
       _handshakeCompleter!.complete(false);
     }
     if (_tcpRunning) {
-      _broker.logInfo('[BBS/$_deviceId/Relay] CMS 连接已关闭');
+      _broker.logInfo('[BBS/$_deviceId/Relay] CMS connection closed');
       _tcpRunning = false;
       _cleanupTcp();
       disconnected?.call();

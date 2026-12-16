@@ -143,7 +143,7 @@ void main() {
       final frame = Uint8List.fromList([0, 2, 0, 31, 1, 2]);
       socket.add(frame);
       const blockedFrameMessage =
-          'log:主机未允许远程射频发射，已阻止射频数据发送。';
+          'log:The host does not allow remote RF transmission; RF data was not sent.';
       for (
         var i = 0;
         i < 100 && !messages.contains(blockedFrameMessage);
@@ -197,7 +197,7 @@ void main() {
             !messages.any(
               (m) =>
                   m.startsWith('aprserror:') &&
-                  m.contains('主机未允许远程射频发射'),
+                  m.contains('The host does not allow remote RF transmission'),
             );
         i++
       ) {
@@ -207,7 +207,7 @@ void main() {
       expect(
         messages.any(
           (m) =>
-              m.startsWith('aprserror:') && m.contains('主机未允许远程射频发射'),
+              m.startsWith('aprserror:') && m.contains('The host does not allow remote RF transmission'),
         ),
         isTrue,
       );
@@ -274,7 +274,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       expect(
-        messages.any((m) => m.contains('没有可用的共享电台')),
+        messages.any((m) => m.contains('No shared radio is available')),
         isTrue,
       );
       expect(requests, hasLength(1));

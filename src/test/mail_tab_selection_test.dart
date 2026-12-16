@@ -294,7 +294,7 @@ void main() {
     probe.dispatch(
       deviceId: 1,
       name: 'WinlinkLastError',
-      data: '请启用电台音频后再使用 XARA。',
+      data: 'Enable the radio audio to use XARA.',
     );
     await pumpTab(tester, [mail(1, 'Inbox')]);
     expect(
@@ -316,7 +316,7 @@ void main() {
     probe.dispatch(
       deviceId: 1,
       name: 'WinlinkLastError',
-      data: '电台上找不到信道“Winlink”。',
+      data: 'Channel "Winlink" not found on the radio.',
     );
     await pumpTab(tester, [mail(1, 'Inbox')]);
     expect(
@@ -330,7 +330,7 @@ void main() {
     probe.dispatch(
       deviceId: 1,
       name: 'WinlinkLastError',
-      data: 'TCP 连接失败：SocketException: Connection refused',
+      data: 'TCP Connection failed: SocketException: Connection refused',
     );
     await tester.pump();
     expect(

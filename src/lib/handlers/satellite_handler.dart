@@ -519,7 +519,7 @@ class SatelliteHandler {
           useNative: useNative,
         );
       } catch (e) {
-        debugPrint('卫星跟踪：${info.name} 的轨道参数无效：$e');
+        debugPrint('SatelliteHandler: bad elements for ${info.name}: $e');
       }
     }
     _createPredictor();
@@ -672,7 +672,7 @@ class SatelliteHandler {
         altitudeMeters: altM,
       );
     } catch (e) {
-      debugPrint('卫星跟踪：观测点坐标 $lat,$lon 无效：$e');
+      debugPrint('SatelliteHandler: invalid observer $lat,$lon: $e');
       return null;
     }
   }
@@ -808,7 +808,7 @@ class SatelliteHandler {
           utc: now,
         );
       } catch (error) {
-        debugPrint('卫星跟踪：计算当前位置失败：$error');
+        debugPrint('SatelliteHandler: tracking position failed: $error');
         return;
       }
     }
@@ -913,7 +913,7 @@ class SatelliteHandler {
       }
     } catch (error) {
       if (generation == _trackGeneration) {
-        debugPrint('卫星跟踪：计算过境预测失败：$error');
+        debugPrint('SatelliteHandler: tracking prediction failed: $error');
       }
     } finally {
       if (generation == _trackGeneration) {
@@ -953,7 +953,7 @@ class SatelliteHandler {
     } catch (e) {
       if (_disposed || generation != _selectionGeneration) return;
       debugPrint(
-        '卫星跟踪：计算 ${info.name} 的过境预测失败：$e',
+        'SatelliteHandler: pass prediction failed for ${info.name}: $e',
       );
       _selectedPassesComputedAt = now;
       return;
@@ -1047,7 +1047,7 @@ class SatelliteHandler {
                 } catch (e) {
                   if (!_disposed && generation == _predictionGeneration) {
                     debugPrint(
-                      '卫星跟踪：计算卫星 $id 的过境预测失败：$e',
+                      'SatelliteHandler: pass prediction failed for $id: $e',
                     );
                   }
                 }

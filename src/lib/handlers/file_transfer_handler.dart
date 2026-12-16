@@ -57,11 +57,11 @@ class FileTransferHandler {
       );
       if (await manifest.exists()) {
         if (await manifest.length() > 32000000) {
-          throw const FormatException('文件传输记录超过 32 MB');
+          throw const FormatException('Transfer archive exceeds 32 MB');
         }
         final stored = jsonDecode(await manifest.readAsString()) as List;
         if (stored.length > 100) {
-          throw const FormatException('已保存的文件传输记录过多');
+          throw const FormatException('Too many stored transfers');
         }
         for (final row in stored) {
           _engine.transfers.add(
@@ -71,13 +71,13 @@ class FileTransferHandler {
       }
     } on FileSystemException catch (e) {
       _directory = null;
-      _error('文件传输存储：${e.message}');
+      _error('File transfer storage: ${e.message}');
     } on FormatException catch (e) {
       _directory = null;
-      _error('文件传输存储：${e.message}');
+      _error('File transfer storage: ${e.message}');
     } on TypeError catch (e) {
       _directory = null;
-      _error('文件传输记录无效：$e');
+      _error('Invalid file transfer archive: $e');
     }
     _broker.subscribe(
       deviceId: DataBroker.allDevices,
@@ -165,7 +165,7 @@ class FileTransferHandler {
         status is! Map ||
         connected['MacAddress'] is! String) {
       throw StateError(
-        '请选择已连接且已加载信道的实体电台',
+        'Select a connected physical radio with loaded channels',
       );
     }
     final mode =
@@ -179,13 +179,13 @@ class FileTransferHandler {
           'DART' => FragmentEncodingType.softwareDart,
           'XARA' => FragmentEncodingType.softwareXara,
           'NONE' || 'HARDWARE' || '' => FragmentEncodingType.hardwareAfsk1200,
-          _ => throw StateError('不支持的文件传输调制解调器：$mode'),
+          _ => throw StateError('Unsupported file transfer modem: $mode'),
         };
     final software = encoding != FragmentEncodingType.hardwareAfsk1200;
     if (frame == null &&
         software &&
         !(_broker.getValue<bool>(id, 'AudioState', false) ?? false)) {
-      throw StateError('请启用音频信道以通过 $mode 发送文件');
+      throw StateError('Enable the audio channel to send files over $mode');
     }
     final selected = software
         ? settings['channelA']
@@ -195,20 +195,20 @@ class FileTransferHandler {
     final channelId = frame != null && frame.channelId >= 0
         ? frame.channelId
         : selected;
-    if (channelId is! int) throw StateError('未知的电台信道');
+    if (channelId is! int) throw StateError('Radio channel is unknown');
     final channel = _channel(id, channelId);
     if (channel == null ||
         channel['rxFreq'] is! int ||
         channel['txFreq'] is! int ||
         (frame == null && channel['name'] == 'APRS')) {
       throw StateError(
-        '请选择专用分组信道，不要使用 APRS 信道',
+        'Choose a dedicated packet channel, not the APRS channel',
       );
     }
     final region = frame != null && frame.regionId >= 0
         ? frame.regionId
         : status['currRegion'];
-    if (region is! int) throw StateError('未知的电台区域');
+    if (region is! int) throw StateError('Radio region is unknown');
     return FileTransferLink(
       deviceId: id,
       radioMac: connected['MacAddress'] as String,
@@ -355,9 +355,9 @@ class FileTransferHandler {
         );
       }
     } on FormatException catch (e) {
-      _broker.logError('[文件传输] 已丢弃数据包：${e.message}');
+      _broker.logError('[File transfer] Dropped packet: ${e.message}');
     } on StateError catch (e) {
-      _broker.logError('[文件传输] 已丢弃数据包：${e.message}');
+      _broker.logError('[File transfer] Dropped packet: ${e.message}');
     }
   }
 
@@ -369,28 +369,28 @@ class FileTransferHandler {
           data['name'] is! String ||
           data['destination'] is! String ||
           data['data'] is! String) {
-        throw const FormatException('文件传输命令无效');
+        throw const FormatException('Invalid file transfer command');
       }
       requestId = data['requestId'] as String?;
       if (_directory == null) {
-        throw StateError('文件传输存储不可用');
+        throw StateError('File transfer storage is unavailable');
       }
       final link = _link(data['deviceId'] as int);
       if (!_available(link)) {
-        throw StateError('电台已锁定或未允许发射');
+        throw StateError('Radio is locked or transmission is disabled');
       }
       final destination = normalizeFileCallsign(data['destination'] as String);
       if (destination == 'ALL' || destination == 'QST-1') {
         throw const FormatException(
-          '请选择单个目标电台，不要使用广播别名',
+          'Select a single destination station, not a broadcast alias',
         );
       }
       if (destination == _local) {
-        throw const FormatException('请选择其他电台');
+        throw const FormatException('Choose a different station');
       }
       final content = base64Decode(data['data'] as String);
       if (content.length > pacsatMaxSendOriginal) {
-        throw const FormatException('文件超过 64 KiB 限制');
+        throw const FormatException('File exceeds 64 KiB');
       }
       final now = DateTime.now();
       final random = Random.secure();
@@ -421,8 +421,8 @@ class FileTransferHandler {
       )..durable = false;
       _engine.addOutgoing(transfer);
       if (!await flush()) {
-        _engine.fail(transfer, '无法保存待发送文件');
-        throw StateError('无法保存待发送文件');
+        _engine.fail(transfer, 'Could not persist the outgoing file');
+        throw StateError('Could not persist the outgoing file');
       }
       if (_disposed) return;
       transfer.durable = true;
@@ -444,13 +444,13 @@ class FileTransferHandler {
     FileTransferState? actionState;
     try {
       if (data is! Map || data['id'] is! String || data['action'] is! String) {
-        throw const FormatException('文件传输操作无效');
+        throw const FormatException('Invalid file transfer action');
       }
       if (_directory == null) {
-        throw StateError('文件传输存储不可用');
+        throw StateError('File transfer storage is unavailable');
       }
       transfer = _engine.transfers.where((t) => t.id == data['id']).firstOrNull;
-      if (transfer == null) throw StateError('文件传输任务已不存在');
+      if (transfer == null) throw StateError('File transfer no longer exists');
       _engine.act(
         data['id'] as String,
         data['action'] as String,
@@ -459,7 +459,7 @@ class FileTransferHandler {
       transfer.durable = false;
       actionState = transfer.state;
       if (!await flush()) {
-        _engine.fail(transfer, '无法保存文件传输操作');
+        _engine.fail(transfer, 'Could not persist the file transfer action');
       }
     } on FormatException catch (e) {
       _error(e.message);
@@ -483,7 +483,7 @@ class FileTransferHandler {
   }
 
   void _error(String error) {
-    _broker.logError('[文件传输] $error');
+    _broker.logError('[File transfer] $error');
     _broker.dispatch(
       deviceId: 1,
       name: 'FileTransferError',
@@ -539,7 +539,7 @@ class FileTransferHandler {
       _lastSaveSucceeded = true;
     } on FileSystemException catch (e) {
       _lastSaveSucceeded = false;
-      _error('无法保存文件传输记录：${e.message}');
+      _error('Could not save file transfers: ${e.message}');
     } finally {
       _saving = false;
       _saveDone!.complete();
@@ -576,7 +576,7 @@ class FileTransferHandler {
     try {
       final dir = _directory;
       if (dir == null) {
-        throw const FileSystemException('文件传输存储不可用');
+        throw const FileSystemException('File transfer storage is unavailable');
       }
       final safe = String.fromCharCodes(t.file.name.runes.take(64))
           .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_')
@@ -599,13 +599,13 @@ class FileTransferHandler {
       // This write is included in _pendingReceiveWrites, so it must persist
       // directly; calling flush() here would wait for itself.
       if (!await _persist()) {
-        _engine.fail(t, '无法保存接收的文件');
+        _engine.fail(t, 'Could not persist the received file');
         await _persist();
       }
       t.durable = true;
     } on FileSystemException catch (e) {
       if (!_disposed) {
-        _engine.fail(t, '无法保存接收的文件：${e.message}');
+        _engine.fail(t, 'Could not save received file: ${e.message}');
       }
     }
   }
