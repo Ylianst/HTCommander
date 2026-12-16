@@ -176,14 +176,14 @@ void main() {
       Finder toggle(String label) =>
           find.widgetWithText(CheckboxMenuButton, label);
       for (final (label, setting, initial) in [
-        ('Show Tracks', 'MapShowTracks', true),
+        ('Tracks', 'MapShowTracks', true),
         ('Weather radar (US)', weatherRadarEnabledKey, false),
-        ('Show Airplanes', 'ShowAirplanesOnMap', true),
-        ('Show Satellites', 'ShowSatellitesOnMap', true),
-        ('Show Internet Traffic', 'AprsShowAprsIs', true),
-        ('Show APRS Symbols', 'MapShowAprsSymbols', true),
-        ('Show Winlink Gateways', 'MapShowWinlinkGateways', false),
-        ('Show MeshCore Stations', 'MapShowMeshCore', true),
+        ('Airplanes', 'ShowAirplanesOnMap', true),
+        ('Satellites', 'ShowSatellitesOnMap', true),
+        ('Internet Traffic', 'AprsShowAprsIs', true),
+        ('APRS Symbols', 'MapShowAprsSymbols', true),
+        ('Winlink Gateways', 'MapShowWinlinkGateways', false),
+        ('MeshCore Stations', 'MapShowMeshCore', true),
       ]) {
         await tester.ensureVisible(toggle(label));
         expect(tester.widget<CheckboxMenuButton>(toggle(label)).value, initial);
@@ -219,6 +219,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Show Internet Traffic'), findsOneWidget);
       await tester.tap(find.text('Show Tracks'));
       await tester.pumpAndSettle();
       expect(DataBroker.getValue<int>(0, 'MapShowTracks'), 1);
@@ -226,7 +227,7 @@ void main() {
       await tester.tap(layersButton);
       await tester.pumpAndSettle();
       expect(
-        tester.widget<CheckboxMenuButton>(toggle('Show Tracks')).value,
+        tester.widget<CheckboxMenuButton>(toggle('Tracks')).value,
         isTrue,
       );
 
@@ -241,7 +242,7 @@ void main() {
       );
       expect(
         tester
-            .widget<CheckboxMenuButton>(toggle('Show MeshCore Stations'))
+            .widget<CheckboxMenuButton>(toggle('MeshCore Stations'))
             .value,
         isFalse,
       );
@@ -262,12 +263,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Layers'));
     await tester.pumpAndSettle();
-    expect(find.text('Show Airplanes'), findsNothing);
-    expect(find.text('Show Satellites'), findsNothing);
-    expect(find.text('Show MeshCore Stations'), findsNothing);
+    expect(find.text('Airplanes'), findsNothing);
+    expect(find.text('Satellites'), findsNothing);
+    expect(find.text('MeshCore Stations'), findsNothing);
     final gateways = find.widgetWithText(
       CheckboxMenuButton,
-      'Show Winlink Gateways',
+      'Winlink Gateways',
     );
     await tester.ensureVisible(gateways);
     await tester.tap(gateways);

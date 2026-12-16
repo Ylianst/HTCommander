@@ -487,6 +487,27 @@ class AppLocalizationsPl extends AppLocalizations {
   String get mapLayers => 'Warstwy';
 
   @override
+  String get mapLayerTracks => 'Ślady';
+
+  @override
+  String get mapLayerAirplanes => 'Samoloty';
+
+  @override
+  String get mapLayerSatellites => 'Satelity';
+
+  @override
+  String get mapLayerInternetTraffic => 'Ruch internetowy';
+
+  @override
+  String get mapLayerAprsSymbols => 'Symbole APRS';
+
+  @override
+  String get mapLayerWinlinkGateways => 'Bramki Winlink';
+
+  @override
+  String get mapLayerMeshCore => 'Stacje MeshCore';
+
+  @override
   String get mapWeatherRadarLoading => 'Ładowanie radaru...';
 
   @override

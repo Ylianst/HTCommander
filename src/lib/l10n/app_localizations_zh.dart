@@ -477,6 +477,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapLayers => '图层';
 
   @override
+  String get mapLayerTracks => '轨迹';
+
+  @override
+  String get mapLayerAirplanes => '飞机';
+
+  @override
+  String get mapLayerSatellites => '卫星';
+
+  @override
+  String get mapLayerInternetTraffic => '互联网流量';
+
+  @override
+  String get mapLayerAprsSymbols => 'APRS 符号';
+
+  @override
+  String get mapLayerWinlinkGateways => 'Winlink 网关';
+
+  @override
+  String get mapLayerMeshCore => 'MeshCore 站点';
+
+  @override
   String get mapWeatherRadarLoading => '正在加载雷达...';
 
   @override

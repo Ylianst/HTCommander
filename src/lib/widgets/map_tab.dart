@@ -4781,21 +4781,21 @@ class _MapTabState extends State<MapTab>
         maximumSize: WidgetStatePropertyAll(Size(320, 400)),
       ),
       menuChildren: [
-        layer('tracks', l10n.mapShowTracks, _showTracks),
+        layer('tracks', l10n.mapLayerTracks, _showTracks),
         layer('weatherRadar', l10n.mapWeatherRadar, _showWeatherRadar),
         if (airplaneServer.isNotEmpty)
-          layer('airplanes', l10n.mapShowAirplanes, _showAirplanes),
+          layer('airplanes', l10n.mapLayerAirplanes, _showAirplanes),
         if (_satelliteSupport)
-          layer('satellites', 'Show Satellites', _showSatellites),
-        layer('showAprsIs', l10n.aprsShowAprsIs, _showAprsIs),
-        layer('aprsSymbols', l10n.mapShowAprsSymbols, _showAprsSymbols),
+          layer('satellites', l10n.mapLayerSatellites, _showSatellites),
+        layer('showAprsIs', l10n.mapLayerInternetTraffic, _showAprsIs),
+        layer('aprsSymbols', l10n.mapLayerAprsSymbols, _showAprsSymbols),
         layer(
           'winlinkGateways',
-          l10n.mapShowWinlinkGateways,
+          l10n.mapLayerWinlinkGateways,
           _showWinlinkGateways,
         ),
         if (_meshCoreEnabled)
-          layer('meshCore', l10n.mapShowMeshCore, _showMeshCore),
+          layer('meshCore', l10n.mapLayerMeshCore, _showMeshCore),
       ],
       builder: (context, controller, child) => SizedBox(
         width: 32,

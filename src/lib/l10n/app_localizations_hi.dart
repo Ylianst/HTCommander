@@ -486,6 +486,27 @@ class AppLocalizationsHi extends AppLocalizations {
   String get mapLayers => 'परतें';
 
   @override
+  String get mapLayerTracks => 'ट्रैक';
+
+  @override
+  String get mapLayerAirplanes => 'विमान';
+
+  @override
+  String get mapLayerSatellites => 'उपग्रह';
+
+  @override
+  String get mapLayerInternetTraffic => 'इंटरनेट ट्रैफ़िक';
+
+  @override
+  String get mapLayerAprsSymbols => 'APRS प्रतीक';
+
+  @override
+  String get mapLayerWinlinkGateways => 'Winlink गेटवे';
+
+  @override
+  String get mapLayerMeshCore => 'MeshCore स्टेशन';
+
+  @override
   String get mapWeatherRadarLoading => 'रडार लोड हो रहा है...';
 
   @override

@@ -964,6 +964,48 @@ abstract class AppLocalizations {
   /// **'Layers'**
   String get mapLayers;
 
+  /// No description provided for @mapLayerTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracks'**
+  String get mapLayerTracks;
+
+  /// No description provided for @mapLayerAirplanes.
+  ///
+  /// In en, this message translates to:
+  /// **'Airplanes'**
+  String get mapLayerAirplanes;
+
+  /// No description provided for @mapLayerSatellites.
+  ///
+  /// In en, this message translates to:
+  /// **'Satellites'**
+  String get mapLayerSatellites;
+
+  /// No description provided for @mapLayerInternetTraffic.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet Traffic'**
+  String get mapLayerInternetTraffic;
+
+  /// No description provided for @mapLayerAprsSymbols.
+  ///
+  /// In en, this message translates to:
+  /// **'APRS Symbols'**
+  String get mapLayerAprsSymbols;
+
+  /// No description provided for @mapLayerWinlinkGateways.
+  ///
+  /// In en, this message translates to:
+  /// **'Winlink Gateways'**
+  String get mapLayerWinlinkGateways;
+
+  /// No description provided for @mapLayerMeshCore.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore Stations'**
+  String get mapLayerMeshCore;
+
   /// No description provided for @mapWeatherRadarLoading.
   ///
   /// In en, this message translates to:

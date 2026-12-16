@@ -490,6 +490,27 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mapLayers => 'Capas';
 
   @override
+  String get mapLayerTracks => 'Trazas';
+
+  @override
+  String get mapLayerAirplanes => 'Aviones';
+
+  @override
+  String get mapLayerSatellites => 'Satélites';
+
+  @override
+  String get mapLayerInternetTraffic => 'Tráfico de Internet';
+
+  @override
+  String get mapLayerAprsSymbols => 'Símbolos APRS';
+
+  @override
+  String get mapLayerWinlinkGateways => 'Pasarelas Winlink';
+
+  @override
+  String get mapLayerMeshCore => 'Estaciones MeshCore';
+
+  @override
   String get mapWeatherRadarLoading => 'Cargando radar...';
 
   @override

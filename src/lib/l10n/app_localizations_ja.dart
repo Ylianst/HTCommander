@@ -484,6 +484,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mapLayers => 'レイヤー';
 
   @override
+  String get mapLayerTracks => '軌跡';
+
+  @override
+  String get mapLayerAirplanes => '航空機';
+
+  @override
+  String get mapLayerSatellites => '衛星';
+
+  @override
+  String get mapLayerInternetTraffic => 'インターネットトラフィック';
+
+  @override
+  String get mapLayerAprsSymbols => 'APRSシンボル';
+
+  @override
+  String get mapLayerWinlinkGateways => 'Winlink ゲートウェイ';
+
+  @override
+  String get mapLayerMeshCore => 'MeshCore 局';
+
+  @override
   String get mapWeatherRadarLoading => 'レーダーを読み込み中...';
 
   @override
