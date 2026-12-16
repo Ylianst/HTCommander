@@ -78,6 +78,9 @@ To send it to us:
 
 Every line is timestamped, and failures are marked `[Error]`, so this is usually
 the single most useful thing you can send when the app is still usable.
+HTCommander's raw diagnostic messages use English regardless of the app language.
+Device names and details supplied by the operating system or remote services
+are kept as reported and may be in another language.
 
 The Debug tab retains the newest 2,000 application log entries. Views receive
 individual append events; a full snapshot is requested only when a view opens

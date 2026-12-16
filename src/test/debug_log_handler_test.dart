@@ -1,7 +1,10 @@
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/handlers/debug_log_handler.dart';
+import 'package:htcommander/handlers/web_server_handler.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/services/locale_controller.dart';
 
 void main() {
   late DebugLogHandler handler;
@@ -24,6 +27,30 @@ void main() {
     handler.dispose();
     probe.dispose();
     DataBroker.reset();
+  });
+
+  testWidgets('captures the web startup warning in English on a Chinese OS', (
+    tester,
+  ) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('zh', 'CN')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final localeController = LocaleController.instance;
+    final previousLocale = localeController.locale.value;
+    addTearDown(() => localeController.locale.value = previousLocale);
+    localeController.setLanguage('en');
+
+    DataBroker.dispatch(deviceId: 0, name: 'webServerEnabled', data: 1);
+    final webServerHandler = WebServerHandler()..init();
+    addTearDown(webServerHandler.dispose);
+
+    expect(
+      handler.entries.last,
+      containsPair(
+        'message',
+        '[WebServer] Web access password must be at least 12 characters.',
+      ),
+    );
+    expect(handler.entries.last['isError'], isTrue);
   });
 
   test('bounds retention and only publishes individual appends', () {
