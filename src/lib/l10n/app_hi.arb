@@ -1983,5 +1983,21 @@
   "rpbErrorRateLimited": "RepeaterBook को बहुत ज़्यादा अनुरोध भेजे गए। बाद में फिर कोशिश करें।",
   "rpbErrorTokenRejected": "RepeaterBook ने API टोकन अस्वीकार कर दिया। सेटिंग्स जाँचें।",
   "rpbErrorHttp": "RepeaterBook ने HTTP {code} लौटाया।",
-  "rpbErrorInvalidResponse": "RepeaterBook का जवाब पढ़ा नहीं जा सका।"
+  "rpbErrorInvalidResponse": "RepeaterBook का जवाब पढ़ा नहीं जा सका।",
+  "winlinkErrorMissingChannel": "रेडियो पर Winlink चैनल \"{channel}\" उपलब्ध नहीं है।",
+  "winlinkErrorInvalidCallsign": "इस AX.25 सत्र के लिए कॉलसाइन मान्य नहीं है।",
+  "winlinkErrorRadioDisconnected": "रेडियो डिस्कनेक्ट हो गया। Winlink सत्र समाप्त हो गया है।",
+  "winlinkErrorTcpSend": "TCP भेजने में विफल: {details}",
+  "winlinkErrorTcpConnect": "TCP कनेक्शन विफल: {details}",
+  "winlinkErrorTcpReceive": "TCP प्राप्त करने में विफल: {details}",
+  "winlinkErrorSession": "Winlink सत्र त्रुटि: {details}",
+  "winlinkErrorServerClosed": "Winlink सत्र शुरू होने से पहले सर्वर ने बार-बार कनेक्शन बंद कर दिया। बाद में फिर कोशिश करें।",
+  "winlinkErrorMailTooLarge": "प्राप्त Winlink ईमेल आकार सीमा से बड़ा है।",
+  "winlinkErrorChecksum": "Winlink ईमेल चेकसम सत्यापन विफल हुआ।",
+  "winlinkErrorMailDecode": "Winlink ईमेल डिकोड नहीं हो सका।",
+  "meshErrorSaveConversation": "बातचीत की डिस्प्ले स्थिति सेव नहीं हो सकी।",
+  "meshErrorRemoveGroup": "रेडियो समूह को हटा नहीं सका।",
+  "meshErrorPathFirmware": "मल्टी-बाइट पाथ के लिए फ़र्मवेयर संस्करण 10 या नया चाहिए।",
+  "meshErrorContactMissing": "संपर्क मौजूद नहीं है या उसकी पहचान स्पष्ट नहीं है।",
+  "meshErrorSaveMessage": "संदेश सेव नहीं हो सका: {details}"
 }

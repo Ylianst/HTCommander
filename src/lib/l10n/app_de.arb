@@ -1983,5 +1983,21 @@
   "rpbErrorRateLimited": "Zu viele RepeaterBook-Anfragen. Versuchen Sie es später erneut.",
   "rpbErrorTokenRejected": "RepeaterBook hat das API-Token abgelehnt. Prüfen Sie die Einstellungen.",
   "rpbErrorHttp": "RepeaterBook hat HTTP {code} zurückgegeben.",
-  "rpbErrorInvalidResponse": "Die Antwort von RepeaterBook konnte nicht gelesen werden."
+  "rpbErrorInvalidResponse": "Die Antwort von RepeaterBook konnte nicht gelesen werden.",
+  "winlinkErrorMissingChannel": "Der Winlink-Kanal \"{channel}\" ist auf dem Funkgerät nicht verfügbar.",
+  "winlinkErrorInvalidCallsign": "Das Rufzeichen ist für diese AX.25-Sitzung ungültig.",
+  "winlinkErrorRadioDisconnected": "Die Verbindung zum Funkgerät wurde getrennt. Die Winlink-Sitzung ist beendet.",
+  "winlinkErrorTcpSend": "TCP-Senden fehlgeschlagen: {details}",
+  "winlinkErrorTcpConnect": "TCP-Verbindung fehlgeschlagen: {details}",
+  "winlinkErrorTcpReceive": "TCP-Empfang fehlgeschlagen: {details}",
+  "winlinkErrorSession": "Winlink-Sitzungsfehler: {details}",
+  "winlinkErrorServerClosed": "Der Server hat die Verbindung wiederholt geschlossen, bevor die Winlink-Sitzung begann. Versuchen Sie es später erneut.",
+  "winlinkErrorMailTooLarge": "Die empfangene Winlink-E-Mail überschreitet die Größenbegrenzung.",
+  "winlinkErrorChecksum": "Die Prüfsumme der Winlink-E-Mail konnte nicht bestätigt werden.",
+  "winlinkErrorMailDecode": "Die Winlink-E-Mail konnte nicht decodiert werden.",
+  "meshErrorSaveConversation": "Der Anzeigestatus der Unterhaltung konnte nicht gespeichert werden.",
+  "meshErrorRemoveGroup": "Das Funkgerät hat die Gruppe nicht entfernt.",
+  "meshErrorPathFirmware": "Mehrbytepfade erfordern Firmwareversion 10 oder höher.",
+  "meshErrorContactMissing": "Der Kontakt fehlt oder ist nicht eindeutig.",
+  "meshErrorSaveMessage": "Die Nachricht konnte nicht gespeichert werden: {details}"
 }

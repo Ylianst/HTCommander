@@ -1983,5 +1983,21 @@
   "rpbErrorRateLimited": "Zbyt wiele żądań do RepeaterBook. Spróbuj ponownie później.",
   "rpbErrorTokenRejected": "RepeaterBook odrzucił token API. Sprawdź ustawienia.",
   "rpbErrorHttp": "RepeaterBook zwrócił HTTP {code}.",
-  "rpbErrorInvalidResponse": "Nie udało się odczytać odpowiedzi RepeaterBook."
+  "rpbErrorInvalidResponse": "Nie udało się odczytać odpowiedzi RepeaterBook.",
+  "winlinkErrorMissingChannel": "Kanał Winlink „{channel}” jest niedostępny w radiu.",
+  "winlinkErrorInvalidCallsign": "Znak wywoławczy jest nieprawidłowy dla tej sesji AX.25.",
+  "winlinkErrorRadioDisconnected": "Radio zostało rozłączone. Sesja Winlink została zakończona.",
+  "winlinkErrorTcpSend": "Wysyłanie TCP nie powiodło się: {details}",
+  "winlinkErrorTcpConnect": "Połączenie TCP nie powiodło się: {details}",
+  "winlinkErrorTcpReceive": "Odbieranie TCP nie powiodło się: {details}",
+  "winlinkErrorSession": "Błąd sesji Winlink: {details}",
+  "winlinkErrorServerClosed": "Serwer wielokrotnie zamykał połączenie przed rozpoczęciem sesji Winlink. Spróbuj ponownie później.",
+  "winlinkErrorMailTooLarge": "Odebrana wiadomość Winlink przekracza limit rozmiaru.",
+  "winlinkErrorChecksum": "Weryfikacja sumy kontrolnej wiadomości Winlink nie powiodła się.",
+  "winlinkErrorMailDecode": "Nie udało się zdekodować wiadomości Winlink.",
+  "meshErrorSaveConversation": "Nie udało się zapisać stanu wyświetlania rozmowy.",
+  "meshErrorRemoveGroup": "Radio nie usunęło grupy.",
+  "meshErrorPathFirmware": "Ścieżki wielobajtowe wymagają oprogramowania układowego w wersji 10 lub nowszej.",
+  "meshErrorContactMissing": "Kontakt nie istnieje lub nie można go jednoznacznie zidentyfikować.",
+  "meshErrorSaveMessage": "Nie udało się zapisać wiadomości: {details}"
 }

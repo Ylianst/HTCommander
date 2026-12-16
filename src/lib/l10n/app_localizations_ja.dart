@@ -5945,4 +5945,66 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get rpbErrorInvalidResponse => 'RepeaterBook の応答を読み取れませんでした。';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return '無線機で Winlink チャンネル「$channel」を利用できません。';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign => 'この AX.25 セッションでは無効なコールサインです。';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      '無線機が切断されました。Winlink セッションは終了しました。';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'TCP 送信に失敗しました: $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'TCP 接続に失敗しました: $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'TCP 受信に失敗しました: $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Winlink セッションエラー: $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'Winlink セッション開始前にサーバーが接続を繰り返し切断しました。後でもう一度お試しください。';
+
+  @override
+  String get winlinkErrorMailTooLarge => '受信した Winlink メールがサイズ上限を超えています。';
+
+  @override
+  String get winlinkErrorChecksum => 'Winlink メールのチェックサム検証に失敗しました。';
+
+  @override
+  String get winlinkErrorMailDecode => 'Winlink メールをデコードできませんでした。';
+
+  @override
+  String get meshErrorSaveConversation => '会話の表示状態を保存できませんでした。';
+
+  @override
+  String get meshErrorRemoveGroup => '無線機からグループを削除できませんでした。';
+
+  @override
+  String get meshErrorPathFirmware => '複数バイトのパスにはファームウェアバージョン 10 以降が必要です。';
+
+  @override
+  String get meshErrorContactMissing => '連絡先が存在しないか、一意に識別できません。';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'メッセージを保存できませんでした: $details';
+  }
 }

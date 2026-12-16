@@ -6110,4 +6110,73 @@ class AppLocalizationsPl extends AppLocalizations {
   @override
   String get rpbErrorInvalidResponse =>
       'Nie udało się odczytać odpowiedzi RepeaterBook.';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return 'Kanał Winlink „$channel” jest niedostępny w radiu.';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign =>
+      'Znak wywoławczy jest nieprawidłowy dla tej sesji AX.25.';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      'Radio zostało rozłączone. Sesja Winlink została zakończona.';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'Wysyłanie TCP nie powiodło się: $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'Połączenie TCP nie powiodło się: $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'Odbieranie TCP nie powiodło się: $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Błąd sesji Winlink: $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'Serwer wielokrotnie zamykał połączenie przed rozpoczęciem sesji Winlink. Spróbuj ponownie później.';
+
+  @override
+  String get winlinkErrorMailTooLarge =>
+      'Odebrana wiadomość Winlink przekracza limit rozmiaru.';
+
+  @override
+  String get winlinkErrorChecksum =>
+      'Weryfikacja sumy kontrolnej wiadomości Winlink nie powiodła się.';
+
+  @override
+  String get winlinkErrorMailDecode =>
+      'Nie udało się zdekodować wiadomości Winlink.';
+
+  @override
+  String get meshErrorSaveConversation =>
+      'Nie udało się zapisać stanu wyświetlania rozmowy.';
+
+  @override
+  String get meshErrorRemoveGroup => 'Radio nie usunęło grupy.';
+
+  @override
+  String get meshErrorPathFirmware =>
+      'Ścieżki wielobajtowe wymagają oprogramowania układowego w wersji 10 lub nowszej.';
+
+  @override
+  String get meshErrorContactMissing =>
+      'Kontakt nie istnieje lub nie można go jednoznacznie zidentyfikować.';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'Nie udało się zapisać wiadomości: $details';
+  }
 }

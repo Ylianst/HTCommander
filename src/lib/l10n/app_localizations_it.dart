@@ -6112,4 +6112,72 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get rpbErrorInvalidResponse =>
       'Impossibile leggere la risposta di RepeaterBook.';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return 'Il canale Winlink \"$channel\" non è disponibile sulla radio.';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign =>
+      'Il nominativo non è valido per questa sessione AX.25.';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      'La radio si è disconnessa. La sessione Winlink è terminata.';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'Invio TCP non riuscito: $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'Connessione TCP non riuscita: $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'Ricezione TCP non riuscita: $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Errore della sessione Winlink: $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'Il server ha chiuso ripetutamente la connessione prima dell\'avvio della sessione Winlink. Riprova più tardi.';
+
+  @override
+  String get winlinkErrorMailTooLarge =>
+      'L\'email Winlink ricevuta supera il limite di dimensione.';
+
+  @override
+  String get winlinkErrorChecksum =>
+      'Verifica del checksum dell\'email Winlink non riuscita.';
+
+  @override
+  String get winlinkErrorMailDecode =>
+      'Impossibile decodificare l\'email Winlink.';
+
+  @override
+  String get meshErrorSaveConversation =>
+      'Impossibile salvare lo stato di visualizzazione della conversazione.';
+
+  @override
+  String get meshErrorRemoveGroup => 'La radio non ha rimosso il gruppo.';
+
+  @override
+  String get meshErrorPathFirmware =>
+      'I percorsi multi-byte richiedono il firmware versione 10 o successiva.';
+
+  @override
+  String get meshErrorContactMissing => 'Il contatto non esiste o è ambiguo.';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'Impossibile salvare il messaggio: $details';
+  }
 }

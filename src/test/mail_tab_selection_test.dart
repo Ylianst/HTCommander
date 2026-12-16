@@ -25,14 +25,19 @@ void main() {
     ..body = 'Body $n'
     ..mailbox = mailbox;
 
-  Future<void> pumpTab(WidgetTester tester, List<WinLinkMail> mails) async {
+  Future<void> pumpTab(
+    WidgetTester tester,
+    List<WinLinkMail> mails, {
+    Locale locale = const Locale('en'),
+  }) async {
     tester.view.physicalSize = const Size(1000, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        locale: locale,
         home: Scaffold(body: MailTab()),
       ),
     );
@@ -281,6 +286,59 @@ void main() {
           .onPressed,
       isNotNull,
     );
+  }, variant: desktop);
+
+  testWidgets('localizes XARA errors in the selected app language', (
+    tester,
+  ) async {
+    probe.dispatch(
+      deviceId: 1,
+      name: 'WinlinkLastError',
+      data: '请启用电台音频后再使用 XARA。',
+    );
+    await pumpTab(tester, [mail(1, 'Inbox')]);
+    expect(
+      find.text(
+        'Enable the radio audio to use XARA. XARA is not available on web or iOS.',
+      ),
+      findsOneWidget,
+    );
+
+    await pumpTab(tester, [mail(1, 'Inbox')], locale: const Locale('zh'));
+    expect(find.text('请启用电台音频以使用 XARA。XARA 不支持网页版或 iOS。'), findsOneWidget);
+
+    probe.dispatch(deviceId: 1, name: 'WinlinkLastError', data: null);
+  }, variant: desktop);
+
+  testWidgets('localizes Winlink errors while retaining diagnostic details', (
+    tester,
+  ) async {
+    probe.dispatch(
+      deviceId: 1,
+      name: 'WinlinkLastError',
+      data: '电台上找不到信道“Winlink”。',
+    );
+    await pumpTab(tester, [mail(1, 'Inbox')]);
+    expect(
+      find.text('Winlink channel "Winlink" is not available on the radio.'),
+      findsOneWidget,
+    );
+
+    await pumpTab(tester, [mail(1, 'Inbox')], locale: const Locale('zh'));
+    expect(find.text('电台上找不到 Winlink 信道“Winlink”。'), findsOneWidget);
+
+    probe.dispatch(
+      deviceId: 1,
+      name: 'WinlinkLastError',
+      data: 'TCP 连接失败：SocketException: Connection refused',
+    );
+    await tester.pump();
+    expect(
+      find.text('TCP 连接失败：SocketException: Connection refused'),
+      findsOneWidget,
+    );
+
+    probe.dispatch(deviceId: 1, name: 'WinlinkLastError', data: null);
   }, variant: desktop);
 
   testWidgets('Ctrl+A then Delete in Trash permanently deletes all', (

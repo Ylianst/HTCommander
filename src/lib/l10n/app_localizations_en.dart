@@ -6048,4 +6048,71 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get rpbErrorInvalidResponse =>
       'Could not read the RepeaterBook response.';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return 'Winlink channel \"$channel\" is not available on the radio.';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign =>
+      'The callsign is invalid for this AX.25 session.';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      'The radio disconnected. The Winlink session has ended.';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'TCP send failed: $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'TCP connection failed: $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'TCP receive failed: $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Winlink session error: $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'The server repeatedly closed the connection before the Winlink session started. Try again later.';
+
+  @override
+  String get winlinkErrorMailTooLarge =>
+      'The received Winlink email exceeds the size limit.';
+
+  @override
+  String get winlinkErrorChecksum =>
+      'Winlink email checksum verification failed.';
+
+  @override
+  String get winlinkErrorMailDecode => 'Could not decode the Winlink email.';
+
+  @override
+  String get meshErrorSaveConversation =>
+      'Could not save the conversation display state.';
+
+  @override
+  String get meshErrorRemoveGroup => 'The radio did not remove the group.';
+
+  @override
+  String get meshErrorPathFirmware =>
+      'Multi-byte paths require firmware version 10 or later.';
+
+  @override
+  String get meshErrorContactMissing => 'The contact is missing or ambiguous.';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'Could not save the message: $details';
+  }
 }

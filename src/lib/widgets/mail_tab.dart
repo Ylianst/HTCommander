@@ -283,6 +283,57 @@ class _MailTabState extends State<MailTab>
     );
   }
 
+  String _localizedWinlinkError(AppLocalizations l10n, String message) {
+    final missingChannel = RegExp(r'^电台上找不到信道“(.+)”。$').firstMatch(message);
+    if (missingChannel != null) {
+      return l10n.winlinkErrorMissingChannel(missingChannel[1]!);
+    }
+    if (message == '请启用电台音频后再使用 XARA。') {
+      return l10n.terminalXaraRequiresAudio;
+    }
+    if (message == 'AX.25 会话的呼号无效。') {
+      return l10n.winlinkErrorInvalidCallsign;
+    }
+    if (message == 'XARA 路径无效，最多只能包含两个数字中继。') {
+      return l10n.terminalXaraPathInvalid;
+    }
+    if (message.startsWith('XARA 未收到 ') ||
+        message.startsWith('与 ') && message.contains(' 的 XARA 连接超时')) {
+      return l10n.terminalXaraNoAnswer;
+    }
+    if (message == '无法将电台切换到 Winlink 频道。') {
+      return l10n.terminalXaraLockTimeout;
+    }
+    if (message == '电台已断开，Winlink 会话结束。') {
+      return l10n.winlinkErrorRadioDisconnected;
+    }
+    if (message.startsWith('TCP 发送失败：')) {
+      return l10n.winlinkErrorTcpSend(message.substring('TCP 发送失败：'.length));
+    }
+    if (message.startsWith('TCP 连接失败：')) {
+      return l10n.winlinkErrorTcpConnect(message.substring('TCP 连接失败：'.length));
+    }
+    if (message.startsWith('TCP 接收错误：')) {
+      return l10n.winlinkErrorTcpReceive(message.substring('TCP 接收错误：'.length));
+    }
+    if (message.startsWith('会话错误：')) {
+      return l10n.winlinkErrorSession(message.substring('会话错误：'.length));
+    }
+    if (message == '无法建立 Winlink 会话：服务器连续关闭连接，请稍后重试。') {
+      return l10n.winlinkErrorServerClosed;
+    }
+    if (message == '收到的 Winlink 邮件超过大小限制。') {
+      return l10n.winlinkErrorMailTooLarge;
+    }
+    if (message == '校验和验证失败。') {
+      return l10n.winlinkErrorChecksum;
+    }
+    if (message == '邮件解码失败。') {
+      return l10n.winlinkErrorMailDecode;
+    }
+    return message;
+  }
+
   void _onStationsChanged(int deviceId, String name, Object? data) {
     if (!mounted) return;
     setState(_loadStations);
@@ -1739,6 +1790,7 @@ class _MailTabState extends State<MailTab>
   Widget _buildStatusPanel() {
     final scheme = Theme.of(context).colorScheme;
     if (_errorMessage != null) {
+      final l10n = AppLocalizations.of(context);
       return Container(
         width: double.infinity,
         decoration: BoxDecoration(
@@ -1752,7 +1804,7 @@ class _MailTabState extends State<MailTab>
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                _errorMessage!,
+                _localizedWinlinkError(l10n, _errorMessage!),
                 style: TextStyle(color: scheme.onErrorContainer, fontSize: 13),
               ),
             ),
@@ -1765,7 +1817,7 @@ class _MailTabState extends State<MailTab>
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   textStyle: const TextStyle(fontSize: 12),
                 ),
-                child: Text(AppLocalizations.of(context).commonOk),
+                child: Text(l10n.commonOk),
               ),
             ),
           ],

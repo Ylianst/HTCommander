@@ -6121,4 +6121,74 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get rpbErrorInvalidResponse =>
       'Die Antwort von RepeaterBook konnte nicht gelesen werden.';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return 'Der Winlink-Kanal \"$channel\" ist auf dem Funkgerät nicht verfügbar.';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign =>
+      'Das Rufzeichen ist für diese AX.25-Sitzung ungültig.';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      'Die Verbindung zum Funkgerät wurde getrennt. Die Winlink-Sitzung ist beendet.';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'TCP-Senden fehlgeschlagen: $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'TCP-Verbindung fehlgeschlagen: $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'TCP-Empfang fehlgeschlagen: $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Winlink-Sitzungsfehler: $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'Der Server hat die Verbindung wiederholt geschlossen, bevor die Winlink-Sitzung begann. Versuchen Sie es später erneut.';
+
+  @override
+  String get winlinkErrorMailTooLarge =>
+      'Die empfangene Winlink-E-Mail überschreitet die Größenbegrenzung.';
+
+  @override
+  String get winlinkErrorChecksum =>
+      'Die Prüfsumme der Winlink-E-Mail konnte nicht bestätigt werden.';
+
+  @override
+  String get winlinkErrorMailDecode =>
+      'Die Winlink-E-Mail konnte nicht decodiert werden.';
+
+  @override
+  String get meshErrorSaveConversation =>
+      'Der Anzeigestatus der Unterhaltung konnte nicht gespeichert werden.';
+
+  @override
+  String get meshErrorRemoveGroup =>
+      'Das Funkgerät hat die Gruppe nicht entfernt.';
+
+  @override
+  String get meshErrorPathFirmware =>
+      'Mehrbytepfade erfordern Firmwareversion 10 oder höher.';
+
+  @override
+  String get meshErrorContactMissing =>
+      'Der Kontakt fehlt oder ist nicht eindeutig.';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'Die Nachricht konnte nicht gespeichert werden: $details';
+  }
 }

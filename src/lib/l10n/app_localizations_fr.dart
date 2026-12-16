@@ -6119,4 +6119,72 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get rpbErrorInvalidResponse =>
       'Impossible de lire la réponse de RepeaterBook.';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return 'Le canal Winlink « $channel » n\'est pas disponible sur la radio.';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign =>
+      'L\'indicatif n\'est pas valide pour cette session AX.25.';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      'La radio s\'est déconnectée. La session Winlink est terminée.';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'Échec de l\'envoi TCP : $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'Échec de la connexion TCP : $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'Échec de la réception TCP : $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Erreur de session Winlink : $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'Le serveur a fermé la connexion à plusieurs reprises avant le début de la session Winlink. Réessayez plus tard.';
+
+  @override
+  String get winlinkErrorMailTooLarge =>
+      'Le courriel Winlink reçu dépasse la limite de taille.';
+
+  @override
+  String get winlinkErrorChecksum =>
+      'La vérification de la somme de contrôle du courriel Winlink a échoué.';
+
+  @override
+  String get winlinkErrorMailDecode =>
+      'Impossible de décoder le courriel Winlink.';
+
+  @override
+  String get meshErrorSaveConversation =>
+      'Impossible d\'enregistrer l\'état d\'affichage de la conversation.';
+
+  @override
+  String get meshErrorRemoveGroup => 'La radio n\'a pas supprimé le groupe.';
+
+  @override
+  String get meshErrorPathFirmware =>
+      'Les chemins multioctets nécessitent le micrologiciel version 10 ou ultérieure.';
+
+  @override
+  String get meshErrorContactMissing => 'Le contact est introuvable ou ambigu.';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'Impossible d\'enregistrer le message : $details';
+  }
 }

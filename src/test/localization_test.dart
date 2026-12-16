@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
+import 'package:htcommander/l10n/meshcore_messages.dart';
 
 Map<String, dynamic> readArb(String language) =>
     jsonDecode(File('lib/l10n/app_$language.arb').readAsStringSync())
@@ -162,4 +163,22 @@ void main() {
       );
     }
   });
+
+  test(
+    'MeshCore action errors are localized and keep failure details',
+    () async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final l10n = await AppLocalizations.delegate.load(locale);
+        expect(localizedMeshCoreError(l10n, '无法保存会话显示状态'), isNotEmpty);
+        expect(
+          localizedMeshCoreError(l10n, '无法保存消息：disk full'),
+          contains('disk full'),
+        );
+        expect(
+          localizedMeshCoreError(l10n, '多字节路径需要固件代码 10 或更高版本'),
+          isNot('多字节路径需要固件代码 10 或更高版本'),
+        );
+      }
+    },
+  );
 }

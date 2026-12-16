@@ -1983,5 +1983,21 @@
   "rpbErrorRateLimited": "RepeaterBook 请求过于频繁，请稍后重试。",
   "rpbErrorTokenRejected": "RepeaterBook 拒绝了 API 令牌，请检查设置。",
   "rpbErrorHttp": "RepeaterBook 返回 HTTP {code}。",
-  "rpbErrorInvalidResponse": "无法读取 RepeaterBook 响应。"
+  "rpbErrorInvalidResponse": "无法读取 RepeaterBook 响应。",
+  "winlinkErrorMissingChannel": "电台上找不到 Winlink 信道“{channel}”。",
+  "winlinkErrorInvalidCallsign": "此 AX.25 会话的呼号无效。",
+  "winlinkErrorRadioDisconnected": "电台已断开，Winlink 会话结束。",
+  "winlinkErrorTcpSend": "TCP 发送失败：{details}",
+  "winlinkErrorTcpConnect": "TCP 连接失败：{details}",
+  "winlinkErrorTcpReceive": "TCP 接收错误：{details}",
+  "winlinkErrorSession": "Winlink 会话错误：{details}",
+  "winlinkErrorServerClosed": "服务器在 Winlink 会话开始前连续关闭连接，请稍后重试。",
+  "winlinkErrorMailTooLarge": "收到的 Winlink 邮件超过大小限制。",
+  "winlinkErrorChecksum": "Winlink 邮件校验和验证失败。",
+  "winlinkErrorMailDecode": "无法解码 Winlink 邮件。",
+  "meshErrorSaveConversation": "无法保存会话显示状态。",
+  "meshErrorRemoveGroup": "电台未能移除该群组。",
+  "meshErrorPathFirmware": "多字节路径需要固件代码 10 或更高版本。",
+  "meshErrorContactMissing": "联系人不存在或无法唯一识别。",
+  "meshErrorSaveMessage": "无法保存消息：{details}"
 }

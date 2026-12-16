@@ -6067,4 +6067,71 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get rpbErrorInvalidResponse =>
       'RepeaterBook का जवाब पढ़ा नहीं जा सका।';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return 'रेडियो पर Winlink चैनल \"$channel\" उपलब्ध नहीं है।';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign =>
+      'इस AX.25 सत्र के लिए कॉलसाइन मान्य नहीं है।';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      'रेडियो डिस्कनेक्ट हो गया। Winlink सत्र समाप्त हो गया है।';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'TCP भेजने में विफल: $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'TCP कनेक्शन विफल: $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'TCP प्राप्त करने में विफल: $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Winlink सत्र त्रुटि: $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'Winlink सत्र शुरू होने से पहले सर्वर ने बार-बार कनेक्शन बंद कर दिया। बाद में फिर कोशिश करें।';
+
+  @override
+  String get winlinkErrorMailTooLarge =>
+      'प्राप्त Winlink ईमेल आकार सीमा से बड़ा है।';
+
+  @override
+  String get winlinkErrorChecksum => 'Winlink ईमेल चेकसम सत्यापन विफल हुआ।';
+
+  @override
+  String get winlinkErrorMailDecode => 'Winlink ईमेल डिकोड नहीं हो सका।';
+
+  @override
+  String get meshErrorSaveConversation =>
+      'बातचीत की डिस्प्ले स्थिति सेव नहीं हो सकी।';
+
+  @override
+  String get meshErrorRemoveGroup => 'रेडियो समूह को हटा नहीं सका।';
+
+  @override
+  String get meshErrorPathFirmware =>
+      'मल्टी-बाइट पाथ के लिए फ़र्मवेयर संस्करण 10 या नया चाहिए।';
+
+  @override
+  String get meshErrorContactMissing =>
+      'संपर्क मौजूद नहीं है या उसकी पहचान स्पष्ट नहीं है।';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'संदेश सेव नहीं हो सका: $details';
+  }
 }

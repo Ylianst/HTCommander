@@ -5874,4 +5874,64 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rpbErrorInvalidResponse => '无法读取 RepeaterBook 响应。';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return '电台上找不到 Winlink 信道“$channel”。';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign => '此 AX.25 会话的呼号无效。';
+
+  @override
+  String get winlinkErrorRadioDisconnected => '电台已断开，Winlink 会话结束。';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'TCP 发送失败：$details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'TCP 连接失败：$details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'TCP 接收错误：$details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Winlink 会话错误：$details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed => '服务器在 Winlink 会话开始前连续关闭连接，请稍后重试。';
+
+  @override
+  String get winlinkErrorMailTooLarge => '收到的 Winlink 邮件超过大小限制。';
+
+  @override
+  String get winlinkErrorChecksum => 'Winlink 邮件校验和验证失败。';
+
+  @override
+  String get winlinkErrorMailDecode => '无法解码 Winlink 邮件。';
+
+  @override
+  String get meshErrorSaveConversation => '无法保存会话显示状态。';
+
+  @override
+  String get meshErrorRemoveGroup => '电台未能移除该群组。';
+
+  @override
+  String get meshErrorPathFirmware => '多字节路径需要固件代码 10 或更高版本。';
+
+  @override
+  String get meshErrorContactMissing => '联系人不存在或无法唯一识别。';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return '无法保存消息：$details';
+  }
 }

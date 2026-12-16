@@ -10869,6 +10869,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not read the RepeaterBook response.'**
   String get rpbErrorInvalidResponse;
+
+  /// No description provided for @winlinkErrorMissingChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Winlink channel \"{channel}\" is not available on the radio.'**
+  String winlinkErrorMissingChannel(String channel);
+
+  /// No description provided for @winlinkErrorInvalidCallsign.
+  ///
+  /// In en, this message translates to:
+  /// **'The callsign is invalid for this AX.25 session.'**
+  String get winlinkErrorInvalidCallsign;
+
+  /// No description provided for @winlinkErrorRadioDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'The radio disconnected. The Winlink session has ended.'**
+  String get winlinkErrorRadioDisconnected;
+
+  /// No description provided for @winlinkErrorTcpSend.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP send failed: {details}'**
+  String winlinkErrorTcpSend(String details);
+
+  /// No description provided for @winlinkErrorTcpConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP connection failed: {details}'**
+  String winlinkErrorTcpConnect(String details);
+
+  /// No description provided for @winlinkErrorTcpReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP receive failed: {details}'**
+  String winlinkErrorTcpReceive(String details);
+
+  /// No description provided for @winlinkErrorSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Winlink session error: {details}'**
+  String winlinkErrorSession(String details);
+
+  /// No description provided for @winlinkErrorServerClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'The server repeatedly closed the connection before the Winlink session started. Try again later.'**
+  String get winlinkErrorServerClosed;
+
+  /// No description provided for @winlinkErrorMailTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The received Winlink email exceeds the size limit.'**
+  String get winlinkErrorMailTooLarge;
+
+  /// No description provided for @winlinkErrorChecksum.
+  ///
+  /// In en, this message translates to:
+  /// **'Winlink email checksum verification failed.'**
+  String get winlinkErrorChecksum;
+
+  /// No description provided for @winlinkErrorMailDecode.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not decode the Winlink email.'**
+  String get winlinkErrorMailDecode;
+
+  /// No description provided for @meshErrorSaveConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the conversation display state.'**
+  String get meshErrorSaveConversation;
+
+  /// No description provided for @meshErrorRemoveGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'The radio did not remove the group.'**
+  String get meshErrorRemoveGroup;
+
+  /// No description provided for @meshErrorPathFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-byte paths require firmware version 10 or later.'**
+  String get meshErrorPathFirmware;
+
+  /// No description provided for @meshErrorContactMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The contact is missing or ambiguous.'**
+  String get meshErrorContactMissing;
+
+  /// No description provided for @meshErrorSaveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the message: {details}'**
+  String meshErrorSaveMessage(String details);
 }
 
 class _AppLocalizationsDelegate

@@ -1983,5 +1983,21 @@
   "rpbErrorRateLimited": "RepeaterBook へのリクエストが多すぎます。しばらくしてからお試しください。",
   "rpbErrorTokenRejected": "RepeaterBook が API トークンを拒否しました。設定を確認してください。",
   "rpbErrorHttp": "RepeaterBook が HTTP {code} を返しました。",
-  "rpbErrorInvalidResponse": "RepeaterBook の応答を読み取れませんでした。"
+  "rpbErrorInvalidResponse": "RepeaterBook の応答を読み取れませんでした。",
+  "winlinkErrorMissingChannel": "無線機で Winlink チャンネル「{channel}」を利用できません。",
+  "winlinkErrorInvalidCallsign": "この AX.25 セッションでは無効なコールサインです。",
+  "winlinkErrorRadioDisconnected": "無線機が切断されました。Winlink セッションは終了しました。",
+  "winlinkErrorTcpSend": "TCP 送信に失敗しました: {details}",
+  "winlinkErrorTcpConnect": "TCP 接続に失敗しました: {details}",
+  "winlinkErrorTcpReceive": "TCP 受信に失敗しました: {details}",
+  "winlinkErrorSession": "Winlink セッションエラー: {details}",
+  "winlinkErrorServerClosed": "Winlink セッション開始前にサーバーが接続を繰り返し切断しました。後でもう一度お試しください。",
+  "winlinkErrorMailTooLarge": "受信した Winlink メールがサイズ上限を超えています。",
+  "winlinkErrorChecksum": "Winlink メールのチェックサム検証に失敗しました。",
+  "winlinkErrorMailDecode": "Winlink メールをデコードできませんでした。",
+  "meshErrorSaveConversation": "会話の表示状態を保存できませんでした。",
+  "meshErrorRemoveGroup": "無線機からグループを削除できませんでした。",
+  "meshErrorPathFirmware": "複数バイトのパスにはファームウェアバージョン 10 以降が必要です。",
+  "meshErrorContactMissing": "連絡先が存在しないか、一意に識別できません。",
+  "meshErrorSaveMessage": "メッセージを保存できませんでした: {details}"
 }

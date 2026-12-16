@@ -6117,4 +6117,73 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get rpbErrorInvalidResponse =>
       'No se pudo leer la respuesta de RepeaterBook.';
+
+  @override
+  String winlinkErrorMissingChannel(String channel) {
+    return 'El canal de Winlink \"$channel\" no está disponible en la radio.';
+  }
+
+  @override
+  String get winlinkErrorInvalidCallsign =>
+      'El indicativo no es válido para esta sesión AX.25.';
+
+  @override
+  String get winlinkErrorRadioDisconnected =>
+      'La radio se desconectó. La sesión de Winlink ha terminado.';
+
+  @override
+  String winlinkErrorTcpSend(String details) {
+    return 'Error al enviar por TCP: $details';
+  }
+
+  @override
+  String winlinkErrorTcpConnect(String details) {
+    return 'Error al conectar por TCP: $details';
+  }
+
+  @override
+  String winlinkErrorTcpReceive(String details) {
+    return 'Error al recibir por TCP: $details';
+  }
+
+  @override
+  String winlinkErrorSession(String details) {
+    return 'Error de sesión de Winlink: $details';
+  }
+
+  @override
+  String get winlinkErrorServerClosed =>
+      'El servidor cerró la conexión repetidamente antes de iniciar la sesión de Winlink. Inténtalo más tarde.';
+
+  @override
+  String get winlinkErrorMailTooLarge =>
+      'El correo de Winlink recibido supera el límite de tamaño.';
+
+  @override
+  String get winlinkErrorChecksum =>
+      'No se pudo verificar la suma de comprobación del correo de Winlink.';
+
+  @override
+  String get winlinkErrorMailDecode =>
+      'No se pudo decodificar el correo de Winlink.';
+
+  @override
+  String get meshErrorSaveConversation =>
+      'No se pudo guardar el estado de visualización de la conversación.';
+
+  @override
+  String get meshErrorRemoveGroup => 'La radio no eliminó el grupo.';
+
+  @override
+  String get meshErrorPathFirmware =>
+      'Las rutas de varios bytes requieren la versión 10 del firmware o posterior.';
+
+  @override
+  String get meshErrorContactMissing =>
+      'El contacto no existe o no se puede identificar de forma única.';
+
+  @override
+  String meshErrorSaveMessage(String details) {
+    return 'No se pudo guardar el mensaje: $details';
+  }
 }

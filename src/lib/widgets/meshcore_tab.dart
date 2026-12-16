@@ -17,6 +17,7 @@ import '../dialogs/meshcore_tools_dialog.dart';
 import '../dialogs/meshcore_manage_dialog.dart';
 import '../dialogs/message_details_dialog.dart' show CommsMessageDetails;
 import '../l10n/app_localizations.dart';
+import '../l10n/meshcore_messages.dart';
 import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId, MeshCoreState;
 import '../meshcore/meshcore_message.dart';
 import '../meshcore/meshcore_block_list.dart';
@@ -808,24 +809,11 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            l10n.meshActionFailed(_localizedMeshError(l10n, data['error'])),
+            l10n.meshActionFailed(localizedMeshCoreError(l10n, data['error'])),
           ),
         ),
       );
     }
-  }
-
-  String _localizedMeshError(AppLocalizations l10n, Object? error) {
-    final message = error?.toString() ?? '';
-    return switch (message) {
-      'The selected radio changed' => l10n.meshErrorSelectedRadioChanged,
-      'Invalid channel index' => l10n.meshErrorInvalidChannelIndex,
-      'Not paired' => l10n.meshErrorNotPaired,
-      'Message is not available for retry' => l10n.meshErrorMessageNotRetryable,
-      'Timed out waiting for the host to accept the message' =>
-        l10n.meshErrorHostAcceptTimeout,
-      _ => message,
-    };
   }
 
   Future<void> _addMeshConversation(bool group) async {

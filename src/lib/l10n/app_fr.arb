@@ -1983,5 +1983,21 @@
   "rpbErrorRateLimited": "Trop de requêtes RepeaterBook. Réessayez plus tard.",
   "rpbErrorTokenRejected": "RepeaterBook a rejeté le jeton d’API. Vérifiez les paramètres.",
   "rpbErrorHttp": "RepeaterBook a renvoyé HTTP {code}.",
-  "rpbErrorInvalidResponse": "Impossible de lire la réponse de RepeaterBook."
+  "rpbErrorInvalidResponse": "Impossible de lire la réponse de RepeaterBook.",
+  "winlinkErrorMissingChannel": "Le canal Winlink « {channel} » n'est pas disponible sur la radio.",
+  "winlinkErrorInvalidCallsign": "L'indicatif n'est pas valide pour cette session AX.25.",
+  "winlinkErrorRadioDisconnected": "La radio s'est déconnectée. La session Winlink est terminée.",
+  "winlinkErrorTcpSend": "Échec de l'envoi TCP : {details}",
+  "winlinkErrorTcpConnect": "Échec de la connexion TCP : {details}",
+  "winlinkErrorTcpReceive": "Échec de la réception TCP : {details}",
+  "winlinkErrorSession": "Erreur de session Winlink : {details}",
+  "winlinkErrorServerClosed": "Le serveur a fermé la connexion à plusieurs reprises avant le début de la session Winlink. Réessayez plus tard.",
+  "winlinkErrorMailTooLarge": "Le courriel Winlink reçu dépasse la limite de taille.",
+  "winlinkErrorChecksum": "La vérification de la somme de contrôle du courriel Winlink a échoué.",
+  "winlinkErrorMailDecode": "Impossible de décoder le courriel Winlink.",
+  "meshErrorSaveConversation": "Impossible d'enregistrer l'état d'affichage de la conversation.",
+  "meshErrorRemoveGroup": "La radio n'a pas supprimé le groupe.",
+  "meshErrorPathFirmware": "Les chemins multioctets nécessitent le micrologiciel version 10 ou ultérieure.",
+  "meshErrorContactMissing": "Le contact est introuvable ou ambigu.",
+  "meshErrorSaveMessage": "Impossible d'enregistrer le message : {details}"
 }
