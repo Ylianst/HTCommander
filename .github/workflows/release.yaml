@@ -42,6 +42,14 @@ jobs:
           echo "build_number=$buildNumber" >> $env:GITHUB_OUTPUT
           echo "Version: $version, Build: $buildNumber"
 
+      - name: Ensure unzip is available for Flutter setup
+        shell: bash
+        run: |
+          if ! command -v unzip >/dev/null 2>&1; then
+            choco install unzip --version=6.0.0.20250209 --yes --no-progress
+          fi
+          command -v unzip
+
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
