@@ -105,7 +105,7 @@ class WinlinkGatewayRelay {
         unawaited(
           startFuture.then<void>(
             (lateTask) => lateTask.cancel(),
-            onError: (Object _, StackTrace __) {},
+            onError: (Object _, StackTrace _) {},
           ),
         );
         throw TimeoutException('Winlink TCP/TLS 连接初始化超时');

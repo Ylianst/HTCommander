@@ -61,14 +61,14 @@ class BleWriteQueue {
     // unhandled by Flutter's test zone before a caller awaits it.
     _tail = result.then<void>(
       (_) {},
-      onError: (Object _, StackTrace __) {},
+      onError: (Object _, StackTrace _) {},
     );
     result.then<void>(
       (_) {
         _pendingOperations--;
         _pendingBytes -= weight;
       },
-      onError: (Object _, StackTrace __) {
+      onError: (Object _, StackTrace _) {
         _pendingOperations--;
         _pendingBytes -= weight;
       },

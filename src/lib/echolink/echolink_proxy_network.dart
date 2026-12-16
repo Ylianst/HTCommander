@@ -244,7 +244,7 @@ class EchoLinkProxyNetwork implements EchoLinkNetwork {
     }
     if (res.hasOversizedMessage) {
       _onSocketDown(
-        StateError('EchoLink 代理帧超过 ${echoLinkProxyMaxPayloadBytes} 字节限制'),
+        StateError('EchoLink 代理帧超过 $echoLinkProxyMaxPayloadBytes 字节限制'),
       );
     }
   }

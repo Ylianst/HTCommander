@@ -124,13 +124,12 @@ class WebServer {
     this.port,
     this._accessPassword, {
     this.loopbackOnly = false,
-    Duration loginBodyTimeout = _defaultLoginBodyTimeout,
+    this._loginBodyTimeout = _defaultLoginBodyTimeout,
     int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
     int maxSessions = _defaultMaxSessions,
     int maxWebSocketClients = _defaultMaxWebSocketClients,
     int maxWebSocketQueuedBytes = WebSocketClient.defaultMaxQueuedBytes,
   }) : _broker = DataBrokerClient(),
-       _loginBodyTimeout = loginBodyTimeout,
        _maxLoginRateLimitEntries = maxLoginRateLimitEntries < 1
            ? 1
            : maxLoginRateLimitEntries,
