@@ -3670,10 +3670,22 @@ abstract class AppLocalizations {
   /// **'Leave blank to keep the current password'**
   String get settingsWebServerPasswordHint;
 
+  /// No description provided for @settingsWebServerRequireAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Require authentication'**
+  String get settingsWebServerRequireAuth;
+
+  /// No description provided for @settingsWebServerNoAuthWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone who can reach the server can access HTCommander without signing in.'**
+  String get settingsWebServerNoAuthWarning;
+
   /// No description provided for @settingsWebServerPasswordHelp.
   ///
   /// In en, this message translates to:
-  /// **'Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.'**
+  /// **'Use HTTPS for remote access and choose a password of at least 12 characters.'**
   String get settingsWebServerPasswordHelp;
 
   /// No description provided for @settingsWebServerLocalOnly.
@@ -3691,7 +3703,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsWebServerPasswordRequired.
   ///
   /// In en, this message translates to:
-  /// **'Set a password of at least 12 characters before enabling the web server.'**
+  /// **'Set a password of at least 12 characters to enable authentication.'**
   String get settingsWebServerPasswordRequired;
 
   /// No description provided for @settingsEnableAgentApi.

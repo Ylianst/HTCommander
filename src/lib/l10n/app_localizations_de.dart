@@ -2023,8 +2023,15 @@ class AppLocalizationsDe extends AppLocalizations {
       'Leer lassen, um das aktuelle Passwort beizubehalten';
 
   @override
+  String get settingsWebServerRequireAuth => 'Authentifizierung verlangen';
+
+  @override
+  String get settingsWebServerNoAuthWarning =>
+      'Jeder, der den Server erreichen kann, kann HTCommander ohne Anmeldung nutzen.';
+
+  @override
   String get settingsWebServerPasswordHelp =>
-      'Für die Fernsteuerung erforderlich. Verwenden Sie HTTPS und mindestens 12 Zeichen.';
+      'Verwenden Sie für den Fernzugriff HTTPS und ein Passwort mit mindestens 12 Zeichen.';
 
   @override
   String get settingsWebServerLocalOnly => 'Nur auf diesem PC erreichbar';
@@ -2035,7 +2042,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsWebServerPasswordRequired =>
-      'Legen Sie vor dem Aktivieren des Webservers ein Passwort mit mindestens 12 Zeichen fest.';
+      'Legen Sie ein Passwort mit mindestens 12 Zeichen fest, um die Authentifizierung zu aktivieren.';
 
   @override
   String get settingsEnableAgentApi =>

@@ -4,6 +4,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/dialogs/app_settings.dart';
+import 'package:htcommander/handlers/web_server_handler.dart';
+import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/web/web_server_io.dart';
 
@@ -11,6 +14,100 @@ import 'helpers/web_server_test_client.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('authentication toggles HTTP and WebSocket access', () async {
+    final dir = await Directory.systemTemp.createTemp('htc-web-test-');
+    addTearDown(() => dir.delete(recursive: true));
+    const app = '<html><title>HTCommander app</title></html>';
+    await File(
+      '${dir.path}${Platform.pathSeparator}index.html',
+    ).writeAsString(app);
+    addTearDown(DataBroker.reset);
+    final reservation = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final port = reservation.port;
+    await reservation.close();
+    DataBroker.dispatch(deviceId: 0, name: 'webAppPath', data: dir.path);
+    final probe = DataBrokerClient();
+    addTearDown(probe.dispose);
+    var listening = Completer<void>();
+    probe.subscribe(
+      deviceId: 1,
+      name: 'LogInfo',
+      callback: (_, _, data) {
+        if (data == '[WebServer] Listening on port $port') listening.complete();
+      },
+    );
+    final handler = WebServerHandler()..init();
+    addTearDown(handler.dispose);
+    AppSettings.loadFromDataBroker()
+        .copyWith(
+          webServerEnabled: true,
+          webServerLocalOnly: true,
+          webServerPort: port,
+        )
+        .saveToDataBroker();
+    await listening.future.timeout(const Duration(seconds: 3));
+
+    final index = await _request(port, 'GET', '/');
+    expect(index.statusCode, HttpStatus.ok);
+    expect(index.body, app);
+    expect(index.headers['set-cookie'], isNull);
+    final login = await _request(port, 'POST', '/remote-login');
+    expect(login.statusCode, HttpStatus.notFound);
+    expect(login.headers['set-cookie'], isNull);
+
+    final wsUrl = 'ws://127.0.0.1:$port/websocket.aspx';
+    await expectLater(
+      WebSocket.connect(wsUrl, headers: {'origin': 'https://other.example'}),
+      throwsA(isA<WebSocketException>()),
+    );
+    final socket = await WebSocket.connect(
+      wsUrl,
+      headers: {'origin': 'http://127.0.0.1:$port'},
+    );
+    final disconnected = socket.listen((_) {}).asFuture<void>();
+
+    listening = Completer<void>();
+    AppSettings.loadFromDataBroker()
+        .copyWith(
+          webServerAuthEnabled: true,
+          webServerPassword: 'new-access-password',
+        )
+        .saveToDataBroker();
+    await listening.future.timeout(const Duration(seconds: 3));
+    await disconnected.timeout(const Duration(seconds: 3));
+    expect(
+      (await _request(port, 'GET', '/')).body,
+      contains('HTCommander Remote Access'),
+    );
+    await expectLater(
+      WebSocket.connect(wsUrl),
+      throwsA(isA<WebSocketException>()),
+    );
+
+    listening = Completer<void>();
+    AppSettings.loadFromDataBroker()
+        .copyWith(webServerAuthEnabled: false)
+        .saveToDataBroker();
+    await listening.future.timeout(const Duration(seconds: 3));
+    expect((await _request(port, 'GET', '/')).body, app);
+    final reopened = await WebSocket.connect(wsUrl);
+    await reopened.close();
+  });
+
+  test('stopping an open listener during bind cancels startup', () async {
+    final server = WebServer(
+      0,
+      '',
+      loopbackOnly: true,
+      requireAuthentication: false,
+    );
+    addTearDown(server.dispose);
+    final startup = server.start();
+    server.stop();
+    expect(await startup, isFalse);
+    expect(server.boundPort, isNull);
+  });
 
   test('web app and WebSocket require a password session', () async {
     final server = WebServer(
@@ -152,10 +249,12 @@ void main() {
   });
 
   test('refuses to start without a strong access password', () async {
-    final server = WebServer(0, 'short');
-    expect(await server.start(), isFalse);
-    expect(server.isRunning, isFalse);
-    server.dispose();
+    for (final password in ['', 'short']) {
+      final server = WebServer(0, password, requireAuthentication: true);
+      addTearDown(server.dispose);
+      expect(await server.start(), isFalse);
+      expect(server.isRunning, isFalse);
+    }
   });
 
   test('closes clients that send oversized WebSocket messages', () async {

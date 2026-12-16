@@ -1939,8 +1939,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsWebServerPasswordHint => '留空则保留当前密码';
 
   @override
-  String get settingsWebServerPasswordHelp =>
-      '远程操控需要访问密码。请使用 HTTPS 进行远程访问，并设置至少 12 位密码。';
+  String get settingsWebServerRequireAuth => '要求身份验证';
+
+  @override
+  String get settingsWebServerNoAuthWarning =>
+      '任何能连接到此服务器的人都可以直接访问 HTCommander，无需登录。';
+
+  @override
+  String get settingsWebServerPasswordHelp => '请使用 HTTPS 进行远程访问，并设置至少 12 位密码。';
 
   @override
   String get settingsWebServerLocalOnly => '仅允许本机访问';
@@ -1950,7 +1956,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '适用于运行在本机的 HTTPS 网关。其他局域网设备将无法直连，但本机网关仍可转发请求。';
 
   @override
-  String get settingsWebServerPasswordRequired => '启用 Web 服务器前，请先设置至少 12 位密码。';
+  String get settingsWebServerPasswordRequired => '请设置至少 12 位密码以启用身份验证。';
 
   @override
   String get settingsEnableAgentApi => '允许测试代理（自动化 API）';

@@ -67,6 +67,14 @@ a browser — on a phone, a tablet, a laptop across the room — point it at the
 desktop's address, and get the full HTCommander interface driving *that* radio.
 No second Bluetooth pairing, no second physical radio, no installing anything.
 
+Under **Settings → Servers**, turn on **Enable Web Server**. With **Require
+authentication** off, browsers open HTCommander directly, and anyone who can
+reach the server can access the hosted app. Use this only on a trusted network
+or select **Listen on this PC only**. Turn authentication on to require a
+password of at least 12 characters, and use HTTPS for remote access. Existing
+password-protected setups keep authentication enabled; turning it off retains
+the saved password for later use.
+
 That opens up some genuinely useful setups:
 
 - **A phone or tablet as a second screen** for a radio that stays plugged into a

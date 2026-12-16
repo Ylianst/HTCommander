@@ -1994,8 +1994,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Leave blank to keep the current password';
 
   @override
+  String get settingsWebServerRequireAuth => 'Require authentication';
+
+  @override
+  String get settingsWebServerNoAuthWarning =>
+      'Anyone who can reach the server can access HTCommander without signing in.';
+
+  @override
   String get settingsWebServerPasswordHelp =>
-      'Required for hosted radio control. Use HTTPS for remote access and choose at least 12 characters.';
+      'Use HTTPS for remote access and choose a password of at least 12 characters.';
 
   @override
   String get settingsWebServerLocalOnly => 'Listen on this PC only';
@@ -2006,7 +2013,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsWebServerPasswordRequired =>
-      'Set a password of at least 12 characters before enabling the web server.';
+      'Set a password of at least 12 characters to enable authentication.';
 
   @override
   String get settingsEnableAgentApi => 'Allow test agents (automation API)';

@@ -2008,8 +2008,15 @@ class AppLocalizationsPl extends AppLocalizations {
       'Pozostaw puste, aby zachować obecne hasło';
 
   @override
+  String get settingsWebServerRequireAuth => 'Wymagaj uwierzytelniania';
+
+  @override
+  String get settingsWebServerNoAuthWarning =>
+      'Każdy, kto ma dostęp do serwera, może korzystać z HTCommander bez logowania.';
+
+  @override
   String get settingsWebServerPasswordHelp =>
-      'Wymagane do zdalnego sterowania. Używaj HTTPS i hasła o długości co najmniej 12 znaków.';
+      'Do zdalnego dostępu używaj HTTPS i hasła o długości co najmniej 12 znaków.';
 
   @override
   String get settingsWebServerLocalOnly => 'Dostęp tylko z tego komputera';
@@ -2020,7 +2027,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settingsWebServerPasswordRequired =>
-      'Przed włączeniem serwera WWW ustaw hasło o długości co najmniej 12 znaków.';
+      'Ustaw hasło o długości co najmniej 12 znaków, aby włączyć uwierzytelnianie.';
 
   @override
   String get settingsEnableAgentApi =>

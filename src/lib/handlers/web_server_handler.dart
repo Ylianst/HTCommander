@@ -4,7 +4,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 
 Owns the [WebServer] and starts / stops it based on the `webServerEnabled`,
-`webServerPort`, and `webServerLocalOnly` settings (DataBroker device 0). Beyond
+port, bind address, and authentication settings (DataBroker device 0). Beyond
 serving the Flutter web build, it bridges the browser to the radio over a WebSocket:
 
   * Raw radio response frames (`RawCommandRx`) are forwarded to all browsers as
@@ -54,11 +54,16 @@ class WebServerHandler {
   late final AgentApi _agent;
 
   WebServer? _server;
+  Future<void> _pendingStart = Future<void>.value();
   bool _enabled = false;
   int _port = 8080;
   bool _localOnly = false;
+  int? _authEnabled;
   String _accessPassword = '';
   bool _disposed = false;
+
+  bool get _requiresAuthentication =>
+      (_authEnabled ?? (_accessPassword.isNotEmpty ? 1 : 0)) == 1;
 
   /// Credential names last sent to browsers (see
   /// [HostBridge.hostCredentialsValue]).
@@ -101,6 +106,7 @@ class WebServerHandler {
         (_broker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) == 1;
     _accessPassword =
         _broker.getValue<String>(0, 'webServerPassword', '') ?? '';
+    _authEnabled = _broker.getValue<int>(0, 'webServerAuthEnabled');
 
     _refreshConnectedRadios();
     _broker.subscribeMultiple(
@@ -136,6 +142,7 @@ class WebServerHandler {
         'webServerPort',
         'webServerLocalOnly',
         'webServerPassword',
+        'webServerAuthEnabled',
       ],
       callback: _onSettingChanged,
     );
@@ -242,6 +249,13 @@ class WebServerHandler {
       if (password == _accessPassword) return;
       _accessPassword = password;
       if (_enabled) {
+        _stopServer();
+        _startServer();
+      }
+    } else if (name == 'webServerAuthEnabled') {
+      final previouslyRequired = _requiresAuthentication;
+      _authEnabled = data is int ? data : null;
+      if (_enabled && _requiresAuthentication != previouslyRequired) {
         _stopServer();
         _startServer();
       }
@@ -950,13 +964,17 @@ class WebServerHandler {
       _port,
       _accessPassword,
       loopbackOnly: _localOnly,
+      requireAuthentication: _requiresAuthentication,
     );
     server.onClientConnected = _onClientConnected;
     server.onClientDisconnected = _onClientDisconnected;
     server.onTextMessage = _onTextMessage;
     server.onBinaryMessage = _onBinaryMessage;
     _server = server;
-    server.start();
+    // Let a superseded bind finish closing before reusing the same port.
+    _pendingStart = _pendingStart.then((_) async {
+      if (_server == server) await server.start();
+    });
     // Mirror all host PCM playback (radio, transmit, EchoLink, AllStarLink) to
     // opted-in browsers. Desktop only; the web build never plays local audio.
     if (!kIsWeb) PcmPlayer.playbackTap = _onHostPcm;

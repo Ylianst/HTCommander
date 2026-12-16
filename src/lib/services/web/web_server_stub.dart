@@ -41,6 +41,7 @@ class WebServer {
     this.port,
     this.accessPassword, {
     this.loopbackOnly = false,
+    bool requireAuthentication = true,
     Duration loginBodyTimeout = const Duration(seconds: 10),
     int maxLoginRateLimitEntries = 4096,
     int maxSessions = 4096,

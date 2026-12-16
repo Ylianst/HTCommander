@@ -79,6 +79,7 @@ class AppSettings {
   bool webServerEnabled;
   int webServerPort;
   bool webServerLocalOnly;
+  bool webServerAuthEnabled;
   String webServerPassword;
 
   /// Opt-in automation channel for test agents over the web server WebSocket.
@@ -241,6 +242,7 @@ class AppSettings {
     this.webServerEnabled = false,
     this.webServerPort = 8080,
     this.webServerLocalOnly = false,
+    this.webServerAuthEnabled = false,
     this.webServerPassword = '',
     this.agentApiEnabled = false,
     this.agentApiToken = '',
@@ -313,6 +315,7 @@ class AppSettings {
     bool? webServerEnabled,
     int? webServerPort,
     bool? webServerLocalOnly,
+    bool? webServerAuthEnabled,
     String? webServerPassword,
     bool? agentApiEnabled,
     String? agentApiToken,
@@ -387,6 +390,7 @@ class AppSettings {
       webServerEnabled: webServerEnabled ?? this.webServerEnabled,
       webServerPort: webServerPort ?? this.webServerPort,
       webServerLocalOnly: webServerLocalOnly ?? this.webServerLocalOnly,
+      webServerAuthEnabled: webServerAuthEnabled ?? this.webServerAuthEnabled,
       webServerPassword: webServerPassword ?? this.webServerPassword,
       agentApiEnabled: agentApiEnabled ?? this.agentApiEnabled,
       agentApiToken: agentApiToken ?? this.agentApiToken,
@@ -436,6 +440,8 @@ class AppSettings {
   static AppSettings loadFromDataBroker() {
     final aprsRoutesStr = DataBroker.getValue<String>(0, 'AprsRoutes', '');
     final aprsRoutes = parseAprsRoutes(aprsRoutesStr ?? '');
+    final webServerPassword =
+        DataBroker.getValue<String>(0, 'webServerPassword', '') ?? '';
 
     return AppSettings(
       callSign: DataBroker.getValue<String>(0, 'CallSign', '') ?? '',
@@ -516,8 +522,12 @@ class AppSettings {
       webServerPort: DataBroker.getValue<int>(0, 'webServerPort', 8080) ?? 8080,
       webServerLocalOnly:
           (DataBroker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) == 1,
-      webServerPassword:
-          DataBroker.getValue<String>(0, 'webServerPassword', '') ?? '',
+      // Older settings require authentication if a password was configured.
+      webServerAuthEnabled:
+          (DataBroker.getValue<int>(0, 'webServerAuthEnabled') ??
+              (webServerPassword.isNotEmpty ? 1 : 0)) ==
+          1,
+      webServerPassword: webServerPassword,
       agentApiEnabled:
           (DataBroker.getValue<int>(0, 'AgentApiEnabled', 0) ?? 0) == 1,
       agentApiToken: DataBroker.getValue<String>(0, 'AgentApiToken', '') ?? '',
@@ -710,13 +720,18 @@ class AppSettings {
     );
     final wasWebServerEnabled =
         (DataBroker.getValue<int>(0, 'webServerEnabled', 0) ?? 0) == 1;
+    final previousWebPassword =
+        DataBroker.getValue<String>(0, 'webServerPassword', '') ?? '';
+    final previousWebAuth =
+        DataBroker.getValue<int>(0, 'webServerAuthEnabled') ??
+        (previousWebPassword.isNotEmpty ? 1 : 0);
     final webServerConfigurationChanged =
         (DataBroker.getValue<int>(0, 'webServerPort', 8080) ?? 8080) !=
             webServerPort ||
         (DataBroker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) !=
             (webServerLocalOnly ? 1 : 0) ||
-        (DataBroker.getValue<String>(0, 'webServerPassword', '') ?? '') !=
-            webServerPassword;
+        previousWebAuth != (webServerAuthEnabled ? 1 : 0) ||
+        previousWebPassword != webServerPassword;
     // Stop the listener before changing any of its settings. This prevents a
     // password or bind-mode save from briefly restarting the old listener on
     // all interfaces; the final enable dispatch starts it with the new config.
@@ -732,6 +747,11 @@ class AppSettings {
       deviceId: 0,
       name: 'webServerPassword',
       data: webServerPassword,
+    );
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'webServerAuthEnabled',
+      data: webServerAuthEnabled ? 1 : 0,
     );
     DataBroker.dispatch(
       deviceId: 0,

@@ -9,6 +9,19 @@ void main() {
   setUp(DataBroker.reset);
   tearDown(DataBroker.reset);
 
+  test('keeps legacy password protection until explicitly turned off', () {
+    expect(AppSettings.loadFromDataBroker().webServerAuthEnabled, isFalse);
+    const password = 'legacy-access-password';
+    DataBroker.dispatch(deviceId: 0, name: 'webServerPassword', data: password);
+    final legacy = AppSettings.loadFromDataBroker();
+    expect(legacy.webServerAuthEnabled, isTrue);
+
+    legacy.copyWith(webServerAuthEnabled: false).saveToDataBroker();
+    final updated = AppSettings.loadFromDataBroker();
+    expect(updated.webServerAuthEnabled, isFalse);
+    expect(updated.webServerPassword, password);
+  });
+
   test('web server local-only binding setting persists and defaults off', () {
     final defaults = AppSettings.loadFromDataBroker();
     expect(defaults.webServerLocalOnly, isFalse);

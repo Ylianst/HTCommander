@@ -88,6 +88,7 @@ class HostBridge {
   static const Set<String> hostOnlySettings = <String>{
     'AllowTransmit',
     'webServerEnabled',
+    'webServerAuthEnabled',
     'webServerPort',
     'webServerLocalOnly',
   };

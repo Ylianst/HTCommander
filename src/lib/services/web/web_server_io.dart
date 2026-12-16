@@ -126,12 +126,14 @@ class WebServer {
     this.port,
     this._accessPassword, {
     this.loopbackOnly = false,
+    bool requireAuthentication = true,
     this._loginBodyTimeout = _defaultLoginBodyTimeout,
     int maxLoginRateLimitEntries = _defaultMaxLoginRateLimitEntries,
     int maxSessions = _defaultMaxSessions,
     int maxWebSocketClients = _defaultMaxWebSocketClients,
     int maxWebSocketQueuedBytes = WebSocketClient.defaultMaxQueuedBytes,
-  }) : _broker = DataBrokerClient(),
+  }) : _requiresAuthentication = requireAuthentication,
+       _broker = DataBrokerClient(),
        _maxLoginRateLimitEntries = maxLoginRateLimitEntries < 1
            ? 1
            : maxLoginRateLimitEntries,
@@ -149,6 +151,7 @@ class WebServer {
   final int port;
   final bool loopbackOnly;
   final String _accessPassword;
+  final bool _requiresAuthentication;
   final DataBrokerClient _broker;
   static const String _sessionCookieName = 'htc_remote_session';
   static const Duration _sessionLifetime = Duration(hours: 12);
@@ -170,6 +173,7 @@ class WebServer {
 
   HttpServer? _server;
   bool _running = false;
+  int _startGeneration = 0;
   int _nextClientId = 1;
   int _pendingWebSocketUpgrades = 0;
   final Map<int, WebSocketClient> _clients = <int, WebSocketClient>{};
@@ -207,19 +211,25 @@ class WebServer {
   /// Starts the web server. Returns `true` on success.
   Future<bool> start() async {
     if (_running) return true;
-    if (_accessPassword.runes.length < 12) {
+    if (_requiresAuthentication && _accessPassword.runes.length < 12) {
       _broker.logError(
         '[WebServer] Web access password must be at least 12 characters.',
       );
       return false;
     }
+    final generation = ++_startGeneration;
     try {
-      _server = await HttpServer.bind(
+      final server = await HttpServer.bind(
         loopbackOnly ? InternetAddress.loopbackIPv4 : InternetAddress.anyIPv4,
         port,
       );
+      if (generation != _startGeneration) {
+        await server.close(force: true);
+        return false;
+      }
+      _server = server;
       _running = true;
-      _server!.listen(
+      server.listen(
         _handleRequest,
         onError: (Object _) {
           // Ignore individual request errors while running.
@@ -251,6 +261,7 @@ class WebServer {
 
   /// Stops the web server and closes all WebSocket clients.
   void stop() {
+    _startGeneration++;
     if (!_running && _server == null) return;
     _running = false;
     for (final client in List<WebSocketClient>.from(_clients.values)) {
@@ -284,6 +295,13 @@ class WebServer {
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
+    if (!_requiresAuthentication &&
+        (request.uri.path == '/remote-login' ||
+            request.uri.path == '/remote-logout')) {
+      request.response.statusCode = HttpStatus.notFound;
+      await request.response.close();
+      return;
+    }
     if (request.uri.path == '/remote-login' && request.method == 'POST') {
       await _handleRemoteLogin(request);
       return;
@@ -302,7 +320,7 @@ class WebServer {
       await request.response.close();
       return;
     }
-    if (!_isAuthenticated(request)) {
+    if (_requiresAuthentication && !_isAuthenticated(request)) {
       if (WebSocketTransformer.isUpgradeRequest(request) ||
           request.method != 'GET') {
         request.response.statusCode = HttpStatus.unauthorized;
@@ -649,6 +667,10 @@ class WebServer {
       return;
     } finally {
       _pendingWebSocketUpgrades--;
+    }
+    if (!_running) {
+      await socket.close(WebSocketStatus.goingAway);
+      return;
     }
 
     // Keep mobile and reverse-proxy paths alive through idle periods, and let

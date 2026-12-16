@@ -1963,8 +1963,15 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsWebServerPasswordHint => '現在のパスワードを維持するには空欄にします';
 
   @override
+  String get settingsWebServerRequireAuth => '認証を必須にする';
+
+  @override
+  String get settingsWebServerNoAuthWarning =>
+      'サーバーに接続できる人は誰でも、サインインせずに HTCommander を利用できます。';
+
+  @override
   String get settingsWebServerPasswordHelp =>
-      'リモート操作に必要です。HTTPS を使用し、12 文字以上のパスワードを設定してください。';
+      'リモートアクセスには HTTPS を使用し、12 文字以上のパスワードを設定してください。';
 
   @override
   String get settingsWebServerLocalOnly => 'この PC からのみ接続可能';
@@ -1975,7 +1982,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsWebServerPasswordRequired =>
-      'Web サーバーを有効にする前に、12 文字以上のパスワードを設定してください。';
+      '認証を有効にするには、12 文字以上のパスワードを設定してください。';
 
   @override
   String get settingsEnableAgentApi => 'テストエージェントを許可（自動化 API）';

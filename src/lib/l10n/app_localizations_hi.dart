@@ -1999,8 +1999,15 @@ class AppLocalizationsHi extends AppLocalizations {
       'मौजूदा पासवर्ड रखने के लिए खाली छोड़ें';
 
   @override
+  String get settingsWebServerRequireAuth => 'प्रमाणीकरण ज़रूरी करें';
+
+  @override
+  String get settingsWebServerNoAuthWarning =>
+      'सर्वर तक पहुँच रखने वाला कोई भी व्यक्ति बिना साइन इन किए HTCommander का इस्तेमाल कर सकता है।';
+
+  @override
   String get settingsWebServerPasswordHelp =>
-      'रिमोट कंट्रोल के लिए आवश्यक। HTTPS और कम से कम 12 अक्षरों का पासवर्ड इस्तेमाल करें।';
+      'रिमोट एक्सेस के लिए HTTPS और कम से कम 12 अक्षरों का पासवर्ड इस्तेमाल करें।';
 
   @override
   String get settingsWebServerLocalOnly => 'केवल इस PC से उपलब्ध';
@@ -2011,7 +2018,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsWebServerPasswordRequired =>
-      'वेब सर्वर चालू करने से पहले कम से कम 12 अक्षरों का पासवर्ड सेट करें।';
+      'प्रमाणीकरण चालू करने के लिए कम से कम 12 अक्षरों का पासवर्ड सेट करें।';
 
   @override
   String get settingsEnableAgentApi =>

@@ -2018,8 +2018,15 @@ class AppLocalizationsEs extends AppLocalizations {
       'Déjelo en blanco para conservar la contraseña actual';
 
   @override
+  String get settingsWebServerRequireAuth => 'Requerir autenticación';
+
+  @override
+  String get settingsWebServerNoAuthWarning =>
+      'Cualquiera que pueda conectarse al servidor puede acceder a HTCommander sin iniciar sesión.';
+
+  @override
   String get settingsWebServerPasswordHelp =>
-      'Obligatoria para el control remoto. Use HTTPS y una contraseña de al menos 12 caracteres.';
+      'Use HTTPS para el acceso remoto y elija una contraseña de al menos 12 caracteres.';
 
   @override
   String get settingsWebServerLocalOnly => 'Solo accesible desde este PC';
@@ -2030,7 +2037,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get settingsWebServerPasswordRequired =>
-      'Establezca una contraseña de al menos 12 caracteres antes de habilitar el servidor web.';
+      'Establezca una contraseña de al menos 12 caracteres para habilitar la autenticación.';
 
   @override
   String get settingsEnableAgentApi =>

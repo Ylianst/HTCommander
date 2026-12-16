@@ -988,12 +988,14 @@ class _SettingsDialogState extends State<SettingsDialog>
     final smtpPort = int.tryParse(_smtpPortController.text.trim());
     final pop3Port = int.tryParse(_pop3PortController.text.trim());
     final password = _mailServerPasswordController.text;
-    final newWebPassword = _webServerPasswordController.text;
+    final webAuthOn =
+        _settings.webServerEnabled && _settings.webServerAuthEnabled;
+    final newWebPassword = webAuthOn ? _webServerPasswordController.text : '';
     final effectiveWebPassword = newWebPassword.isNotEmpty
         ? newWebPassword
         : _settings.webServerPassword;
     if (_visibleTabs.contains('Servers') &&
-        _settings.webServerEnabled &&
+        webAuthOn &&
         effectiveWebPassword.runes.length < 12) {
       setState(() => _webServerPasswordInvalid = true);
       _tabController.animateTo(_visibleTabs.indexOf('Servers'));
@@ -4126,6 +4128,16 @@ class _SettingsDialogState extends State<SettingsDialog>
 
   Widget _buildServersTab() {
     final l10n = AppLocalizations.of(context);
+    final webOn = _settings.webServerEnabled;
+    final webAuthOn = _settings.webServerAuthEnabled;
+
+    void setWebAuthentication(bool enabled) {
+      setState(() {
+        _settings.webServerAuthEnabled = enabled;
+        _webServerPasswordInvalid = false;
+      });
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -4222,29 +4234,55 @@ class _SettingsDialogState extends State<SettingsDialog>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TextField(
-                        controller: _webServerPasswordController,
-                        enabled: _settings.webServerEnabled,
-                        obscureText: true,
-                        autofillHints: const [AutofillHints.newPassword],
-                        decoration:
-                            _inputDecoration(
-                              labelText: l10n.settingsWebServerPassword,
-                              hintText: l10n.settingsWebServerPasswordHint,
-                            ).copyWith(
-                              errorText: _webServerPasswordInvalid
-                                  ? l10n.settingsWebServerPasswordRequired
+                      Row(
+                        children: [
+                          Checkbox(
+                            value: webAuthOn,
+                            onChanged: webOn
+                                ? (value) =>
+                                      setWebAuthentication(value ?? false)
+                                : null,
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: webOn
+                                  ? () => setWebAuthentication(!webAuthOn)
                                   : null,
+                              child: Text(l10n.settingsWebServerRequireAuth),
                             ),
-                        onChanged: (_) => setState(() {
-                          _webServerPasswordInvalid = false;
-                        }),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.settingsWebServerPasswordHelp,
-                        style: DialogStyles.bodyStyle,
-                      ),
+                      if (webOn && webAuthOn) ...[
+                        TextField(
+                          controller: _webServerPasswordController,
+                          obscureText: true,
+                          autofillHints: const [AutofillHints.newPassword],
+                          decoration:
+                              _inputDecoration(
+                                labelText: l10n.settingsWebServerPassword,
+                                hintText: _settings.webServerPassword.isNotEmpty
+                                    ? l10n.settingsWebServerPasswordHint
+                                    : null,
+                              ).copyWith(
+                                errorText: _webServerPasswordInvalid
+                                    ? l10n.settingsWebServerPasswordRequired
+                                    : null,
+                              ),
+                          onChanged: (_) => setState(() {
+                            _webServerPasswordInvalid = false;
+                          }),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.settingsWebServerPasswordHelp,
+                          style: DialogStyles.bodyStyle,
+                        ),
+                      ] else if (webOn)
+                        Text(
+                          l10n.settingsWebServerNoAuthWarning,
+                          style: DialogStyles.bodyStyle,
+                        ),
                     ],
                   ),
                 ),

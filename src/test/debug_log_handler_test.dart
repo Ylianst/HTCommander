@@ -40,8 +40,10 @@ void main() {
     localeController.setLanguage('en');
 
     DataBroker.dispatch(deviceId: 0, name: 'webServerEnabled', data: 1);
+    DataBroker.dispatch(deviceId: 0, name: 'webServerAuthEnabled', data: 1);
     final webServerHandler = WebServerHandler()..init();
     addTearDown(webServerHandler.dispose);
+    await tester.pump();
 
     expect(
       handler.entries.last,

@@ -137,7 +137,7 @@ void main() {
     }
   });
 
-  testWidgets('web server local-only binding option saves and reopens', (
+  testWidgets('web server options save with or without authentication', (
     tester,
   ) async {
     DataBroker.reset();
@@ -146,12 +146,6 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     try {
-      DataBroker.dispatch(
-        deviceId: 0,
-        name: 'webServerPassword',
-        data: 'test-access-password-12',
-      );
-
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -192,6 +186,9 @@ void main() {
       await tester.tap(find.text('Enable Web Server'));
       await tester.pumpAndSettle();
       expect(tester.widget<Checkbox>(localOnlyCheckbox).onChanged, isNotNull);
+      final auth = find.text('Require authentication');
+      final password = find.widgetWithText(TextField, 'Web access password');
+      expect(password, findsNothing);
       await tester.ensureVisible(localOnlyLabel);
       await tester.tap(localOnlyLabel);
       await tester.ensureVisible(find.text('OK'));
@@ -203,6 +200,24 @@ void main() {
       await open();
       await tester.ensureVisible(localOnlyLabel);
       expect(tester.widget<Checkbox>(localOnlyCheckbox).value, isTrue);
+      expect(password, findsNothing);
+      await tester.ensureVisible(auth);
+      await tester.tap(auth);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Set a password of at least 12 characters to enable authentication.',
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(password);
+      await tester.enterText(password, 'test-access-password-12');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsDialog), findsNothing);
+      expect(DataBroker.getValue<int>(0, 'webServerAuthEnabled'), 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     } finally {
