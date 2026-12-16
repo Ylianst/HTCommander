@@ -116,6 +116,19 @@ desktop live rather than spinning on a reconnect loop. As far as the rest of the
 app is concerned, it's just another radio that happens to live at the other end of
 a WebSocket instead of a Bluetooth link.
 
+### Inbound message-size limit
+
+The desktop radio bridge accepts inbound WebSocket messages up to 64 KiB. The
+WebSocket transformer rejects an oversized frame, and the bridge checks the
+assembled text or binary message before forwarding it to the application. That
+second check happens only after `dart:io` has reassembled a fragmented message:
+many individually valid frames can form a message larger than 64 KiB and consume
+memory before the bridge rejects it. The 64 KiB cap therefore limits accepted
+bridge work, but is not an aggregate memory bound for fragmented messages or a
+complete defense against resource-exhaustion clients. Keep access restricted to
+trusted users and networks; do not treat this message cap as permission to expose
+the server to untrusted clients.
+
 ### Knowing which world you're in
 
 A build has to know whether it's stand-alone or hosted, because that decides
