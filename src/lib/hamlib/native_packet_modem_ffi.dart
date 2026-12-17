@@ -204,10 +204,15 @@ final class PacketDemodulator implements NativePacketDemodulator, Finalizable {
       lpBuffer.asTypedList(c.lpTaps).setRange(0, c.lpTaps, lp);
       final oscillator = arena<Float>(256);
       final osc = oscillator.asTypedList(256);
-      for (int j = 0; j < 256; j++) {
-        osc[j] = psk == null
-            ? math.cos(j * 2.0 * math.pi / 256.0)
-            : psk.psk.sinTable256[j];
+      if (psk == null) {
+        for (int j = 0; j < 256; j++) {
+          osc[j] = math.cos(j * 2.0 * math.pi / 256.0);
+        }
+      } else {
+        final sinTable = psk.psk.sinTable256;
+        for (int j = 0; j < 256; j++) {
+          osc[j] = sinTable[j];
+        }
       }
       final gains = arena<Float>(AudioConfig.maxSlicers);
       final gain = gains.asTypedList(AudioConfig.maxSlicers);
