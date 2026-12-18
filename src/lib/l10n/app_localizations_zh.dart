@@ -1111,30 +1111,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuModemDisabled => '已禁用';
 
   @override
-  String get menuDartTransmitLevel => 'DART 发送等级';
-
-  @override
-  String get menuDartLevel0 => '等级 0（BPSK，LDPC 1/2）';
-
-  @override
-  String get menuDartLevel1 => '等级 1（QPSK，LDPC 1/2）';
-
-  @override
-  String get menuDartLevel2 => '等级 2（QPSK，LDPC 2/3）';
-
-  @override
-  String get menuDartLevel3 => '等级 3（8PSK，LDPC 2/3）';
-
-  @override
-  String get menuDartLevel4 => '等级 4（16QAM，LDPC 3/4）';
-
-  @override
-  String get menuDartLevel5 => '等级 5（16QAM，LDPC 5/6）';
-
-  @override
-  String get menuDartLevelF => '等级 F（4-FSK，LDPC 1/2）';
-
-  @override
   String get menuAprsModem => 'APRS 调制解调器';
 
   @override
@@ -3227,10 +3203,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get audioSpectMenuNone => '无频谱图';
 
   @override
-  String get audioDartQuality => 'DART 接收质量';
+  String audioSignalQuality(String protocol) {
+    return '$protocol 接收质量';
+  }
 
   @override
-  String get audioDartSignalAnalysis => 'DART 信号分析';
+  String audioSignalAnalysis(String protocol) {
+    return '$protocol 信号分析';
+  }
 
   @override
   String get audioDefault => '默认';

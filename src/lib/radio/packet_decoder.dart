@@ -252,31 +252,8 @@ class PacketDecoder {
     }
   }
 
-  /// Human-readable DART level suffix, e.g. " Level 4 (16QAM, LDPC 3/4)".
-  /// Returns '' when the fragment carries no DART mode.
-  static String _dartLevelString(int mode) {
-    switch (mode) {
-      case 0:
-        return ' Level 0 (BPSK, LDPC 1/2)';
-      case 1:
-        return ' Level 1 (QPSK, LDPC 1/2)';
-      case 2:
-        return ' Level 2 (QPSK, LDPC 2/3)';
-      case 3:
-        return ' Level 3 (8PSK, LDPC 2/3)';
-      case 4:
-        return ' Level 4 (16QAM, LDPC 3/4)';
-      case 5:
-        return ' Level 5 (16QAM, LDPC 5/6)';
-      case 6:
-        return ' Level F (4-FSK, LDPC 1/2)';
-      default:
-        return '';
-    }
-  }
-
   /// Public, human-readable modem/encoding label for a fragment
-  /// (e.g. "Software DART Level 2, AX.25, No Corrections").
+  /// (e.g. "Software AFSK 1200 baud, FX.25, No Corrections").
   static String encodingLabel(TncDataFragment fragment) =>
       _encodingString(fragment);
 
@@ -296,7 +273,8 @@ class PacketDecoder {
         encoding = 'Software PSK 2400 baud';
         break;
       case FragmentEncodingType.softwareDart:
-        encoding = 'Software DART${_dartLevelString(fragment.dartMode)}';
+        // Legacy captures from the removed DART modem.
+        encoding = 'Software DART';
         break;
       case FragmentEncodingType.softwareXara:
         encoding = 'Software XARA FM';
@@ -312,17 +290,12 @@ class PacketDecoder {
           '$encoding, Session';
     }
 
-    // DART reports LDPC bit-error corrections; the AFSK/PSK modems report
-    // FX.25 Reed-Solomon symbol / HDLC bit corrections.
-    final bool isDart = fragment.encoding == FragmentEncodingType.softwareDart;
-    final String unit = isDart ? 'LDPC bit' : '';
-    final String noun = unit.isEmpty ? 'Correction' : '$unit Correction';
     if (fragment.corrections == 0) {
-      encoding += ', No ${unit.isEmpty ? "Corrections" : "$unit Corrections"}';
+      encoding += ', No Corrections';
     } else if (fragment.corrections == 1) {
-      encoding += ', 1 $noun';
+      encoding += ', 1 Correction';
     } else if (fragment.corrections > 1) {
-      encoding += ', ${fragment.corrections} ${noun}s';
+      encoding += ', ${fragment.corrections} Corrections';
     }
     return encoding;
   }

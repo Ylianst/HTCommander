@@ -1147,30 +1147,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get menuModemDisabled => 'Désactivé';
 
   @override
-  String get menuDartTransmitLevel => 'Niveau de transmission DART';
-
-  @override
-  String get menuDartLevel0 => 'Niveau 0 (BPSK, LDPC 1/2)';
-
-  @override
-  String get menuDartLevel1 => 'Niveau 1 (QPSK, LDPC 1/2)';
-
-  @override
-  String get menuDartLevel2 => 'Niveau 2 (QPSK, LDPC 2/3)';
-
-  @override
-  String get menuDartLevel3 => 'Niveau 3 (8PSK, LDPC 2/3)';
-
-  @override
-  String get menuDartLevel4 => 'Niveau 4 (16QAM, LDPC 3/4)';
-
-  @override
-  String get menuDartLevel5 => 'Niveau 5 (16QAM, LDPC 5/6)';
-
-  @override
-  String get menuDartLevelF => 'Niveau F (4-FSK, LDPC 1/2)';
-
-  @override
   String get menuAprsModem => 'Modem APRS';
 
   @override
@@ -3346,10 +3322,14 @@ class AppLocalizationsFr extends AppLocalizations {
   String get audioSpectMenuNone => 'Aucun spectrographe';
 
   @override
-  String get audioDartQuality => 'Qualité de réception DART';
+  String audioSignalQuality(String protocol) {
+    return 'Qualité de réception $protocol';
+  }
 
   @override
-  String get audioDartSignalAnalysis => 'Analyse du signal DART';
+  String audioSignalAnalysis(String protocol) {
+    return 'Analyse du signal $protocol';
+  }
 
   @override
   String get audioDefault => 'Par défaut';

@@ -126,7 +126,6 @@ class AgentApi {
     'Hardware',
     'AFSK1200',
     'PSK2400',
-    'DART',
     'XARA',
   };
 
@@ -134,7 +133,6 @@ class AgentApi {
   static const Set<String> settableSettings = <String>{
     'SoftwareModemMode',
     'SoftwareModemFec',
-    'DartTxMode',
     'XaraWide',
     'XaraTxLatencyMs',
     'XaraTxKeyUpMs',

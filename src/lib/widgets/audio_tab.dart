@@ -26,7 +26,7 @@ import '../services/microphone_capture.dart';
 import '../services/shared_microphone.dart';
 import '../services/system_audio.dart';
 import '../services/window_service.dart';
-import 'dart_analysis_view.dart';
+import 'signal_analysis_view.dart';
 import 'spectrogram/amplitude_view.dart';
 import 'spectrogram/spectrogram_view.dart';
 import 'tab_visibility.dart';
@@ -94,13 +94,13 @@ class _AudioTabState extends State<AudioTab>
   GraphType _graphType = GraphType.spectrogram;
   AmplitudeController? _amplitude;
 
-  // DART reception-quality analysis. Enabling this turns on extra decode-side
-  // work in the software modem (constellation capture + per-frame diagnostics),
-  // so it is off by default and persisted on DataBroker device 0
-  // ('DartAnalysisEnabled'). The last received packet's analysis is published on
-  // device 1 as 'DartAnalysis'.
-  bool _dartAnalysisEnabled = false;
-  DartReceptionAnalysis? _dartAnalysis;
+  // Reception-quality analysis. Enabling this turns on extra decode-side work in
+  // the software modem (constellation capture + per-frame diagnostics), so it
+  // is off by default and persisted on DataBroker device 0
+  // ('SignalAnalysisEnabled'). The last received packet's analysis is published
+  // on device 1 as 'SignalAnalysis'.
+  bool _signalAnalysisEnabled = false;
+  SignalAnalysis? _signalAnalysis;
 
   // The protocol name when the general software modem supports signal analysis,
   // else null. The Signal Analysis menu item and Reception Quality section are
@@ -217,21 +217,21 @@ class _AudioTabState extends State<AudioTab>
       callback: _onInputAudioDeviceChanged,
     );
 
-    // DART reception analysis: the on/off flag (device 0) and the per-packet
+    // Reception analysis: the on/off flag (device 0) and the per-packet
     // analysis payload (device 1).
     _broker.subscribe(
       deviceId: 0,
-      name: 'DartAnalysisEnabled',
-      callback: _onDartAnalysisEnabledChanged,
+      name: 'SignalAnalysisEnabled',
+      callback: _onSignalAnalysisEnabledChanged,
     );
     _broker.subscribe(
       deviceId: 1,
-      name: 'DartAnalysis',
-      callback: _onDartAnalysisChanged,
+      name: 'SignalAnalysis',
+      callback: _onSignalAnalysisChanged,
     );
 
-    // Track the general software modem mode so the DART-specific controls are
-    // only shown when DART is selected.
+    // Track the general software modem mode so the analysis controls are only
+    // shown when an analysis-capable modem (XARA or VardeFM) is selected.
     _broker.subscribe(
       deviceId: 0,
       name: 'SoftwareModemMode',
@@ -295,11 +295,11 @@ class _AudioTabState extends State<AudioTab>
     _inputDeviceId = _broker.getValue<String>(0, 'InputAudioDevice', '') ?? '';
     _loadAudioDevices();
 
-    // Restore the persisted DART reception-analysis toggle and last packet.
-    _dartAnalysisEnabled =
-        _broker.getValue<bool>(0, 'DartAnalysisEnabled', false) ?? false;
-    _dartAnalysis = DartReceptionAnalysis.tryParse(
-      _broker.getValueDynamic(1, 'DartAnalysis'),
+    // Restore the persisted reception-analysis toggle and last packet.
+    _signalAnalysisEnabled =
+        _broker.getValue<bool>(0, 'SignalAnalysisEnabled', false) ?? false;
+    _signalAnalysis = SignalAnalysis.tryParse(
+      _broker.getValueDynamic(1, 'SignalAnalysis'),
     );
 
     // Restore the persisted spectrograph source (device 0 = global settings).
@@ -700,29 +700,29 @@ class _AudioTabState extends State<AudioTab>
   }
 
   // ---------------------------------------------------------------------------
-  // DART reception analysis
+  // Reception analysis
   // ---------------------------------------------------------------------------
 
-  void _onDartAnalysisEnabledChanged(int deviceId, String name, Object? data) {
+  void _onSignalAnalysisEnabledChanged(int deviceId, String name, Object? data) {
     if (!mounted || data is! bool) return;
-    setState(() => _dartAnalysisEnabled = data);
+    setState(() => _signalAnalysisEnabled = data);
   }
 
-  void _onDartAnalysisChanged(int deviceId, String name, Object? data) {
+  void _onSignalAnalysisChanged(int deviceId, String name, Object? data) {
     if (!mounted) return;
-    final parsed = DartReceptionAnalysis.tryParse(data);
+    final parsed = SignalAnalysis.tryParse(data);
     if (parsed == null) return;
-    setState(() => _dartAnalysis = parsed);
+    setState(() => _signalAnalysis = parsed);
   }
 
-  /// Toggle DART reception analysis. Requests the software modem to start/stop
-  /// the extra decode-side work; the actual state is echoed back via
-  /// 'DartAnalysisEnabled' so the UI stays in sync.
-  void _setDartAnalysisEnabled(bool enabled) {
-    setState(() => _dartAnalysisEnabled = enabled);
+  /// Toggle reception analysis. Requests the software modem to start/stop the
+  /// extra decode-side work; the actual state is echoed back via
+  /// 'SignalAnalysisEnabled' so the UI stays in sync.
+  void _setSignalAnalysisEnabled(bool enabled) {
+    setState(() => _signalAnalysisEnabled = enabled);
     _broker.dispatch(
       deviceId: 0,
-      name: 'SetDartAnalysisEnabled',
+      name: 'SetSignalAnalysisEnabled',
       data: enabled,
       store: false,
     );
@@ -731,8 +731,6 @@ class _AudioTabState extends State<AudioTab>
   /// The analysis-capable protocol for a 'SoftwareModemMode' value, or null.
   String? _analysisProtocolFor(Object? mode) {
     switch ((mode?.toString() ?? 'none').toLowerCase()) {
-      case 'dart':
-        return 'DART';
       case 'xara':
         return 'XARA';
       case 'vardefm':
@@ -1409,15 +1407,13 @@ class _AudioTabState extends State<AudioTab>
                         ),
                       ),
                   ],
-                  if (_analysisProtocol != null && _dartAnalysisEnabled) ...[
+                  if (_analysisProtocol != null && _signalAnalysisEnabled) ...[
                     const SizedBox(height: 16),
-                    // Localized titles name DART; reuse them for other modems.
                     _buildSectionTitle(AppLocalizations.of(context)
-                        .audioDartQuality
-                        .replaceAll('DART', _analysisProtocol!)),
-                    DartAnalysisSection(
-                      analysis: _dartAnalysis?.protocol == _analysisProtocol
-                          ? _dartAnalysis
+                        .audioSignalQuality(_analysisProtocol!)),
+                    SignalAnalysisSection(
+                      analysis: _signalAnalysis?.protocol == _analysisProtocol
+                          ? _signalAnalysis
                           : null,
                       protocol: _analysisProtocol!,
                     ),
@@ -1828,14 +1824,13 @@ class _AudioTabState extends State<AudioTab>
         if (_audioChannelSupported && _analysisProtocol != null) ...[
           const PopupMenuDivider(height: 8),
           PopupMenuItem<String>(
-            value: 'dartAnalysis',
+            value: 'signalAnalysis',
             height: menuItemHeight,
             padding: menuItemPadding,
             child: checkRow(
               AppLocalizations.of(context)
-                  .audioDartSignalAnalysis
-                  .replaceAll('DART', _analysisProtocol!),
-              _dartAnalysisEnabled,
+                  .audioSignalAnalysis(_analysisProtocol!),
+              _signalAnalysisEnabled,
             ),
           ),
         ],
@@ -1875,8 +1870,8 @@ class _AudioTabState extends State<AudioTab>
         case 'sourceMicrophone':
           _setSpectrogramSource(SpectrogramSource.microphone);
           break;
-        case 'dartAnalysis':
-          _setDartAnalysisEnabled(!_dartAnalysisEnabled);
+        case 'signalAnalysis':
+          _setSignalAnalysisEnabled(!_signalAnalysisEnabled);
           break;
         case 'detach':
           windowService.createWindow('audio');

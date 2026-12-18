@@ -2134,54 +2134,6 @@ abstract class AppLocalizations {
   /// **'Disabled'**
   String get menuModemDisabled;
 
-  /// Submenu selecting the DART modem transmit level.
-  ///
-  /// In en, this message translates to:
-  /// **'DART Transmit Level'**
-  String get menuDartTransmitLevel;
-
-  /// No description provided for @menuDartLevel0.
-  ///
-  /// In en, this message translates to:
-  /// **'Level 0 (BPSK, LDPC 1/2)'**
-  String get menuDartLevel0;
-
-  /// No description provided for @menuDartLevel1.
-  ///
-  /// In en, this message translates to:
-  /// **'Level 1 (QPSK, LDPC 1/2)'**
-  String get menuDartLevel1;
-
-  /// No description provided for @menuDartLevel2.
-  ///
-  /// In en, this message translates to:
-  /// **'Level 2 (QPSK, LDPC 2/3)'**
-  String get menuDartLevel2;
-
-  /// No description provided for @menuDartLevel3.
-  ///
-  /// In en, this message translates to:
-  /// **'Level 3 (8PSK, LDPC 2/3)'**
-  String get menuDartLevel3;
-
-  /// No description provided for @menuDartLevel4.
-  ///
-  /// In en, this message translates to:
-  /// **'Level 4 (16QAM, LDPC 3/4)'**
-  String get menuDartLevel4;
-
-  /// No description provided for @menuDartLevel5.
-  ///
-  /// In en, this message translates to:
-  /// **'Level 5 (16QAM, LDPC 5/6)'**
-  String get menuDartLevel5;
-
-  /// DART transmit levels. Only 'Level'/'Niveau' is translated; the modulation and coding descriptors are technical and kept as-is.
-  ///
-  /// In en, this message translates to:
-  /// **'Level F (4-FSK, LDPC 1/2)'**
-  String get menuDartLevelF;
-
   /// Submenu selecting the APRS modem mode.
   ///
   /// In en, this message translates to:
@@ -5968,17 +5920,17 @@ abstract class AppLocalizations {
   /// **'No Spectrograph'**
   String get audioSpectMenuNone;
 
-  /// No description provided for @audioDartQuality.
+  /// Audio tab reception analysis title for the selected software modem (XARA or VardeFM).
   ///
   /// In en, this message translates to:
-  /// **'DART Reception Quality'**
-  String get audioDartQuality;
+  /// **'{protocol} Reception Quality'**
+  String audioSignalQuality(String protocol);
 
-  /// No description provided for @audioDartSignalAnalysis.
+  /// Audio tab reception analysis title for the selected software modem (XARA or VardeFM).
   ///
   /// In en, this message translates to:
-  /// **'DART Signal Analysis'**
-  String get audioDartSignalAnalysis;
+  /// **'{protocol} Signal Analysis'**
+  String audioSignalAnalysis(String protocol);
 
   /// No description provided for @audioDefault.
   ///

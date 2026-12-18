@@ -21,7 +21,6 @@ class FileTransferHandler {
     FragmentEncodingType.hardwareAfsk1200,
     FragmentEncodingType.softwareAfsk1200,
     FragmentEncodingType.softwarePsk2400,
-    FragmentEncodingType.softwareDart,
     FragmentEncodingType.softwareXara,
   };
   final DataBrokerClient _broker = DataBrokerClient();
@@ -177,7 +176,6 @@ class FileTransferHandler {
         switch (mode) {
           'AFSK1200' => FragmentEncodingType.softwareAfsk1200,
           'PSK2400' => FragmentEncodingType.softwarePsk2400,
-          'DART' => FragmentEncodingType.softwareDart,
           'XARA' => FragmentEncodingType.softwareXara,
           'NONE' || 'HARDWARE' || '' => FragmentEncodingType.hardwareAfsk1200,
           _ => throw StateError('Unsupported file transfer modem: $mode'),

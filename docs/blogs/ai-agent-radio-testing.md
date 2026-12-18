@@ -460,7 +460,7 @@ carry `ok`, plus `error` when `ok` is false.
 
 | `command` | `args` | Effect |
 |---|---|---|
-| `radio.lock` | `radio`; optional `usage` (`Agent` default, or `Terminal`), `channel` (id or name), `region` (index or name), `modem` (`Hardware`, `AFSK1200`, `PSK2400`, `DART`, `XARA`), `xaraWide` | Locks the radio, as the terminal does. Refused if the radio is already locked. |
+| `radio.lock` | `radio`; optional `usage` (`Agent` default, or `Terminal`), `channel` (id or name), `region` (index or name), `modem` (`Hardware`, `AFSK1200`, `PSK2400`, `XARA`), `xaraWide` | Locks the radio, as the terminal does. Refused if the radio is already locked. |
 | `radio.unlock` | `radio` | Aborts XARA and releases an agent lock |
 | `bbs.start` | `radio`; optional `channel` (id or name in the current region; default the current channel A) | Starts the BBS (which locks the radio) |
 | `bbs.stop` | `radio` | Stops a BBS an agent started |
@@ -472,7 +472,7 @@ carry `ok`, plus `error` when `ok` is false.
 | `terminal.send` | `text` | Types a line into the agent's terminal link (refused until `canSend`) |
 | `terminal.disconnect` / `terminal.abort` | — | Graceful disconnect / immediate stop of the agent's terminal link |
 | `packets.clear` | — | Clears the packet capture |
-| `setting.set` | `name`, `value` | Only `SoftwareModemMode`, `SoftwareModemFec`, `DartTxMode`, `XaraWide`, `XaraTxLatencyMs`, `XaraTxKeyUpMs`; modem settings apply live (XARA modems rebuild, dropping any link) |
+| `setting.set` | `name`, `value` | Only `SoftwareModemMode`, `SoftwareModemFec`, `XaraWide`, `XaraTxLatencyMs`, `XaraTxKeyUpMs`; modem settings apply live (XARA modems rebuild, dropping any link) |
 
 **Control rules.**
 

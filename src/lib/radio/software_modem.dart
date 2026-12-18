@@ -19,8 +19,6 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../hamlib/audio_config.dart';
-import '../hamlib/dart_constellation.dart';
-import '../hamlib/dart_modem.dart';
 import '../hamlib/vardefm/native_modulator.dart';
 import '../models/radio_models.dart';
 import '../services/data_broker.dart';
@@ -36,7 +34,7 @@ import 'xara_capture.dart';
 import 'xara_modem.dart';
 
 /// Software modem mode types.
-enum SoftwareModemMode { none, afsk1200, psk2400, dart, xara, vardefm }
+enum SoftwareModemMode { none, afsk1200, psk2400, xara, vardefm }
 
 /// Holds a frame waiting to be transmitted once the channel is clear. The
 /// audio is generated at flush time so multiple queued frames can be bundled
@@ -157,12 +155,6 @@ class _ModemInstance {
   ModemRxWorker? receiver;
   TncDataFragment Function()? receiveContext;
 
-  /// Payload mode used when transmitting DART frames.
-  DartMode dartTxMode = DartMode.mode0;
-
-  /// Monotonic sequence number for transmitted DART frames.
-  int dartTxSeq = 0;
-
   /// Non-null only for [SoftwareModemMode.xara]: the VARA FM compatible modem,
   /// running in its own isolate.
   XaraModem? xara;
@@ -220,7 +212,7 @@ class SoftwareModem {
   /// external sources never collide with a radio's own decode state.
   final Map<int, _ModemInstance> _externalInstances = {};
 
-  /// Off-isolate transmit-audio encoder. DART (LDPC + OFDM) and AFSK/PSK tone
+  /// Off-isolate transmit-audio encoder. AFSK/PSK tone and FX.25
   /// generation run here instead of on the UI isolate, so a channel-access slot
   /// that fires during window/tab interaction can't stall the real-time audio.
   final ModemTxEncoder _txEncoder = ModemTxEncoder();
@@ -238,14 +230,11 @@ class SoftwareModem {
   bool _initialized = false;
   static final math.Random _rng = math.Random();
 
-  /// DART transmit level/mode (payload mode used for DART transmissions).
-  DartMode _dartTxMode = DartMode.mode0;
-
-  /// When true, received DART frames are analysed for reception quality: the
-  /// decoder captures the equalized constellation and each result is published
-  /// on device 1 as 'DartAnalysis' for the Audio tab's analysis panel. Off by
-  /// default so nothing extra is computed unless the user enables the panel.
-  bool _dartAnalysisEnabled = false;
+  /// When true, received XARA and VardeFM bursts are analysed for reception
+  /// quality: the decoder captures the equalized constellation and each result
+  /// is published on device 1 as 'SignalAnalysis' for the Audio tab's analysis
+  /// panel. Off by default so nothing extra is computed unless enabled.
+  bool _signalAnalysisEnabled = false;
 
   /// Gets the current modem mode.
   SoftwareModemMode get currentMode => _currentMode;
@@ -262,6 +251,15 @@ class SoftwareModem {
     final String savedMode =
         _broker.getValue<String>(0, 'SoftwareModemMode', 'None') ?? 'None';
     _currentMode = _parseMode(savedMode);
+    if (normalizeModemSetting(savedMode) != savedMode) {
+      // Persist the replacement for a retired modem (e.g. DART -> none).
+      _broker.dispatch(
+        deviceId: 0,
+        name: 'SoftwareModemMode',
+        data: _currentMode.name,
+        store: true,
+      );
+    }
 
     // Load saved FX.25 FEC preference (defaults to enabled).
     _fecEnabled = _broker.getValue<bool>(0, 'SoftwareModemFec', true) ?? true;
@@ -273,14 +271,9 @@ class SoftwareModem {
     _aprsFecEnabled =
         _broker.getValue<bool>(0, 'AprsSoftwareModemFec', true) ?? true;
 
-    // Load the DART transmit level (payload mode). Defaults to level 0.
-    _dartTxMode = _parseDartLevel(
-      _broker.getValue<String>(0, 'DartTxMode', '0') ?? '0',
-    );
-
-    // Load the DART reception-analysis toggle (defaults to off).
-    _dartAnalysisEnabled =
-        _broker.getValue<bool>(0, 'DartAnalysisEnabled', false) ?? false;
+    // Load the reception-analysis toggle (defaults to off).
+    _signalAnalysisEnabled =
+        _broker.getValue<bool>(0, 'SignalAnalysisEnabled', false) ?? false;
 
     // Subscribe to mode changes on device 0
     _broker.subscribe(
@@ -296,18 +289,11 @@ class SoftwareModem {
       callback: _onSetFecRequested,
     );
 
-    // Subscribe to DART transmit-level changes on device 0
+    // Subscribe to reception-analysis on/off changes on device 0
     _broker.subscribe(
       deviceId: 0,
-      name: 'SetDartTxMode',
-      callback: _onSetDartTxModeRequested,
-    );
-
-    // Subscribe to DART reception-analysis on/off changes on device 0
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'SetDartAnalysisEnabled',
-      callback: _onSetDartAnalysisEnabledRequested,
+      name: 'SetSignalAnalysisEnabled',
+      callback: _onSetSignalAnalysisEnabledRequested,
     );
 
     // Subscribe to the independent APRS modem mode / FEC changes on device 0.
@@ -510,8 +496,6 @@ class SoftwareModem {
         return SoftwareModemMode.afsk1200;
       case 'PSK2400':
         return SoftwareModemMode.psk2400;
-      case 'DART':
-        return SoftwareModemMode.dart;
       case 'XARA':
         return SoftwareModemMode.xara;
       case 'VARDEFM':
@@ -538,8 +522,6 @@ class SoftwareModem {
         return FragmentEncodingType.softwareAfsk1200;
       case SoftwareModemMode.psk2400:
         return FragmentEncodingType.softwarePsk2400;
-      case SoftwareModemMode.dart:
-        return FragmentEncodingType.softwareDart;
       case SoftwareModemMode.xara:
         return FragmentEncodingType.softwareXara;
       case SoftwareModemMode.vardefm:
@@ -680,133 +662,32 @@ class SoftwareModem {
     _debug('Software modem FX.25 FEC ${_fecEnabled ? "enabled" : "disabled"}');
   }
 
-  /// Handle a request to change the DART transmit level ('0'..'5' or 'F').
-  void _onSetDartTxModeRequested(int deviceId, String name, Object? data) {
-    if (_disposed) return;
-    final String levelStr = (data is String) ? data : (data?.toString() ?? '');
-    _dartTxMode = _parseDartLevel(levelStr);
-    // Apply to any live DART instances immediately.
-    for (final state in _radioModems.values) {
-      if (state.generalModem?.mode == SoftwareModemMode.dart) {
-        state.generalModem!.dartTxMode = _dartTxMode;
-      }
-    }
-    _broker.dispatch(
-      deviceId: 0,
-      name: 'DartTxMode',
-      data: _dartLevelName(_dartTxMode),
-      store: true,
-    );
-    _debug('DART transmit level set to ${_dartLevelName(_dartTxMode)}');
-  }
-
-  /// Enable/disable DART reception-quality analysis. When on, live DART decodes
-  /// capture the equalized constellation and publish per-frame diagnostics; when
-  /// off, the decode path does no extra work.
-  void _onSetDartAnalysisEnabledRequested(
+  /// Enable/disable reception-quality analysis. When on, live XARA and VardeFM
+  /// decodes capture the equalized constellation and publish per-burst
+  /// diagnostics; when off, the decode path does no extra work.
+  void _onSetSignalAnalysisEnabledRequested(
     int deviceId,
     String name,
     Object? data,
   ) {
     if (_disposed) return;
     if (data is! bool) return;
-    _dartAnalysisEnabled = data;
-    // Apply to any live DART instances immediately.
+    _signalAnalysisEnabled = data;
+    // Apply to any live instances immediately.
     for (final state in _radioModems.values) {
-      state.generalModem?.receiver?.captureQuality = _dartAnalysisEnabled;
-      state.generalModem?.xara?.setAnalysis(_dartAnalysisEnabled);
-      state.generalModem?.vardefm?.setAnalysis(_dartAnalysisEnabled);
+      state.generalModem?.xara?.setAnalysis(_signalAnalysisEnabled);
+      state.generalModem?.vardefm?.setAnalysis(_signalAnalysisEnabled);
     }
     _broker.dispatch(
       deviceId: 0,
-      name: 'DartAnalysisEnabled',
-      data: _dartAnalysisEnabled,
+      name: 'SignalAnalysisEnabled',
+      data: _signalAnalysisEnabled,
       store: true,
     );
     _debug(
-      'DART reception analysis ${_dartAnalysisEnabled ? "enabled" : "disabled"}',
+      'Reception analysis ${_signalAnalysisEnabled ? "enabled" : "disabled"}',
     );
   }
-
-  /// Publish reception-quality diagnostics for a decoded DART frame. Only called
-  /// while analysis is enabled. Builds a JSON-safe map (primitives + double
-  /// lists) so it can cross the broker to the Audio tab (incl. detached windows)
-  /// and is retained in memory as the "last received DART packet".
-  void _onDartAnalysis(DartDecodeResult result) {
-    if (_disposed) return;
-    final mode =
-        DartMode.values[result.header.modeIndex.clamp(0, DartMode.modeF.index)];
-    final params = DartModeParams.fromMode(mode);
-    final q = result.quality;
-
-    final rxI = <double>[];
-    final rxQ = <double>[];
-    final syms = result.constellation;
-    if (syms != null) {
-      for (final s in syms) {
-        rxI.add(s.i);
-        rxQ.add(s.q);
-      }
-    }
-
-    final refI = <double>[];
-    final refQ = <double>[];
-    if (!params.isFsk) {
-      for (final p in Constellation.get(params.constellation).points) {
-        refI.add(p.i);
-        refQ.add(p.q);
-      }
-    }
-
-    _broker.dispatch(
-      deviceId: 1,
-      name: 'DartAnalysis',
-      data: <String, dynamic>{
-        'mode': result.header.modeIndex,
-        'modeDesc': params.description,
-        'isFsk': params.isFsk,
-        'crcOk': result.crcOk,
-        'evm': q.evmPercent,
-        'snr': q.snrDb,
-        'corr': q.preambleCorrelation,
-        'gain': q.channelGainDb,
-        'phaseDrift': result.phaseDriftDeg,
-        'ldpc': result.ldpcCorrections,
-        'payloadLen': result.payload.length,
-        'durationMs': result.durationMs,
-        'rxI': rxI,
-        'rxQ': rxQ,
-        'refI': refI,
-        'refQ': refQ,
-        'time': DateTime.now().toIso8601String(),
-      },
-      store: true,
-    );
-  }
-
-  static DartMode _parseDartLevel(String level) {
-    switch (level.trim().toUpperCase()) {
-      case '1':
-        return DartMode.mode1;
-      case '2':
-        return DartMode.mode2;
-      case '3':
-        return DartMode.mode3;
-      case '4':
-        return DartMode.mode4;
-      case '5':
-        return DartMode.mode5;
-      case 'F':
-        return DartMode.modeF;
-      case '0':
-      default:
-        return DartMode.mode0;
-    }
-  }
-
-  /// The persisted level string ('0'..'5' or 'F') for a [DartMode].
-  static String _dartLevelName(DartMode mode) =>
-      mode == DartMode.modeF ? 'F' : mode.index.toString();
 
   /// Handle a request to change the independent APRS modem mode (off/AFSK1200).
   void _onSetAprsModeRequested(int deviceId, String name, Object? data) {
@@ -1112,9 +993,6 @@ class SoftwareModem {
         audioConfig.channels[0].baud = 2400;
         audioConfig.channels[0].v26Alt = V26Alternative.b;
         break;
-      case SoftwareModemMode.dart:
-        // DART bypasses the Direwolf modem config entirely.
-        break;
       case SoftwareModemMode.vardefm:
       case SoftwareModemMode.xara:
       case SoftwareModemMode.none:
@@ -1162,7 +1040,7 @@ class SoftwareModem {
               ) ??
               XaraModemConfig.defaultTxKeyUpMs,
           sampleRate: sampleRate,
-          analysis: _dartAnalysisEnabled,
+          analysis: _signalAnalysisEnabled,
         ),
         onTransmit: (Uint8List pcm) {
           // External audio sources are receive-only.
@@ -1223,7 +1101,7 @@ class SoftwareModem {
       if (_radioReceiving.contains(state.deviceId)) {
         instance.vardefm!.setRadioReceiving(true);
       }
-      if (_dartAnalysisEnabled) instance.vardefm!.setAnalysis(true);
+      if (_signalAnalysisEnabled) instance.vardefm!.setAnalysis(true);
       _broker.dispatch(
         deviceId: state.deviceId,
         name: 'VardeFmLinkState',
@@ -1235,7 +1113,6 @@ class SoftwareModem {
     }
 
     if (mode == SoftwareModemMode.none) return instance;
-    instance.dartTxMode = _dartTxMode;
     instance.receiveContext = () {
       _refreshFollowedChannel(state);
       final fragment = TncDataFragment(
@@ -1262,17 +1139,15 @@ class SoftwareModem {
       return fragment;
     };
     instance.receiver = ModemRxWorker(
-      mode: switch (mode) {
-        SoftwareModemMode.afsk1200 => ModemRxMode.afsk1200,
-        SoftwareModemMode.psk2400 => ModemRxMode.psk2400,
-        _ => ModemRxMode.dart,
-      },
+      mode: mode == SoftwareModemMode.psk2400
+          ? ModemRxMode.psk2400
+          : ModemRxMode.afsk1200,
       sampleRate: sampleRate,
       onEvent: _onModemRxEvent,
       onError: (error, stack) => _broker.logError(
         '[SoftwareModem] Device ${state.deviceId} receive error: $error\n$stack',
       ),
-    )..captureQuality = _dartAnalysisEnabled;
+    );
 
     _debug('Built ${mode.name} modem instance for device ${state.deviceId}');
     return instance;
@@ -1284,8 +1159,6 @@ class SoftwareModem {
 
   void _onModemRxEvent(ModemRxEvent event) {
     if (_disposed) return;
-    final result = event.dartResult;
-    if (result != null && _dartAnalysisEnabled) _onDartAnalysis(result);
     final frame = event.frame;
     if (frame == null || frame.isEmpty) return;
     final fragment = event.context as TncDataFragment;
@@ -1294,13 +1167,8 @@ class SoftwareModem {
         ? FragmentFrameType.fx25
         : FragmentFrameType.ax25;
     fragment.corrections = event.corrections;
-    fragment.dartMode = result?.header.modeIndex ?? -1;
     _debug(
-      'RX ${result != null
-          ? "DART"
-          : event.fx25
-          ? "FX.25"
-          : "AX.25"}: '
+      'RX ${event.fx25 ? "FX.25" : "AX.25"}: '
       '${frame.length}-byte frame, ${event.corrections} corrections: ${_hex(frame)}',
     );
     _dispatchDecodedFrame(
@@ -1412,10 +1280,10 @@ class SoftwareModem {
   }
 
   void _publishStreamAnalysis(Map<String, Object?> event) {
-    if (!_dartAnalysisEnabled) return;
+    if (!_signalAnalysisEnabled) return;
     _broker.dispatch(
       deviceId: 1,
-      name: 'DartAnalysis',
+      name: 'SignalAnalysis',
       data: <String, Object?>{
         ...event,
         'time': DateTime.now().toIso8601String(),
@@ -1858,8 +1726,7 @@ class SoftwareModem {
       return true;
     }
 
-    if (target.mode != SoftwareModemMode.dart &&
-        target.mode != SoftwareModemMode.afsk1200 &&
+    if (target.mode != SoftwareModemMode.afsk1200 &&
         target.mode != SoftwareModemMode.psk2400) {
       _debug('TransmitPacket: Transmitter not initialized');
       return false;
@@ -2036,7 +1903,7 @@ class SoftwareModem {
     }
 
     // A bundle that was held back because reception started during its encode
-    // goes out first, unchanged (DART sequence numbers are already assigned).
+    // goes out first, unchanged.
     final Uint8List? held = state.heldPcm;
     if (held != null) {
       final deadline = state.heldPcmDeadline;
@@ -2151,29 +2018,6 @@ class SoftwareModem {
   ) async {
     if (frames.isEmpty) return null;
 
-    // DART is frame-based: encode each queued frame with its own preamble/FEC
-    // and concatenate, bracketed by PTT lead-in/tail silence. Assign the
-    // (main-isolate-owned) sequence numbers here before handing off.
-    if (instance.mode == SoftwareModemMode.dart) {
-      final List<DartTxFrame> dartFrames = <DartTxFrame>[];
-      for (final _PendingTransmission tx in frames) {
-        dartFrames.add(
-          DartTxFrame(tx.frameData, instance.dartTxMode, instance.dartTxSeq),
-        );
-        instance.dartTxSeq++;
-      }
-      final ModemTxResult result = await _txEncoder.encodeDart(dartFrames);
-      for (final String line in result.logs) {
-        _debug(line);
-      }
-      _debug(
-        'TX DART: ${instance.dartTxMode.name} ${dartFrames.length} frame(s) → '
-        '${(result.pcm?.length ?? 0) ~/ 2} samples on device '
-        '${instance.audioConfig.devices[0].samplesPerSec ~/ 1000}k',
-      );
-      return result.pcm;
-    }
-
     // AFSK / PSK packet path: FX.25 (when the frame is eligible) or plain AX.25,
     // reconstructed and modulated in the encoder isolate from the instance's
     // configuration.
@@ -2195,14 +2039,13 @@ class SoftwareModem {
   }
 
   /// Maps a packet software-modem mode to the encoder isolate's modulation kind.
-  /// Returns null for non-packet modes (DART, XARA, VardeFM, and none).
+  /// Returns null for non-packet modes (XARA, VardeFM, and none).
   PacketModulation? _packetModulationFor(SoftwareModemMode mode) {
     switch (mode) {
       case SoftwareModemMode.afsk1200:
         return PacketModulation.afsk1200;
       case SoftwareModemMode.psk2400:
         return PacketModulation.psk2400;
-      case SoftwareModemMode.dart:
       case SoftwareModemMode.xara:
       case SoftwareModemMode.vardefm:
       case SoftwareModemMode.none:

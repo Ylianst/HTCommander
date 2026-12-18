@@ -6,8 +6,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 //
 // audio_rx_device.dart - A user-configured "Audio Receive Device": a computer
-// sound-card input that HTCommander decodes data off (AFSK 1200 / PSK 2400 /
-// DART), receive-only. Round-tripped to JSON for persistence on Data Broker
+// sound-card input that HTCommander decodes data off (AFSK 1200 / PSK 2400),
+// receive-only. Round-tripped to JSON for persistence on Data Broker
 // device 0. Kept free of dart:io so the UI and web stub can reference it.
 //
 
@@ -30,8 +30,7 @@ const String audioRxActivePortsKey = 'AudioReceiveActivePorts';
 const int audioRxDeviceIdBase = 300;
 
 /// Sample rate audio receive devices capture and decode at. Higher than the
-/// radio/SBC path's 32 kHz for finer AFSK/PSK timing; DART is downsampled to
-/// 32 kHz internally.
+/// radio/SBC path's 32 kHz for finer AFSK/PSK timing.
 const int audioRxSampleRate = 48000;
 
 /// What kind of traffic an audio receive device carries, which decides where its
@@ -44,7 +43,7 @@ enum AudioRxUsage { aprs, comms, paired }
 
 /// Which software demodulator an audio receive device runs. APRS uses AFSK
 /// 1200; paired devices use their radio's settings.
-enum AudioRxModem { afsk1200, psk2400, dart }
+enum AudioRxModem { afsk1200, psk2400 }
 
 /// How a stereo capture is collapsed to the mono stream the decoder and
 /// spectrograph use. Stereo TNC/audio interfaces often carry the radio's
@@ -198,8 +197,6 @@ class AudioRxDevice {
     switch (modem) {
       case AudioRxModem.psk2400:
         return 'psk2400';
-      case AudioRxModem.dart:
-        return 'dart';
       case AudioRxModem.afsk1200:
         return 'afsk1200';
     }
@@ -211,8 +208,6 @@ class AudioRxDevice {
         return AudioRxModem.afsk1200;
       case 'psk2400':
         return AudioRxModem.psk2400;
-      case 'dart':
-        return AudioRxModem.dart;
       default:
         return AudioRxModem.afsk1200;
     }

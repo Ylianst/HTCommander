@@ -3,10 +3,9 @@ Copyright 2026 Ylian Saint-Hilaire
 Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 
-DART reception-quality analysis widgets for the Audio tab. Renders the last
-received DART packet's signal metrics (SNR, EVM, correlation, gain, phase drift,
-LDPC corrections) and an I/Q constellation scatter diagram (ideal points in
-blue, received symbols in red) — the same picture the DART test tool produces,
+Reception-quality analysis widgets for the Audio tab. Renders the last received
+XARA or VardeFM burst's signal metrics (SNR, EVM, CRC results) and an I/Q
+constellation scatter diagram (ideal points in blue, received symbols in red),
 so the user can watch reception quality change as they tweak radio settings.
 */
 
@@ -19,19 +18,14 @@ import 'package:pasteboard/pasteboard.dart';
 /// Immutable view model for one received burst's reception analysis.
 ///
 /// Built from the JSON-safe map published by the software modem on device 1
-/// under 'DartAnalysis' for DART, XARA, and VardeFM.
-class DartReceptionAnalysis {
+/// under 'SignalAnalysis' for XARA and VardeFM.
+class SignalAnalysis {
   final String protocol;
   final int modeIndex;
   final String modeDescription;
-  final bool isFsk;
   final bool crcOk;
   final double? evmPercent;
   final double snrDb;
-  final double? preambleCorrelation;
-  final double? channelGainDb;
-  final double? phaseDriftDeg;
-  final int? ldpcCorrections;
   final double? coherence;
   final int? turboIterations;
   final int payloadLength;
@@ -39,26 +33,21 @@ class DartReceptionAnalysis {
   final int? codewords;
   final int? codewordsOk;
 
-  /// Received (equalized) constellation symbols. Empty for Mode F (FSK).
+  /// Received (equalized) constellation symbols.
   final List<Offset> received;
 
-  /// Ideal constellation points for the mode. Empty for Mode F (FSK).
+  /// Ideal constellation points for the mode.
   final List<Offset> reference;
 
   final DateTime time;
 
-  const DartReceptionAnalysis({
-    this.protocol = 'DART',
+  const SignalAnalysis({
+    required this.protocol,
     required this.modeIndex,
     required this.modeDescription,
-    required this.isFsk,
     required this.crcOk,
     required this.evmPercent,
     required this.snrDb,
-    required this.preambleCorrelation,
-    required this.channelGainDb,
-    required this.phaseDriftDeg,
-    required this.ldpcCorrections,
     this.coherence,
     this.turboIterations,
     required this.payloadLength,
@@ -71,7 +60,7 @@ class DartReceptionAnalysis {
   });
 
   /// Parses the broker map, or returns null if it is malformed.
-  static DartReceptionAnalysis? tryParse(Object? data) {
+  static SignalAnalysis? tryParse(Object? data) {
     if (data is! Map) return null;
     double d(Object? v, [double def = 0]) =>
         (v is num) ? v.toDouble() : def;
@@ -93,19 +82,13 @@ class DartReceptionAnalysis {
       return out;
     }
 
-    final drift = data['phaseDrift'];
-    return DartReceptionAnalysis(
-      protocol: data['protocol']?.toString() ?? 'DART',
+    return SignalAnalysis(
+      protocol: data['protocol']?.toString() ?? '',
       modeIndex: i(data['mode']),
       modeDescription: data['modeDesc']?.toString() ?? '',
-      isFsk: data['isFsk'] == true,
       crcOk: data['crcOk'] == true,
       evmPercent: od(data['evm']),
       snrDb: d(data['snr']),
-      preambleCorrelation: od(data['corr']),
-      channelGainDb: od(data['gain']),
-      phaseDriftDeg: drift is num ? drift.toDouble() : null,
-      ldpcCorrections: oi(data['ldpc']),
       coherence: od(data['coherence']),
       turboIterations: oi(data['iterations']),
       payloadLength: i(data['payloadLen']),
@@ -119,18 +102,18 @@ class DartReceptionAnalysis {
   }
 }
 
-/// Renders the DART reception-quality section: a metrics grid plus the I/Q
+/// Renders the reception-quality section: a metrics grid plus the I/Q
 /// constellation diagram. Shows a placeholder when no packet has arrived yet.
-class DartAnalysisSection extends StatelessWidget {
-  final DartReceptionAnalysis? analysis;
+class SignalAnalysisSection extends StatelessWidget {
+  final SignalAnalysis? analysis;
 
   /// Protocol named in the waiting placeholder.
   final String protocol;
 
-  const DartAnalysisSection({
+  const SignalAnalysisSection({
     super.key,
     required this.analysis,
-    this.protocol = 'DART',
+    required this.protocol,
   });
 
   @override
@@ -162,7 +145,7 @@ class DartAnalysisSection extends StatelessWidget {
         final Widget diagram = SizedBox(
           width: diagramSide,
           height: diagramSide,
-          child: a.isFsk || a.received.isEmpty
+          child: a.received.isEmpty
               ? _noConstellation(a, background, scheme)
               : GestureDetector(
                   onSecondaryTapDown: (details) => _showDiagramMenu(
@@ -215,7 +198,7 @@ class DartAnalysisSection extends StatelessWidget {
   Future<void> _showDiagramMenu(
     BuildContext context,
     Offset position,
-    DartReceptionAnalysis a,
+    SignalAnalysis a,
     Color background,
   ) async {
     final overlay =
@@ -249,7 +232,7 @@ class DartAnalysisSection extends StatelessWidget {
 
   /// Renders the constellation diagram to a PNG and places it on the clipboard.
   Future<void> _copyDiagramImage(
-    DartReceptionAnalysis a,
+    SignalAnalysis a,
     Color background,
   ) async {
     const double px = 500;
@@ -270,7 +253,7 @@ class DartAnalysisSection extends StatelessWidget {
   }
 
   Widget _noConstellation(
-    DartReceptionAnalysis a,
+    SignalAnalysis a,
     Color background,
     ColorScheme scheme,
   ) {
@@ -278,15 +261,13 @@ class DartAnalysisSection extends StatelessWidget {
       color: background,
       alignment: Alignment.center,
       child: Text(
-        a.isFsk
-            ? 'Mode F (FSK) — no constellation'
-            : 'No constellation captured',
+        'No constellation captured',
         style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
       ),
     );
   }
 
-  Widget _buildMetrics(DartReceptionAnalysis a, ColorScheme scheme) {
+  Widget _buildMetrics(SignalAnalysis a, ColorScheme scheme) {
     final ago = DateTime.now().difference(a.time);
     final agoStr = ago.inSeconds < 1
         ? 'just now'
@@ -303,20 +284,8 @@ class DartAnalysisSection extends StatelessWidget {
       _chip(scheme, 'SNR', '${a.snrDb.toStringAsFixed(1)} dB', emphasize: true),
       if (a.evmPercent case final evm?)
         _chip(scheme, 'EVM', '${evm.toStringAsFixed(1)} %'),
-      if (a.preambleCorrelation != null)
-        _chip(scheme, 'Preamble corr', a.preambleCorrelation!.toStringAsFixed(2)),
       if (a.coherence != null)
         _chip(scheme, 'Coherence', a.coherence!.toStringAsFixed(2)),
-      if (a.channelGainDb != null)
-        _chip(scheme, 'Channel gain', '${a.channelGainDb!.toStringAsFixed(1)} dB'),
-      if (a.phaseDriftDeg != null)
-        _chip(
-          scheme,
-          'Phase drift',
-          '${a.phaseDriftDeg!.toStringAsFixed(1)}°/sym',
-        ),
-      if (a.ldpcCorrections != null)
-        _chip(scheme, 'LDPC fixes', '${a.ldpcCorrections}'),
       if (a.turboIterations != null)
         _chip(scheme, 'Turbo iterations', '${a.turboIterations}'),
       _chip(scheme, 'Payload', '${a.payloadLength} B'),

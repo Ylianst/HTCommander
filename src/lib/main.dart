@@ -1191,7 +1191,6 @@ class _MainFormState extends State<MainForm>
   String _softwareModemMode = 'none'; // Current software modem mode
   bool _softwareModemFec = true; // FX.25 FEC on transmit (software modem)
   bool _hostAudioEnabled = false; // Hosted web: play the host's mirrored audio
-  String _dartTxLevel = '0'; // DART transmit level ('0'..'5' or 'F')
   bool _xaraWide = false; // XARA FM bandwidth: wide (true) or narrow
   bool _vardeFmWide = false; // VardeFM bandwidth: wide (true) or narrow
   String _aprsModemMode = 'none'; // APRS modem mode (off or AFSK 1200)
@@ -1574,16 +1573,6 @@ class _MainFormState extends State<MainForm>
     // Load initial value
     _softwareModemFec =
         _broker.getValue<bool>(0, 'SoftwareModemFec', true) ?? true;
-
-    // Subscribe to DART transmit-level changes
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'DartTxMode',
-      callback: _onDartTxModeChanged,
-    );
-    // Load initial value
-    _dartTxLevel = (_broker.getValue<String>(0, 'DartTxMode', '0') ?? '0')
-        .toUpperCase();
 
     _broker.subscribe(
       deviceId: 0,
@@ -2196,15 +2185,6 @@ class _MainFormState extends State<MainForm>
     }
   }
 
-  /// Handle DART transmit-level changes from the DataBroker.
-  void _onDartTxModeChanged(int deviceId, String name, Object? data) {
-    if (data is String) {
-      setState(() {
-        _dartTxLevel = data.toUpperCase();
-      });
-    }
-  }
-
   void _onXaraWideChanged(int deviceId, String name, Object? data) {
     if (data is bool) setState(() => _xaraWide = data);
   }
@@ -2434,15 +2414,6 @@ class _MainFormState extends State<MainForm>
       command: 'SetSoftwareModemFec',
       setting: 'SoftwareModemFec',
       value: !_softwareModemFec,
-    );
-  }
-
-  /// Set the DART transmit level ('0'..'5' or 'F') via the DataBroker.
-  void _setDartTxLevel(String level) {
-    _dispatchModemControl(
-      command: 'SetDartTxMode',
-      setting: 'DartTxMode',
-      value: level,
     );
   }
 
@@ -3727,11 +3698,6 @@ class _MainFormState extends State<MainForm>
                   checked: _softwareModemMode == 'psk2400',
                 ),
                 AppMenuAction(
-                  label: 'DART',
-                  onPressed: () => _setSoftwareModemMode('DART'),
-                  checked: _softwareModemMode == 'dart',
-                ),
-                AppMenuAction(
                   label: 'XARA FM',
                   onPressed: () => _setSoftwareModemMode('XARA'),
                   checked: _softwareModemMode == 'xara',
@@ -3751,49 +3717,6 @@ class _MainFormState extends State<MainForm>
                 ],
               ],
             ),
-            // Only show the DART transmit level submenu when the DART software
-            // modem is selected, to avoid cluttering the menu otherwise.
-            if (_softwareModemMode == 'dart')
-              AppSubmenu(
-                label: l10n.menuDartTransmitLevel,
-                children: [
-                  AppMenuAction(
-                    label: l10n.menuDartLevel0,
-                    onPressed: () => _setDartTxLevel('0'),
-                    checked: _dartTxLevel == '0',
-                  ),
-                  AppMenuAction(
-                    label: l10n.menuDartLevel1,
-                    onPressed: () => _setDartTxLevel('1'),
-                    checked: _dartTxLevel == '1',
-                  ),
-                  AppMenuAction(
-                    label: l10n.menuDartLevel2,
-                    onPressed: () => _setDartTxLevel('2'),
-                    checked: _dartTxLevel == '2',
-                  ),
-                  AppMenuAction(
-                    label: l10n.menuDartLevel3,
-                    onPressed: () => _setDartTxLevel('3'),
-                    checked: _dartTxLevel == '3',
-                  ),
-                  AppMenuAction(
-                    label: l10n.menuDartLevel4,
-                    onPressed: () => _setDartTxLevel('4'),
-                    checked: _dartTxLevel == '4',
-                  ),
-                  AppMenuAction(
-                    label: l10n.menuDartLevel5,
-                    onPressed: () => _setDartTxLevel('5'),
-                    checked: _dartTxLevel == '5',
-                  ),
-                  AppMenuAction(
-                    label: l10n.menuDartLevelF,
-                    onPressed: () => _setDartTxLevel('F'),
-                    checked: _dartTxLevel == 'F',
-                  ),
-                ],
-              ),
             if (_softwareModemMode == 'xara')
               AppSubmenu(
                 label: 'XARA FM',

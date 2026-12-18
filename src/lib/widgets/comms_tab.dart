@@ -160,7 +160,7 @@ class _CommsTabState extends State<CommsTab>
   int _vfoAChannelId = -1;
 
   /// Whether VFO A of the current radio has FM de-emphasis enabled. De-emphasis
-  /// attenuates the high-frequency audio the software modems (AFSK/PSK/DART)
+  /// attenuates the high-frequency audio the software modems (AFSK/PSK/XARA/VardeFM)
   /// depend on, degrading data transfers, so a warning banner is shown while a
   /// software modem is active in Chat mode.
   bool _vfoADeemphasis = false;
@@ -171,7 +171,7 @@ class _CommsTabState extends State<CommsTab>
   bool _audioRelayEnabled = false;
 
   /// Current software modem mode from device 0 'SoftwareModemMode'
-  /// ('none'/'afsk1200'/'psk2400'/'dart').
+  /// ('none'/'afsk1200'/'psk2400'/'xara'/'vardefm').
   String _softwareModemMode = 'none';
 
   /// Whether the radio shown in the Radio Panel is muted. While an SSTV image
@@ -328,7 +328,7 @@ class _CommsTabState extends State<CommsTab>
       callback: _onVfoAInfoChanged,
     );
     // Software modem mode (device 0). The de-emphasis warning banner is only
-    // shown while a software modem (AFSK/PSK/DART) is active.
+    // shown while a software modem (AFSK/PSK/XARA/VardeFM) is active.
     _broker.subscribe(
       deviceId: 0,
       name: 'SoftwareModemMode',
@@ -1125,7 +1125,7 @@ class _CommsTabState extends State<CommsTab>
   }
 
   /// Whether to show the de-emphasis warning banner: a software modem
-  /// (AFSK/PSK/DART) is enabled, the tab is in data "Chat" mode, and VFO A of
+  /// (AFSK/PSK/XARA/VardeFM) is enabled, the tab is in data "Chat" mode, and VFO A of
   /// the current radio has FM de-emphasis turned on (which degrades data).
   bool get _showDeemphasisWarning =>
       _softwareModemMode != 'none' &&
@@ -3697,7 +3697,7 @@ class _CommsTabState extends State<CommsTab>
     );
   }
 
-  /// Banner shown above the chat when a software modem (AFSK/PSK/DART) is active
+  /// Banner shown above the chat when a software modem (AFSK/PSK/XARA/VardeFM) is active
   /// in Chat mode but VFO A has FM de-emphasis turned on, which attenuates the
   /// high-frequency audio the data modems rely on. Offers an "Edit..." button
   /// that opens the VFO A channel editor so de-emphasis can be turned off.

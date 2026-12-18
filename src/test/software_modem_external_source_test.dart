@@ -13,16 +13,11 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:htcommander/file_transfer/pacsat.dart';
-import 'package:htcommander/echolink/pcm_resampler.dart';
 import 'package:htcommander/hamlib/audio_buffer.dart';
 import 'package:htcommander/hamlib/audio_config.dart';
-import 'package:htcommander/hamlib/dart_modem.dart';
 import 'package:htcommander/hamlib/gen_tone.dart';
 import 'package:htcommander/hamlib/hdlc_send.dart';
 import 'package:htcommander/radio/radio_models.dart';
-import 'package:htcommander/radio/ax25_address.dart';
-import 'package:htcommander/radio/ax25_packet.dart';
 import 'package:htcommander/radio/software_modem.dart';
 import 'package:htcommander/radio/tnc_data_fragment.dart';
 import 'package:htcommander/services/data_broker.dart';
@@ -507,59 +502,4 @@ void main() {
     client.dispose();
     modem.dispose();
   });
-
-  test(
-    'external DART source at 48 kHz decodes a binary PACSAT request',
-    () async {
-      final SoftwareModem modem = SoftwareModem();
-      modem.init();
-
-      final DataBrokerClient client = DataBrokerClient();
-      final List<TncDataFragment> frames = <TncDataFragment>[];
-      client.subscribe(
-        deviceId: DataBroker.allDevices,
-        name: 'DataFrame',
-        callback: (int deviceId, String name, Object? data) {
-          if (data is TncDataFragment) frames.add(data);
-        },
-      );
-
-      final packet = AX25Packet.uiBytes([
-        AX25Address.parse('N0CALL-9')!,
-        AX25Address.parse('K1ABC-7')!,
-      ], PacsatRequest(2, 52).encode())..pid = 0xbb;
-      final payload = packet.toByteArray();
-
-      // DART's waveform is defined at 32k; upsample it to 48k to mimic a
-      // sound-card capture, which the 48k instance downsamples back before decode.
-      final Int16List pcm32 = DartModem().encode(
-        payload: payload,
-        mode: DartMode.mode0,
-      );
-      final Int16List pcm48 = LinearResampler(
-        inputRate: 32000,
-        outputRate: 48000,
-      ).process(pcm32);
-
-      modem.registerExternalSource(
-        sourceId: 303,
-        mode: SoftwareModemMode.dart,
-        fecEnabled: false,
-        attributeDeviceId: 303,
-        channelName: 'TestDART',
-        sampleRate: 48000,
-      );
-
-      modem.feedExternalSamples(303, _pcmToBytes(pcm48));
-      await modem.receiveIdle;
-
-      expect(frames, isNotEmpty);
-      expect(frames.first.data, equals(payload));
-      expect(frames.first.encoding, FragmentEncodingType.softwareDart);
-      expect(AX25Packet.decode(frames.first)!.pid, 0xbb);
-
-      client.dispose();
-      modem.dispose();
-    },
-  );
 }

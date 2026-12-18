@@ -307,7 +307,7 @@ class XaraCapture {
 
   // ---- display --------------------------------------------------------------
 
-  /// Encoding label for the capture list and clipboard, in the style of DART,
+  /// Encoding label for the capture list and clipboard,
   /// e.g. "Software XARA FM Narrow Level 5 (8PSK, 58 carriers, LDPC 2/3,
   /// 4252 bps), Session, SNR 18.4 dB, 3 LDPC iterations".
   String get encodingLabel {

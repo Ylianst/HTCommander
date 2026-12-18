@@ -2,9 +2,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../echolink/pcm_resampler.dart';
 import '../hamlib/audio_config.dart';
-import '../hamlib/dart_modem.dart';
 import '../hamlib/demod_afsk.dart';
 import '../hamlib/demod_psk.dart';
 import '../hamlib/fx25.dart';
@@ -15,20 +13,18 @@ import '../hamlib/multi_modem.dart';
 import '../hamlib/native_packet_modem.dart';
 import '../services/decoder_worker.dart';
 
-enum ModemRxMode { afsk1200, psk2400, dart }
+enum ModemRxMode { afsk1200, psk2400 }
 
 class ModemRxEvent {
   ModemRxEvent({
     required this.context,
     this.frame,
-    this.dartResult,
     this.fx25 = false,
     this.corrections = 0,
   });
 
   final Object? context;
   final Uint8List? frame;
-  final DartDecodeResult? dartResult;
   final bool fx25;
   final int corrections;
 }
@@ -49,14 +45,13 @@ class ModemRxWorker {
        );
 
   final DecoderWorker _worker;
-  bool captureQuality = false;
 
   void process(Uint8List pcm, int offset, int length, {Object? context}) {
     if (length <= 1) return;
-    _worker.add((
+    _worker.add(
       DecoderPcm(pcm, offset, length, context: context),
-      captureQuality,
-    ), bytes: length);
+      bytes: length,
+    );
   }
 
   Future<void> get idle => _worker.idle;
@@ -70,13 +65,6 @@ DecoderProcessor _createModem(Object? config, void Function(Object?) emit) {
 
 class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
   _ModemDecoder(this.mode, int rate, this.emit) {
-    if (mode == ModemRxMode.dart) {
-      _dart = DartModem();
-      if (rate != 32000) {
-        _resampler = LinearResampler(inputRate: rate, outputRate: 32000);
-      }
-      return;
-    }
     Fx25.init(0);
     final isAfsk = mode == ModemRxMode.afsk1200;
     final config = AudioConfig();
@@ -133,8 +121,6 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
   final ModemRxMode mode;
   final void Function(Object?) emit;
   Object? _context;
-  DartModem? _dart;
-  LinearResampler? _resampler;
   HdlcRec2? _hdlc;
   Fx25Rec? _fx25;
   DemodAfsk? _afsk;
@@ -144,19 +130,14 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
   Timer? _fallback;
   ModemRxEvent? _pending;
   int _prevRaw = 0;
-  final _samples = _DartSampleBuffer();
-  int _sinceDecode = 0;
-  int _scanned = 0;
 
   @override
   void process(Object? command) {
     if (command == null) return;
-    final (block, analysis) = command as (DecoderPcm, bool);
+    final block = command as DecoderPcm;
     _context = block.context;
     final pcm = block.materialize();
-    if (_dart != null) {
-      _processDart(pcm, analysis);
-    } else if (_native != null) {
+    if (_native != null) {
       _native!.process(pcm, 0, pcm.length);
     } else {
       for (int i = 0; i + 1 < pcm.length; i += 2) {
@@ -167,60 +148,6 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
           _psk!.processSample(0, 0, sample, _state! as PskDemodulatorState);
         }
       }
-    }
-  }
-
-  void _processDart(Uint8List pcm, bool analysis) {
-    var samples = Int16List(pcm.length ~/ 2);
-    final bytes = ByteData.sublistView(pcm);
-    for (int i = 0; i < samples.length; i++) {
-      samples[i] = bytes.getInt16(i * 2, Endian.little);
-    }
-    if (_resampler != null) samples = _resampler!.process(samples);
-    for (final sample in samples) {
-      _samples.add(sample);
-    }
-    _sinceDecode += samples.length;
-    if (_sinceDecode < 4000) return;
-    _sinceDecode = 0;
-    while (_samples.length > 2000) {
-      final buffer = _samples.view();
-      final searchLen = buffer.length - _dart!.preambleSamples;
-      final detection = _dart!.detectPreamble(buffer, searchStart: _scanned);
-      if (detection.position < 0) {
-        if (searchLen >= 0 && _scanned < searchLen + 1) {
-          _scanned = searchLen + 1;
-        }
-        break;
-      }
-      final result = _dart!.decode(
-        buffer,
-        detection: detection,
-        captureConstellation: analysis,
-      );
-      if (result == null) {
-        _scanned = detection.position;
-        break;
-      }
-      if (result.crcOk || analysis) {
-        emit(
-          ModemRxEvent(
-            context: _context,
-            frame: result.crcOk ? result.payload : null,
-            dartResult: result,
-            corrections: result.ldpcCorrections,
-          ),
-        );
-      }
-      final consume = result.endSample.clamp(0, _samples.length);
-      if (consume <= 0) break;
-      _samples.removeFront(consume);
-      _scanned = (_scanned - consume).clamp(0, _samples.length);
-    }
-    if (_samples.length > 32000 * 8) {
-      final drop = _samples.length ~/ 2;
-      _samples.removeFront(drop);
-      _scanned = (_scanned - drop).clamp(0, _samples.length);
     }
   }
 
@@ -272,32 +199,5 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
 class _Fx25Delivery extends MultiModem {
   _Fx25Delivery(void Function(PacketReadyEventArgs) onFrame) {
     addPacketReady(onFrame);
-  }
-}
-
-class _DartSampleBuffer {
-  Int16List _data = Int16List(0);
-  int _length = 0;
-  int get length => _length;
-
-  void add(int sample) {
-    if (_length == _data.length) {
-      final grown = Int16List(_data.isEmpty ? 4096 : _data.length * 2);
-      grown.setRange(0, _length, _data);
-      _data = grown;
-    }
-    _data[_length++] = sample;
-  }
-
-  Int16List view() =>
-      Int16List.view(_data.buffer, _data.offsetInBytes, _length);
-
-  void removeFront(int count) {
-    if (count >= _length) {
-      _length = 0;
-    } else if (count > 0) {
-      _data.setRange(0, _length - count, _data, count);
-      _length -= count;
-    }
   }
 }

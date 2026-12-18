@@ -10,7 +10,7 @@ import 'package:htcommander/radio/software_modem.dart';
 import 'package:htcommander/radio/vardefm_modem.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/widgets/audio_tab.dart';
-import 'package:htcommander/widgets/dart_analysis_view.dart';
+import 'package:htcommander/widgets/signal_analysis_view.dart';
 
 const int _radioId = 106;
 
@@ -28,11 +28,11 @@ void main() {
     final client = DataBrokerClient();
     addTearDown(client.dispose);
     client.dispatch(deviceId: 0, name: 'SoftwareModemMode', data: 'vardefm');
-    client.dispatch(deviceId: 0, name: 'DartAnalysisEnabled', data: false);
+    client.dispatch(deviceId: 0, name: 'SignalAnalysisEnabled', data: false);
     final toggles = <Object?>[];
     client.subscribe(
       deviceId: 0,
-      name: 'SetDartAnalysisEnabled',
+      name: 'SetSignalAnalysisEnabled',
       callback: (_, _, data) => toggles.add(data),
     );
     await tester.pumpWidget(
@@ -43,7 +43,7 @@ void main() {
         home: Scaffold(body: AudioTab()),
       ),
     );
-    expect(find.byType(DartAnalysisSection), findsNothing);
+    expect(find.byType(SignalAnalysisSection), findsNothing);
     final menu = find.byWidgetPredicate(
       (widget) =>
           widget is Image &&
@@ -83,16 +83,16 @@ void main() {
         );
 
         final SoftwareModem modem = SoftwareModem()..init();
-        final reports = <DartReceptionAnalysis>[];
+        final reports = <SignalAnalysis>[];
         client.subscribe(
           deviceId: 1,
-          name: 'DartAnalysis',
+          name: 'SignalAnalysis',
           callback: (_, _, data) =>
-              reports.add(DartReceptionAnalysis.tryParse(data)!),
+              reports.add(SignalAnalysis.tryParse(data)!),
         );
         client.dispatch(
           deviceId: 0,
-          name: 'SetDartAnalysisEnabled',
+          name: 'SetSignalAnalysisEnabled',
           data: false,
           store: false,
         );
@@ -184,7 +184,7 @@ void main() {
           expect(reports, isEmpty);
           client.dispatch(
             deviceId: 0,
-            name: 'SetDartAnalysisEnabled',
+            name: 'SetSignalAnalysisEnabled',
             data: true,
             store: false,
           );

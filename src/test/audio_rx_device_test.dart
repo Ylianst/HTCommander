@@ -55,14 +55,14 @@ void main() {
         name: '',
         inputDeviceId: 'usb-audio',
         usage: AudioRxUsage.paired,
-        modem: AudioRxModem.dart,
+        modem: AudioRxModem.psk2400,
         pairedRadioMac: 'AA:BB:CC:DD:EE:FF',
       );
 
       final AudioRxDevice copy = AudioRxDevice.fromMap(device.toMap());
 
       expect(copy.usage, AudioRxUsage.paired);
-      expect(copy.modem, AudioRxModem.dart);
+      expect(copy.modem, AudioRxModem.psk2400);
       expect(copy.pairedRadioMac, 'AA:BB:CC:DD:EE:FF');
       expect(copy.isPaired, true);
       expect(copy.fecEnabled, true); // default
@@ -110,12 +110,12 @@ void main() {
       );
 
       final AudioRxDevice updated =
-          device.copyWith(name: 'B', modem: AudioRxModem.dart);
+          device.copyWith(name: 'B', modem: AudioRxModem.psk2400);
 
       expect(updated.deviceId, 305);
       expect(updated.name, 'B');
       expect(updated.inputDeviceId, 'x');
-      expect(updated.modem, AudioRxModem.dart);
+      expect(updated.modem, AudioRxModem.psk2400);
       expect(updated.usage, AudioRxUsage.comms);
     });
   });

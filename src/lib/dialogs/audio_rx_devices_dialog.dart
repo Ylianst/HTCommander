@@ -173,7 +173,7 @@ class _AudioRxDevicesDialogState extends State<_AudioRxDevicesDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             const Text(
-              'Decode data (AFSK 1200, PSK 2400 or DART) off a computer audio '
+              'Decode data (AFSK 1200 or PSK 2400) off a computer audio '
               'input. Receive-only.',
             ),
             const SizedBox(height: 12),
@@ -242,8 +242,6 @@ String _modemLabel(AudioRxModem m) {
   switch (m) {
     case AudioRxModem.psk2400:
       return 'PSK 2400';
-    case AudioRxModem.dart:
-      return 'DART';
     case AudioRxModem.afsk1200:
       return 'AFSK 1200';
   }
@@ -670,10 +668,6 @@ class _AudioRxDeviceEditorState extends State<_AudioRxDeviceEditor> {
                       const DropdownMenuItem<AudioRxModem>(
                         value: AudioRxModem.psk2400,
                         child: Text('PSK 2400'),
-                      ),
-                      const DropdownMenuItem<AudioRxModem>(
-                        value: AudioRxModem.dart,
-                        child: Text('DART'),
                       ),
                     ],
                   ],

@@ -678,6 +678,15 @@ void main() {
       expect(r1.locks.single.modem, 'AFSK1200');
     });
 
+    test('the removed DART modem cannot be locked', () async {
+      final a = await authenticated();
+      addTearDown(a.close);
+      final lock = await run(a, 'radio.lock', {'radio': 501, 'modem': 'DART'});
+      expect(lock['ok'], isFalse);
+      expect(lock['error'], contains('modem must be one of'));
+      expect(r1.locks, isEmpty);
+    });
+
     test('locks a radio for XARA and drives the link', () async {
       final a = await authenticated();
       expect(control()['active'], isTrue);

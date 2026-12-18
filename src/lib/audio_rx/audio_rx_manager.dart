@@ -452,8 +452,6 @@ class _Plan {
     switch (config.modem) {
       case AudioRxModem.psk2400:
         return SoftwareModemMode.psk2400;
-      case AudioRxModem.dart:
-        return SoftwareModemMode.dart;
       case AudioRxModem.afsk1200:
         return SoftwareModemMode.afsk1200;
     }

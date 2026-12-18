@@ -113,7 +113,7 @@ class SetLockData {
   final String? channelName;
 
   /// Optional modem override for the duration of the lock (e.g. 'Hardware',
-  /// 'AFSK1200', 'PSK2400', 'DART'). `null` keeps the global software modem
+  /// 'AFSK1200', 'PSK2400', 'XARA'). `null` keeps the global software modem
   /// setting.
   final String? modem;
 
@@ -2767,10 +2767,9 @@ class Radio implements FirmwareRadio {
         return 'AFSK1200';
       case FragmentEncodingType.softwarePsk2400:
         return 'PSK2400';
-      case FragmentEncodingType.softwareDart:
-        return 'DART';
       case FragmentEncodingType.softwareXara:
         return 'XARA';
+      case FragmentEncodingType.softwareDart:
       case FragmentEncodingType.unknown:
       case FragmentEncodingType.loopback:
         break;
@@ -2782,8 +2781,12 @@ class Radio implements FirmwareRadio {
     // the software modes still require the audio channel.
     final lock = _lockState;
     if (lock != null && lock.isLocked && lock.modem != null) {
-      final String m = lock.modem!.trim();
-      if (m.isEmpty || m.toLowerCase() == 'hardware') return '';
+      final String m = normalizeModemSetting(lock.modem!.trim());
+      if (m.isEmpty ||
+          m.toLowerCase() == 'hardware' ||
+          m.toLowerCase() == 'none') {
+        return '';
+      }
       // VardeFM carries connected byte streams, not packet frames. Keep packet
       // traffic on the radio's hardware TNC while the stream modem is selected.
       if (m.toLowerCase() == 'vardefm') return '';
@@ -2815,10 +2818,11 @@ class Radio implements FirmwareRadio {
       return aprsMode;
     }
 
-    final String mode =
-        _liveSoftwareModemMode ??
-        _broker.getValue<String>(0, 'SoftwareModemMode', 'None') ??
-        'None';
+    final String mode = normalizeModemSetting(
+      _liveSoftwareModemMode ??
+          _broker.getValue<String>(0, 'SoftwareModemMode', 'None') ??
+          'None',
+    );
     if (mode.isEmpty || mode.toLowerCase() == 'none') return '';
     if (mode.toLowerCase() == 'vardefm') return '';
     return mode;
@@ -2840,8 +2844,6 @@ class Radio implements FirmwareRadio {
         return FragmentEncodingType.softwareAfsk1200;
       case 'PSK2400':
         return FragmentEncodingType.softwarePsk2400;
-      case 'DART':
-        return FragmentEncodingType.softwareDart;
       case 'XARA':
         return FragmentEncodingType.softwareXara;
       default:
@@ -2855,21 +2857,11 @@ class Radio implements FirmwareRadio {
   /// p-persistent CSMA channel-access logic).
   bool _transmitSoftwareModem(TncDataFragment fragment, String mode) {
     fragment.encoding = _softwareEncodingFor(mode);
-    // DART carries its own LDPC FEC and CRC; the AFSK/PSK modems apply FX.25
-    // (falling back to plain AX.25 for frames too large for any FX.25 block).
-    fragment.frameType =
-        fragment.encoding == FragmentEncodingType.softwareDart ||
-            fragment.encoding == FragmentEncodingType.softwareXara
+    // XARA carries its own FEC; the AFSK/PSK modems apply FX.25 (falling back
+    // to plain AX.25 for frames too large for any FX.25 block).
+    fragment.frameType = fragment.encoding == FragmentEncodingType.softwareXara
         ? FragmentFrameType.ax25
         : FragmentFrameType.fx25;
-
-    // Tag the DART level for the capture log, from the user-selected transmit
-    // level ('0'..'5' or 'F' → mode index 0..6).
-    if (fragment.encoding == FragmentEncodingType.softwareDart) {
-      final String level =
-          (_broker.getValue<String>(0, 'DartTxMode', '0') ?? '0').toUpperCase();
-      fragment.dartMode = level == 'F' ? 6 : (int.tryParse(level) ?? 0);
-    }
 
     // Log / capture the outgoing frame with the correct software encoding.
     _dispatchDataFrame(fragment);

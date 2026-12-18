@@ -69,7 +69,7 @@ class StationInfo {
   /// Modem to use for Terminal / Winlink sessions with this contact.
   ///
   /// `'Hardware'` (the default) uses the radio's built-in AFSK 1200 TNC. The
-  /// other values (`'AFSK1200'`, `'PSK2400'`, `'DART'`) select
+  /// other values (`'AFSK1200'`, `'PSK2400'`, `'XARA'`, `'VardeFM'`) select
   /// one of the software modem modes, which is only available on platforms that
   /// support the audio channel (not web or iOS).
   /// XARA Narrow / Wide and VardeFM are selected by [terminalProtocol], not
@@ -273,8 +273,6 @@ class StationInfo {
         return 'AFSK1200';
       case 'PSK2400':
         return 'PSK2400';
-      case 'DART':
-        return 'DART';
       case 'XARA':
         return 'XARA';
       default:

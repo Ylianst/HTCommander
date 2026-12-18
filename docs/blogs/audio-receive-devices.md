@@ -3,7 +3,7 @@
 *How HTCommander turns any sound-card input on your computer into a data
 receiver. Point it at a line-in from a legacy radio, a scanner, an SDR, or a
 clean audio tap, choose one of three modes — **APRS**, **Comms**, or **Paired**
-— and it decodes AFSK 1200, PSK 2400, or DART straight off that wire. A live
+— and it decodes AFSK 1200 or PSK 2400 straight off that wire. A live
 level meter helps you dial in the channel and gain. Pair it to a radio you
 already control and it does something better still: it replays the audio through
 that radio's **own** receive pipeline, so everything the radio can do — packet,
@@ -24,7 +24,7 @@ you is one it knows how to talk to. But amateur radio is full of radios it
 - Even a Benshi handheld whose **audio** you'd rather decode from a cleaner path
   than the compressed stream its own onboard modem works from.
 
-In every one of these cases the useful thing — the AFSK, PSK, or DART data — is
+In every one of these cases the useful thing — the AFSK or PSK data — is
 sitting right there in an **audio signal**. All that's missing is a way to point
 HTCommander's software modem at an ordinary computer audio input and let it
 listen.
@@ -34,7 +34,7 @@ That's what an **Audio Receive Device** is.
 ## The idea: an input port with a modem bolted on
 
 HTCommander already has a full software modem — the same DSP pipeline that
-decodes DART, PSK 2400, and AFSK 1200 off the Bluetooth SBC audio stream. It
+decodes PSK 2400 and AFSK 1200 off the Bluetooth SBC audio stream. It
 wants nothing more exotic than a run of 32 kHz, mono, 16-bit PCM samples. A
 computer's microphone / line-in framework produces exactly that.
 
@@ -42,8 +42,8 @@ So an Audio Receive Device ties an audio input port to one of three **modes**:
 
 1. **APRS** — decode the input as APRS (always AFSK 1200) and file every packet
    on the `APRS` channel.
-2. **Comms** — decode general packet with a modem you choose (**AFSK 1200**,
-   **PSK 2400**, or **DART**), filed on a channel you name.
+2. **Comms** — decode general packet with a modem you choose (**AFSK 1200**
+   or **PSK 2400**), filed on a channel you name.
 3. **Paired** — attach the input to a radio you already control and let *that
    radio's* configuration decide everything: which modem, which channel, and
    even its voice decoders (more on that below).
@@ -55,7 +55,7 @@ packets already go.
 ```mermaid
 flowchart LR
   IN["Audio input port<br/>(line-in / USB / loopback)"]
-  MOD["Software modem<br/>AFSK 1200 · PSK 2400 · DART"]
+  MOD["Software modem<br/>AFSK 1200 · PSK 2400"]
   DEDUP["Frame deduplicator<br/>(3-second window)"]
   APRS["APRS tab"]
   COMMS["Comms tab"]
@@ -87,7 +87,7 @@ For each device you choose:
 - **Input gain** — a clean digital boost (0 to +24 dB) for a quiet line-in that
   has no analog gain of its own.
 - **Mode** — **APRS**, **Comms**, or **Paired**.
-- **Modem** — APRS uses **AFSK 1200**; Comms also offers PSK 2400 and DART.
+- **Modem** — APRS uses **AFSK 1200**; Comms also offers PSK 2400.
   Existing Dart AFSK configurations switch to AFSK 1200. FX.25 forward error
   correction is on by default.
 - **Channel name** (Comms only) — see below.
@@ -140,7 +140,7 @@ the captured audio as if it were the radio's own receive audio**, and hands it t
 that radio's *entire* receive pipeline. Two things fall out of that for free:
 
 - **Everything the radio can do runs on the audio.** Not just packet — the same
-  path that decodes AFSK/PSK/DART data *and* the voice-side decoders:
+  path that decodes AFSK/PSK data *and* the voice-side decoders:
   **speech-to-text**, **Morse (CW)**, **SSTV**, and the rest. Whatever the radio
   is configured to decode, it now decodes off the cleaner cable audio.
 - **Attribution follows the radio's current channel.** A decoded frame is filed

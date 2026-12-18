@@ -7,13 +7,15 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:typed_data';
 import 'utils.dart';
 
-/// Encoding type for TNC data fragments
+/// Encoding type for TNC data fragments. Stored by index, so values are never
+/// removed or reordered.
 enum FragmentEncodingType {
   unknown,
   loopback,
   hardwareAfsk1200,
   softwareAfsk1200,
   softwarePsk2400,
+  /// Legacy captures from the removed DART modem; never produced.
   softwareDart,
   softwareXara,
 }
@@ -44,10 +46,6 @@ class TncDataFragment {
   bool? transmitAccepted;
   bool historical;
 
-  /// DART payload mode/level (0–5 for OFDM modes, 6 for Mode F), or -1 when the
-  /// fragment was not carried by the DART modem.
-  int dartMode;
-
   /// Whether the user cleared this APRS frame from the APRS tab. The raw frame
   /// is kept for the packet capture but is no longer loaded as an APRS message.
   bool aprsHidden = false;
@@ -67,7 +65,6 @@ class TncDataFragment {
     this.radioMac,
     this.radioDeviceId,
     this.usage,
-    this.dartMode = -1,
     this.historical = false,
   }) : time = time ?? DateTime.now() {
     if (channelName.isEmpty) {
@@ -193,7 +190,6 @@ class TncDataFragment {
     'encoding': encoding.name,
     'frameType': frameType.name,
     'corrections': corrections,
-    'dartMode': dartMode,
     'dataHex': RadioUtils.bytesToHex(data),
     if (historical) 'historical': true,
     if (radioMac != null) 'radioMac': radioMac,
@@ -241,7 +237,6 @@ class TncDataFragment {
       radioMac: json['radioMac'] as String?,
       radioDeviceId: json['radioDeviceId'] as int?,
       usage: json['usage'] as String?,
-      dartMode: json['dartMode'] as int? ?? -1,
       historical: json['historical'] == true,
     )
       ..transmitTag = json['transmitTag'] as String?

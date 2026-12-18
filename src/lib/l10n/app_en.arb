@@ -584,20 +584,6 @@
   "@menuModemDisabled": {
     "description": "Menu option that turns a modem off."
   },
-  "menuDartTransmitLevel": "DART Transmit Level",
-  "@menuDartTransmitLevel": {
-    "description": "Submenu selecting the DART modem transmit level."
-  },
-  "menuDartLevel0": "Level 0 (BPSK, LDPC 1/2)",
-  "menuDartLevel1": "Level 1 (QPSK, LDPC 1/2)",
-  "menuDartLevel2": "Level 2 (QPSK, LDPC 2/3)",
-  "menuDartLevel3": "Level 3 (8PSK, LDPC 2/3)",
-  "menuDartLevel4": "Level 4 (16QAM, LDPC 3/4)",
-  "menuDartLevel5": "Level 5 (16QAM, LDPC 5/6)",
-  "menuDartLevelF": "Level F (4-FSK, LDPC 1/2)",
-  "@menuDartLevelF": {
-    "description": "DART transmit levels. Only 'Level'/'Niveau' is translated; the modulation and coding descriptors are technical and kept as-is."
-  },
   "menuAprsModem": "APRS Modem",
   "@menuAprsModem": {
     "description": "Submenu selecting the APRS modem mode."
@@ -1856,8 +1842,20 @@
   "audioSpectMic": "Microphone Spectrograph",
   "audioSpectNone": "Spectrograph",
   "audioSpectMenuNone": "No Spectrograph",
-  "audioDartQuality": "DART Reception Quality",
-  "audioDartSignalAnalysis": "DART Signal Analysis",
+  "audioSignalQuality": "{protocol} Reception Quality",
+  "@audioSignalQuality": {
+    "description": "Audio tab reception analysis title for the selected software modem (XARA or VardeFM).",
+    "placeholders": {
+      "protocol": { "type": "String" }
+    }
+  },
+  "audioSignalAnalysis": "{protocol} Signal Analysis",
+  "@audioSignalAnalysis": {
+    "description": "Audio tab reception analysis title for the selected software modem (XARA or VardeFM).",
+    "placeholders": {
+      "protocol": { "type": "String" }
+    }
+  },
   "audioDefault": "Default",
   "audioMute": "Mute",
   "audioUnmute": "Unmute",

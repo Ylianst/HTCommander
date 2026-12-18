@@ -235,7 +235,7 @@
   card("Works six ways", [The same features on Windows, macOS, Linux, Android, iOS and the Web browser.]),
   card("Offline & private", [Local maps, local callsign database and on-device voice recognition. Zero telemetry.]),
   card("Dual-modem reliability", [Hardware and software AFSK modems decode in parallel; the first clean copy wins, no duplicates.]),
-  card("Next-gen speed", [The adaptive DART modem targets 1–6 kbps over ordinary FM audio, 3–6× faster than AFSK1200.]),
+  card("Next-gen speed", [The native, SIMD-accelerated XARA and VardeFM OFDM modems move several kbps over ordinary FM audio, well beyond AFSK1200.]),
   card("Secure messaging", [Replay-resistant HMAC-SHA256 authentication for APRS — trust without breaking HAM rules.]),
 )
 
@@ -318,33 +318,9 @@ and an adaptive next-generation waveform.
   [More packets recovered on weak signals; automatic fallback and per-packet diagnostics showing which modem decoded and how many bits were corrected.],
 )
 #feat(
-  "DART Adaptive High-Speed Modem",
-  [A DFT-spread OFDM (SC-FDMA) waveform with LDPC coding that adapts its constellation and code rate to channel quality, targeting 1–6 kbps over FM audio.],
-  [3–6× the throughput of AFSK1200 on good links, with graceful, automatic degradation — and a constant-envelope fallback mode that survives clipping and amplitude distortion.],
-)
-
-#sub("DART Adaptive Mode Table")
-#set text(8.6pt)
-#table(
-  columns: (auto, 1.4fr, 1fr, 1fr, 1.6fr),
-  align: (center + horizon, left + horizon, center + horizon, center + horizon, left + horizon),
-  stroke: 0.5pt + hairline,
-  inset: (x: 6pt, y: 4pt),
-  fill: (_, row) => if row == 0 { brand } else if calc.odd(row) { panel } else { white },
-  table.header(
-    text(fill: white, weight: "bold")[Mode],
-    text(fill: white, weight: "bold")[Constellation],
-    text(fill: white, weight: "bold")[Code rate],
-    text(fill: white, weight: "bold")[Net rate],
-    text(fill: white, weight: "bold")[Use],
-  ),
-  [0], [BPSK], [1/2], [~1 kbps], [Most robust],
-  [1], [QPSK], [1/2], [~2 kbps], [Robust],
-  [2], [QPSK], [2/3], [~3 kbps], [Reliable OTA ceiling],
-  [3], [8PSK], [2/3], [~4 kbps], [Good channels],
-  [4], [16QAM], [3/4], [~5 kbps], [Strong signal],
-  [5], [16QAM], [5/6], [~6 kbps], [Best case],
-  [F], [4-CPFSK], [1/2], [fallback], [Amplitude-immune],
+  "XARA and VardeFM High-Speed Modems",
+  [Two native software modems with SIMD-accelerated DSP: XARA, a VARA-compatible OFDM modem with turbo coding and ARQ sessions, and VardeFM, an adaptive OFDM modem using LDPC coding from BPSK rate 1/2 up to 64QAM rate 5/6.],
+  [Several times the throughput of AFSK1200 on good links, with live SNR, EVM and constellation analysis on the Audio tab.],
 )
 #set text(9.7pt)
 #v(4pt)
@@ -377,10 +353,10 @@ and an adaptive next-generation waveform.
   stroke: 0.5pt + hairline,
   inset: (x: 7pt, y: 4pt),
   fill: (_, row) => if calc.odd(row) { panel } else { white },
-  [#strong[Modulation]], [AFSK 1200, PSK 2400, SC-FDMA OFDM (DART), 4-CPFSK],
+  [#strong[Modulation]], [AFSK 1200, PSK 2400, OFDM (XARA, VardeFM)],
   [#strong[Packet formats]], [AX.25, APRS, BSS (binary), KISS, AGWPE],
-  [#strong[Error correction]], [LDPC (802.11n rates), ECC (AFSK softmodem)],
-  [#strong[Constellations]], [BPSK, QPSK, 8PSK, 16QAM, continuous-phase FSK],
+  [#strong[Error correction]], [LDPC (VardeFM), turbo codes (XARA), ECC (AFSK softmodem)],
+  [#strong[Constellations]], [BPSK, QPSK, 8PSK, 16QAM, 64QAM],
   [#strong[Audio codecs]], [PCM reference, Bluetooth SBC (32 kHz / 16-bit mono)],
   [#strong[Security]], [HMAC-SHA256 message authentication (replay-resistant)],
 )

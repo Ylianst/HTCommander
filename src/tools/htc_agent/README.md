@@ -123,7 +123,7 @@ to the file:
 | `terminal_connect` / `terminal_wait` | Use the station's Terminal (same engine as its Terminal tab) with an address-book terminal contact (`contact`) or an ad-hoc `station_info`; any protocol, including XARA Narrow/Wide |
 | `terminal_send` / `terminal_disconnect` / `terminal_abort` | Type into, or close, the Terminal link the agent started; watch `TerminalText`, `TerminalNotice`, `TerminalState` |
 | `clear_packets` | Clear a station's packet capture |
-| `set_setting` | Change `SoftwareModemMode`, `SoftwareModemFec`, `DartTxMode`, `XaraWide`, `XaraTxLatencyMs`, `XaraTxKeyUpMs` live |
+| `set_setting` | Change `SoftwareModemMode`, `SoftwareModemFec`, `XaraWide`, `XaraTxLatencyMs`, `XaraTxKeyUpMs` live |
 | `stop_all` | Release everything agents hold on every station |
 
 Every command returns a `cursor`; pass it as `after` to `wait_for` to wait only

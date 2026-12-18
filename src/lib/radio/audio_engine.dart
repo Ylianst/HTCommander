@@ -114,7 +114,7 @@ class AudioEngine {
   /// starve the radio's playout buffer and corrupt the transmission.
   ///
   /// Live voice PTT keeps a short lead to stay low-latency. Bulk pre-computed
-  /// transmissions (SSTV image, DART data) use a much deeper lead since their
+  /// transmissions (SSTV image, modem data) use a much deeper lead since their
   /// latency doesn't matter. The effective depth is still bounded by the OS /
   /// radio Bluetooth buffering and RFCOMM flow control; successful writes do
   /// not establish that the radio's audio buffer has enough capacity.
@@ -180,7 +180,7 @@ class AudioEngine {
 
   // Receive pre-roll: holds the first [_rxPrerollSamples] of decoded speaker
   // PCM for the current received run, then releases them in one burst. Only the
-  // speaker path is buffered; recording and modem/DART decoding still receive
+  // speaker path is buffered; recording and modem decoding still receive
   // samples immediately (see [_dispatchAudioDataAvailable]).
   final List<Int16List> _rxPrerollChunks = <Int16List>[];
   int _rxPrerollSampleCount = 0;
@@ -991,7 +991,7 @@ class AudioEngine {
     // Real-time pacing: 32 kHz, 16-bit, mono = 64000 bytes/sec.
     const int bytesPerSecond = _sampleRate * 2;
     // Pick how far ahead of real time this transmission may run:
-    //  - Data frames (SSTV / DART) are corruption-sensitive, so they keep the
+    //  - Data frames (SSTV / modems) are corruption-sensitive, so they keep the
     //    deep lead that rides out platform-thread stalls (e.g. a window resize
     //    that blocks Bluetooth writes).
     //  - Large pre-computed voice clips (spoken text / WAV) only glitch on a

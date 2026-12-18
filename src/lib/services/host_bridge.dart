@@ -152,7 +152,6 @@ class HostBridge {
   static const Map<String, String> modemSettingCommands = <String, String>{
     'SoftwareModemMode': 'SetSoftwareModemMode',
     'SoftwareModemFec': 'SetSoftwareModemFec',
-    'DartTxMode': 'SetDartTxMode',
     'XaraWide': 'SetXaraWide',
     'XaraTxLatencyMs': 'SetXaraTxLatencyMs',
     'XaraTxKeyUpMs': 'SetXaraTxKeyUpMs',

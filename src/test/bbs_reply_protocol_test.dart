@@ -130,7 +130,6 @@ void main() {
     FragmentEncodingType.hardwareAfsk1200,
     FragmentEncodingType.softwareAfsk1200,
     FragmentEncodingType.softwarePsk2400,
-    FragmentEncodingType.softwareDart,
     FragmentEncodingType.softwareXara,
   ]) {
     test('BBS keeps $encoding for handshake, banner and disconnect', () async {

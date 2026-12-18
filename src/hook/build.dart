@@ -2,7 +2,6 @@
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 import 'package:native_toolchain_c/native_toolchain_c.dart';
-import 'dart_modem.dart';
 import 'vardefm.dart';
 import 'gsm.dart';
 import 'telemetry.dart';
@@ -112,7 +111,6 @@ Future<void> main(List<String> args) async {
     output.dependencies.add(
       input.packageRoot.resolve('native/sstv_scanline.h'),
     );
-    await buildDartModem(input, output);
     await buildVardeFm(input, output);
     await buildGsm(input, output);
     await buildTelemetry(input, output);

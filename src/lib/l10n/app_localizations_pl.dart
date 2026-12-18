@@ -1139,30 +1139,6 @@ class AppLocalizationsPl extends AppLocalizations {
   String get menuModemDisabled => 'Wyłączony';
 
   @override
-  String get menuDartTransmitLevel => 'Poziom nadawania DART';
-
-  @override
-  String get menuDartLevel0 => 'Poziom 0 (BPSK, LDPC 1/2)';
-
-  @override
-  String get menuDartLevel1 => 'Poziom 1 (QPSK, LDPC 1/2)';
-
-  @override
-  String get menuDartLevel2 => 'Poziom 2 (QPSK, LDPC 2/3)';
-
-  @override
-  String get menuDartLevel3 => 'Poziom 3 (8PSK, LDPC 2/3)';
-
-  @override
-  String get menuDartLevel4 => 'Poziom 4 (16QAM, LDPC 3/4)';
-
-  @override
-  String get menuDartLevel5 => 'Poziom 5 (16QAM, LDPC 5/6)';
-
-  @override
-  String get menuDartLevelF => 'Poziom F (4-FSK, LDPC 1/2)';
-
-  @override
   String get menuAprsModem => 'Modem APRS';
 
   @override
@@ -3342,10 +3318,14 @@ class AppLocalizationsPl extends AppLocalizations {
   String get audioSpectMenuNone => 'Brak spektrografu';
 
   @override
-  String get audioDartQuality => 'Jakość odbioru DART';
+  String audioSignalQuality(String protocol) {
+    return 'Jakość odbioru $protocol';
+  }
 
   @override
-  String get audioDartSignalAnalysis => 'Analiza sygnału DART';
+  String audioSignalAnalysis(String protocol) {
+    return 'Analiza sygnału $protocol';
+  }
 
   @override
   String get audioDefault => 'Domyślne';

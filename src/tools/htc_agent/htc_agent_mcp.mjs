@@ -203,7 +203,7 @@ const tools = [
       radio: radioArg,
       channel: { type: ['string', 'integer'], description: 'Channel name or id' },
       region: { type: ['string', 'integer'], description: 'Region name or index' },
-      modem: { type: 'string', enum: ['Hardware', 'AFSK1200', 'PSK2400', 'DART', 'XARA'] },
+      modem: { type: 'string', enum: ['Hardware', 'AFSK1200', 'PSK2400', 'XARA'] },
       xara_wide: { type: 'boolean' },
       usage: { type: 'string', enum: ['Agent', 'Terminal'] },
     },
@@ -285,10 +285,10 @@ const tools = [
   commandTool(
     'set_setting',
     'setting.set',
-    'Change a modem setting live: SoftwareModemMode, SoftwareModemFec, DartTxMode, XaraWide, ' +
+    'Change a modem setting live: SoftwareModemMode, SoftwareModemFec, XaraWide, ' +
       'XaraTxLatencyMs, XaraTxKeyUpMs. Changing XARA settings rebuilds the modem and drops links.',
     {
-      name: { type: 'string', enum: ['SoftwareModemMode', 'SoftwareModemFec', 'DartTxMode', 'XaraWide', 'XaraTxLatencyMs', 'XaraTxKeyUpMs'] },
+      name: { type: 'string', enum: ['SoftwareModemMode', 'SoftwareModemFec', 'XaraWide', 'XaraTxLatencyMs', 'XaraTxKeyUpMs'] },
       value: { description: 'New value' },
     },
     ['name', 'value'],

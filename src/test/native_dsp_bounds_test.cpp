@@ -1,5 +1,4 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
-#include "../native/dart_dsp.h"
 #include "../native/spectrogram.h"
 #include "../native/sstv_dsp.h"
 #include "../native/telemetry_dsp.h"
@@ -71,24 +70,6 @@ int main() {
   double phase = 0;
   assert(ht_sstv_encode(nullptr, 1, 1, 1, 8000, 8, &phase,
                         output, 4, 0, 1) == -1);
-
-  const uint8_t invalid_bits[2] = {2, 0};
-  assert(std::isnan(ht_dart_fsk_modulate(invalid_bits, 2, 1, re,
-                                       re, re, 0, output)));
-  assert(ht_dart_ldpc_decode(nullptr, nullptr, nullptr, nullptr,
-                             324, 648, 1, re, re, nullptr) == -1);
-  assert(ht_dart_to_pcm(nullptr, 1, 1, nullptr, 1) == -1);
-  output[0] = 17;
-  ht_dart_correlate(re, re, 1, 1, -1, 1, output);
-  assert(output[0] == 17);
-  ht_dart_multiply_conjugate(nullptr, nullptr, nullptr, nullptr, 1, 1);
-  ht_dart_from_pcm(nullptr, 1, nullptr, 1);
-  ht_dart_ldpc_encode(nullptr, nullptr, 324, 648, nullptr, nullptr);
-  ht_dart_dft(nullptr, nullptr, nullptr, 1, 1, 0, nullptr);
-  ht_dart_corr_normalize(nullptr, 1, 1, nullptr, 1, 1, nullptr);
-  ht_dart_fsk_energy(nullptr, 1, nullptr, nullptr, 1, nullptr, 1);
-  ht_dart_fsk_soft(nullptr, 1, nullptr, nullptr, 1, nullptr, 1,
-                    nullptr, 1, 1);
 
   const double header[1] = {1};
   const int16_t pcm[1] = {};

@@ -1191,7 +1191,7 @@ class RadioLockState {
   int channelId;
 
   /// Modem override applied for the duration of the lock (e.g. 'Hardware',
-  /// 'AFSK1200', 'PSK2400', 'DART'). `null` means no override: the global
+  /// 'AFSK1200', 'PSK2400', 'XARA'). `null` means no override: the global
   /// software modem setting is used.
   String? modem;
   bool? xaraWide;

@@ -925,7 +925,6 @@ void main() {
       'AFSK1200': FragmentEncodingType.softwareAfsk1200,
       'AFSK1200Dart': FragmentEncodingType.softwareAfsk1200,
       'PSK2400': FragmentEncodingType.softwarePsk2400,
-      'DART': FragmentEncodingType.softwareDart,
       'XARA': FragmentEncodingType.softwareXara,
     }.entries) {
       test(
@@ -1076,9 +1075,9 @@ void main() {
           );
           receive(
             bodyPacket,
-            encoding: modem.value == FragmentEncodingType.softwareDart
-                ? FragmentEncodingType.softwareXara
-                : FragmentEncodingType.softwareDart,
+            encoding: modem.value == FragmentEncodingType.softwareXara
+                ? FragmentEncodingType.softwarePsk2400
+                : FragmentEncodingType.softwareXara,
           );
           expect(
             (DataBroker.getValueDynamic(1, 'FileTransfers') as List)
@@ -1136,7 +1135,7 @@ void main() {
     test(
       'software file sending requires audio instead of falling back to packet',
       () async {
-        for (final mode in ['DART', 'XARA']) {
+        for (final mode in ['XARA']) {
           bus.dispatch(deviceId: 0, name: 'SoftwareModemMode', data: mode);
           Map? result;
           final listener = DataBrokerClient();

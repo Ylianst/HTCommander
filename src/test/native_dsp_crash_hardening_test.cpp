@@ -1,32 +1,12 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
-#include "../native/dart_dsp.h"
 #include "../native/xara_dsp.h"
 #include <array>
 #include <cassert>
 #include <cmath>
 #include <limits>
 #include <iostream>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
 
 int main() {
-  // A zero-result correlation window need not contain length samples.
-  double sample = 1, correlation = 1, output = 123;
-  const double* empty = &sample;
-#ifdef _WIN32
-  void* guard = VirtualAlloc(nullptr, 4096, MEM_RESERVE, PAGE_NOACCESS);
-  assert(guard);
-  empty = static_cast<const double*>(guard);
-#endif
-  ht_dart_corr_normalize(empty, 1, 1, &correlation, 1, 0, &output);
-  assert(output == 123);
-#ifdef _WIN32
-  assert(VirtualFree(guard, 0, MEM_RELEASE));
-#endif
-
   const double maximum = std::numeric_limits<float>::max();
   const double midpoint = maximum + std::ldexp(1.0, 103);
   const std::array<double, 8> re = {maximum, maximum + std::ldexp(1.0, 102),

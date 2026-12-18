@@ -5,15 +5,14 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 Off-isolate transmit-audio encoder for the software modem.
 
-DART frame modulation (LDPC FEC + OFDM/SC-FDMA) and, to a lesser degree, the
-AFSK/PSK tone generation are CPU-heavy. Running them on the Flutter UI isolate
-means a channel-access slot that fires during a window drag or tab switch blocks
-the UI *and* stalls the real-time transmit pacing, which the receiver hears as
-audio break-up. This class moves that work to a dedicated background isolate.
+AFSK/PSK tone generation and FX.25 encoding can be CPU-heavy. Running them on
+the Flutter UI isolate means a channel-access slot that fires during a window
+drag or tab switch blocks the UI *and* stalls the real-time transmit pacing,
+which the receiver hears as audio break-up. This class moves that work to a
+dedicated background isolate.
 
-The isolate keeps a single [DartModem] alive (its LDPC/OFDM tables are built
-once) and reconstructs the lightweight packet TX chain per request. Requests are
-correlated by id so multiple radios can encode concurrently.
+The isolate reconstructs the lightweight packet TX chain per request. Requests
+are correlated by id so multiple radios can encode concurrently.
 */
 
 import 'dart:async';
@@ -22,21 +21,11 @@ import 'dart:typed_data';
 
 import '../hamlib/audio_buffer.dart';
 import '../hamlib/audio_config.dart';
-import '../hamlib/dart_modem.dart';
 import '../hamlib/fx25.dart';
 import '../hamlib/fx25_send.dart';
 import '../hamlib/gen_tone.dart';
 import '../hamlib/hdlc_send.dart';
 import '../hamlib/native_packet_modem.dart';
-
-/// One DART frame to modulate: raw payload plus the on-air mode and sequence
-/// number chosen by the caller (the caller owns the monotonic sequence).
-class DartTxFrame {
-  final Uint8List payload;
-  final DartMode mode;
-  final int seqNum;
-  const DartTxFrame(this.payload, this.mode, this.seqNum);
-}
 
 /// Which packet modulation the isolate should reconstruct for an AFSK/PSK build.
 enum PacketModulation { afsk1200, psk2400 }
@@ -125,23 +114,6 @@ class ModemTxEncoder {
     return completer.future;
   }
 
-  /// Modulate [frames] as a single DART transmission (lead-in/tail silence
-  /// included). Sequence numbers must already be assigned by the caller.
-  Future<ModemTxResult> encodeDart(List<DartTxFrame> frames) {
-    return _request(<String, Object?>{
-      'kind': 'dart',
-      'frames': frames
-          .map(
-            (DartTxFrame f) => <String, Object?>{
-              'payload': f.payload,
-              'mode': f.mode.index,
-              'seqNum': f.seqNum,
-            },
-          )
-          .toList(growable: false),
-    });
-  }
-
   /// Modulate [frames] as a single bundled AFSK/PSK transmission using one
   /// TXDELAY preamble and one TXTAIL postamble, with optional FX.25 FEC.
   Future<ModemTxResult> encodePacket({
@@ -181,8 +153,7 @@ class ModemTxEncoder {
 // Isolate side
 // ---------------------------------------------------------------------------
 
-/// Entry point for the encoder isolate. Holds one [DartModem] for the isolate's
-/// lifetime so its precomputed tables are built only once.
+/// Entry point for the encoder isolate.
 Future<void> _modemTxEncoderIsolateEntry(SendPort hostPort) async {
   final ReceivePort commandPort = ReceivePort();
   hostPort.send(commandPort.sendPort);
@@ -191,8 +162,6 @@ Future<void> _modemTxEncoderIsolateEntry(SendPort hostPort) async {
   // must initialize FX.25 itself before it can modulate any AX.25/FX.25 frame -
   // otherwise Fx25.getRs() asserts on a null codec.
   Fx25.init(0);
-
-  DartModem? dartModem;
 
   await for (final Object? message in commandPort) {
     if (message is! Map) continue;
@@ -203,10 +172,7 @@ Future<void> _modemTxEncoderIsolateEntry(SendPort hostPort) async {
     final List<String> logs = <String>[];
     Uint8List? pcm;
     try {
-      if (kind == 'dart') {
-        dartModem ??= DartModem();
-        pcm = _buildDartPcm(dartModem, message['frames'] as List);
-      } else if (kind == 'packet') {
+      if (kind == 'packet') {
         pcm = _buildPacketPcm(message, logs);
       }
     } catch (e) {
@@ -225,34 +191,6 @@ Future<void> _modemTxEncoderIsolateEntry(SendPort hostPort) async {
 
   commandPort.close();
   Isolate.exit();
-}
-
-/// Build a DART transmission: each frame encoded as a full DART frame (own
-/// preamble/header/payload/FEC), concatenated with PTT lead-in/tail silence.
-Uint8List? _buildDartPcm(DartModem modem, List rawFrames) {
-  const int sampleRate = 32000;
-  final List<int> samples = <int>[];
-
-  // Half a second of leading silence so PTT is fully keyed before data tones.
-  samples.addAll(List<int>.filled(sampleRate ~/ 2, 0));
-
-  for (final Object? entry in rawFrames) {
-    final Map frame = entry as Map;
-    final Uint8List payload = frame['payload'] as Uint8List;
-    final DartMode mode = DartMode.values[(frame['mode'] as int?) ?? 0];
-    final int seqNum = (frame['seqNum'] as int?) ?? 0;
-    final Int16List framePcm = modem.encode(
-      payload: payload,
-      mode: mode,
-      seqNum: seqNum & 0xFF,
-    );
-    samples.addAll(framePcm);
-  }
-
-  // Tenth of a second of trailing silence before PTT release.
-  samples.addAll(List<int>.filled(sampleRate ~/ 10, 0));
-
-  return _packSamples(samples);
 }
 
 /// Build a bundled AFSK/PSK transmission: one TXDELAY preamble, each frame
