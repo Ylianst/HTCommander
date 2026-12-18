@@ -1193,6 +1193,7 @@ class _MainFormState extends State<MainForm>
   bool _hostAudioEnabled = false; // Hosted web: play the host's mirrored audio
   String _dartTxLevel = '0'; // DART transmit level ('0'..'5' or 'F')
   bool _xaraWide = false; // XARA FM bandwidth: wide (true) or narrow
+  bool _vardeFmWide = false; // VardeFM bandwidth: wide (true) or narrow
   String _aprsModemMode = 'none'; // APRS modem mode (off or AFSK 1200)
   bool _aprsModemFec = true; // FX.25 FEC on transmit (APRS modem)
   int _regionCount =
@@ -1590,6 +1591,13 @@ class _MainFormState extends State<MainForm>
       callback: _onXaraWideChanged,
     );
     _xaraWide = _broker.getValue<bool>(0, 'XaraWide', false) ?? false;
+
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'VardeFmWide',
+      callback: _onVardeFmWideChanged,
+    );
+    _vardeFmWide = _broker.getValue<bool>(0, 'VardeFmWide', false) ?? false;
 
     // Subscribe to the independent APRS modem mode / FEC changes
     _broker.subscribe(
@@ -2201,6 +2209,10 @@ class _MainFormState extends State<MainForm>
     if (data is bool) setState(() => _xaraWide = data);
   }
 
+  void _onVardeFmWideChanged(int deviceId, String name, Object? data) {
+    if (data is bool) setState(() => _vardeFmWide = data);
+  }
+
   /// Handle APRS modem mode changes from the DataBroker.
   void _onAprsModemModeChanged(int deviceId, String name, Object? data) {
     if (data is String) {
@@ -2439,6 +2451,15 @@ class _MainFormState extends State<MainForm>
     _dispatchModemControl(
       command: 'SetXaraWide',
       setting: 'XaraWide',
+      value: wide,
+    );
+  }
+
+  /// Select narrow or wide VardeFM via the DataBroker.
+  void _setVardeFmWide(bool wide) {
+    _dispatchModemControl(
+      command: 'SetVardeFmWide',
+      setting: 'VardeFmWide',
       value: wide,
     );
   }
@@ -3715,12 +3736,19 @@ class _MainFormState extends State<MainForm>
                   onPressed: () => _setSoftwareModemMode('XARA'),
                   checked: _softwareModemMode == 'xara',
                 ),
-                const AppMenuDivider(),
                 AppMenuAction(
-                  label: 'FX.25 FEC',
-                  onPressed: _toggleSoftwareModemFec,
-                  checked: _softwareModemFec,
+                  label: 'VardeFM',
+                  onPressed: () => _setSoftwareModemMode('VardeFM'),
+                  checked: _softwareModemMode == 'vardefm',
                 ),
+                if (_softwareModemMode != 'vardefm') ...[
+                  const AppMenuDivider(),
+                  AppMenuAction(
+                    label: 'FX.25 FEC',
+                    onPressed: _toggleSoftwareModemFec,
+                    checked: _softwareModemFec,
+                  ),
+                ],
               ],
             ),
             // Only show the DART transmit level submenu when the DART software
@@ -3784,6 +3812,22 @@ class _MainFormState extends State<MainForm>
                   AppMenuAction(
                     label: l10n.menuSettings,
                     onPressed: () => showXaraSettingsDialog(context),
+                  ),
+                ],
+              ),
+            if (_softwareModemMode == 'vardefm')
+              AppSubmenu(
+                label: 'VardeFM',
+                children: [
+                  AppMenuAction(
+                    label: 'Narrow',
+                    onPressed: () => _setVardeFmWide(false),
+                    checked: !_vardeFmWide,
+                  ),
+                  AppMenuAction(
+                    label: 'Wide',
+                    onPressed: () => _setVardeFmWide(true),
+                    checked: _vardeFmWide,
                   ),
                 ],
               ),

@@ -145,6 +145,7 @@ const List<_ProtocolOption> _protocolOptions = [
   _ProtocolOption(TerminalProtocol.x25Session, 'AX.25 Session'),
   _ProtocolOption(TerminalProtocol.xaraNarrow, 'XARA Narrow'),
   _ProtocolOption(TerminalProtocol.xaraWide, 'XARA Wide'),
+  _ProtocolOption(TerminalProtocol.vardeFm, 'VardeFM'),
 ];
 
 /// A selectable modem for Terminal / Winlink sessions.
@@ -1089,7 +1090,8 @@ class _StationDialogState extends State<_StationDialog> {
                   option.protocol == TerminalProtocol.x25Session ||
                   option.protocol.isXara) &&
               (_audioChannelSupported ||
-                  !option.protocol.isXara ||
+                  (!option.protocol.isXara &&
+                      !option.protocol.isVardeFm) ||
                   option.protocol == _terminalProtocol))
             DropdownMenuItem(
               value: option.protocol,
@@ -1127,7 +1129,9 @@ class _StationDialogState extends State<_StationDialog> {
         const SizedBox(height: 12),
         _buildAx25PathField(),
       ],
-      if (_audioChannelSupported && !_terminalProtocol.isXara) ...[
+      if (_audioChannelSupported &&
+          !_terminalProtocol.isXara &&
+          !_terminalProtocol.isVardeFm) ...[
         const SizedBox(height: 12),
         _buildModemDropdown(),
       ],
@@ -1141,7 +1145,9 @@ class _StationDialogState extends State<_StationDialog> {
       _buildFrequencyField(),
       const SizedBox(height: 12),
       _buildAx25PathField(),
-      if (_audioChannelSupported && !_terminalProtocol.isXara) ...[
+      if (_audioChannelSupported &&
+          !_terminalProtocol.isXara &&
+          !_terminalProtocol.isVardeFm) ...[
         const SizedBox(height: 12),
         _buildModemDropdown(),
       ],

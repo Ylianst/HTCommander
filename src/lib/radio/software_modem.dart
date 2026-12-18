@@ -11,6 +11,7 @@ modulation via the hamlib software modem library.
 // ignore_for_file: avoid_print
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -20,6 +21,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import '../hamlib/audio_config.dart';
 import '../hamlib/dart_constellation.dart';
 import '../hamlib/dart_modem.dart';
+import '../hamlib/vardefm/native_modulator.dart';
 import '../models/radio_models.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
@@ -29,17 +31,12 @@ import 'modem_rx_worker.dart';
 import 'modem_tx_encoder.dart';
 import 'radio_models.dart' as radio;
 import 'tnc_data_fragment.dart';
+import 'vardefm_modem.dart';
 import 'xara_capture.dart';
 import 'xara_modem.dart';
 
 /// Software modem mode types.
-enum SoftwareModemMode {
-  none,
-  afsk1200,
-  psk2400,
-  dart,
-  xara,
-}
+enum SoftwareModemMode { none, afsk1200, psk2400, dart, xara, vardefm }
 
 /// Holds a frame waiting to be transmitted once the channel is clear. The
 /// audio is generated at flush time so multiple queued frames can be bundled
@@ -123,10 +120,7 @@ class _RadioModemState {
   bool encoding = false;
   Timer? channelWaitTimer;
 
-  _RadioModemState({
-    required this.deviceId,
-    required this.macAddress,
-  });
+  _RadioModemState({required this.deviceId, required this.macAddress});
 
   void dispose() {
     channelWaitTimer?.cancel();
@@ -173,6 +167,9 @@ class _ModemInstance {
   /// running in its own isolate.
   XaraModem? xara;
 
+  /// Non-null only for [SoftwareModemMode.vardefm], running in its own isolate.
+  VardeFmModem? vardefm;
+
   _ModemInstance({
     required this.mode,
     required this.encoding,
@@ -184,6 +181,10 @@ class _ModemInstance {
   /// Feed a block of little-endian 16-bit mono PCM to this pipeline's
   /// demodulator.
   void processSamples(Uint8List data, int offset, int length) {
+    if (vardefm != null) {
+      vardefm!.pushRx(data, offset, length);
+      return;
+    }
     if (xara != null) {
       xara!.pushRx(data, offset, length);
       return;
@@ -195,13 +196,15 @@ class _ModemInstance {
     receiver?.dispose();
     receiver = null;
     receiveContext = null;
+    vardefm?.dispose();
+    vardefm = null;
     xara?.dispose();
     xara = null;
   }
 }
 
-/// Software modem Data Broker handler that processes PCM audio from radios
-/// and decodes/encodes TNC frames using various modulation schemes.
+/// Software modem Data Broker handler that processes radio PCM for TNC frames
+/// and connected-mode streams using the selected modulation.
 class SoftwareModem {
   final DataBrokerClient _broker = DataBrokerClient();
   final Map<int, _RadioModemState> _radioModems = {};
@@ -265,13 +268,15 @@ class SoftwareModem {
 
     // Load the independent APRS modem settings (off or AFSK 1200, own FEC).
     _aprsMode = _parseAprsMode(
-        _broker.getValue<String>(0, 'AprsSoftwareModemMode', 'None') ?? 'None');
+      _broker.getValue<String>(0, 'AprsSoftwareModemMode', 'None') ?? 'None',
+    );
     _aprsFecEnabled =
         _broker.getValue<bool>(0, 'AprsSoftwareModemFec', true) ?? true;
 
     // Load the DART transmit level (payload mode). Defaults to level 0.
     _dartTxMode = _parseDartLevel(
-        _broker.getValue<String>(0, 'DartTxMode', '0') ?? '0');
+      _broker.getValue<String>(0, 'DartTxMode', '0') ?? '0',
+    );
 
     // Load the DART reception-analysis toggle (defaults to off).
     _dartAnalysisEnabled =
@@ -346,23 +351,33 @@ class SoftwareModem {
       name: 'SoftModemTransmitPacket',
       callback: _onTransmitPacketRequested,
     );
-    _broker.subscribe(deviceId: DataBroker.allDevices, name: 'CancelAprsTransmit',
+    _broker.subscribe(
+      deviceId: DataBroker.allDevices,
+      name: 'CancelAprsTransmit',
       callback: (deviceId, _, data) {
         if (data is String && data.startsWith('aprs-outbox:')) {
-          _radioModems[deviceId]?.transmitQueue.removeWhere((p) => p.tag == data || p.tag?.startsWith('$data:') == true);
+          _radioModems[deviceId]?.transmitQueue.removeWhere(
+            (p) => p.tag == data || p.tag?.startsWith('$data:') == true,
+          );
         }
-      });
+      },
+    );
     _broker.subscribe(
       deviceId: DataBroker.allDevices,
       name: 'CancelDataTransmit',
       callback: _onCancelDataTransmit,
     );
-    _broker.subscribe(deviceId: DataBroker.allDevices, name: 'CancelFileTransmit',
+    _broker.subscribe(
+      deviceId: DataBroker.allDevices,
+      name: 'CancelFileTransmit',
       callback: (deviceId, _, data) {
         if (data is String && data.startsWith('file-transfer:')) {
-          _radioModems[deviceId]?.transmitQueue.removeWhere((p) => p.tag == data);
+          _radioModems[deviceId]?.transmitQueue.removeWhere(
+            (p) => p.tag == data,
+          );
         }
-      });
+      },
+    );
     _broker.subscribe(
       deviceId: DataBroker.allDevices,
       name: 'BbsEnabled',
@@ -395,7 +410,12 @@ class SoftwareModem {
     );
 
     // XARA (VARA FM compatible) connected-mode link control, per radio.
-    for (final String command in const <String>['XaraConnect', 'XaraSend', 'XaraDisconnect', 'XaraAbort']) {
+    for (final String command in const <String>[
+      'XaraConnect',
+      'XaraSend',
+      'XaraDisconnect',
+      'XaraAbort',
+    ]) {
       _broker.subscribe(
         deviceId: DataBroker.allDevices,
         name: command,
@@ -412,16 +432,53 @@ class SoftwareModem {
       names: const <String>['SetXaraTxLatencyMs', 'SetXaraTxKeyUpMs'],
       callback: _onSetXaraTimingRequested,
     );
+    for (final String command in const <String>[
+      'VardeFmConnect',
+      'VardeFmSend',
+      'VardeFmDisconnect',
+      'VardeFmAbort',
+    ]) {
+      _broker.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: command,
+        callback: _onVardeFmCommand,
+      );
+    }
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'SetVardeFmWide',
+      callback: _onSetVardeFmWideRequested,
+    );
 
     // Publish initial mode
-    _broker.dispatch(deviceId: 0, name: 'SoftwareModemMode', data: _currentMode.name, store: true);
+    _broker.dispatch(
+      deviceId: 0,
+      name: 'SoftwareModemMode',
+      data: _currentMode.name,
+      store: true,
+    );
 
     // Publish initial FX.25 FEC state
-    _broker.dispatch(deviceId: 0, name: 'SoftwareModemFec', data: _fecEnabled, store: true);
+    _broker.dispatch(
+      deviceId: 0,
+      name: 'SoftwareModemFec',
+      data: _fecEnabled,
+      store: true,
+    );
 
     // Publish initial APRS modem mode and FEC state.
-    _broker.dispatch(deviceId: 0, name: 'AprsSoftwareModemMode', data: _aprsMode.name, store: true);
-    _broker.dispatch(deviceId: 0, name: 'AprsSoftwareModemFec', data: _aprsFecEnabled, store: true);
+    _broker.dispatch(
+      deviceId: 0,
+      name: 'AprsSoftwareModemMode',
+      data: _aprsMode.name,
+      store: true,
+    );
+    _broker.dispatch(
+      deviceId: 0,
+      name: 'AprsSoftwareModemFec',
+      data: _aprsFecEnabled,
+      store: true,
+    );
 
     _debug('SoftwareModem initialized with mode: ${_currentMode.name}');
   }
@@ -457,6 +514,10 @@ class SoftwareModem {
         return SoftwareModemMode.dart;
       case 'XARA':
         return SoftwareModemMode.xara;
+      case 'VARDEFM':
+        return nativeVardeFmSupported
+            ? SoftwareModemMode.vardefm
+            : SoftwareModemMode.none;
       default:
         return SoftwareModemMode.none;
     }
@@ -466,7 +527,9 @@ class SoftwareModem {
   /// (or off), so any other value maps to [SoftwareModemMode.none].
   static SoftwareModemMode _parseAprsMode(String mode) {
     final parsed = _parseMode(mode);
-    return parsed == SoftwareModemMode.afsk1200 ? parsed : SoftwareModemMode.none;
+    return parsed == SoftwareModemMode.afsk1200
+        ? parsed
+        : SoftwareModemMode.none;
   }
 
   static FragmentEncodingType _getEncodingType(SoftwareModemMode mode) {
@@ -479,6 +542,7 @@ class SoftwareModem {
         return FragmentEncodingType.softwareDart;
       case SoftwareModemMode.xara:
         return FragmentEncodingType.softwareXara;
+      case SoftwareModemMode.vardefm:
       default:
         return FragmentEncodingType.unknown;
     }
@@ -512,7 +576,10 @@ class SoftwareModem {
     if (current == mode &&
         (mode != SoftwareModemMode.xara ||
             state.generalModem?.xara?.config.wide ==
-                _effectiveXaraWide(state))) {
+                _effectiveXaraWide(state)) &&
+        (mode != SoftwareModemMode.vardefm ||
+            state.generalModem?.vardefm?.config.wide ==
+                _effectiveVardeFmWide)) {
       return;
     }
     state.generalModem?.dispose();
@@ -526,10 +593,17 @@ class SoftwareModem {
       _broker.getValue<bool>(0, 'XaraWide', false) ??
       false;
 
+  bool get _effectiveVardeFmWide =>
+      _broker.getValue<bool>(0, 'VardeFmWide', false) ?? false;
+
   /// Sets the software modem mode. When [persist] is false the change is
   /// applied live but the stored user preference (device 0 'SoftwareModemMode')
   /// is left untouched - used for temporary per-session overrides.
   void setMode(SoftwareModemMode mode, {bool persist = true}) {
+    if (mode == SoftwareModemMode.vardefm && !nativeVardeFmSupported) {
+      _broker.logError('[SoftwareModem] VardeFM is unavailable on this platform');
+      mode = SoftwareModemMode.none;
+    }
     if (_currentMode == mode) return;
 
     _debug(
@@ -659,8 +733,8 @@ class SoftwareModem {
   /// and is retained in memory as the "last received DART packet".
   void _onDartAnalysis(DartDecodeResult result) {
     if (_disposed) return;
-    final mode = DartMode.values[
-        result.header.modeIndex.clamp(0, DartMode.modeF.index)];
+    final mode =
+        DartMode.values[result.header.modeIndex.clamp(0, DartMode.modeF.index)];
     final params = DartModeParams.fromMode(mode);
     final q = result.quality;
 
@@ -782,8 +856,9 @@ class SoftwareModem {
       final bool isLocked =
           (lock['isLocked'] ?? lock['IsLocked']) as bool? ?? false;
       if (isLocked) {
-        final override =
-            _parseLockModem((lock['modem'] ?? lock['Modem']) as String?);
+        final override = _parseLockModem(
+          (lock['modem'] ?? lock['Modem']) as String?,
+        );
         return override != null && override != SoftwareModemMode.none;
       }
     }
@@ -870,8 +945,11 @@ class SoftwareModem {
   _RadioModemState? _createRadioModemState(int deviceId) {
     // Get radio MAC address from connected radios if possible
     String macAddress = '';
-    final Object? connectedRadios =
-        _broker.getValue<Object>(1, 'ConnectedRadios', null);
+    final Object? connectedRadios = _broker.getValue<Object>(
+      1,
+      'ConnectedRadios',
+      null,
+    );
     if (connectedRadios is List) {
       for (final radio in connectedRadios) {
         if (radio is Map) {
@@ -885,25 +963,38 @@ class SoftwareModem {
       }
     }
 
-    final state = _RadioModemState(
-      deviceId: deviceId,
-      macAddress: macAddress,
-    );
+    final state = _RadioModemState(deviceId: deviceId, macAddress: macAddress);
 
     // Get current HtStatus for channel info
-    final Object? htStatus =
-        _broker.getValue<Object>(deviceId, 'HtStatus', null);
+    final Object? htStatus = _broker.getValue<Object>(
+      deviceId,
+      'HtStatus',
+      null,
+    );
     if (htStatus is Map) {
       state.currentChannelId =
-          _readInt(htStatus['currChId'] ?? htStatus['curr_ch_id'] ?? htStatus['CurrChId']) ?? 0;
+          _readInt(
+            htStatus['currChId'] ??
+                htStatus['curr_ch_id'] ??
+                htStatus['CurrChId'],
+          ) ??
+          0;
       state.currentRegionId =
-          _readInt(htStatus['currRegion'] ?? htStatus['curr_region'] ?? htStatus['CurrRegion']) ?? 0;
+          _readInt(
+            htStatus['currRegion'] ??
+                htStatus['curr_region'] ??
+                htStatus['CurrRegion'],
+          ) ??
+          0;
     }
 
     // Seed the current lock state (stored on the broker) so frames decoded
     // before the first LockState event still get tagged with their usage.
-    final Object? lockState =
-        _broker.getValue<Object>(deviceId, 'LockState', null);
+    final Object? lockState = _broker.getValue<Object>(
+      deviceId,
+      'LockState',
+      null,
+    );
     if (lockState is Map) {
       final bool isLocked =
           (lockState['isLocked'] ?? lockState['IsLocked']) as bool? ?? false;
@@ -961,11 +1052,14 @@ class SoftwareModem {
     final Object? htStatus = _broker.getValue<Object>(devId, 'HtStatus', null);
     if (htStatus is Map) {
       final int? chId = _readInt(
-          htStatus['currChId'] ?? htStatus['curr_ch_id'] ?? htStatus['CurrChId']);
+        htStatus['currChId'] ?? htStatus['curr_ch_id'] ?? htStatus['CurrChId'],
+      );
       if (chId != null) state.currentChannelId = chId;
-      final int? region = _readInt(htStatus['currRegion'] ??
-          htStatus['curr_region'] ??
-          htStatus['CurrRegion']);
+      final int? region = _readInt(
+        htStatus['currRegion'] ??
+            htStatus['curr_region'] ??
+            htStatus['CurrRegion'],
+      );
       if (region != null) state.currentRegionId = region;
     }
 
@@ -1020,6 +1114,7 @@ class SoftwareModem {
       case SoftwareModemMode.dart:
         // DART bypasses the Direwolf modem config entirely.
         break;
+      case SoftwareModemMode.vardefm:
       case SoftwareModemMode.xara:
       case SoftwareModemMode.none:
         break;
@@ -1045,7 +1140,9 @@ class SoftwareModem {
           callsign: myCall,
           // Also answer connects addressed to our station SSID (e.g. a BBS
           // contact saved as CALL-SSID), not just the bare callsign.
-          aliases: [if (stationId > 0 && myCall.isNotEmpty) '$myCall-$stationId'],
+          aliases: [
+            if (stationId > 0 && myCall.isNotEmpty) '$myCall-$stationId',
+          ],
           wide: _effectiveXaraWide(state),
           registered:
               _broker.getValue<bool>(0, 'XaraRegistered', false) ?? false,
@@ -1068,7 +1165,8 @@ class SoftwareModem {
         ),
         onTransmit: (Uint8List pcm) {
           // External audio sources are receive-only.
-          if (_disposed || !identical(_radioModems[state.deviceId], state)) return;
+          if (_disposed || !identical(_radioModems[state.deviceId], state))
+            return;
           _broker.dispatch(
             deviceId: state.deviceId,
             name: 'TransmitVoicePCM',
@@ -1085,6 +1183,52 @@ class SoftwareModem {
         instance.xara!.setRadioReceiving(true);
       }
       _debug('Built XARA modem instance for device ${state.deviceId}');
+      return instance;
+    }
+
+    if (mode == SoftwareModemMode.vardefm) {
+      final String myCall = (_broker.getValue<String>(0, 'CallSign', '') ?? '')
+          .trim()
+          .toUpperCase();
+      final int stationId = _broker.getValue<int>(0, 'StationId', 0) ?? 0;
+      instance.vardefm = VardeFmModem(
+        config: VardeFmModemConfig(
+          callsign: myCall,
+          aliases: [
+            if (stationId > 0 && myCall.isNotEmpty) '$myCall-$stationId',
+          ],
+          wide: _effectiveVardeFmWide,
+          txLatencyMs:
+              _broker.getValue<int>(0, 'VardeFmTxLatencyMs', 200) ?? 200,
+          txKeyUpMs: _broker.getValue<int>(0, 'VardeFmTxKeyUpMs', 100) ?? 100,
+          sampleRate: sampleRate,
+        ),
+        onTransmit: (Uint8List pcm) {
+          if (_disposed ||
+              !identical(_radioModems[state.deviceId], state) ||
+              !identical(state.generalModem, instance)) {
+            return;
+          }
+          _broker.dispatch(
+            deviceId: state.deviceId,
+            name: 'TransmitVoicePCM',
+            data: {'Data': pcm, 'PlayLocally': false, 'IsDataFrame': true},
+            store: false,
+          );
+        },
+        onEvent: (Map<String, Object?> event) =>
+            _onVardeFmEvent(state, instance, event),
+      );
+      if (_radioReceiving.contains(state.deviceId)) {
+        instance.vardefm!.setRadioReceiving(true);
+      }
+      _broker.dispatch(
+        deviceId: state.deviceId,
+        name: 'VardeFmLinkState',
+        data: <String, Object?>{'status': 'idle'},
+        store: true,
+      );
+      _debug('Built VardeFM modem instance for device ${state.deviceId}');
       return instance;
     }
 
@@ -1144,12 +1288,17 @@ class SoftwareModem {
     if (frame == null || frame.isEmpty) return;
     final fragment = event.context as TncDataFragment;
     fragment.data = frame;
-    fragment.frameType =
-        event.fx25 ? FragmentFrameType.fx25 : FragmentFrameType.ax25;
+    fragment.frameType = event.fx25
+        ? FragmentFrameType.fx25
+        : FragmentFrameType.ax25;
     fragment.corrections = event.corrections;
     fragment.dartMode = result?.header.modeIndex ?? -1;
     _debug(
-      'RX ${result != null ? "DART" : event.fx25 ? "FX.25" : "AX.25"}: '
+      'RX ${result != null
+          ? "DART"
+          : event.fx25
+          ? "FX.25"
+          : "AX.25"}: '
       '${frame.length}-byte frame, ${event.corrections} corrections: ${_hex(frame)}',
     );
     _dispatchDecodedFrame(
@@ -1196,7 +1345,12 @@ class SoftwareModem {
         fragment.corrections = 0;
         _dispatchDecodedFrame(dev, fragment);
       case 'data':
-        _broker.dispatch(deviceId: dev, name: 'XaraDataReceived', data: e['data'], store: false);
+        _broker.dispatch(
+          deviceId: dev,
+          name: 'XaraDataReceived',
+          data: e['data'],
+          store: false,
+        );
       case 'frame':
         // XARA session traffic goes to the packet capture only; it is not AX.25
         // so it must not reach UniqueDataFrame consumers.
@@ -1228,21 +1382,39 @@ class SoftwareModem {
           radioDeviceId: dev,
         );
         if (!tx && !ok) _debug('RX XARA: record $record failed CRC');
-        _broker.dispatch(deviceId: dev, name: 'CaptureFrame', data: capture, store: false);
+        _broker.dispatch(
+          deviceId: dev,
+          name: 'CaptureFrame',
+          data: capture,
+          store: false,
+        );
       case 'log':
         _debug('XARA: ${e['text']}');
       case 'state':
-        _broker.dispatch(deviceId: dev, name: 'XaraLinkState', data: e, store: true);
+        _broker.dispatch(
+          deviceId: dev,
+          name: 'XaraLinkState',
+          data: e,
+          store: true,
+        );
       case 'analysis':
         if (!_dartAnalysisEnabled) return;
         _broker.dispatch(
           deviceId: 1,
           name: 'DartAnalysis',
-          data: <String, dynamic>{...e, 'time': DateTime.now().toIso8601String()}..remove('evt'),
+          data: <String, dynamic>{
+            ...e,
+            'time': DateTime.now().toIso8601String(),
+          }..remove('evt'),
           store: true,
         );
       default:
-        _broker.dispatch(deviceId: dev, name: 'XaraEvent', data: e, store: false);
+        _broker.dispatch(
+          deviceId: dev,
+          name: 'XaraEvent',
+          data: e,
+          store: false,
+        );
     }
   }
 
@@ -1282,7 +1454,11 @@ class SoftwareModem {
     for (final _RadioModemState state in _radioModems.values) {
       if (state.generalModem?.xara == null) continue;
       state.generalModem!.dispose();
-      state.generalModem = _buildInstance(state, SoftwareModemMode.xara, _fecEnabled);
+      state.generalModem = _buildInstance(
+        state,
+        SoftwareModemMode.xara,
+        _fecEnabled,
+      );
     }
     _debug('$setting set to $ms ms');
   }
@@ -1293,17 +1469,25 @@ class SoftwareModem {
     if (_disposed || deviceId <= 0) return;
     final XaraModem? x = _xaraFor(deviceId);
     if (x == null) {
-      _debug('$name ignored: XARA is not the software modem on device $deviceId');
+      _debug(
+        '$name ignored: XARA is not the software modem on device $deviceId',
+      );
       return;
     }
     switch (name) {
       case 'XaraConnect':
-        final Object? remote = data is Map ? (data['Remote'] ?? data['remote']) : data;
+        final Object? remote = data is Map
+            ? (data['Remote'] ?? data['remote'])
+            : data;
         if (remote is! String || remote.trim().isEmpty) return;
-        final Object? vias = data is Map ? (data['Vias'] ?? data['vias']) : null;
+        final Object? vias = data is Map
+            ? (data['Vias'] ?? data['vias'])
+            : null;
         x.connect(
           remote.trim().toUpperCase(),
-          vias is List ? vias.map((v) => v.toString().trim().toUpperCase()).toList() : const <String>[],
+          vias is List
+              ? vias.map((v) => v.toString().trim().toUpperCase()).toList()
+              : const <String>[],
         );
       case 'XaraSend':
         if (data is Uint8List) {
@@ -1315,6 +1499,132 @@ class SoftwareModem {
         x.disconnect();
       case 'XaraAbort':
         x.abort();
+    }
+  }
+
+  void _onVardeFmEvent(
+    _RadioModemState state,
+    _ModemInstance instance,
+    Map<String, Object?> event,
+  ) {
+    if (_disposed ||
+        !identical(_radioModems[state.deviceId], state) ||
+        !identical(state.generalModem, instance)) {
+      return;
+    }
+
+    final int deviceId = state.deviceId;
+    final String? status = switch (event['evt']) {
+      'pending' => 'connecting',
+      'connected' => 'connected',
+      'disconnected' || 'cancelPending' => 'idle',
+      'error' => 'error',
+      _ => null,
+    };
+    if (status != null) {
+      _broker.dispatch(
+        deviceId: deviceId,
+        name: 'VardeFmLinkState',
+        data: <String, Object?>{...event, 'status': status},
+        store: true,
+      );
+    }
+    if (event['evt'] == 'data' && event['data'] is Uint8List) {
+      _broker.dispatch(
+        deviceId: deviceId,
+        name: 'VardeFmDataReceived',
+        data: event['data'],
+        store: false,
+      );
+    } else if (event['evt'] == 'buffer') {
+      _broker.dispatch(
+        deviceId: deviceId,
+        name: 'VardeFmBuffer',
+        data: event,
+        store: false,
+      );
+    } else if (event['evt'] == 'error') {
+      _broker.logError(
+        '[VardeFM $deviceId] ${event['error'] ?? 'Unknown modem error'}',
+      );
+    }
+    _broker.dispatch(
+      deviceId: deviceId,
+      name: 'VardeFmEvent',
+      data: event,
+      store: false,
+    );
+  }
+
+  VardeFmModem? _vardeFmFor(int deviceId) {
+    if (!_softwareActiveForDevice(deviceId)) return null;
+    _RadioModemState? state = _radioModems[deviceId];
+    if (state == null) {
+      state = _createRadioModemState(deviceId);
+      if (state == null) return null;
+      _radioModems[deviceId] = state;
+    }
+    return state.generalModem?.vardefm;
+  }
+
+  void _onSetVardeFmWideRequested(int deviceId, String name, Object? data) {
+    if (_disposed || data is! bool) return;
+    _broker.dispatch(deviceId: 0, name: 'VardeFmWide', data: data, store: true);
+    for (final _RadioModemState state in _radioModems.values) {
+      if (state.generalModem?.vardefm == null) continue;
+      _rebuildGeneralModem(state);
+    }
+    _debug('VardeFM bandwidth set to ${data ? "wide" : "narrow"}');
+  }
+
+  void _onVardeFmCommand(int deviceId, String name, Object? data) {
+    if (_disposed || deviceId <= 0) return;
+    final VardeFmModem? modem = _vardeFmFor(deviceId);
+    if (modem == null) {
+      _debug(
+        '$name ignored: VardeFM is not the software modem on device $deviceId',
+      );
+      return;
+    }
+
+    switch (name) {
+      case 'VardeFmConnect':
+        if (_broker.getValue<bool>(deviceId, 'AudioState', false) != true) {
+          final Map<String, Object?> error = <String, Object?>{
+            'evt': 'error',
+            'error': 'Radio audio is disabled',
+          };
+          _broker.logError('[VardeFM $deviceId] Cannot connect: radio audio is disabled');
+          _broker.dispatch(
+            deviceId: deviceId,
+            name: 'VardeFmEvent',
+            data: error,
+            store: false,
+          );
+          return;
+        }
+        final Object? remote = data is Map
+            ? (data['Remote'] ?? data['remote'])
+            : data;
+        if (remote is! String || remote.trim().isEmpty) {
+          _debug('VardeFmConnect ignored: missing remote callsign');
+          return;
+        }
+        modem.connect(remote.trim().toUpperCase());
+      case 'VardeFmSend':
+        if (data is Uint8List) {
+          modem.send(data);
+        } else if (data is List<int>) {
+          modem.send(Uint8List.fromList(data));
+        } else if (data is String) {
+          modem.send(Uint8List.fromList(utf8.encode(data)));
+        } else {
+          _debug('VardeFmSend ignored: expected bytes or text');
+        }
+      case 'VardeFmDisconnect':
+        modem.disconnect();
+      case 'VardeFmAbort':
+        modem.abort();
     }
   }
 
@@ -1330,16 +1640,22 @@ class SoftwareModem {
 
     if (data is Map) {
       state.currentChannelId =
-          _readInt(data['currChId'] ?? data['curr_ch_id'] ?? data['CurrChId']) ?? state.currentChannelId;
+          _readInt(
+            data['currChId'] ?? data['curr_ch_id'] ?? data['CurrChId'],
+          ) ??
+          state.currentChannelId;
       state.currentRegionId =
-          _readInt(data['currRegion'] ?? data['curr_region'] ?? data['CurrRegion']) ?? state.currentRegionId;
+          _readInt(
+            data['currRegion'] ?? data['curr_region'] ?? data['CurrRegion'],
+          ) ??
+          state.currentRegionId;
 
       // Track whether the channel is currently clear. RSSI is ignored: it does
       // not honour the radio's squelch. Receive activity comes from Bluetooth
       // audio runs instead (see _onRadioAudioStart / _onRadioAudioEnd).
       final bool isInTx =
           (data['isInTx'] ?? data['is_in_tx'] ?? data['IsInTx']) as bool? ??
-              false;
+          false;
       final bool isClear = _channelClearFor(state, isInTx);
       final bool wasClear = state.channelIsClear;
       state.channelIsClear = isClear;
@@ -1382,8 +1698,9 @@ class SoftwareModem {
   }
 
   void _setRadioReceiving(int deviceId, bool on) {
-    final bool changed =
-        on ? _radioReceiving.add(deviceId) : _radioReceiving.remove(deviceId);
+    final bool changed = on
+        ? _radioReceiving.add(deviceId)
+        : _radioReceiving.remove(deviceId);
     if (!changed) return;
     final _RadioModemState? state = _radioModems[deviceId];
     if (state == null) return;
@@ -1392,6 +1709,7 @@ class SoftwareModem {
       state.aprsModem,
     ]) {
       m?.xara?.setRadioReceiving(on);
+      m?.vardefm?.setRadioReceiving(on);
     }
     if (on) {
       state.channelIsClear = false;
@@ -1439,8 +1757,8 @@ class SoftwareModem {
       // No pipeline exists yet. Only create one when the lock forces a software
       // modem that the global setting would otherwise leave off; otherwise
       // there is nothing to track until audio/transmit lazily creates it.
-      final bool needsSoftware = modemOverride != null &&
-          modemOverride != SoftwareModemMode.none;
+      final bool needsSoftware =
+          modemOverride != null && modemOverride != SoftwareModemMode.none;
       if (!needsSoftware) return;
       state = _createRadioModemState(deviceId);
       if (state == null) return;
@@ -1494,17 +1812,19 @@ class SoftwareModem {
     if (state == null) {
       state = _createRadioModemState(deviceId);
       if (state == null) {
-        _debug('TransmitPacket: Could not create modem state for device $deviceId');
+        _debug(
+          'TransmitPacket: Could not create modem state for device $deviceId',
+        );
         return false;
       }
       _radioModems[deviceId] = state;
     }
 
     // Route to the APRS instance for APRS-channel frames, else the general one.
-    final bool isAprs = fragment.channelName == 'APRS' ||
+    final bool isAprs =
+        fragment.channelName == 'APRS' ||
         (state.aprsChannelId >= 0 && fragment.channelId == state.aprsChannelId);
-    _ModemInstance? target =
-        isAprs ? state.aprsModem : state.generalModem;
+    _ModemInstance? target = isAprs ? state.aprsModem : state.generalModem;
     if (fragment.encoding != FragmentEncodingType.unknown &&
         target?.encoding != fragment.encoding) {
       target = state.generalModem?.encoding == fragment.encoding
@@ -1537,13 +1857,16 @@ class SoftwareModem {
 
     // Queue the frame. The audio is generated at flush time so several queued
     // frames can be bundled into a single transmission (one preamble).
-    state.transmitQueue.add(_PendingTransmission(
-      Uint8List.fromList(fragment.data),
-      fragment.frameType,
-      fragment.transmitDeadline ?? DateTime.now().add(const Duration(seconds: 30)),
-      target,
-      fragment.transmitTag,
-    ));
+    state.transmitQueue.add(
+      _PendingTransmission(
+        Uint8List.fromList(fragment.data),
+        fragment.frameType,
+        fragment.transmitDeadline ??
+            DateTime.now().add(const Duration(seconds: 30)),
+        target,
+        fragment.transmitTag,
+      ),
+    );
     _debug(
       'Queued ${fragment.frameType == FragmentFrameType.fx25 ? "FX.25" : "AX.25"} '
       'packet (${fragment.data.length} bytes) on device $deviceId '
@@ -1577,7 +1900,8 @@ class SoftwareModem {
   // waiting for a busy channel to clear, which greatly reduces collisions.
   // ---------------------------------------------------------------------------
 
-  static const int _csmaSlotTimeMs = 100; // Direwolf slottime default (10 * 10ms)
+  static const int _csmaSlotTimeMs =
+      100; // Direwolf slottime default (10 * 10ms)
   static const int _csmaPersist = 63; // Direwolf persist default (~25%/slot)
   static const int _maxBundleFrames = 8; // frames bundled into a single keyup
 
@@ -1645,9 +1969,13 @@ class SoftwareModem {
   /// while the radio streams received audio or reports it is transmitting.
   /// HtStatus is only dispatched on change, so the latest stored value is read.
   void _refreshChannelClear(_RadioModemState state) {
-    final Object? ht =
-        _broker.getValue<Object>(state.deviceId, 'HtStatus', null);
-    final bool isInTx = ht is Map &&
+    final Object? ht = _broker.getValue<Object>(
+      state.deviceId,
+      'HtStatus',
+      null,
+    );
+    final bool isInTx =
+        ht is Map &&
         ((ht['isInTx'] ?? ht['is_in_tx'] ?? ht['IsInTx']) as bool? ?? false);
     state.channelIsClear = _channelClearFor(state, isInTx);
   }
@@ -1848,8 +2176,7 @@ class SoftwareModem {
       txdelay: instance.audioConfig.channels[0].txdelay,
       txtail: instance.audioConfig.channels[0].txtail,
       sampleRate: instance.audioConfig.devices[0].samplesPerSec,
-      frames:
-          frames.map((tx) => tx.frameData).toList(growable: false),
+      frames: frames.map((tx) => tx.frameData).toList(growable: false),
     );
     for (final String line in result.logs) {
       _debug(line);
@@ -1858,7 +2185,7 @@ class SoftwareModem {
   }
 
   /// Maps a packet software-modem mode to the encoder isolate's modulation kind.
-  /// Returns null for non-packet modes (DART / none).
+  /// Returns null for non-packet modes (DART, XARA, VardeFM, and none).
   PacketModulation? _packetModulationFor(SoftwareModemMode mode) {
     switch (mode) {
       case SoftwareModemMode.afsk1200:
@@ -1867,6 +2194,7 @@ class SoftwareModem {
         return PacketModulation.psk2400;
       case SoftwareModemMode.dart:
       case SoftwareModemMode.xara:
+      case SoftwareModemMode.vardefm:
       case SoftwareModemMode.none:
         return null;
     }
@@ -1904,7 +2232,12 @@ class SoftwareModem {
     if (state != null && state.macAddress.isNotEmpty) {
       fragment.radioMac = state.macAddress;
     }
-    _broker.dispatch(deviceId: deviceId, name: 'DataFrame', data: fragment, store: false);
+    _broker.dispatch(
+      deviceId: deviceId,
+      name: 'DataFrame',
+      data: fragment,
+      store: false,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1951,8 +2284,12 @@ class SoftwareModem {
     synthetic.currentChannelName = channelName;
     synthetic.followRadioChannel = followRadioChannel;
 
-    final instance = _buildInstance(synthetic, mode, fecEnabled,
-        sampleRate: sampleRate);
+    final instance = _buildInstance(
+      synthetic,
+      mode,
+      fecEnabled,
+      sampleRate: sampleRate,
+    );
     _externalInstances[sourceId] = instance;
     _debug(
       'Registered external source $sourceId (${mode.name}) -> device '
@@ -1963,8 +2300,12 @@ class SoftwareModem {
   /// Feed 16-bit, mono, little-endian PCM to a registered external source at
   /// the source's configured sample rate. Does nothing if [sourceId] is not
   /// registered.
-  void feedExternalSamples(int sourceId, Uint8List data,
-      [int offset = 0, int? length]) {
+  void feedExternalSamples(
+    int sourceId,
+    Uint8List data, [
+    int offset = 0,
+    int? length,
+  ]) {
     if (_disposed) return;
     final instance = _externalInstances[sourceId];
     if (instance == null) return;
@@ -1990,7 +2331,12 @@ class SoftwareModem {
   }
 
   void _debug(String msg) {
-    _broker.dispatch(deviceId: 1, name: 'LogInfo', data: '[SoftwareModem]: $msg', store: false);
+    _broker.dispatch(
+      deviceId: 1,
+      name: 'LogInfo',
+      data: '[SoftwareModem]: $msg',
+      store: false,
+    );
   }
 
   /// Compact single-line uppercase hex string for logging raw frame bytes.
@@ -2004,4 +2350,3 @@ class SoftwareModem {
 
   static int? _readInt(Object? v) => asIntOrNull(v);
 }
-

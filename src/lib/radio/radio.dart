@@ -421,7 +421,9 @@ class Radio implements FirmwareRadio {
       name: 'TransmitDataFrame',
       callback: _onTransmitDataFrameEvent,
     );
-    _broker.subscribe(deviceId: deviceId, name: 'CancelAprsTransmit',
+    _broker.subscribe(
+      deviceId: deviceId,
+      name: 'CancelAprsTransmit',
       callback: (_, _, data) {
         if (data is String && data.startsWith('aprs-outbox:')) {
           deleteTransmitByTag(data);
@@ -430,13 +432,16 @@ class Radio implements FirmwareRadio {
             _trySendNextFragment();
           }
         }
-      });
+      },
+    );
     _broker.subscribe(
       deviceId: deviceId,
       name: 'CancelDataTransmit',
       callback: _onCancelDataTransmit,
     );
-    _broker.subscribe(deviceId: deviceId, name: 'CancelFileTransmit',
+    _broker.subscribe(
+      deviceId: deviceId,
+      name: 'CancelFileTransmit',
       callback: (_, _, data) {
         if (data is String && data.startsWith('file-transfer:')) {
           deleteTransmitByTag(data);
@@ -445,7 +450,8 @@ class Radio implements FirmwareRadio {
             _trySendNextFragment();
           }
         }
-      });
+      },
+    );
 
     // PCM sent to this radio for transmission (e.g. the software modem after
     // winning channel access) means the radio is keying up.
@@ -969,13 +975,15 @@ class Radio implements FirmwareRadio {
       );
       if (packet.tag?.startsWith('aprs-outbox:') == true) {
         _dispatch('AprsTransmitResult', {
-          'tag': packet.tag, 'accepted': submitted > 0,
+          'tag': packet.tag,
+          'accepted': submitted > 0,
           'error': submitted > 0 ? null : 'Radio did not accept the packet',
         }, store: false);
       }
       if (packet.tag?.startsWith('file-transfer:') == true) {
         _dispatch('FileTransmitResult', {
-          'tag': packet.tag, 'accepted': submitted > 0,
+          'tag': packet.tag,
+          'accepted': submitted > 0,
         }, store: false);
       }
     } else if (txData.bssPacket != null) {
@@ -1026,7 +1034,9 @@ class Radio implements FirmwareRadio {
   void _onSetLockStatusEvent(int devId, String name, Object? data) {
     if (devId != deviceId) return;
     if (data is! SetLockStatusData) {
-      _broker.logError('[Radio $deviceId] SetLockStatus rejected: invalid payload');
+      _broker.logError(
+        '[Radio $deviceId] SetLockStatus rejected: invalid payload',
+      );
       return;
     }
     final lock = _lockState;
@@ -2693,7 +2703,9 @@ class Radio implements FirmwareRadio {
       // frame's channel, so encode the frame with the software modem and send
       // it as PCM audio rather than handing it to the radio's hardware TNC.
       if (!_transmitSoftwareModem(fragment, softwareMode)) {
-        _broker.logError('[Radio $deviceId] Software modem did not accept the packet');
+        _broker.logError(
+          '[Radio $deviceId] Software modem did not accept the packet',
+        );
         return 0;
       }
       _armTxStallWatchdog();
@@ -2733,11 +2745,12 @@ class Radio implements FirmwareRadio {
     return outboundData.length;
   }
 
-  /// Returns the software modem mode string to use for transmitting [fragment]
-  /// ('AFSK1200' / 'PSK2400'), or '' to use the radio's hardware TNC. Frames
-  /// targeting the APRS channel are governed by the independent APRS modem
-  /// setting (off or AFSK 1200); all other frames by the general software modem
-  /// setting. The audio channel must be enabled either way.
+  /// Returns the software modem mode string to use for transmitting [fragment],
+  /// or '' to use the radio's hardware TNC. VardeFM is a connected byte stream,
+  /// so packet frames always remain on the hardware TNC. Frames targeting the
+  /// APRS channel are governed by the independent APRS modem setting (off or
+  /// AFSK 1200); all other frames by the general software modem setting.
+  /// Software packet modes require the audio channel to be enabled.
   ///
   /// The software modem transmits its PCM audio on VFO A only, so it can only be
   /// used for APRS when VFO A is itself the APRS channel. If APRS is on VFO B
@@ -2771,6 +2784,9 @@ class Radio implements FirmwareRadio {
     if (lock != null && lock.isLocked && lock.modem != null) {
       final String m = lock.modem!.trim();
       if (m.isEmpty || m.toLowerCase() == 'hardware') return '';
+      // VardeFM carries connected byte streams, not packet frames. Keep packet
+      // traffic on the radio's hardware TNC while the stream modem is selected.
+      if (m.toLowerCase() == 'vardefm') return '';
       final bool audioOn =
           _broker.getValue<bool>(deviceId, 'AudioState', false) ?? false;
       return audioOn ? m : '';
@@ -2804,6 +2820,7 @@ class Radio implements FirmwareRadio {
         _broker.getValue<String>(0, 'SoftwareModemMode', 'None') ??
         'None';
     if (mode.isEmpty || mode.toLowerCase() == 'none') return '';
+    if (mode.toLowerCase() == 'vardefm') return '';
     return mode;
   }
 
@@ -3025,7 +3042,10 @@ class Radio implements FirmwareRadio {
 
   void deleteTransmitByTag(String tag) {
     for (final f in _tncFragmentQueue) {
-      if (f.tag == tag || (tag.startsWith('aprs-outbox:') && f.tag?.startsWith('$tag:') == true)) f.deleted = true;
+      if (f.tag == tag ||
+          (tag.startsWith('aprs-outbox:') &&
+              f.tag?.startsWith('$tag:') == true))
+        f.deleted = true;
     }
   }
 

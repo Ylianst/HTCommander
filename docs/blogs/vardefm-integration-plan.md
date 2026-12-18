@@ -4,6 +4,11 @@
 and HTCommander revision `537a731`. This is an integration plan, not an
 announcement of working VardeFM support or an over-the-air test report.*
 
+> **Update (December 18, 2026):** The protocol and radio-timing sections below
+> still apply. The recommendation to embed VardeFM's Rust core has been replaced
+> by a native C++/SIMD port with a Dart link layer. See
+> [Porting VardeFM Into HTCommander](vardefm-native-port-plan.md).
+
 HTCommander already has several ways to move data through a handheld radio:
 the radio's hardware TNC, AFSK/PSK software modems, DART, and XARA FM.
 [VardeFM](https://github.com/notepid/vardeFM) offers another interesting

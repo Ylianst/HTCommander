@@ -23,17 +23,19 @@ enum StationType {
   meshCore, // 9 - MeshCore user; [StationInfo.callsign] holds the 64-hex public key
 }
 
-/// Terminal protocol. The integer index matches the C#
-/// `StationInfoClass.TerminalProtocols` enum.
+/// Terminal protocol. Existing integer indices match the C#
+/// `StationInfoClass.TerminalProtocols` enum; new protocols are appended.
 enum TerminalProtocol {
   rawX25, // 0
   aprs, // 1
   rawX25Compress, // 2
   x25Session, // 3
   xaraNarrow, // 4
-  xaraWide; // 5
+  xaraWide, // 5
+  vardeFm; // 6
 
   bool get isXara => this == xaraNarrow || this == xaraWide;
+  bool get isVardeFm => this == vardeFm;
 }
 
 /// A configured station / contact.
@@ -70,7 +72,8 @@ class StationInfo {
   /// other values (`'AFSK1200'`, `'PSK2400'`, `'DART'`) select
   /// one of the software modem modes, which is only available on platforms that
   /// support the audio channel (not web or iOS).
-  /// XARA Narrow / Wide are selected by [terminalProtocol], not this field.
+  /// XARA Narrow / Wide and VardeFM are selected by [terminalProtocol], not
+  /// this field.
   /// The legacy Winlink modem value `'XARA'` is accepted for older contacts.
   String modem;
 

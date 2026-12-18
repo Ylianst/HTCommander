@@ -150,6 +150,69 @@ void main() {
     expect(notices.last['kind'], 'busy');
   });
 
+  test('VardeFM Terminal sessions use the connected stream commands', () async {
+    final connectRequests = <Map>[];
+    final sentBytes = <int>[];
+    final modemCommands = <String>[];
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'AudioState',
+      data: true,
+    );
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'Settings',
+      data: {'channelA': 2, 'scan': false, 'doubleChannel': 0},
+    );
+    bus.subscribe(
+      deviceId: radioId,
+      name: 'VardeFmConnect',
+      callback: (_, _, data) => connectRequests.add(data! as Map),
+    );
+    bus.subscribe(
+      deviceId: radioId,
+      name: 'VardeFmSend',
+      callback: (_, _, data) => sentBytes.addAll(data! as Uint8List),
+    );
+    bus.subscribe(
+      deviceId: radioId,
+      name: 'VardeFmDisconnect',
+      callback: (_, _, _) => modemCommands.add('disconnect'),
+    );
+
+    command('TerminalConnect', {
+      'RadioId': radioId,
+      'Station': station(TerminalProtocol.vardeFm).toJson(),
+    });
+    expect(state()['status'], 'connecting');
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(connectRequests.single['Remote'], 'N1ABC-1');
+    expect(state()['canSend'], isFalse);
+
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'VardeFmEvent',
+      data: {'evt': 'connected'},
+      store: false,
+    );
+    expect(state()['status'], 'connected');
+    expect(state()['canSend'], isTrue);
+    command('TerminalSend', {'Text': 'hello'});
+    expect(sentBytes, utf8.encode('hello\r'));
+    expect(statuses[radioId]!.text, 'N1ABC-1\nIn: 0 B  Out: 6 B');
+
+    command('TerminalDisconnect');
+    expect(modemCommands, ['disconnect']);
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'VardeFmEvent',
+      data: {'evt': 'disconnected'},
+      store: false,
+    );
+    expect(state()['status'], 'idle');
+    expect(commands.last, 'SetUnlock');
+  });
+
   test('station frequency prefers an exact simplex channel without tones', () {
     final contact = station(
       TerminalProtocol.rawX25,

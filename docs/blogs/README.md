@@ -93,6 +93,13 @@ diagnosis and fix.
    terminal, and Winlink paths. Covers host-interface versus on-air
    compatibility, audio timing, native packaging, and validation.
 
+2. **[Porting VardeFM Into HTCommander: Dart Link, Native SIMD Modem](vardefm-native-port-plan.md)**
+   Updated plan for VardeFM 0.3.3+: port the link layer to Dart and the
+   OFDM/LDPC modem core to C++ with SSE2/NEON kernels, the way XARA was
+   ported. Covers why we don't link the new `vardefm-ffi`, the decode-delay
+   budget, lane-per-codeword LDPC decoding with bit-identical SIMD, and the
+   fidelity and benchmark gates.
+
 ---
 
 ## Firmware Updates

@@ -357,6 +357,49 @@ void main() {
     expect(saved!.ax25Path, 'N9DIG,N8DIG');
   });
 
+  testWidgets('create a terminal contact with VardeFM', (tester) async {
+    StationInfo? saved;
+    final broker = DataBrokerClient();
+    addTearDown(broker.dispose);
+    await tester.pumpWidget(
+      app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              saved = await showStationDialog(
+                context,
+                fixedType: StationType.terminal,
+                initialCallsign: 'N1BBS-1',
+              );
+            },
+            child: const Text('New contact'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('New contact'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<TerminalProtocol>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('VardeFM').last);
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            (widget.decoration?.labelText?.startsWith('Digipeater Path') ??
+                false),
+      ),
+      findsNothing,
+    );
+    final ok = find.widgetWithText(ElevatedButton, 'OK');
+    await tester.ensureVisible(ok);
+    await tester.tap(ok);
+    await tester.pumpAndSettle();
+    expect(saved!.terminalProtocol, TerminalProtocol.vardeFm);
+    expect(saved!.ax25Path, isEmpty);
+  });
+
   testWidgets('XARA waits for cross-region tuning before connecting', (
     tester,
   ) async {
