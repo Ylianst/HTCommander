@@ -715,6 +715,7 @@ class SoftwareModem {
     for (final state in _radioModems.values) {
       state.generalModem?.receiver?.captureQuality = _dartAnalysisEnabled;
       state.generalModem?.xara?.setAnalysis(_dartAnalysisEnabled);
+      state.generalModem?.vardefm?.setAnalysis(_dartAnalysisEnabled);
     }
     _broker.dispatch(
       deviceId: 0,
@@ -1222,6 +1223,7 @@ class SoftwareModem {
       if (_radioReceiving.contains(state.deviceId)) {
         instance.vardefm!.setRadioReceiving(true);
       }
+      if (_dartAnalysisEnabled) instance.vardefm!.setAnalysis(true);
       _broker.dispatch(
         deviceId: state.deviceId,
         name: 'VardeFmLinkState',
@@ -1398,16 +1400,7 @@ class SoftwareModem {
           store: true,
         );
       case 'analysis':
-        if (!_dartAnalysisEnabled) return;
-        _broker.dispatch(
-          deviceId: 1,
-          name: 'DartAnalysis',
-          data: <String, dynamic>{
-            ...e,
-            'time': DateTime.now().toIso8601String(),
-          }..remove('evt'),
-          store: true,
-        );
+        _publishStreamAnalysis(e);
       default:
         _broker.dispatch(
           deviceId: dev,
@@ -1416,6 +1409,19 @@ class SoftwareModem {
           store: false,
         );
     }
+  }
+
+  void _publishStreamAnalysis(Map<String, Object?> event) {
+    if (!_dartAnalysisEnabled) return;
+    _broker.dispatch(
+      deviceId: 1,
+      name: 'DartAnalysis',
+      data: <String, Object?>{
+        ...event,
+        'time': DateTime.now().toIso8601String(),
+      }..remove('evt'),
+      store: true,
+    );
   }
 
   /// The XARA modem serving [deviceId]'s general pipeline, created on demand,
@@ -1514,6 +1520,10 @@ class SoftwareModem {
     }
 
     final int deviceId = state.deviceId;
+    if (event['evt'] == 'analysis') {
+      _publishStreamAnalysis(event);
+      return;
+    }
     final String? status = switch (event['evt']) {
       'pending' => 'connecting',
       'connected' => 'connected',

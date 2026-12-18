@@ -70,6 +70,7 @@ HT_VFM_EXPORT int32_t ht_vfm_rx_decode_at(
 #define HT_VFM_RX_MAX_WORDS 24
 #define HT_VFM_RX_MAX_PAYLOAD (HT_VFM_RX_MAX_WORDS * 246)
 #define HT_VFM_RX_CHUNK_SAMPLES 4096
+#define HT_VFM_RX_MAX_POINTS 512
 
 typedef struct ht_vfm_receiver ht_vfm_receiver;
 
@@ -80,6 +81,8 @@ typedef struct ht_vfm_rx_burst {
   uint8_t header[12];
   uint8_t payload[HT_VFM_RX_MAX_PAYLOAD];
   uint8_t ok[HT_VFM_RX_MAX_WORDS];
+  int32_t point_count;
+  float iq[2 * HT_VFM_RX_MAX_POINTS];
 } ht_vfm_rx_burst;
 
 // Single-owner streaming detector and decoder. Reset drops buffered audio after
@@ -94,9 +97,11 @@ HT_VFM_EXPORT int32_t ht_vfm_rx_busy(const ht_vfm_receiver* receiver);
 // Append up to HT_VFM_RX_CHUNK_SAMPLES new samples and return 1 for a burst
 // (end_sample is exclusive), 0 if more audio is needed, or a negative status.
 // After a burst, call with zero samples until drained. Only status 1 writes out.
+// Optional analysis captures equalized payload points, or header BPSK for
+// header-only bursts. Each point is stored as consecutive I and Q values.
 HT_VFM_EXPORT int32_t ht_vfm_rx_push(
     ht_vfm_receiver* receiver, const float* samples, int32_t sample_count,
-    ht_vfm_rx_burst* out);
+    int32_t capture_constellation, ht_vfm_rx_burst* out);
 
 #ifdef __cplusplus
 }

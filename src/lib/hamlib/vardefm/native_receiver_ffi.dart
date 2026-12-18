@@ -11,6 +11,7 @@ const _asset = 'package:htcommander/vardefm_dsp';
 const _payloadCapacity = 24 * 246;
 const _wordCapacity = 24;
 const _chunkSamples = 4096;
+const _pointCapacity = 512;
 
 bool get supported =>
     Platform.isWindows ||
@@ -44,6 +45,12 @@ final class _Burst extends Struct {
 
   @Array(_wordCapacity)
   external Array<Uint8> ok;
+
+  @Int32()
+  external int pointCount;
+
+  @Array(2 * _pointCapacity)
+  external Array<Float> iq;
 }
 
 @Native<Pointer<_Rx> Function(Int32, Int32)>(
@@ -71,7 +78,7 @@ external void _reset(Pointer<_Rx> receiver);
 )
 external int _busy(Pointer<_Rx> receiver);
 
-@Native<Int32 Function(Pointer<_Rx>, Pointer<Float>, Int32, Pointer<_Burst>)>(
+@Native<Int32 Function(Pointer<_Rx>, Pointer<Float>, Int32, Int32, Pointer<_Burst>)>(
   assetId: _asset,
   symbol: 'ht_vfm_rx_push',
 )
@@ -79,6 +86,7 @@ external int _push(
   Pointer<_Rx> receiver,
   Pointer<Float> samples,
   int count,
+  int captureConstellation,
   Pointer<_Burst> result,
 );
 
@@ -153,7 +161,10 @@ final class _StreamingReceiver implements VardeFmReceiver, Finalizable {
   }
 
   @override
-  List<VardeFmRxResult> push(Float32List samples) {
+  List<VardeFmRxResult> push(
+    Float32List samples, {
+    bool captureConstellation = false,
+  }) {
     _checkOpen();
     if (samples.isEmpty) return const [];
     return using((arena) {
@@ -168,9 +179,20 @@ final class _StreamingReceiver implements VardeFmReceiver, Finalizable {
         final remaining = samples.length - start;
         final count = remaining < capacity ? remaining : capacity;
         scratch.setRange(0, count, samples, start);
-        var status = _push(_state, input, count, output);
+        final capture = captureConstellation ? 1 : 0;
+        var status = _push(_state, input, count, capture, output);
         while (status == 1) {
           final burst = output.ref;
+          final points = burst.pointCount;
+          if (points < 0 || points > _pointCapacity) {
+            throw StateError('VardeFM native receiver returned an invalid point count');
+          }
+          final iq = captureConstellation ? Float32List(2 * points) : null;
+          if (iq != null) {
+            for (var i = 0; i < iq.length; i++) {
+              iq[i] = burst.iq[i];
+            }
+          }
           final words = _checkResult(
             burst.header[1],
             burst.header[2],
@@ -184,9 +206,10 @@ final class _StreamingReceiver implements VardeFmReceiver, Finalizable {
               codewordOk: _copyBytes(burst.ok, words),
               snrDb: burst.snrDb,
               endSample: burst.endSample,
+              constellation: iq,
             ),
           );
-          status = _push(_state, nullptr, 0, output);
+          status = _push(_state, nullptr, 0, capture, output);
         }
         if (status != 0) {
           throw StateError('VardeFM native streaming receive failed ($status)');

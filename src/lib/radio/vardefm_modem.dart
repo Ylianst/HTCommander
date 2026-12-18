@@ -5,7 +5,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../hamlib/vardefm/native_modulator.dart';
+import '../hamlib/vardefm/native_receiver_types.dart';
 import '../hamlib/vardefm/vardefm_link.dart';
+import '../hamlib/vardefm/vardefm_protocol.dart';
 import '../hamlib/vardefm/vardefm_station.dart';
 import '../hamlib/xara/resample.dart';
 
@@ -156,6 +158,8 @@ class VardeFmModem {
 
   void setListen(bool listen) => _send({'cmd': 'listen', 'on': listen});
 
+  void setAnalysis(bool enabled) => _send({'cmd': 'analysis', 'on': enabled});
+
   void setRadioReceiving(bool receiving) =>
       _send({'cmd': 'carrier', 'on': receiving});
 
@@ -195,8 +199,50 @@ Future<void> _vardeFmIsolateEntry(List<Object?> args) async {
 
   final inputResampler = Resampler(config.sampleRate.toDouble(), 48000);
   var radioReceiving = false;
+  var analysisEnabled = false;
   final clock = Stopwatch()..start();
   double now() => clock.elapsedMicroseconds / 1000000.0;
+
+  void publishAnalysis(VardeFmRxResult burst) {
+    final header = VardeFmHeader.unpack(burst.header);
+    final iq = burst.constellation;
+    // Analysis is diagnostic only; never let it stop the receive loop.
+    if (header == null || iq == null) return;
+    final headerOnly = burst.codewordOk.isEmpty;
+    final level = headerOnly ? 0 : header.level;
+    final axisSize = const [1, 2, 2, 4, 4, 8, 8][level];
+    final modulation = switch (axisSize) {
+      2 => 'QPSK',
+      4 => '16-QAM',
+      8 => '64-QAM',
+      _ => 'BPSK',
+    };
+    final axis = axisSize == 1
+        ? const [-1.0, 1.0]
+        : [
+            for (var i = 0; i < axisSize; i++)
+              (2 * i - axisSize + 1) /
+                  math.sqrt(2 * (axisSize * axisSize - 1) / 3),
+          ];
+    final qAxis = axisSize == 1 ? const [0.0] : axis;
+    final passed = burst.codewordOk.where((ok) => ok != 0).length;
+    host.send({
+      'evt': 'analysis',
+      'protocol': 'VardeFM',
+      'mode': header.level,
+      'modeDesc': '${config.wide ? 'Wide' : 'Narrow'} $modulation'
+          '${headerOnly ? ' header' : ''}',
+      'snr': burst.snrDb,
+      'crcOk': passed == burst.codewordOk.length,
+      'codewords': burst.codewordOk.length,
+      'codewordsOk': passed,
+      'payloadLen': burst.payload.length,
+      'rxI': [for (var i = 0; i < iq.length; i += 2) iq[i]],
+      'rxQ': [for (var i = 1; i < iq.length; i += 2) iq[i]],
+      'refI': [for (final i in axis) for (final _ in qAxis) i],
+      'refQ': [for (final _ in axis) ...qAxis],
+    });
+  }
 
   void flushEvents() {
     for (final event in station.takeEvents()) {
@@ -256,7 +302,11 @@ Future<void> _vardeFmIsolateEntry(List<Object?> args) async {
         final converted = inputResampler.process([
           for (final sample in input) sample / 32768.0,
         ]);
-        station.pushRx(Float32List.fromList(converted), now: now());
+        station.pushRx(
+          Float32List.fromList(converted),
+          now: now(),
+          onAnalysis: analysisEnabled ? publishAnalysis : null,
+        );
       case 'connect':
         if (!station.connect(
           now(),
@@ -273,6 +323,8 @@ Future<void> _vardeFmIsolateEntry(List<Object?> args) async {
         station.abort();
       case 'listen':
         station.setListen(message['on'] as bool);
+      case 'analysis':
+        analysisEnabled = message['on'] as bool;
       case 'carrier':
         radioReceiving = message['on'] as bool;
       case 'shutdown':

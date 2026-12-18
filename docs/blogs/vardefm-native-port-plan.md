@@ -100,6 +100,11 @@ as a Terminal contact protocol. Its connected bytes stay out of AX.25 packet
 capture and packet modulation; ordinary packet traffic continues through the
 radio's hardware TNC.
 
+With VardeFM selected, the Audio tab's **Signal Analysis** toggle shows SNR,
+codeword CRC results, and the equalized I/Q constellation of the last received
+burst with a valid header. Header-only bursts show the BPSK header constellation.
+The decoder captures constellation points only while analysis is enabled.
+
 The software-modem loopback test now connects two VardeFM isolates over
 simulated radio PCM and verifies bidirectional stream bytes. The Terminal
 handler test also checks its connect/send/disconnect command routing. These

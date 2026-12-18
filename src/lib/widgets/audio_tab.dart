@@ -102,7 +102,7 @@ class _AudioTabState extends State<AudioTab>
   bool _dartAnalysisEnabled = false;
   DartReceptionAnalysis? _dartAnalysis;
 
-  // 'DART' or 'XARA' when the general software modem supports signal analysis,
+  // The protocol name when the general software modem supports signal analysis,
   // else null. The Signal Analysis menu item and Reception Quality section are
   // only shown then. Tracks device 0 'SoftwareModemMode'.
   String? _analysisProtocol;
@@ -735,6 +735,8 @@ class _AudioTabState extends State<AudioTab>
         return 'DART';
       case 'xara':
         return 'XARA';
+      case 'vardefm':
+        return 'VardeFM';
       default:
         return null;
     }
@@ -1409,7 +1411,7 @@ class _AudioTabState extends State<AudioTab>
                   ],
                   if (_analysisProtocol != null && _dartAnalysisEnabled) ...[
                     const SizedBox(height: 16),
-                    // Localized titles name DART; reuse them for XARA.
+                    // Localized titles name DART; reuse them for other modems.
                     _buildSectionTitle(AppLocalizations.of(context)
                         .audioDartQuality
                         .replaceAll('DART', _analysisProtocol!)),
@@ -1767,7 +1769,9 @@ class _AudioTabState extends State<AudioTab>
               ? const Text('✓', style: TextStyle(fontSize: 14))
               : null,
         ),
-        Text(text),
+        Flexible(
+          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
       ],
     );
 

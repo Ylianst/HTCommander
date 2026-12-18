@@ -653,13 +653,27 @@ void main() {
 
           final bulk = createVardeFmReceiver(bandwidth: bandwidth);
           addTearDown(bulk.dispose);
-          final contiguous = bulk.push(audio);
+          final contiguous = bulk.push(audio, captureConstellation: true);
           expect(
             contiguous.map((burst) => burst.endSample),
             frames.map((burst) => burst.endSample),
           );
           expect(contiguous.first.payload, payload);
           expect(contiguous.last.header, ackHeader);
+          expect(
+            frames.map((burst) => burst.constellation),
+            everyElement(isNull),
+          );
+          expect(contiguous.first.constellation, hasLength(2 * 512));
+          final headerIq = contiguous.last.constellation!;
+          expect(headerIq.length, inInclusiveRange(2, 2 * 512));
+          final headerPointsNearBpsk = [
+            for (var i = 0; i < headerIq.length; i += 2)
+              if ((headerIq[i].abs() - 1).abs() < 0.3 &&
+                  headerIq[i + 1].abs() < 0.3)
+                i,
+          ];
+          expect(headerPointsNearBpsk.length, greaterThan(headerIq.length / 4));
         },
       );
     }

@@ -16,18 +16,17 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:pasteboard/pasteboard.dart';
 
-/// Immutable view model for one received DART or XARA packet's reception analysis.
+/// Immutable view model for one received burst's reception analysis.
 ///
 /// Built from the JSON-safe map published by the software modem on device 1
-/// under 'DartAnalysis' (see SoftwareModem._onDartAnalysis / _onXaraEvent).
+/// under 'DartAnalysis' for DART, XARA, and VardeFM.
 class DartReceptionAnalysis {
-  /// 'DART' or 'XARA'.
   final String protocol;
   final int modeIndex;
   final String modeDescription;
   final bool isFsk;
   final bool crcOk;
-  final double evmPercent;
+  final double? evmPercent;
   final double snrDb;
   final double? preambleCorrelation;
   final double? channelGainDb;
@@ -36,7 +35,9 @@ class DartReceptionAnalysis {
   final double? coherence;
   final int? turboIterations;
   final int payloadLength;
-  final double durationMs;
+  final double? durationMs;
+  final int? codewords;
+  final int? codewordsOk;
 
   /// Received (equalized) constellation symbols. Empty for Mode F (FSK).
   final List<Offset> received;
@@ -62,6 +63,8 @@ class DartReceptionAnalysis {
     this.turboIterations,
     required this.payloadLength,
     required this.durationMs,
+    this.codewords,
+    this.codewordsOk,
     required this.received,
     required this.reference,
     required this.time,
@@ -97,7 +100,7 @@ class DartReceptionAnalysis {
       modeDescription: data['modeDesc']?.toString() ?? '',
       isFsk: data['isFsk'] == true,
       crcOk: data['crcOk'] == true,
-      evmPercent: d(data['evm']),
+      evmPercent: od(data['evm']),
       snrDb: d(data['snr']),
       preambleCorrelation: od(data['corr']),
       channelGainDb: od(data['gain']),
@@ -106,7 +109,9 @@ class DartReceptionAnalysis {
       coherence: od(data['coherence']),
       turboIterations: oi(data['iterations']),
       payloadLength: i(data['payloadLen']),
-      durationMs: d(data['durationMs']),
+      durationMs: od(data['durationMs']),
+      codewords: oi(data['codewords']),
+      codewordsOk: oi(data['codewordsOk']),
       received: points(data['rxI'], data['rxQ']),
       reference: points(data['refI'], data['refQ']),
       time: DateTime.tryParse(data['time']?.toString() ?? '') ?? DateTime.now(),
@@ -296,7 +301,8 @@ class DartAnalysisSection extends StatelessWidget {
         '${a.modeIndex} — ${a.modeDescription}',
       ),
       _chip(scheme, 'SNR', '${a.snrDb.toStringAsFixed(1)} dB', emphasize: true),
-      _chip(scheme, 'EVM', '${a.evmPercent.toStringAsFixed(1)} %'),
+      if (a.evmPercent case final evm?)
+        _chip(scheme, 'EVM', '${evm.toStringAsFixed(1)} %'),
       if (a.preambleCorrelation != null)
         _chip(scheme, 'Preamble corr', a.preambleCorrelation!.toStringAsFixed(2)),
       if (a.coherence != null)
@@ -314,10 +320,13 @@ class DartAnalysisSection extends StatelessWidget {
       if (a.turboIterations != null)
         _chip(scheme, 'Turbo iterations', '${a.turboIterations}'),
       _chip(scheme, 'Payload', '${a.payloadLength} B'),
-      _chip(scheme, 'Duration', '${a.durationMs.toStringAsFixed(0)} ms'),
+      if (a.durationMs case final duration?)
+        _chip(scheme, 'Duration', '${duration.toStringAsFixed(0)} ms'),
+      if ((a.codewords ?? 0) > 0 && a.codewordsOk != null)
+        _chip(scheme, 'Codewords', '${a.codewordsOk}/${a.codewords} passed'),
       _chip(
         scheme,
-        'CRC',
+        a.codewords == 0 ? 'Header CRC' : 'CRC',
         a.crcOk ? 'OK' : 'FAIL',
         color: a.crcOk ? Colors.green.shade700 : Colors.red.shade700,
       ),

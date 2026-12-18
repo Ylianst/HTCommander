@@ -228,8 +228,15 @@ int decode_header(const float* samples, int count, int b, const Mode& p, int sim
   return status != 0 ? status : (ok ? 0 : -3);
 }
 
+void capture_point(ht_vfm_rx_burst& burst, Complex point) {
+  const int index = 2 * burst.point_count++;
+  burst.iq[index] = point.real();
+  burst.iq[index + 1] = point.imag();
+}
+
 int finish_burst(const float* samples, int count, int b, const Mode& p, int simd,
-                 const HeaderRx& rx, uint8_t* payload, uint8_t* ok, float& snr_db) {
+                 const HeaderRx& rx, uint8_t* payload, uint8_t* ok, float& snr_db,
+                 ht_vfm_rx_burst* analysis = nullptr) {
   const int level = rx.level(), words = rx.words();
   const int hdr_symbols = static_cast<int>(rx.symbols.size());
   const int payload_symbols = rx.payload_symbols(p);
@@ -294,6 +301,20 @@ int finish_burst(const float* samples, int count, int b, const Mode& p, int simd
                   ? std::max(noise_var / static_cast<float>(deviations), 1e-6f)
                   : 1.0f;
 
+  if (analysis && words == 0) {
+    for (int symbol = 0; symbol < hdr_symbols && analysis->point_count < HT_VFM_RX_MAX_POINTS;
+         ++symbol) {
+      for (int carrier : data_indices) {
+        if (analysis->point_count == HT_VFM_RX_MAX_POINTS) break;
+        const Complex pilot = interpolate_pilots(tracked[symbol], pilots, carrier);
+        const Complex point = header_rx[symbol][carrier] / (channel[carrier] * pilot);
+        if (std::isfinite(point.real()) && std::isfinite(point.imag())) {
+          capture_point(*analysis, point);
+        }
+      }
+    }
+  }
+
   std::vector<float> payload_llrs(words * kMaxCodeBits);
   const int bps = bits_per_symbol(level);
   int llr_index = 0;
@@ -304,7 +325,12 @@ int finish_burst(const float* samples, int count, int b, const Mode& p, int simd
       const Complex equalized = payload_rx[symbol][carrier] / (channel[carrier] * pilot);
       if (!std::isfinite(equalized.real()) || !std::isfinite(equalized.imag())) {
         llr_index += bps;  // Leave the erased carrier's LLRs at zero.
-      } else if (bps == 1) {
+        continue;
+      }
+      if (analysis && analysis->point_count < HT_VFM_RX_MAX_POINTS) {
+        capture_point(*analysis, equalized);
+      }
+      if (bps == 1) {
         payload_llrs[llr_index++] = 40.0f * equalized.real();
       } else {
         const int axis_bits = bps / 2;
@@ -601,7 +627,7 @@ struct ht_vfm_receiver {
     return -1;
   }
 
-  int next(ht_vfm_rx_burst& out) {
+  int next(ht_vfm_rx_burst& out, bool capture_constellation) {
     const int count = static_cast<int>(raw.size()), hdr = header_symbols(p);
     const auto needed = [&](int symbols) { return needed_samples(b, p, symbols); };
     for (;;) {
@@ -633,8 +659,9 @@ struct ht_vfm_receiver {
       }
       const int end_of_fft = needed(hdr + header->payload_symbols(p));
       if (count < end_of_fft) return 0;
-      const int status =
-          finish_burst(raw.data(), count, b, p, simd, *header, out.payload, out.ok, out.snr_db);
+      out.point_count = 0;
+      const int status = finish_burst(raw.data(), count, b, p, simd, *header, out.payload,
+                                      out.ok, out.snr_db, capture_constellation ? &out : nullptr);
       if (status != 0) return status;
       std::copy(header->bytes.begin(), header->bytes.end(), out.header);
       out.payload_len = header->payload_size();
@@ -690,7 +717,7 @@ int32_t ht_vfm_rx_busy(const ht_vfm_receiver* receiver) {
 }
 
 int32_t ht_vfm_rx_push(ht_vfm_receiver* receiver, const float* samples, int32_t sample_count,
-                       ht_vfm_rx_burst* out) {
+                       int32_t capture_constellation, ht_vfm_rx_burst* out) {
   if (!receiver || sample_count < 0 || sample_count > HT_VFM_RX_CHUNK_SAMPLES ||
       (sample_count != 0 && !samples) || !out) {
     return invalid(__func__);
@@ -701,7 +728,7 @@ int32_t ht_vfm_rx_push(ht_vfm_receiver* receiver, const float* samples, int32_t 
   }
   try {
     receiver->append(samples, sample_count);
-    const int status = receiver->next(*out);
+    const int status = receiver->next(*out, capture_constellation != 0);
     receiver->trim();
     return status;
   } catch (const std::bad_alloc&) {

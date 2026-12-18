@@ -75,10 +75,18 @@ class VardeFmStation {
   List<VardeFmLinkEvent> takeEvents() => link.takeEvents();
 
   /// Pushes consecutive 48 kHz mono float samples into the native receiver.
-  void pushRx(Float32List samples, {required double now}) {
+  void pushRx(
+    Float32List samples, {
+    required double now,
+    void Function(VardeFmRxResult)? onAnalysis,
+  }) {
     _checkOpen();
-    for (final burst in _receiver.push(samples)) {
+    for (final burst in _receiver.push(
+      samples,
+      captureConstellation: onAnalysis != null,
+    )) {
       link.onBurst(now, burst);
+      onAnalysis?.call(burst);
     }
   }
 

@@ -1,12 +1,16 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/hamlib/vardefm/native_modulator.dart';
+import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/radio/software_modem.dart';
 import 'package:htcommander/radio/vardefm_modem.dart';
 import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/widgets/audio_tab.dart';
+import 'package:htcommander/widgets/dart_analysis_view.dart';
 
 const int _radioId = 106;
 
@@ -20,6 +24,44 @@ Future<bool> _waitFor(bool Function() done, Duration limit) async {
 }
 
 void main() {
+  testWidgets('Audio tab offers Signal Analysis for VardeFM', (tester) async {
+    final client = DataBrokerClient();
+    addTearDown(client.dispose);
+    client.dispatch(deviceId: 0, name: 'SoftwareModemMode', data: 'vardefm');
+    client.dispatch(deviceId: 0, name: 'DartAnalysisEnabled', data: false);
+    final toggles = <Object?>[];
+    client.subscribe(
+      deviceId: 0,
+      name: 'SetDartAnalysisEnabled',
+      callback: (_, _, data) => toggles.add(data),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(
+        locale: Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: AudioTab()),
+      ),
+    );
+    expect(find.byType(DartAnalysisSection), findsNothing);
+    final menu = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName ==
+              'assets/images/MenuIcon.png',
+    );
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('VardeFM Signal Analysis'));
+    await tester.pumpAndSettle();
+    expect(toggles, [true]);
+    expect(
+      find.textContaining('Waiting for a received VardeFM'),
+      findsOneWidget,
+    );
+  }, skip: !nativeVardeFmSupported);
+
   for (final bool lockOverride in [false, true]) {
     test(
       'VardeFM ${lockOverride ? "lock override" : "global mode"} connects and exchanges stream bytes',
@@ -41,6 +83,19 @@ void main() {
         );
 
         final SoftwareModem modem = SoftwareModem()..init();
+        final reports = <DartReceptionAnalysis>[];
+        client.subscribe(
+          deviceId: 1,
+          name: 'DartAnalysis',
+          callback: (_, _, data) =>
+              reports.add(DartReceptionAnalysis.tryParse(data)!),
+        );
+        client.dispatch(
+          deviceId: 0,
+          name: 'SetDartAnalysisEnabled',
+          data: false,
+          store: false,
+        );
         client.dispatch(
           deviceId: 0,
           name: 'SetSoftwareModemMode',
@@ -126,6 +181,13 @@ void main() {
             reason: 'radio events: $radioEvents\npeer events: $peerEvents',
           );
 
+          expect(reports, isEmpty);
+          client.dispatch(
+            deviceId: 0,
+            name: 'SetDartAnalysisEnabled',
+            data: true,
+            store: false,
+          );
           final Uint8List uplink = Uint8List.fromList(
             List<int>.generate(128, (i) => (i * 13 + 7) & 0xFF),
           );
@@ -152,6 +214,13 @@ void main() {
           );
           expect(peerData, uplink);
           expect(radioData, downlink);
+          final report = reports.firstWhere((r) => (r.codewords ?? 0) > 0);
+          expect(report.protocol, 'VardeFM');
+          expect(report.snrDb.isFinite, isTrue);
+          expect(report.crcOk, isTrue);
+          expect(report.codewordsOk, report.codewords);
+          expect(report.received.length, inInclusiveRange(1, 512));
+          expect(report.reference, isNotEmpty);
         } finally {
           peer.dispose();
           modem.dispose();
