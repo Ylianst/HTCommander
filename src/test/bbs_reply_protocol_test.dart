@@ -220,67 +220,61 @@ void main() {
     expect(software, isEmpty);
   });
 
-  for (final mode in [
-    SoftwareModemMode.afsk1200,
-    SoftwareModemMode.afsk1200Dart,
-  ]) {
-    test('$mode reply uses the AFSK pipeline, not general XARA', () async {
-      final modem = SoftwareModem()..init();
-      addTearDown(modem.dispose);
-      modem.setMode(SoftwareModemMode.xara, persist: false);
-      modem.setAprsMode(mode, persist: false);
-      modem.registerExternalSource(
-        sourceId: 410,
-        mode: SoftwareModemMode.afsk1200,
-        fecEnabled: false,
-        attributeDeviceId: 410,
+  test('AFSK1200 reply uses the AFSK pipeline, not general XARA', () async {
+    final modem = SoftwareModem()..init();
+    addTearDown(modem.dispose);
+    modem.setMode(SoftwareModemMode.xara, persist: false);
+    modem.setAprsMode(SoftwareModemMode.afsk1200, persist: false);
+    modem.registerExternalSource(
+      sourceId: 410,
+      mode: SoftwareModemMode.afsk1200,
+      fecEnabled: false,
+      attributeDeviceId: 410,
+    );
+    final decoded = <TncDataFragment>[];
+    final receiveErrors = <String>[];
+    final transmittedPcm = <Uint8List>[];
+    broker.subscribe(
+      deviceId: 1,
+      name: 'LogError',
+      callback: (_, _, data) {
+        if (data is String && data.startsWith('[SoftwareModem]')) {
+          receiveErrors.add(data);
+        }
+      },
+    );
+    broker.subscribe(
+      deviceId: 410,
+      name: 'DataFrame',
+      callback: (_, _, data) => decoded.add(data! as TncDataFragment),
+    );
+    broker.subscribe(
+      deviceId: deviceId,
+      name: 'TransmitVoicePCM',
+      callback: (_, _, data) {
+        final pcm = (data! as Map)['Data'] as Uint8List;
+        transmittedPcm.add(pcm);
+      },
+    );
+    receive(FrameType.uFrameSabm, FragmentEncodingType.softwareAfsk1200);
+    await waitFor(() => transmittedPcm.isNotEmpty);
+    final pcm = transmittedPcm.first;
+    // A complete TX burst can exceed the bounded RX queue. Stream it in
+    // blocks with backpressure instead of submitting all audio at once.
+    for (var offset = 0; offset < pcm.length; offset += 1024) {
+      modem.feedExternalSamples(
+        410,
+        pcm,
+        offset,
+        (pcm.length - offset).clamp(0, 1024),
       );
-      final decoded = <TncDataFragment>[];
-      final receiveErrors = <String>[];
-      final transmittedPcm = <Uint8List>[];
-      broker.subscribe(
-        deviceId: 1,
-        name: 'LogError',
-        callback: (_, _, data) {
-          if (data is String && data.startsWith('[SoftwareModem]')) {
-            receiveErrors.add(data);
-          }
-        },
-      );
-      broker.subscribe(
-        deviceId: 410,
-        name: 'DataFrame',
-        callback: (_, _, data) => decoded.add(data! as TncDataFragment),
-      );
-      broker.subscribe(
-        deviceId: deviceId,
-        name: 'TransmitVoicePCM',
-        callback: (_, _, data) {
-          final pcm = (data! as Map)['Data'] as Uint8List;
-          transmittedPcm.add(pcm);
-        },
-      );
-      receive(FrameType.uFrameSabm, FragmentEncodingType.softwareAfsk1200);
-      await waitFor(() => transmittedPcm.isNotEmpty);
-      final pcm = transmittedPcm.first;
-      // A complete TX burst can exceed the bounded RX queue. Stream it in
-      // blocks with backpressure instead of submitting all audio at once.
-      for (var offset = 0; offset < pcm.length; offset += 1024) {
-        modem.feedExternalSamples(
-          410,
-          pcm,
-          offset,
-          (pcm.length - offset).clamp(0, 1024),
-        );
-        await modem.receiveIdle;
-      }
-      expect(receiveErrors, isEmpty);
-      await waitFor(
-        () => decoded.any(
-          (f) => AX25Packet.decode(f)?.type == FrameType.uFrameUa,
-        ),
-      );
-      expect(decoded.first.encoding, FragmentEncodingType.softwareAfsk1200);
-    });
-  }
+      await modem.receiveIdle;
+    }
+    expect(receiveErrors, isEmpty);
+    await waitFor(
+      () =>
+          decoded.any((f) => AX25Packet.decode(f)?.type == FrameType.uFrameUa),
+    );
+    expect(decoded.first.encoding, FragmentEncodingType.softwareAfsk1200);
+  });
 }

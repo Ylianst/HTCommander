@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 
 import '../services/data_broker_client.dart';
 import '../gps/gps_data.dart';
+import '../utils/modem_setting.dart';
 import 'radio_models.dart';
 import 'radio_transport.dart';
 import 'tnc_data_fragment.dart';
@@ -2817,9 +2818,8 @@ class Radio implements FirmwareRadio {
   }
 
   FragmentEncodingType _softwareEncodingFor(String mode) {
-    switch (mode.toUpperCase()) {
+    switch (normalizeModemSetting(mode).toUpperCase()) {
       case 'AFSK1200':
-      case 'AFSK1200DART':
         return FragmentEncodingType.softwareAfsk1200;
       case 'PSK2400':
         return FragmentEncodingType.softwarePsk2400;

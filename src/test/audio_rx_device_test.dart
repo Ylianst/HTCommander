@@ -9,17 +9,16 @@ import 'package:htcommander/audio_rx/audio_rx_device.dart';
 
 void main() {
   group('AudioRxDevice', () {
-    test('preserves legacy native AFSK and saves the Dart AFSK choice', () {
-      final legacy = AudioRxDevice.fromMap({
-        'DeviceId': 301,
-        'Modem': 'afsk1200',
-      });
-      expect(legacy.modem, AudioRxModem.afsk1200);
-      final dart = legacy.copyWith(modem: AudioRxModem.afsk1200Dart);
-      expect(
-        AudioRxDevice.fromMap(dart.toMap()).modem,
-        AudioRxModem.afsk1200Dart,
-      );
+    test('loads and saves legacy Dart AFSK as AFSK1200', () {
+      for (final usage in ['aprs', 'comms']) {
+        final device = AudioRxDevice.fromMap({
+          'DeviceId': 301,
+          'Usage': usage,
+          'Modem': 'afsk1200dart',
+        });
+        expect(device.modem, AudioRxModem.afsk1200);
+        expect(device.toMap()['Modem'], 'afsk1200');
+      }
     });
 
     test('round-trips an unpaired Comms device through toMap/fromMap', () {

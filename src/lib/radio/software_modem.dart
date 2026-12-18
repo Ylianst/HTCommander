@@ -23,6 +23,7 @@ import '../hamlib/dart_modem.dart';
 import '../models/radio_models.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
+import '../utils/modem_setting.dart';
 import '../utils/num_parsing.dart';
 import 'modem_rx_worker.dart';
 import 'modem_tx_encoder.dart';
@@ -34,12 +35,10 @@ import 'xara_modem.dart';
 /// Software modem mode types.
 enum SoftwareModemMode {
   none,
-  // Keep the existing persisted name for the native/fast implementation.
   afsk1200,
   psk2400,
   dart,
   xara,
-  afsk1200Dart,
 }
 
 /// Holds a frame waiting to be transmitted once the channel is clear. The
@@ -449,11 +448,9 @@ class SoftwareModem {
   // ---------------------------------------------------------------------------
 
   static SoftwareModemMode _parseMode(String mode) {
-    switch (mode.toUpperCase()) {
+    switch (normalizeModemSetting(mode).toUpperCase()) {
       case 'AFSK1200':
         return SoftwareModemMode.afsk1200;
-      case 'AFSK1200DART':
-        return SoftwareModemMode.afsk1200Dart;
       case 'PSK2400':
         return SoftwareModemMode.psk2400;
       case 'DART':
@@ -469,16 +466,12 @@ class SoftwareModem {
   /// (or off), so any other value maps to [SoftwareModemMode.none].
   static SoftwareModemMode _parseAprsMode(String mode) {
     final parsed = _parseMode(mode);
-    return parsed == SoftwareModemMode.afsk1200 ||
-            parsed == SoftwareModemMode.afsk1200Dart
-        ? parsed
-        : SoftwareModemMode.none;
+    return parsed == SoftwareModemMode.afsk1200 ? parsed : SoftwareModemMode.none;
   }
 
   static FragmentEncodingType _getEncodingType(SoftwareModemMode mode) {
     switch (mode) {
       case SoftwareModemMode.afsk1200:
-      case SoftwareModemMode.afsk1200Dart:
         return FragmentEncodingType.softwareAfsk1200;
       case SoftwareModemMode.psk2400:
         return FragmentEncodingType.softwarePsk2400;
@@ -1011,7 +1004,6 @@ class SoftwareModem {
 
     switch (mode) {
       case SoftwareModemMode.afsk1200:
-      case SoftwareModemMode.afsk1200Dart:
         audioConfig.channels[0].modemType = ModemType.afsk;
         audioConfig.channels[0].markFreq = 1200;
         audioConfig.channels[0].spaceFreq = 2200;
@@ -1126,7 +1118,6 @@ class SoftwareModem {
     instance.receiver = ModemRxWorker(
       mode: switch (mode) {
         SoftwareModemMode.afsk1200 => ModemRxMode.afsk1200,
-        SoftwareModemMode.afsk1200Dart => ModemRxMode.afsk1200Dart,
         SoftwareModemMode.psk2400 => ModemRxMode.psk2400,
         _ => ModemRxMode.dart,
       },
@@ -1539,7 +1530,6 @@ class SoftwareModem {
 
     if (target.mode != SoftwareModemMode.dart &&
         target.mode != SoftwareModemMode.afsk1200 &&
-        target.mode != SoftwareModemMode.afsk1200Dart &&
         target.mode != SoftwareModemMode.psk2400) {
       _debug('TransmitPacket: Transmitter not initialized');
       return false;
@@ -1873,8 +1863,6 @@ class SoftwareModem {
     switch (mode) {
       case SoftwareModemMode.afsk1200:
         return PacketModulation.afsk1200;
-      case SoftwareModemMode.afsk1200Dart:
-        return PacketModulation.afsk1200Dart;
       case SoftwareModemMode.psk2400:
         return PacketModulation.psk2400;
       case SoftwareModemMode.dart:

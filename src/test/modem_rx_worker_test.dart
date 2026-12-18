@@ -45,9 +45,6 @@ void main() {
 
   for (final (modulation, rxMode) in [
     (PacketModulation.afsk1200, ModemRxMode.afsk1200),
-    (PacketModulation.afsk1200, ModemRxMode.afsk1200Dart),
-    (PacketModulation.afsk1200Dart, ModemRxMode.afsk1200),
-    (PacketModulation.afsk1200Dart, ModemRxMode.afsk1200Dart),
     (PacketModulation.psk2400, ModemRxMode.psk2400),
   ]) {
     for (final rate in [32000, 48000]) {

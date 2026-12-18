@@ -447,9 +447,7 @@ class _Plan {
 
   SoftwareModemMode get mode {
     if (config.usage == AudioRxUsage.aprs) {
-      return config.modem == AudioRxModem.afsk1200Dart
-          ? SoftwareModemMode.afsk1200Dart
-          : SoftwareModemMode.afsk1200;
+      return SoftwareModemMode.afsk1200;
     }
     switch (config.modem) {
       case AudioRxModem.psk2400:
@@ -458,8 +456,6 @@ class _Plan {
         return SoftwareModemMode.dart;
       case AudioRxModem.afsk1200:
         return SoftwareModemMode.afsk1200;
-      case AudioRxModem.afsk1200Dart:
-        return SoftwareModemMode.afsk1200Dart;
     }
   }
 

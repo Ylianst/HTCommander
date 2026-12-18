@@ -5,6 +5,8 @@
 /// by the APRS handler for authentication lookups.
 library;
 
+import '../utils/modem_setting.dart';
+
 /// Station type. The integer index matches the C# `StationInfoClass.StationTypes`
 /// enum so serialized values stay compatible. New values are appended so the
 /// stored index of existing types never changes.
@@ -65,8 +67,7 @@ class StationInfo {
   /// Modem to use for Terminal / Winlink sessions with this contact.
   ///
   /// `'Hardware'` (the default) uses the radio's built-in AFSK 1200 TNC. The
-  /// other values (`'AFSK1200'` for native/fast, `'AFSK1200Dart'`,
-  /// `'PSK2400'`, `'DART'`) select
+  /// other values (`'AFSK1200'`, `'PSK2400'`, `'DART'`) select
   /// one of the software modem modes, which is only available on platforms that
   /// support the audio channel (not web or iOS).
   /// XARA Narrow / Wide are selected by [terminalProtocol], not this field.
@@ -264,11 +265,9 @@ class StationInfo {
   /// Normalizes a stored modem value, defaulting to `'Hardware'`.
   static String _parseModem(Object? raw) {
     final s = raw?.toString() ?? '';
-    switch (s.toUpperCase()) {
+    switch (normalizeModemSetting(s).toUpperCase()) {
       case 'AFSK1200':
         return 'AFSK1200';
-      case 'AFSK1200DART':
-        return 'AFSK1200Dart';
       case 'PSK2400':
         return 'PSK2400';
       case 'DART':

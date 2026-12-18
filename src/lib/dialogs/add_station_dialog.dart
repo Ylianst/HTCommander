@@ -10,6 +10,7 @@ import '../l10n/app_localizations.dart';
 import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId;
 import '../meshcore/meshcore_protocol.dart'
     show MeshCoreAdvType, meshCoreFingerprint, normalizePublicKeyHex;
+import '../utils/modem_setting.dart';
 import 'dialog_utils.dart';
 import 'contact_logo_picker_dialog.dart';
 import 'image_crop_dialog.dart';
@@ -155,8 +156,7 @@ class _ModemOption {
 
 const List<_ModemOption> _modemOptions = [
   _ModemOption('Hardware', 'Hardware AFSK 1200 (radio modem)'),
-  _ModemOption('AFSK1200Dart', 'AFSK1200 (Dart)'),
-  _ModemOption('AFSK1200', 'AFSK1200-Fast (Native)'),
+  _ModemOption('AFSK1200', 'AFSK 1200'),
   _ModemOption('PSK2400', 'Software PSK 2400'),
   _ModemOption('DART', 'Software DART'),
 ];
@@ -267,9 +267,8 @@ class _StationDialogState extends State<_StationDialog> {
         _terminalProtocol = TerminalProtocol.x25Session;
       }
       _aprsRoute = s.aprsRoute;
-      _modem = _modemOptions.any((o) => o.value == s.modem)
-          ? s.modem
-          : 'Hardware';
+      final modem = normalizeModemSetting(s.modem);
+      _modem = _modemOptions.any((o) => o.value == modem) ? modem : 'Hardware';
       _useAuth =
           s.stationType == StationType.aprs &&
           (s.authPassword?.isNotEmpty ?? false);

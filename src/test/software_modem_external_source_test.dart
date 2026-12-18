@@ -99,8 +99,7 @@ Uint8List _pcmToBytes(Int16List pcm) {
 }
 
 void main() {
-  test('AFSK implementation choices persist and route general and APRS audio',
-      () async {
+  test('saved AFSK modes migrate and route general and APRS audio', () async {
     const deviceId = 111;
     final client = DataBrokerClient();
     addTearDown(client.dispose);
@@ -129,31 +128,17 @@ void main() {
     );
     final frame = Uint8List.fromList(List.generate(20, (i) => i * 7 & 255));
     final pcm = _encodeAfsk1200(frame);
-    for (final (setting, expected) in [
-      ('AFSK1200', SoftwareModemMode.afsk1200),
-      ('AFSK1200Dart', SoftwareModemMode.afsk1200Dart),
-    ]) {
-      var modem = SoftwareModem()..init();
+    const settings = ['SoftwareModemMode', 'AprsSoftwareModemMode'];
+    for (final savedMode in ['AFSK1200', 'AFSK1200Dart']) {
+      for (final setting in settings) {
+        client.dispatch(deviceId: 0, name: setting, data: savedMode);
+      }
+      final modem = SoftwareModem()..init();
       try {
-        for (final command in [
-          'SetSoftwareModemMode',
-          'SetAprsSoftwareModemMode',
-        ]) {
-          client.dispatch(
-            deviceId: 0,
-            name: command,
-            data: setting,
-            store: false,
-          );
+        expect(modem.currentMode, SoftwareModemMode.afsk1200);
+        for (final setting in settings) {
+          expect(client.getValue<String>(0, setting), 'afsk1200');
         }
-        expect(modem.currentMode, expected);
-        expect(
-          client.getValue<String>(0, 'AprsSoftwareModemMode'),
-          expected.name,
-        );
-        modem.dispose();
-        modem = SoftwareModem()..init();
-        expect(modem.currentMode, expected);
         frames.clear();
         for (final channel in ['Data', 'APRS']) {
           client.dispatch(

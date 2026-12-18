@@ -205,8 +205,7 @@ cause.
 3. Accept Microsoft's license prompt, then launch HTCommander normally. Leave
    PowerShell open and reproduce the crash. For the APRS reception crash in
    [issue #144](https://github.com/Ylianst/HTCommander/issues/144), connect the
-   affected radio, enable **APRS Modem -> AFSK1200-Fast (Native)**, and wait for an
-   APRS signal. Report whether **AFSK1200 (Dart)** reproduces the same crash.
+   affected radio, enable **APRS Modem -> AFSK 1200**, and wait for an APRS signal.
 4. Wait for ProcDump to report that it finished writing a `.dmp` file in
    `%LOCALAPPDATA%\HTCommanderDumps`. If no crash occurs, press **Ctrl+C** in
    PowerShell to stop monitoring. No persistent crash-handler installation or

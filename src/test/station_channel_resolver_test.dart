@@ -136,15 +136,12 @@ void main() {
     expect(s.copyWith(frequency: 1).frequency, 1);
   });
 
-  test('StationInfo preserves native and Dart AFSK modem selections', () {
-    for (final modem in ['AFSK1200', 'AFSK1200Dart']) {
-      final station = StationInfo(callsign: 'W1AW', modem: modem);
-      expect(StationInfo.fromJson(station.toJson()).modem, modem);
+  test('StationInfo loads and saves legacy Dart AFSK as AFSK1200', () {
+    for (final modem in ['AFSK1200', 'afsk1200dart']) {
+      final station = StationInfo.fromJson({'Modem': modem});
+      expect(station.modem, 'AFSK1200');
+      expect(station.toJson()['Modem'], 'AFSK1200');
     }
-    expect(
-      StationInfo.fromJson({'Modem': 'afsk1200dart'}).modem,
-      'AFSK1200Dart',
-    );
   });
 
   test('legacy and GitHub frequency fields share one value', () {

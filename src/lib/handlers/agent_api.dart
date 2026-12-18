@@ -42,6 +42,7 @@ import '../radio/packet_decoder.dart';
 import '../radio/radio.dart' show SetLockData, SetUnlockData;
 import '../radio/tnc_data_fragment.dart';
 import '../radio/utils.dart';
+import '../utils/modem_setting.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/host_bridge.dart';
@@ -124,7 +125,6 @@ class AgentApi {
   static const Set<String> lockModems = <String>{
     'Hardware',
     'AFSK1200',
-    'AFSK1200Dart',
     'PSK2400',
     'DART',
     'XARA',
@@ -641,7 +641,8 @@ class AgentApi {
       channelName = ch;
     }
     final region = _region(radio, args['region']);
-    final modem = args['modem'];
+    final rawModem = args['modem'];
+    final modem = rawModem is String ? normalizeModemSetting(rawModem) : rawModem;
     if (modem != null && (modem is! String || !lockModems.contains(modem))) {
       throw _AgentError('modem must be one of ${lockModems.join(', ')}');
     }

@@ -11,6 +11,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 // device 0. Kept free of dart:io so the UI and web stub can reference it.
 //
 
+import '../utils/modem_setting.dart';
+
 /// DataBroker key (device 0, persisted) holding the configured audio receive
 /// device list.
 const String audioRxDevicesKey = 'AudioReceiveDevices';
@@ -40,9 +42,9 @@ const int audioRxSampleRate = 48000;
 ///   inheriting that channel's id and name at the moment each frame decodes.
 enum AudioRxUsage { aprs, comms, paired }
 
-/// Which software demodulator an audio receive device runs. APRS uses one of
-/// the AFSK 1200 implementations; paired devices use their radio's settings.
-enum AudioRxModem { afsk1200, psk2400, dart, afsk1200Dart }
+/// Which software demodulator an audio receive device runs. APRS uses AFSK
+/// 1200; paired devices use their radio's settings.
+enum AudioRxModem { afsk1200, psk2400, dart }
 
 /// How a stereo capture is collapsed to the mono stream the decoder and
 /// spectrograph use. Stereo TNC/audio interfaces often carry the radio's
@@ -200,15 +202,13 @@ class AudioRxDevice {
         return 'dart';
       case AudioRxModem.afsk1200:
         return 'afsk1200';
-      case AudioRxModem.afsk1200Dart:
-        return 'afsk1200dart';
     }
   }
 
   static AudioRxModem _modemFromString(String s) {
-    switch (s.toLowerCase()) {
-      case 'afsk1200dart':
-        return AudioRxModem.afsk1200Dart;
+    switch (normalizeModemSetting(s).toLowerCase()) {
+      case 'afsk1200':
+        return AudioRxModem.afsk1200;
       case 'psk2400':
         return AudioRxModem.psk2400;
       case 'dart':

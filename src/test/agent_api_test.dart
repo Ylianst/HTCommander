@@ -667,6 +667,17 @@ void main() {
       a.close();
     });
 
+    test('a legacy AFSK1200Dart lock uses AFSK1200', () async {
+      final a = await authenticated();
+      addTearDown(a.close);
+      final lock = await run(a, 'radio.lock', {
+        'radio': 501,
+        'modem': 'AFSK1200Dart',
+      });
+      expect(lock['ok'], isTrue, reason: '$lock');
+      expect(r1.locks.single.modem, 'AFSK1200');
+    });
+
     test('locks a radio for XARA and drives the link', () async {
       final a = await authenticated();
       expect(control()['active'], isTrue);

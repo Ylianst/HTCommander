@@ -15,7 +15,7 @@ import '../hamlib/multi_modem.dart';
 import '../hamlib/native_packet_modem.dart';
 import '../services/decoder_worker.dart';
 
-enum ModemRxMode { afsk1200, psk2400, dart, afsk1200Dart }
+enum ModemRxMode { afsk1200, psk2400, dart }
 
 class ModemRxEvent {
   ModemRxEvent({
@@ -78,8 +78,7 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
       return;
     }
     Fx25.init(0);
-    final isAfsk =
-        mode == ModemRxMode.afsk1200 || mode == ModemRxMode.afsk1200Dart;
+    final isAfsk = mode == ModemRxMode.afsk1200;
     final config = AudioConfig();
     config.devices[0].defined = true;
     config.devices[0].samplesPerSec = rate;
@@ -125,7 +124,7 @@ class _ModemDecoder implements DecoderProcessor, IHdlcReceiver {
       _psk!.init(ModemType.qpsk, V26Alternative.b, rate, 2400, 'B', pskState);
       state = pskState;
     }
-    if (nativePacketModemEnabled && mode != ModemRxMode.afsk1200Dart) {
+    if (nativePacketModemEnabled) {
       _native = NativePacketDemodulator(state, this);
     }
     _state = state;

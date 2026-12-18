@@ -12,6 +12,7 @@ import '../radio/ax25_address.dart';
 import '../radio/ax25_packet.dart';
 import '../radio/radio.dart';
 import '../radio/tnc_data_fragment.dart';
+import '../utils/modem_setting.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 
@@ -168,13 +169,13 @@ class FileTransferHandler {
         'Select a connected physical radio with loaded channels',
       );
     }
-    final mode =
-        (_broker.getValue<String>(0, 'SoftwareModemMode', 'None') ?? 'None')
-            .toUpperCase();
+    final mode = normalizeModemSetting(
+      _broker.getValue<String>(0, 'SoftwareModemMode', 'None') ?? 'None',
+    ).toUpperCase();
     final encoding =
         frame?.encoding ??
         switch (mode) {
-          'AFSK1200' || 'AFSK1200DART' => FragmentEncodingType.softwareAfsk1200,
+          'AFSK1200' => FragmentEncodingType.softwareAfsk1200,
           'PSK2400' => FragmentEncodingType.softwarePsk2400,
           'DART' => FragmentEncodingType.softwareDart,
           'XARA' => FragmentEncodingType.softwareXara,
