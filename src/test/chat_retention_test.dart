@@ -285,6 +285,37 @@ void main() {
     });
   }
 
+  testWidgets('APRS emoji picker inserts at the caret and sends UTF-8 text', (tester) async {
+    final bus = DataBrokerClient();
+    addTearDown(bus.dispose);
+    for (final setting in <String, Object>{
+      'CallSign': 'N0CALL', 'StationId': 7, 'AprsIsEnabled': 1, 'AprsDestination': 'W1AW',
+    }.entries) {
+      bus.dispatch(deviceId: 0, name: setting.key, data: setting.value);
+    }
+    final sent = <AprsSendMessageData>[];
+    bus.subscribe(deviceId: 1, name: 'SendAprsMessage', callback: (_, _, data) {
+      if (data is AprsSendMessageData) sent.add(data);
+    });
+    await tester.pumpWidget(app(const AprsTab()));
+    await tester.tap(find.text('All APRS Messages').first);
+    await tester.pump();
+    final input = find.byType(TextField).last;
+    await tester.enterText(input, 'Hi 73');
+    final controller = tester.widget<TextField>(input).controller!;
+    controller.selection = const TextSelection.collapsed(offset: 3);
+    await tester.pump();
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.emoji_emotions_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('👍'));
+    await tester.pumpAndSettle();
+    expect(controller.text, 'Hi 👍73');
+    expect(controller.selection, const TextSelection.collapsed(offset: 5));
+    await tester.tap(find.widgetWithIcon(ElevatedButton, Icons.send));
+    await tester.pump();
+    expect(sent.single.message, 'Hi 👍73');
+  });
+
   testWidgets('APRS draft waits for acceptance and preserves subsequent edits', (tester) async {
     final bus = DataBrokerClient();
     addTearDown(bus.dispose);
@@ -314,10 +345,10 @@ void main() {
     await tester.tap(find.widgetWithIcon(ElevatedButton, Icons.send));
     await tester.pump();
     bus.dispatch(deviceId: 1, name: 'AprsSendError',
-      data: {'reason': 'ascii', 'detail': 'unsupported'}, store: false);
+      data: {'reason': 'control', 'detail': 'unsupported'}, store: false);
     await tester.pump();
     expect(tester.widget<TextField>(input).controller!.text, 'new draft');
-    expect(find.text('APRS messages require printable ASCII characters.'), findsOneWidget);
+    expect(find.text('APRS messages cannot contain control characters such as line breaks or tabs.'), findsOneWidget);
     await tester.tap(find.widgetWithIcon(ElevatedButton, Icons.send));
     await tester.pump();
     bus.dispatch(deviceId: 1, name: 'AprsMessageQueued', data: sent.last.toJson(), store: false);

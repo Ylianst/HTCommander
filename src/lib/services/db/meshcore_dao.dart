@@ -52,7 +52,8 @@ class MeshCoreDao {
         error TEXT,
         path_bytes TEXT,
         path_hash_width INTEGER,
-        repeat_count INTEGER NOT NULL DEFAULT 0
+        repeat_count INTEGER NOT NULL DEFAULT 0,
+        reactions_json TEXT NOT NULL DEFAULT '[]'
       )
     ''');
     await db.execute(
@@ -98,6 +99,9 @@ class MeshCoreDao {
 
   static Future<void> addRepeatCount(DatabaseExecutor db) =>
       _addColumnIfMissing(db, 'repeat_count', 'INTEGER NOT NULL DEFAULT 0');
+
+  static Future<void> addReactions(DatabaseExecutor db) =>
+      _addColumnIfMissing(db, 'reactions_json', "TEXT NOT NULL DEFAULT '[]'");
 
   static Future<void> _addColumnIfMissing(
     DatabaseExecutor db,

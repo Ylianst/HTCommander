@@ -49,61 +49,83 @@ void main() {
     expect(rows.first.id, b.id);
   });
 
-  test('blocking filters before pagination and unread counting, without deleting history', () async {
-    const directPeer = '010203040506';
-    const otherPeer = '020304050607';
-    const blocks = MeshCoreBlockList([
-      MeshCoreBlockedStation(kind: 'group', id: "B\u00f6b's", name: "B\u00f6b's"),
-      MeshCoreBlockedStation(kind: 'user', id: directPeer, name: 'Old name'),
-    ]);
-    final messages = [
-      MeshCoreMessage.fromJson({
-        ..._msg(1000, 'public').toJson(),
-        'kind': 'group',
-        'sender': "B\u00f6b's",
-      }),
-      _msg(2000, otherPeer),
-      _msg(3000, directPeer),
-      MeshCoreMessage.fromJson({
-        ..._msg(4000, 'public', out: true).toJson(),
-        'kind': 'group',
-        'sender': "B\u00f6b's",
-      }),
-      MeshCoreMessage.fromJson({
-        ..._msg(5000, 'public').toJson(),
-        'kind': 'group',
-        'sender': '',
-      }),
-      MeshCoreMessage.fromJson({
-        ..._msg(6000, 'public', radioKey: 'radio-b').toJson(),
-        'kind': 'group',
-        'sender': "B\u00f6b's",
-      }),
-    ];
-    for (final message in messages) {
-      message.id = await db.meshcore.insert(message);
-    }
-    final page = await db.meshcore.query(
-      radioKey: 'radio-a',
-      limit: 2,
-      blocks: blocks,
-    );
-    expect(page.map((m) => m.id), [messages[3].id, messages[4].id]);
-    final older = await db.meshcore.query(
-      radioKey: 'radio-a',
-      beforeTime: page.first.time.millisecondsSinceEpoch,
-      beforeId: page.first.id,
-      blocks: blocks,
-    );
-    expect(older.map((m) => m.id), [messages[1].id]);
-    expect(await db.meshcore.unread('radio-a', blocks: blocks), {
-      'user:$otherPeer': 1,
-      'group:public': 1,
-    });
-    expect(await db.meshcore.query(radioKey: 'radio-b', blocks: blocks), isEmpty);
-    expect(await db.meshcore.query(radioKey: 'radio-a'), hasLength(5));
-    expect(await db.meshcore.query(radioKey: 'radio-b'), hasLength(1));
+  test('persists message reactions in history', () async {
+    final message = _msg(1000, 'aa', text: 'hello')
+      ..reactions = [
+        const MeshCoreReaction(emoji: '👍', sender: '010203040506'),
+        const MeshCoreReaction(emoji: '❤️', sender: 'Bob'),
+      ];
+    message.id = await db.meshcore.insert(message);
+
+    final restored = (await db.meshcore.recent(10, radioKey: 'radio-a')).single;
+    expect(restored.reactions, message.reactions);
   });
+
+  test(
+    'blocking filters before pagination and unread counting, without deleting history',
+    () async {
+      const directPeer = '010203040506';
+      const otherPeer = '020304050607';
+      const blocks = MeshCoreBlockList([
+        MeshCoreBlockedStation(
+          kind: 'group',
+          id: "B\u00f6b's",
+          name: "B\u00f6b's",
+        ),
+        MeshCoreBlockedStation(kind: 'user', id: directPeer, name: 'Old name'),
+      ]);
+      final messages = [
+        MeshCoreMessage.fromJson({
+          ..._msg(1000, 'public').toJson(),
+          'kind': 'group',
+          'sender': "B\u00f6b's",
+        }),
+        _msg(2000, otherPeer),
+        _msg(3000, directPeer),
+        MeshCoreMessage.fromJson({
+          ..._msg(4000, 'public', out: true).toJson(),
+          'kind': 'group',
+          'sender': "B\u00f6b's",
+        }),
+        MeshCoreMessage.fromJson({
+          ..._msg(5000, 'public').toJson(),
+          'kind': 'group',
+          'sender': '',
+        }),
+        MeshCoreMessage.fromJson({
+          ..._msg(6000, 'public', radioKey: 'radio-b').toJson(),
+          'kind': 'group',
+          'sender': "B\u00f6b's",
+        }),
+      ];
+      for (final message in messages) {
+        message.id = await db.meshcore.insert(message);
+      }
+      final page = await db.meshcore.query(
+        radioKey: 'radio-a',
+        limit: 2,
+        blocks: blocks,
+      );
+      expect(page.map((m) => m.id), [messages[3].id, messages[4].id]);
+      final older = await db.meshcore.query(
+        radioKey: 'radio-a',
+        beforeTime: page.first.time.millisecondsSinceEpoch,
+        beforeId: page.first.id,
+        blocks: blocks,
+      );
+      expect(older.map((m) => m.id), [messages[1].id]);
+      expect(await db.meshcore.unread('radio-a', blocks: blocks), {
+        'user:$otherPeer': 1,
+        'group:public': 1,
+      });
+      expect(
+        await db.meshcore.query(radioKey: 'radio-b', blocks: blocks),
+        isEmpty,
+      );
+      expect(await db.meshcore.query(radioKey: 'radio-a'), hasLength(5));
+      expect(await db.meshcore.query(radioKey: 'radio-b'), hasLength(1));
+    },
+  );
 
   test('updates delivery state and ack tag', () async {
     final m = _msg(1000, 'aa', out: true);

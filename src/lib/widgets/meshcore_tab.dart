@@ -13,6 +13,7 @@ import '../dialogs/aprs_details_dialog.dart';
 import '../dialogs/callsign_lookup_dialog.dart';
 import '../dialogs/dialog_utils.dart';
 import '../dialogs/meshcore_dialogs.dart';
+import '../dialogs/meshcore_emoji_picker.dart';
 import '../dialogs/meshcore_tools_dialog.dart';
 import '../dialogs/meshcore_manage_dialog.dart';
 import '../dialogs/message_details_dialog.dart' show CommsMessageDetails;
@@ -20,6 +21,7 @@ import '../l10n/app_localizations.dart';
 import '../l10n/meshcore_messages.dart';
 import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId, MeshCoreState;
 import '../meshcore/meshcore_message.dart';
+import '../meshcore/meshcore_reaction.dart';
 import '../meshcore/meshcore_block_list.dart';
 import '../meshcore/meshcore_protocol.dart'
     show
@@ -106,6 +108,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
   Map<String, StationInfo> _meshBook = {};
   final TextEditingController _meshController = TextEditingController();
   final FocusNode _meshFocusNode = FocusNode();
+  final GlobalKey _meshEmojiButtonKey = GlobalKey();
   MeshCoreBlockList _blocks = const MeshCoreBlockList();
 
   bool get _hasContent => _inMeshView;
@@ -794,14 +797,15 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         _pendingSendText = null;
         _pendingSendConversation = null;
       });
-    } else if (data['requestId'] != null ||
+    } else if ((data['requestId'] != null && data['op'] != 'sendReaction') ||
         data['radioKey'] != _radioKey ||
         !const {
-          'clearMessages',
-          'resend',
-          'removeChannel',
-          'setConversationHidden',
-        }.contains(data['op'])) {
+              'clearMessages',
+              'resend',
+              'removeChannel',
+              'setConversationHidden',
+            }.contains(data['op']) &&
+            data['op'] != 'sendReaction') {
       return;
     }
     if (data['ok'] != true) {
@@ -894,8 +898,36 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 ],
               ),
             ),
+      bubbleFooter: m.reactions.isEmpty
+          ? null
+          : Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              children: [
+                for (final entry in _meshReactionCounts(m).entries)
+                  Tooltip(
+                    message: entry.value.map((r) => r.sender).join(', '),
+                    child: Chip(
+                      label: Text('${entry.key} ${entry.value.length}'),
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+              ],
+            ),
       tag: m,
     );
+  }
+
+  Map<String, List<MeshCoreReaction>> _meshReactionCounts(
+    MeshCoreMessage message,
+  ) {
+    final counts = <String, List<MeshCoreReaction>>{};
+    for (final reaction in message.reactions) {
+      counts.putIfAbsent(reaction.emoji, () => []).add(reaction);
+    }
+    return counts;
   }
 
   /// The direct-message peer (key prefix) who sent [m], or null when unknown.
@@ -1038,6 +1070,16 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         !_blocks.contains(m.kind, blockId);
     final canResend =
         m.outgoing && m.state == MeshCoreDelivery.failed && _meshConnected;
+    final canReact =
+        !m.outgoing &&
+        !m.isReaction &&
+        _meshConnected &&
+        (m.kind != MeshCoreKind.group ||
+            (m.sender.isNotEmpty &&
+                !m.sender.contains(']') &&
+                !m.sender.contains('\n') &&
+                !m.sender.contains('\r') &&
+                !m.sender.contains('@[')));
     // Offer to add the sender only when they are not a contact yet and their
     // key can be found (always for direct messages).
     final senderPeer = _meshSenderPeer(m);
@@ -1064,6 +1106,8 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             enabled: canReply,
             child: Text(l10n.meshReply),
           ),
+        if (canReact)
+          PopupMenuItem(value: 'react', child: Text(l10n.meshReact)),
         if (canResend)
           PopupMenuItem(value: 'resend', child: Text(l10n.meshResend)),
         if (canAddContact)
@@ -1085,6 +1129,8 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         await Clipboard.setData(ClipboardData(text: m.text));
       case 'reply':
         _prepareMeshReply(m, replyName);
+      case 'react':
+        await _reactToMeshMessage(m);
       case 'block':
         if (m.radioKey != _radioKey) {
           _showMeshActionFailure(l10n.meshWrongRadio);
@@ -1116,6 +1162,41 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       case 'addContact':
         await _editMeshContact(senderPeer!);
     }
+  }
+
+  Future<void> _reactToMeshMessage(MeshCoreMessage message) async {
+    if (!_meshConnected ||
+        message.radioKey != _radioKey ||
+        message.isReaction) {
+      return;
+    }
+    final emoji = await showMeshCoreEmojiPicker(
+      context,
+      anchorKey: _meshEmojiButtonKey,
+    );
+    if (emoji == null || !mounted) return;
+    if (!_meshConnected ||
+        message.radioKey != _radioKey ||
+        message.peer.isEmpty) {
+      _showMeshActionFailure(AppLocalizations.of(context).meshWrongRadio);
+      return;
+    }
+    final result = await requestMeshCore(
+      message.kind == MeshCoreKind.group ? 'sendGroup' : 'sendDirect',
+      message.kind == MeshCoreKind.group
+          ? 'MeshCoreSendGroup'
+          : 'MeshCoreSendDirect',
+      {
+        'peer': message.peer,
+        'text': MeshCoreReactionCodec.build(message, emoji),
+        'radioKey': message.radioKey,
+        'isReaction': true,
+      },
+    );
+    if (!mounted || result['ok'] == true) return;
+    _showMeshActionFailure(
+      result['error']?.toString() ?? 'Unexpected MeshCore reply',
+    );
   }
 
   void _prepareMeshReply(MeshCoreMessage message, String sender) {
@@ -1278,6 +1359,37 @@ class _MeshCoreTabState extends State<MeshCoreTab>
     );
   }
 
+  Future<void> _insertMeshEmoji() async {
+    final conversation = _selectedMesh;
+    final radio = _radioKey;
+    final beforePicker = _meshController.value;
+    final emoji = await showMeshCoreEmojiPicker(
+      context,
+      anchorKey: _meshEmojiButtonKey,
+    );
+    if (emoji == null ||
+        !mounted ||
+        !_meshConnected ||
+        conversation != _selectedMesh ||
+        radio != _radioKey) {
+      return;
+    }
+
+    final draft = _meshController.value;
+    final selection = draft.text == beforePicker.text
+        ? beforePicker.selection
+        : draft.selection;
+    final hasSelection =
+        selection.isValid && selection.end <= draft.text.length;
+    final start = hasSelection ? selection.start : draft.text.length;
+    final end = hasSelection ? selection.end : start;
+    _meshController.value = TextEditingValue(
+      text: draft.text.replaceRange(start, end, emoji),
+      selection: TextSelection.collapsed(offset: start + emoji.length),
+    );
+    _meshFocusNode.requestFocus();
+  }
+
   Widget _buildMeshInputPanel(AppLocalizations l10n) {
     final scheme = Theme.of(context).colorScheme;
     final left = _meshBytesLeft;
@@ -1316,6 +1428,12 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 onSubmitted: (_) => _sendMesh(),
               ),
             ),
+          ),
+          IconButton(
+            key: _meshEmojiButtonKey,
+            onPressed: _meshConnected ? _insertMeshEmoji : null,
+            tooltip: l10n.meshInsertEmoji,
+            icon: const Icon(Icons.emoji_emotions_outlined),
           ),
           if (left < 40) ...[
             const SizedBox(width: 8),

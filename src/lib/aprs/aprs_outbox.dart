@@ -4,11 +4,15 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import 'dart:convert';
+
+import 'package:characters/characters.dart';
+
 import 'aprs_link_policy.dart';
 
 enum AprsDelivery { queued, sent, digipeated, delivered, rejected, failed, paused, stopped }
 
-enum AprsComposeError { empty, ascii, reserved, tooLong, address, radio }
+enum AprsComposeError { empty, control, reserved, tooLong, address, radio }
 
 class AprsComposeException implements Exception {
   final AprsComposeError reason;
@@ -17,18 +21,27 @@ class AprsComposeException implements Exception {
   String toString() => 'Invalid APRS message: ${reason.name}';
 }
 
+/// UTF-8 wire size of APRS message text.
+int aprsTextBytes(String text) => utf8.encode(text).length;
+
+bool _isUnsupportedRune(int rune) =>
+    rune < 0x20 ||
+    (rune >= 0x7F && rune <= 0x9F) ||
+    (rune >= 0xD800 && rune <= 0xDFFF); // Lone surrogates cannot be UTF-8.
+
 /// The 67-byte text field excludes the addressee and wire ID, but includes
 /// gateway prefixes, multipart numbering and our seven-byte auth suffix.
+/// Text is UTF-8 encoded (APRS 1.2); limits count bytes, not characters.
 List<String> splitAprsMessage(String text, String destination, {bool authenticated = false}) {
   if (text.trim().isEmpty) throw const AprsComposeException(AprsComposeError.empty);
-  if (text.codeUnits.any((c) => c < 32 || c > 126)) {
-    throw const AprsComposeException(AprsComposeError.ascii);
+  if (text.runes.any(_isUnsupportedRune)) {
+    throw const AprsComposeException(AprsComposeError.control);
   }
   if (RegExp(r'[{}|~]').hasMatch(text)) {
     throw const AprsComposeException(AprsComposeError.reserved);
   }
   final budget = 67 - (authenticated ? 7 : 0);
-  if (text.length <= budget) return [text];
+  if (aprsTextBytes(text) <= budget) return [text];
   var prefix = '';
   var body = text;
   if (destination == 'SMS' || destination == 'SMSGTE') {
@@ -38,18 +51,50 @@ List<String> splitAprsMessage(String text, String destination, {bool authenticat
       body = text.substring(prefix.length);
     }
   }
+  final prefixBytes = aprsTextBytes(prefix);
   for (var count = 2; count <= 20; count++) {
-    final capacity = budget - prefix.length - '($count/$count) '.length;
-    if (capacity < 1 || body.length > capacity * count) continue;
-    final parts = <String>[];
-    for (var offset = 0; offset < body.length; offset += capacity) {
-      final end = (offset + capacity).clamp(0, body.length);
-      parts.add('$prefix(${parts.length + 1}/$count) ${body.substring(offset, end)}');
-    }
+    final capacity = budget - prefixBytes - '($count/$count) '.length;
+    if (capacity < 4) continue; // Must fit any single UTF-8 code point.
+    final chunks = _chunkUtf8(body, capacity);
     // A wider counter can reduce capacity; use the actual count consistently.
-    if (parts.length == count) return parts;
+    if (chunks.length != count) continue;
+    return [
+      for (var i = 0; i < count; i++) '$prefix(${i + 1}/$count) ${chunks[i]}',
+    ];
   }
   throw const AprsComposeException(AprsComposeError.tooLong);
+}
+
+/// Packs [text] into chunks of at most [capacity] UTF-8 bytes, never splitting
+/// a user-perceived character (e.g. an emoji ZWJ sequence) unless that
+/// character alone exceeds [capacity], in which case it is split by code point.
+List<String> _chunkUtf8(String text, int capacity) {
+  final chunks = <String>[];
+  final current = StringBuffer();
+  var used = 0;
+  void add(String unit, int bytes) {
+    if (used + bytes > capacity) {
+      chunks.add(current.toString());
+      current.clear();
+      used = 0;
+    }
+    current.write(unit);
+    used += bytes;
+  }
+
+  for (final grapheme in text.characters) {
+    final bytes = aprsTextBytes(grapheme);
+    if (bytes <= capacity) {
+      add(grapheme, bytes);
+    } else {
+      for (final rune in grapheme.runes) {
+        final unit = String.fromCharCode(rune);
+        add(unit, aprsTextBytes(unit));
+      }
+    }
+  }
+  if (used > 0) chunks.add(current.toString());
+  return chunks;
 }
 
 class AprsOutboxPart {

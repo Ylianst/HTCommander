@@ -148,6 +148,12 @@ abstract class AppLocalizations {
   /// **'Replay'**
   String get meshReply;
 
+  /// No description provided for @meshReact.
+  ///
+  /// In en, this message translates to:
+  /// **'React'**
+  String get meshReact;
+
   /// No description provided for @meshReplyConversationChanged.
   ///
   /// In en, this message translates to:
@@ -1450,11 +1456,11 @@ abstract class AppLocalizations {
   /// **'Enter an APRS message.'**
   String get aprsEmptyMessage;
 
-  /// No description provided for @aprsAsciiOnly.
+  /// No description provided for @aprsControlChars.
   ///
   /// In en, this message translates to:
-  /// **'APRS messages require printable ASCII characters.'**
-  String get aprsAsciiOnly;
+  /// **'APRS messages cannot contain control characters such as line breaks or tabs.'**
+  String get aprsControlChars;
 
   /// No description provided for @aprsReservedText.
   ///
@@ -10215,6 +10221,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Type a MeshCore message...'**
   String get meshTypeMessage;
+
+  /// No description provided for @meshInsertEmoji.
+  ///
+  /// In en, this message translates to:
+  /// **'Insert emoji'**
+  String get meshInsertEmoji;
+
+  /// No description provided for @meshEmojiSmileys.
+  ///
+  /// In en, this message translates to:
+  /// **'Smileys'**
+  String get meshEmojiSmileys;
+
+  /// No description provided for @meshEmojiNature.
+  ///
+  /// In en, this message translates to:
+  /// **'Nature'**
+  String get meshEmojiNature;
+
+  /// No description provided for @meshEmojiObjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Objects'**
+  String get meshEmojiObjects;
+
+  /// No description provided for @meshEmojiSymbols.
+  ///
+  /// In en, this message translates to:
+  /// **'Symbols'**
+  String get meshEmojiSymbols;
 
   /// Remaining UTF-8 bytes in a MeshCore message.
   ///

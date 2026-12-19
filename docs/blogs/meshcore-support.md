@@ -106,6 +106,17 @@ shortened key, distance and last update, with actions to message it or add it
 to Contacts. With **Show Contacts Only**, only MeshCore users in the address
 book are drawn, matched by public key.
 
+In a connected MeshCore chat, use **Insert emoji** beside the message field.
+The picker opens above the button and extends to the left. Choose a category
+and an emoji to insert it at the cursor or replace selected text. Emojis count
+toward the message's UTF-8 byte limit.
+
+Right-click a received MeshCore message and choose **React** to send an emoji
+reaction. HTCommander sends the MeshCore One text format and recognizes both
+MeshCore One reactions and meshcore-open's indexed `r:hash:index` format.
+Reaction messages are not shown as chat text; matching reactions are stored on
+their target message and shown as emoji counts.
+
 Right-clicking a MeshCore message in the Messaging tab offers **Details...**
 (also opened by double-clicking a message in a thread) and, when the sender is
 not yet in the address book, **Add Contact...**.

@@ -27,6 +27,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get meshReply => 'Répondre';
 
   @override
+  String get meshReact => 'Réagir';
+
+  @override
   String get meshReplyConversationChanged =>
       'La conversation a changé. Ouvrez le menu du message dans la conversation actuelle pour répondre.';
 
@@ -758,8 +761,8 @@ class AppLocalizationsFr extends AppLocalizations {
   String get aprsEmptyMessage => 'Saisissez un message APRS.';
 
   @override
-  String get aprsAsciiOnly =>
-      'Les messages APRS exigent des caractères ASCII imprimables.';
+  String get aprsControlChars =>
+      'Les messages APRS ne peuvent pas contenir de caractères de contrôle comme des sauts de ligne ou des tabulations.';
 
   @override
   String get aprsReservedText =>
@@ -5737,6 +5740,21 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meshTypeMessage => 'Saisissez un message MeshCore...';
+
+  @override
+  String get meshInsertEmoji => 'Insérer un emoji';
+
+  @override
+  String get meshEmojiSmileys => 'Smileys';
+
+  @override
+  String get meshEmojiNature => 'Nature';
+
+  @override
+  String get meshEmojiObjects => 'Objets';
+
+  @override
+  String get meshEmojiSymbols => 'Symboles';
 
   @override
   String meshBytesLeft(int count) {

@@ -27,6 +27,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get meshReply => '返信';
 
   @override
+  String get meshReact => 'リアクション';
+
+  @override
   String get meshReplyConversationChanged =>
       'チャットが変更されました。返信するには、現在のチャットでメッセージのメニューを開いてください。';
 
@@ -742,7 +745,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aprsEmptyMessage => 'APRSメッセージを入力してください。';
 
   @override
-  String get aprsAsciiOnly => 'APRSメッセージには印刷可能なASCII文字が必要です。';
+  String get aprsControlChars => 'APRSメッセージには改行やタブなどの制御文字を含められません。';
 
   @override
   String get aprsReservedText => 'APRSの本文に波括弧、縦棒、チルダは使えません。';
@@ -5584,6 +5587,21 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get meshTypeMessage => 'MeshCore メッセージを入力...';
+
+  @override
+  String get meshInsertEmoji => '絵文字を挿入';
+
+  @override
+  String get meshEmojiSmileys => '顔文字';
+
+  @override
+  String get meshEmojiNature => '自然';
+
+  @override
+  String get meshEmojiObjects => '物';
+
+  @override
+  String get meshEmojiSymbols => '記号';
 
   @override
   String meshBytesLeft(int count) {

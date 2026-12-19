@@ -48,6 +48,7 @@ class ChatMessage {
   /// SSTV picture), if any.
   final String? imagePath;
   final Widget? bubbleContent;
+  final Widget? bubbleFooter;
 
   /// Highlights all MeshCore `@[name]` mentions without changing the text.
   final bool highlightMentions;
@@ -70,6 +71,7 @@ class ChatMessage {
     this.filename,
     this.imagePath,
     this.bubbleContent,
+    this.bubbleFooter,
     this.highlightMentions = false,
   });
 
@@ -675,6 +677,10 @@ class _ChatWidgetState extends State<ChatWidget> {
                           ..._buildAuthIcon(message),
                         ],
                       ),
+                    if (message.bubbleFooter != null) ...[
+                      const SizedBox(height: 4),
+                      message.bubbleFooter!,
+                    ],
                   ],
                 ),
               ),

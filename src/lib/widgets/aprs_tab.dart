@@ -29,6 +29,7 @@ import '../dialogs/software_beacon_dialog.dart';
 import '../handlers/software_beacon_config.dart';
 import '../handlers/software_beacon_handler.dart';
 import '../dialogs/digipeater_dialog.dart';
+import '../dialogs/meshcore_emoji_picker.dart';
 import '../dialogs/add_station_dialog.dart';
 import '../dialogs/callsign_lookup_dialog.dart';
 import '../l10n/app_localizations.dart';
@@ -157,6 +158,7 @@ class _AprsTabState extends State<AprsTab>
   int _rfEntryCount = 0;
 
   final TextEditingController _messageController = TextEditingController();
+  final GlobalKey _emojiButtonKey = GlobalKey();
   List<AprsOutgoingMessage> _outbox = [];
   AprsSendMessageData? _pendingCompose;
   String? _pendingDraft;
@@ -1626,6 +1628,30 @@ class _AprsTabState extends State<AprsTab>
     _messageController.value = TextEditingValue(
       text: before + insert + after,
       selection: TextSelection.collapsed(offset: caret),
+    );
+    _messageFocusNode.requestFocus();
+  }
+
+  Future<void> _insertEmoji() async {
+    final contact = _selectedContact;
+    final beforePicker = _messageController.value;
+    final emoji = await showMeshCoreEmojiPicker(
+      context,
+      anchorKey: _emojiButtonKey,
+    );
+    if (emoji == null || !mounted || contact != _selectedContact) return;
+
+    final draft = _messageController.value;
+    final selection = draft.text == beforePicker.text
+        ? beforePicker.selection
+        : draft.selection;
+    final hasSelection =
+        selection.isValid && selection.end <= draft.text.length;
+    final start = hasSelection ? selection.start : draft.text.length;
+    final end = hasSelection ? selection.end : start;
+    _messageController.value = TextEditingValue(
+      text: draft.text.replaceRange(start, end, emoji),
+      selection: TextSelection.collapsed(offset: start + emoji.length),
     );
     _messageFocusNode.requestFocus();
   }
@@ -4339,6 +4365,12 @@ class _AprsTabState extends State<AprsTab>
               ),
             ),
           ),
+          IconButton(
+            key: _emojiButtonKey,
+            onPressed: _insertEmoji,
+            tooltip: AppLocalizations.of(context).meshInsertEmoji,
+            icon: const Icon(Icons.emoji_emotions_outlined),
+          ),
           const SizedBox(width: 8),
           // Send button
           SizedBox(
@@ -4375,11 +4407,12 @@ class _AprsTabState extends State<AprsTab>
         _composePayload(_messageController.text);
     final destinations = _broker.getValueDynamic(1, 'AprsAuthenticatedDestinations', []);
     final authenticated = destinations is List && destinations.contains(aprsPeerKey(destination));
+    final bytes = aprsTextBytes(text);
     try {
       final parts = splitAprsMessage(text, destination, authenticated: authenticated);
-      return '${text.length}/${authenticated ? 60 : 67} B${parts.length > 1 ? ' (${parts.length})' : ''}';
+      return '$bytes/${authenticated ? 60 : 67} B${parts.length > 1 ? ' (${parts.length})' : ''}';
     } on AprsComposeException {
-      return '${text.length}/${authenticated ? 60 : 67} B';
+      return '$bytes/${authenticated ? 60 : 67} B';
     }
   }
 

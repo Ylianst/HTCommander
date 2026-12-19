@@ -5,6 +5,7 @@
   "meshNoBlockedStations": "No blocked stations",
   "meshUserShort": "User",
   "meshReply": "Replay",
+  "meshReact": "React",
   "@meshReply": {
     "description": "Prepares a reply mention in the composer without sending or resending a message."
   },
@@ -249,7 +250,7 @@
   "aprsRetryAttempts": "Total attempts",
   "aprsRetrySeconds": "Base delay (seconds)",
   "aprsEmptyMessage": "Enter an APRS message.",
-  "aprsAsciiOnly": "APRS messages require printable ASCII characters.",
+  "aprsControlChars": "APRS messages cannot contain control characters such as line breaks or tabs.",
   "aprsReservedText": "APRS message text cannot contain braces, a vertical bar or a tilde.",
   "aprsTooLong": "The APRS message exceeds the 20-part limit.",
   "aprsInvalidAddress": "Invalid APRS callsign, destination or route.",
@@ -2963,6 +2964,11 @@
   "meshCopyPublicKey": "Copy Public Key",
   "meshNotConnected": "MeshCore is not connected.",
   "meshTypeMessage": "Type a MeshCore message...",
+  "meshInsertEmoji": "Insert emoji",
+  "meshEmojiSmileys": "Smileys",
+  "meshEmojiNature": "Nature",
+  "meshEmojiObjects": "Objects",
+  "meshEmojiSymbols": "Symbols",
   "meshBytesLeft": "{count} bytes left",
   "@meshBytesLeft": {
     "description": "Remaining UTF-8 bytes in a MeshCore message.",

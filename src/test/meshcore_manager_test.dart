@@ -8,6 +8,7 @@ import 'package:htcommander/meshcore/meshcore_client.dart';
 import 'package:htcommander/meshcore/meshcore_manager.dart';
 import 'package:htcommander/meshcore/meshcore_message.dart';
 import 'package:htcommander/meshcore/meshcore_protocol.dart';
+import 'package:htcommander/meshcore/meshcore_reaction.dart';
 import 'package:htcommander/meshcore/meshcore_tools.dart';
 import 'package:htcommander/models/station_info.dart';
 import 'package:htcommander/services/data_broker.dart';
@@ -39,6 +40,24 @@ List<int> _groupRx(
   ((width - 1) << 6) | (path.length ~/ width),
   ...path,
   ...payload,
+];
+
+List<int> _directRx(int seed, int timestamp, String text) => [
+  MeshCoreResp.contactMsgRecv,
+  ..._key(seed).take(6),
+  0x42,
+  MeshCoreTxtType.plain,
+  ..._u32(timestamp),
+  ...utf8.encode(text),
+];
+
+List<int> _channelTextRx(int timestamp, String text) => [
+  MeshCoreResp.channelMsgRecv,
+  0,
+  1,
+  MeshCoreTxtType.plain,
+  ..._u32(timestamp),
+  ...utf8.encode(text),
 ];
 
 class _Radio implements MeshCoreTransport {
@@ -927,6 +946,163 @@ void main() {
       ]);
       await _flush(tester);
       expect(hiddenChats(), ['group:$group']);
+      await tester.runAsync(rig.dispose);
+    },
+  );
+
+  testWidgets(
+    'sent direct reactions are not saved as chat messages and update the target on acknowledgment',
+    (tester) async {
+      final radio = _Radio(100);
+      final rig = _Rig({'a': radio});
+      addTearDown(rig.dispose);
+      rig.connect('a');
+      await _flush(tester);
+
+      radio.receive(_directRx(1, 1, 'Hello'));
+      await _flush(tester);
+      final target = rig.messages.values.single;
+      final text =
+          '👍\n${MeshCoreReactionCodec.meshCoreOneHash('Hello', target.senderTime)}';
+      rig.request('MeshCoreSendDirect', {
+        'radioKey': radio.radioKey,
+        'peer': radio.peer(1),
+        'text': text,
+        'isReaction': true,
+        'requestId': 'direct-reaction',
+      });
+      await _flush(tester);
+      expect(radio.directFrames, hasLength(1));
+      expect(utf8.decode(radio.directFrames.single.sublist(13)), text);
+      expect(rig.messages.values, hasLength(1));
+
+      radio.ack(radio.ackTags.single);
+      await _flush(tester);
+      expect(rig.messages.values, hasLength(1));
+      expect(
+        rig.messages.values.single.reactions,
+        contains(
+          MeshCoreReaction(
+            emoji: '👍',
+            sender: radio.radioKey.substring(0, 12),
+          ),
+        ),
+      );
+      await tester.runAsync(rig.dispose);
+    },
+  );
+
+  testWidgets(
+    'received direct reactions are hidden, deduplicated and can arrive before their target',
+    (tester) async {
+      final radio = _Radio(100);
+      final rig = _Rig({'a': radio});
+      addTearDown(rig.dispose);
+      rig.connect('a');
+      await _flush(tester);
+
+      radio.receive(_directRx(1, 2, '👍\nh9wdtr79'));
+      await _flush(tester);
+      expect(rig.messages, isEmpty);
+      radio.receive(_directRx(1, 1, 'Hello'));
+      await _flush(tester);
+      expect(rig.messages.values, hasLength(1));
+      var target = rig.messages.values.single;
+      expect(target.reactions, [
+        MeshCoreReaction(emoji: '👍', sender: radio.peer(1)),
+      ]);
+
+      radio.receive(_directRx(1, 3, '👍\nh9wdtr79'));
+      radio.receive(_directRx(1, 4, 'r:771f:00'));
+      await _flush(tester);
+      target = rig.messages.values.single;
+      expect(target.reactions, [
+        MeshCoreReaction(emoji: '👍', sender: radio.peer(1)),
+      ]);
+      expect(rig.messages.values.map((message) => message.text), ['Hello']);
+      await tester.runAsync(rig.dispose);
+    },
+  );
+
+  testWidgets(
+    'channel reactions use the target sender and MeshCore One wire format',
+    (tester) async {
+      final radio = _Radio(100);
+      final rig = _Rig({'a': radio});
+      addTearDown(rig.dispose);
+      rig.connect('a');
+      await _flush(tester);
+
+      radio.receive(_channelTextRx(50, 'Alice: hello'));
+      await _flush(tester);
+      final target = rig.messages.values.single;
+      final mc1Hash = MeshCoreReactionCodec.meshCoreOneHash(
+        'hello',
+        target.senderTime,
+      );
+      radio.receive(
+        _channelTextRx(51, 'Bob: @[Alice]❤️\n$mc1Hash'),
+      );
+      final openHash = MeshCoreReactionCodec.meshCoreOpenHash(
+        'hello',
+        target.senderTime,
+        sender: 'Alice',
+      );
+      radio.receive(_channelTextRx(52, 'Bob: r:$openHash:01'));
+      await _flush(tester);
+      expect(rig.messages.values, hasLength(1));
+      expect(
+        rig.messages.values.single.reactions,
+        containsAll([
+          const MeshCoreReaction(emoji: '❤️', sender: 'Bob'),
+        ]),
+      );
+
+      final expected = '@[Alice]👍\n$mc1Hash';
+      rig.request('MeshCoreSendGroup', {
+        'radioKey': radio.radioKey,
+        'peer': channelKeyForSecret(publicChannelSecret()),
+        'text': expected,
+        'isReaction': true,
+        'requestId': 'reaction',
+      });
+      await _flush(tester);
+      expect(
+        utf8.decode(
+          radio.sent
+              .lastWhere((frame) => frame[0] == MeshCoreCmd.sendChannelTxtMsg)
+              .sublist(7),
+        ),
+        expected,
+      );
+      expect(rig.messages.values, hasLength(1));
+      expect(
+        rig.messages.values.single.reactions,
+        contains(const MeshCoreReaction(emoji: '👍', sender: 'Test radio')),
+      );
+
+      radio.failGroup = true;
+      rig.request('MeshCoreSendGroup', {
+        'radioKey': radio.radioKey,
+        'peer': channelKeyForSecret(publicChannelSecret()),
+        'text': '@[Alice]🔥\n$mc1Hash',
+        'isReaction': true,
+        'requestId': 'failed-reaction',
+      });
+      await _flush(tester);
+      expect(
+        rig.messages.values.single.reactions,
+        isNot(contains(const MeshCoreReaction(emoji: '🔥', sender: 'Test radio'))),
+      );
+      expect(
+        rig.results.any(
+          (result) =>
+              result['op'] == 'sendReaction' &&
+              result['requestId'] == 'failed-reaction' &&
+              result['ok'] == false,
+        ),
+        isTrue,
+      );
       await tester.runAsync(rig.dispose);
     },
   );

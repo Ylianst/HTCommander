@@ -14,18 +14,33 @@ http://www.apache.org/licenses/LICENSE-2.0
 //
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'aprsis_client.dart';
 
+/// Decodes one APRS-IS line. Message, status and comment text is UTF-8 (APRS
+/// 1.2), but other packets may carry arbitrary bytes; those lines keep the
+/// historical byte-per-character decoding so they never tear down the stream.
+String decodeAprsIsLine(List<int> bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return latin1.decode(bytes);
+  }
+}
+
 class DartIoAprsIsNetwork implements AprsIsNetwork {
   DartIoAprsIsNetwork({this.connectTimeout = const Duration(seconds: 15)});
+
+  static const int _maxPendingBytes = 16384;
 
   final Duration connectTimeout;
   void Function(Object error)? onDisconnectError;
 
   Socket? _socket;
   StreamSubscription<List<int>>? _sub;
+  final List<int> _pending = [];
   final StreamController<String> _incoming = StreamController<String>();
   final Completer<void> _done = Completer<void>();
   bool _closing = false;
@@ -39,6 +54,7 @@ class DartIoAprsIsNetwork implements AprsIsNetwork {
   @override
   Future<void> connect(String host, int port) async {
     _closing = false;
+    _pending.clear();
     final socket = await Socket.connect(host, port, timeout: connectTimeout);
     socket.setOption(SocketOption.tcpNoDelay, true);
     _socket = socket;
@@ -59,10 +75,26 @@ class DartIoAprsIsNetwork implements AprsIsNetwork {
   }
 
   void _onData(List<int> data) {
-    // APRS-IS is Latin-1/ASCII on the wire but may carry non-UTF-8 bytes; decode
-    // permissively so a stray byte never tears down the stream.
-    final text = String.fromCharCodes(data);
-    if (!_incoming.isClosed) _incoming.add(text);
+    if (_incoming.isClosed) return;
+    _pending.addAll(data);
+    final lastNewline = _pending.lastIndexOf(0x0A);
+    if (lastNewline < 0) {
+      // Let the client discard runaway lines instead of buffering them here.
+      if (_pending.length > _maxPendingBytes) {
+        _incoming.add(latin1.decode(_pending));
+        _pending.clear();
+      }
+      return;
+    }
+    final text = StringBuffer();
+    var start = 0;
+    while (start <= lastNewline) {
+      final end = _pending.indexOf(0x0A, start) + 1;
+      text.write(decodeAprsIsLine(_pending.sublist(start, end)));
+      start = end;
+    }
+    _pending.removeRange(0, start);
+    _incoming.add(text.toString());
   }
 
   void _onDone(Object? error) {

@@ -27,6 +27,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meshReply => '回复';
 
   @override
+  String get meshReact => '回应';
+
+  @override
   String get meshReplyConversationChanged => '聊天已切换。请在当前聊天中打开消息菜单以回复。';
 
   @override
@@ -733,7 +736,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aprsEmptyMessage => '请输入APRS消息。';
 
   @override
-  String get aprsAsciiOnly => 'APRS消息只能使用可打印的ASCII字符。';
+  String get aprsControlChars => 'APRS消息不能包含换行符或制表符等控制字符。';
 
   @override
   String get aprsReservedText => 'APRS消息不能包含大括号、竖线或波浪号。';
@@ -5514,6 +5517,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meshTypeMessage => '输入 MeshCore 消息...';
+
+  @override
+  String get meshInsertEmoji => '插入表情符号';
+
+  @override
+  String get meshEmojiSmileys => '笑脸';
+
+  @override
+  String get meshEmojiNature => '自然';
+
+  @override
+  String get meshEmojiObjects => '物品';
+
+  @override
+  String get meshEmojiSymbols => '符号';
 
   @override
   String meshBytesLeft(int count) {

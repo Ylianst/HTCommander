@@ -152,7 +152,7 @@ not calculate scores or manufacture QSL cards.
 Inside this thread, HOST/QRV and QSL (including `@call QSL`) use **RF only**,
 without changing the link preference for other messages. A suitable available
 radio is required; internet is not a fallback for these commands. OTA commands
-must fit in one APRS message (67 ASCII bytes, or 60 with the existing
+must fit in one APRS message (67 UTF-8 bytes, or 60 with the existing
 authentication overhead), and oversized commands keep their draft instead
 of being split. Local command-family cooldowns share the human/machine
 budget; OTA may impose further limits because another client/SSID also
@@ -262,11 +262,16 @@ in the outbox; unfinished messages are not evicted.
 
 Replies in SMS threads go to the `SMS` gateway with the full phone number in
 the message, even if the number isn't saved as a contact.
-The composer shows the ASCII byte count and, when needed, the number of parts.
+The composer shows the UTF-8 byte count and, when needed, the number of parts.
 APRS text has a **67-byte limit**, reduced to **60 bytes** with HTCommander's
 seven-byte authentication suffix. Longer messages are split into numbered parts
-with distinct message IDs (up to 20 parts); SMS gateway recipient prefixes are
-repeated on each part. Only printable ASCII is accepted; braces, vertical bars
+with distinct message IDs (up to 20 parts) without breaking a character or emoji
+across parts; SMS gateway recipient prefixes are repeated on each part. Message
+text is UTF-8 as allowed by APRS 1.2, so accented letters, other scripts and
+emoji work; the emoji button next to the message box inserts one. Non-ASCII
+characters take 2–4 bytes each (an emoji is usually 4 or more), and older radios
+and software that only understand ASCII may display them incorrectly. Control
+characters such as line breaks and tabs are rejected, and braces, vertical bars
 and tildes are reserved by APRS. Unsupported text is rejected visibly rather
 than silently changed. The draft clears only after the host accepts and saves
 the message. Changing authentication requirements pauses retries rather than

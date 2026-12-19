@@ -21,7 +21,7 @@ String aprsDeliveryLabel(AppLocalizations l10n, AprsDelivery state) =>
 String aprsComposeErrorLabel(AppLocalizations l10n, AprsComposeError error) =>
     switch (error) {
       AprsComposeError.empty => l10n.aprsEmptyMessage,
-      AprsComposeError.ascii => l10n.aprsAsciiOnly,
+      AprsComposeError.control => l10n.aprsControlChars,
       AprsComposeError.reserved => l10n.aprsReservedText,
       AprsComposeError.tooLong => l10n.aprsTooLong,
       AprsComposeError.address => l10n.aprsInvalidAddress,

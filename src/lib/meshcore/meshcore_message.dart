@@ -6,6 +6,30 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 import 'dart:convert';
 
+class MeshCoreReaction {
+  const MeshCoreReaction({required this.emoji, required this.sender});
+
+  final String emoji;
+  final String sender;
+
+  Map<String, String> toJson() => {'emoji': emoji, 'sender': sender};
+
+  static MeshCoreReaction fromJson(Map<dynamic, dynamic> json) =>
+      MeshCoreReaction(
+        emoji: json['emoji']?.toString() ?? '',
+        sender: json['sender']?.toString() ?? '',
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is MeshCoreReaction &&
+      other.emoji == emoji &&
+      other.sender == sender;
+
+  @override
+  int get hashCode => Object.hash(emoji, sender);
+}
+
 /// Conversation kinds for MeshCore messages.
 abstract final class MeshCoreKind {
   /// Direct message; the peer is the 12-hex-digit public-key prefix.
@@ -59,6 +83,11 @@ class MeshCoreMessage {
   String? error;
   List<int>? pathBytes;
   int? pathHashWidth;
+  List<MeshCoreReaction> reactions;
+
+  /// Transient outgoing reaction packet; it is sent but not saved as chat text.
+  bool isReaction;
+  String? reactionRequestId;
 
   MeshCoreMessage({
     this.id = 0,
@@ -80,7 +109,10 @@ class MeshCoreMessage {
     this.error,
     this.pathBytes,
     this.pathHashWidth,
-  });
+    List<MeshCoreReaction>? reactions,
+    this.isReaction = false,
+    this.reactionRequestId,
+  }) : reactions = reactions ?? [];
 
   String get conversationKey => '$kind:$peer';
 
@@ -104,6 +136,7 @@ class MeshCoreMessage {
     'error': error,
     'pathBytes': pathBytes,
     'pathHashWidth': pathHashWidth,
+    'reactions': [for (final reaction in reactions) reaction.toJson()],
   };
 
   static MeshCoreMessage fromJson(Map<dynamic, dynamic> j) => MeshCoreMessage(
@@ -130,6 +163,12 @@ class MeshCoreMessage {
         ? List<int>.from(j['pathBytes'] as List)
         : null,
     pathHashWidth: (j['pathHashWidth'] as num?)?.toInt(),
+    reactions: j['reactions'] is List
+        ? (j['reactions'] as List)
+              .whereType<Map>()
+              .map(MeshCoreReaction.fromJson)
+              .toList()
+        : null,
   );
 
   Map<String, Object?> toRow() => {
@@ -151,6 +190,9 @@ class MeshCoreMessage {
     'error': error,
     'path_bytes': pathBytes == null ? null : jsonEncode(pathBytes),
     'path_hash_width': pathHashWidth,
+    'reactions_json': jsonEncode([
+      for (final reaction in reactions) reaction.toJson(),
+    ]),
   };
 
   static MeshCoreMessage fromRow(Map<String, Object?> r) => MeshCoreMessage(
@@ -175,5 +217,21 @@ class MeshCoreMessage {
         ? null
         : List<int>.from(jsonDecode(r['path_bytes'] as String) as List),
     pathHashWidth: r['path_hash_width'] as int?,
+    reactions: r['reactions_json'] is String
+        ? (jsonDecode(r['reactions_json'] as String) as List)
+              .whereType<Map>()
+              .map(MeshCoreReaction.fromJson)
+              .toList()
+        : null,
   );
+
+  bool addReaction(String emoji, String sender) {
+    if (reactions.any(
+      (reaction) => reaction.emoji == emoji && reaction.sender == sender,
+    )) {
+      return false;
+    }
+    reactions = [...reactions, MeshCoreReaction(emoji: emoji, sender: sender)];
+    return true;
+  }
 }

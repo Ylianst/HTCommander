@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -75,15 +76,38 @@ void main() {
       }
     });
 
+    test('accepts UTF-8 text and splits by bytes without breaking characters', () {
+      expect(splitAprsMessage('héllo 73 👍 日本', 'W1AW'), ['héllo 73 👍 日本']);
+      // 16 four-byte emoji = 64 bytes fit; 17 = 68 bytes do not.
+      expect(splitAprsMessage('😀' * 16, 'W1AW'), ['😀' * 16]);
+      const family = '👨‍👩‍👧‍👦'; // 25-byte ZWJ sequence.
+      for (final text in ['😀' * 17, '${'a' * 50}$family${'é' * 40}', family * 6]) {
+        final parts = splitAprsMessage(text, 'W1AW', authenticated: true);
+        expect(parts.length, greaterThan(1));
+        expect(parts.every((p) => aprsTextBytes(p) <= 60), isTrue);
+        expect(
+          parts.map((p) => p.replaceFirst(RegExp(r'^\(\d+/\d+\) '), '')).join(),
+          text,
+        );
+        for (final part in parts) {
+          expect(part.contains('\uFFFD'), isFalse);
+          expect(
+            part.replaceFirst(RegExp(r'^\(\d+/\d+\) '), '').replaceAll(family, ''),
+            isNot(contains('\u200D')),
+          );
+        }
+      }
+    });
+
     test('rejects unsupported and oversized text without replacing it', () {
-      for (final text in ['hello\u00e9', 'line\nbreak', 'tab\t', '\u007f']) {
+      for (final text in ['line\nbreak', 'tab\t', '\u007f', 'c1\u0085', 'lone\uD83D']) {
         expect(
           () => splitAprsMessage(text, 'W1AW'),
           throwsA(
             isA<AprsComposeException>().having(
               (e) => e.reason,
               'reason',
-              AprsComposeError.ascii,
+              AprsComposeError.control,
             ),
           ),
         );
@@ -611,8 +635,22 @@ void main() {
       expect(peer.checkAprsAuth(false, 'N0CALL-7', ack.dataStr, DateTime.now()), AuthState.success);
     });
 
+    test('UTF-8 message text is transmitted as UTF-8 bytes', () async {
+      await send('73 👍 日本');
+      final bytes = transmissions.single.packet!.toByteArray();
+      final decoded = AX25Packet.decode(TncDataFragment(
+        finalFragment: true, fragmentId: 0, data: bytes,
+        channelId: 7, regionId: 0, channelName: 'APRS', incoming: true, time: now,
+      ))!;
+      expect(
+        decoded.data,
+        containsAllInOrder(utf8.encode(':W1AW     :73 👍 日本{')),
+      );
+      expect(AprsPacket.parse(decoded)!.messageData.msgText, '73 👍 日本');
+    });
+
     test('storage failure or invalid composition never transmits', () async {
-      await send('hello\u00e9');
+      await send('hello\tworld');
       expect(transmissions, isEmpty);
       expect(handler.outgoingMessages, isEmpty);
       await AppDatabase.close();

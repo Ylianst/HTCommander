@@ -27,6 +27,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get meshReply => 'जवाब दें';
 
   @override
+  String get meshReact => 'प्रतिक्रिया दें';
+
+  @override
   String get meshReplyConversationChanged =>
       'चैट बदल गई है। जवाब देने के लिए वर्तमान चैट में संदेश का मेनू खोलें।';
 
@@ -750,8 +753,8 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aprsEmptyMessage => 'APRS संदेश दर्ज करें।';
 
   @override
-  String get aprsAsciiOnly =>
-      'APRS संदेशों के लिए प्रिंट करने योग्य ASCII वर्ण आवश्यक हैं।';
+  String get aprsControlChars =>
+      'APRS संदेशों में लाइन ब्रेक या टैब जैसे नियंत्रण वर्ण नहीं हो सकते।';
 
   @override
   String get aprsReservedText =>
@@ -5689,6 +5692,21 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get meshTypeMessage => 'एक MeshCore संदेश लिखें...';
+
+  @override
+  String get meshInsertEmoji => 'इमोजी डालें';
+
+  @override
+  String get meshEmojiSmileys => 'चेहरे';
+
+  @override
+  String get meshEmojiNature => 'प्रकृति';
+
+  @override
+  String get meshEmojiObjects => 'वस्तुएँ';
+
+  @override
+  String get meshEmojiSymbols => 'चिह्न';
 
   @override
   String meshBytesLeft(int count) {

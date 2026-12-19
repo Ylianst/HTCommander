@@ -13,6 +13,7 @@ import 'package:htcommander/widgets/chat_widget.dart';
 import 'package:htcommander/widgets/meshcore_tab.dart';
 import 'package:htcommander/widgets/tab_visibility.dart';
 import 'package:htcommander/meshcore/meshcore_protocol.dart';
+import 'package:htcommander/meshcore/meshcore_reaction.dart';
 
 void main() {
   const radioKey =
@@ -44,6 +45,178 @@ void main() {
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('received MeshCore messages can be reacted to', (tester) async {
+    dispatch('MeshCoreSupport', 1, deviceId: 0);
+    dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
+    dispatch('MeshCoreChannels', [
+      {'index': 0, 'key': 'public', 'name': 'Public', 'kind': 'public'},
+    ]);
+    dispatch('MeshCoreOpenConversation', 'group:public');
+    final broker = DataBrokerClient();
+    addTearDown(broker.dispose);
+    final sent = <Map>[];
+    broker.subscribe(
+      deviceId: 204,
+      name: 'MeshCoreSendGroup',
+      callback: (_, _, data) => sent.add(data as Map),
+    );
+    final target = MeshCoreMessage(
+      id: 1,
+      radioKey: radioKey,
+      time: DateTime.fromMillisecondsSinceEpoch(1000),
+      senderTime: 1,
+      kind: MeshCoreKind.group,
+      peer: 'public',
+      outgoing: false,
+      sender: 'Alice',
+      text: 'Hello',
+      state: MeshCoreDelivery.received,
+    );
+    await pumpTab(tester, const MeshCoreTab(), 390);
+    dispatch('MeshCoreMessage', target.toJson());
+    await tester.pumpAndSettle();
+
+    await openMessageMenu(tester, 'Hello');
+    await tester.tap(find.text('React'));
+    await tester.pumpAndSettle();
+    final emojiPickerBounds = tester.getRect(find.byType(DefaultTabController));
+    final emojiBounds = tester.getRect(find.text('😀'));
+    expect(
+      emojiPickerBounds.contains(emojiBounds.center),
+      isTrue,
+      reason: 'picker=$emojiPickerBounds emoji=$emojiBounds',
+    );
+    await tester.tap(find.text('😀'));
+    await tester.pumpAndSettle();
+
+    expect(sent, hasLength(1));
+    expect(sent.single['isReaction'], isTrue);
+    expect(sent.single['peer'], 'public');
+    expect(
+      sent.single['text'],
+      '@[Alice]😀\n${MeshCoreReactionCodec.meshCoreOneHash('Hello', 1)}',
+    );
+    dispatch('MeshCoreReply:${sent.single['requestId']}', {
+      'op': 'sendGroup',
+      'ok': true,
+      'radioKey': radioKey,
+    });
+    await tester.pumpAndSettle();
+
+    target.addReaction('👍', 'Me');
+    dispatch('MeshCoreMessage', target.toJson());
+    await tester.pumpAndSettle();
+    expect(find.text('👍 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final (width, group) in [(390.0, true), (1000.0, false)]) {
+    testWidgets(
+      'anchored emoji picker edits and sends a MeshCore draft at width $width',
+      (tester) async {
+        const peer = '020202020202';
+        dispatch('MeshCoreSupport', 1, deviceId: 0);
+        dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
+        dispatch('MeshCoreChannels', [
+          {'index': 0, 'key': 'public', 'name': 'Public', 'kind': 'public'},
+        ]);
+        dispatch(
+          'MeshCoreOpenConversation',
+          group ? 'group:public' : 'user:$peer',
+        );
+        final broker = DataBrokerClient();
+        addTearDown(broker.dispose);
+        final sent = <Map>[];
+        broker.subscribe(
+          deviceId: 204,
+          name: group ? 'MeshCoreSendGroup' : 'MeshCoreSendDirect',
+          callback: (_, _, data) => sent.add(data as Map),
+        );
+        await pumpTab(tester, const MeshCoreTab(), width);
+
+        final composer = find.byType(TextField);
+        final field = tester.widget<TextField>(composer);
+        final controller = field.controller!;
+        final picker = find.byTooltip('Insert emoji');
+        final send = find.widgetWithIcon(ElevatedButton, Icons.send);
+
+        void expectPickerAboveButton() {
+          final buttonBounds = tester.getRect(
+            find.widgetWithIcon(IconButton, Icons.emoji_emotions_outlined),
+          );
+          final pickerBounds = tester.getRect(
+            find.byType(DefaultTabController),
+          );
+          expect(pickerBounds.right, closeTo(buttonBounds.right, 1));
+          expect(buttonBounds.top - pickerBounds.bottom, closeTo(4, 1));
+          expect(pickerBounds.left, lessThan(buttonBounds.left));
+          expect(pickerBounds.left, greaterThanOrEqualTo(0));
+          expect(pickerBounds.top, greaterThanOrEqualTo(0));
+        }
+
+        final limit = group
+            ? maxChannelTextBytes('')
+            : MeshCoreConst.maxDirectTextBytes;
+        final suffix = 'x' * (limit - 4);
+        final draft = 'A.$suffix';
+        await tester.enterText(composer, draft);
+        controller.selection = const TextSelection(
+          baseOffset: 2,
+          extentOffset: 1,
+        );
+        await tester.pump();
+
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        expectPickerAboveButton();
+        tester.view.physicalSize = Size(group ? 370 : 700, 740);
+        await tester.pumpAndSettle();
+        expectPickerAboveButton();
+        if (group) {
+          tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+          await tester.pumpAndSettle();
+          expectPickerAboveButton();
+          tester.view.resetViewInsets();
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.byType(CloseButton));
+        await tester.pumpAndSettle();
+        expect(controller.text, draft);
+
+        controller.selection = const TextSelection(
+          baseOffset: 2,
+          extentOffset: 1,
+        );
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        expect(find.text('😀'), findsOneWidget);
+        await tester.tap(find.byTooltip('Symbols'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('❤️'));
+        await tester.pumpAndSettle();
+
+        final withEmoji = 'A❤️$suffix';
+        expect(controller.text, withEmoji);
+        expect(controller.selection, const TextSelection.collapsed(offset: 3));
+        expect(field.focusNode!.hasFocus, isTrue);
+        expect(sent, isEmpty);
+        expect(find.text('-3 bytes left'), findsOneWidget);
+        expect(tester.widget<ElevatedButton>(send).onPressed, isNull);
+
+        final fits = withEmoji.substring(0, withEmoji.length - 3);
+        await tester.enterText(composer, fits);
+        await tester.pump();
+        expect(find.text('0 bytes left'), findsOneWidget);
+        await tester.tap(send);
+        await tester.pump();
+        expect(sent.single['text'], fits);
+        expect(sent.single['peer'], group ? 'public' : peer);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   }
 
   for (final width in [390.0, 1000.0]) {

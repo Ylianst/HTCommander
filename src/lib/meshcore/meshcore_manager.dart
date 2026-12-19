@@ -39,6 +39,7 @@ import '../services/notification_router.dart';
 import 'meshcore_ble_transport.dart';
 import 'meshcore_client.dart';
 import 'meshcore_message.dart';
+import 'meshcore_reaction.dart';
 import 'meshcore_block_list.dart';
 import 'meshcore_protocol.dart';
 import 'meshcore_tools.dart';
@@ -71,6 +72,22 @@ class _PendingDirect {
   final Timer timer;
 
   _PendingDirect(this.message, this.attempt, this.timer);
+}
+
+class _PendingMeshCoreReaction {
+  const _PendingMeshCoreReaction({
+    required this.kind,
+    required this.peer,
+    required this.reaction,
+    required this.sender,
+    required this.senderTime,
+  });
+
+  final String kind;
+  final String peer;
+  final ParsedMeshCoreReaction reaction;
+  final String sender;
+  final int senderTime;
 }
 
 class MeshCoreManager {
@@ -125,6 +142,7 @@ class MeshCoreManager {
 
   final List<MeshCoreMessage> _messages = [];
   final Set<String> _seen = {};
+  final List<_PendingMeshCoreReaction> _pendingReactions = [];
 
   /// Every ACK tag sent for each in-flight direct message.
   final Map<int, MeshCoreMessage> _ackTags = {};
@@ -1351,6 +1369,7 @@ class MeshCoreManager {
             map['text']?.toString() ?? '',
             radioKey: map['radioKey']?.toString(),
             requestId: map['requestId']?.toString(),
+            isReaction: map['isReaction'] == true,
           ),
         );
       case 'MeshCoreSendGroup':
@@ -1360,6 +1379,7 @@ class MeshCoreManager {
             map['text']?.toString() ?? '',
             radioKey: map['radioKey']?.toString(),
             requestId: map['requestId']?.toString(),
+            isReaction: map['isReaction'] == true,
           ),
         );
       case 'MeshCoreResend':
@@ -1503,6 +1523,7 @@ class MeshCoreManager {
         _historyEpoch++;
         _messages.clear();
         _seen.clear();
+        _pendingReactions.clear();
         _contacts.clear();
         _onDevice.clear();
         _channels = const [];
@@ -1861,6 +1882,9 @@ class MeshCoreManager {
         ..clear()
         ..addAll(history.map((m) => live.remove(m.id) ?? m))
         ..addAll(live.values);
+      for (final msg in _messages) {
+        _applyPendingReactions(msg);
+      }
       _publishMessageList();
       unawaited(_publishUnread());
     } catch (e) {
@@ -1895,6 +1919,21 @@ class MeshCoreManager {
       sender = _contactByPrefix(peer)?.name ?? peer;
       text = m.text;
     }
+    final reaction = MeshCoreReactionCodec.parse(text);
+    if (reaction != null) {
+      final pending = _PendingMeshCoreReaction(
+        kind: kind,
+        peer: peer,
+        reaction: reaction,
+        sender: kind == MeshCoreKind.group ? sender : peer,
+        senderTime: m.senderTimestamp,
+      );
+      if (!_applyReaction(pending)) {
+        if (_pendingReactions.length >= 100) _pendingReactions.removeAt(0);
+        _pendingReactions.add(pending);
+      }
+      return;
+    }
     final dedupeKey = _dedupeKey(kind, peer, m.senderTimestamp, text, sender);
     if (!_seen.add(dedupeKey)) return;
 
@@ -1920,8 +1959,78 @@ class MeshCoreManager {
     }
     if (msg.radioKey != _radioKey || !_messages.contains(msg)) return;
     _publishMessage(msg);
+    _applyPendingReactions(msg);
     unawaited(_publishUnread());
     _notifyIfDirect(msg);
+  }
+
+  bool _applyReaction(_PendingMeshCoreReaction pending) {
+    MeshCoreMessage? target;
+    for (final message in _messages.reversed) {
+      if (message.isReaction ||
+          message.kind != pending.kind ||
+          message.peer != pending.peer) {
+        continue;
+      }
+      final reaction = pending.reaction;
+      if (reaction.targetSender != null &&
+          message.sender != reaction.targetSender) {
+        continue;
+      }
+      final hash = switch (reaction.format) {
+        MeshCoreReactionFormat.meshCoreOne =>
+          MeshCoreReactionCodec.meshCoreOneHash(
+            message.text,
+            message.senderTime,
+          ),
+        MeshCoreReactionFormat.meshCoreOpen =>
+          MeshCoreReactionCodec.meshCoreOpenHash(
+            message.text,
+            message.senderTime,
+            sender: pending.kind == MeshCoreKind.group ? message.sender : null,
+          ),
+      };
+      if (hash == reaction.hash) {
+        target = message;
+        break;
+      }
+    }
+    if (target == null) return false;
+    if (!target.addReaction(pending.reaction.emoji, pending.sender)) return true;
+
+    final dao = AppDatabase.instance?.meshcore;
+    if (dao != null && target.id > 0) {
+      unawaited(_safeUpdate(dao, target));
+    }
+    _publishMessage(target);
+    return true;
+  }
+
+  void _applyPendingReactions(MeshCoreMessage message) {
+    for (final reaction in List<_PendingMeshCoreReaction>.of(
+      _pendingReactions,
+    )) {
+      if (reaction.kind != message.kind || reaction.peer != message.peer) {
+        continue;
+      }
+      if (_applyReaction(reaction)) _pendingReactions.remove(reaction);
+    }
+  }
+
+  void _applyOutgoingReaction(MeshCoreMessage message) {
+    final reaction = MeshCoreReactionCodec.parse(message.text);
+    if (reaction == null) return;
+    _applyReaction(
+      _PendingMeshCoreReaction(
+        kind: message.kind,
+        peer: message.peer,
+        reaction: reaction,
+        sender: message.kind == MeshCoreKind.group
+            ? (_self?.name ?? '')
+            : _radioKey.substring(0, math.min(12, _radioKey.length)),
+        senderTime: message.senderTime,
+      ),
+    );
   }
 
   /// Raises a system notification for an incoming direct message (one
@@ -1965,8 +2074,18 @@ class MeshCoreManager {
     String text, {
     String? radioKey,
     String? requestId,
+    bool isReaction = false,
   }) async {
     text = text.trim();
+    if (isReaction && MeshCoreReactionCodec.parse(text) == null) {
+      _result(
+        'sendDirect',
+        false,
+        'Invalid reaction message',
+        requestId: requestId,
+      );
+      return;
+    }
     final error = _sendError(
       peer,
       text,
@@ -1997,6 +2116,8 @@ class MeshCoreManager {
       sender: _self?.name ?? '',
       text: text,
       state: MeshCoreDelivery.pending,
+      isReaction: isReaction,
+      reactionRequestId: isReaction ? requestId : null,
     );
     final bool stored;
     try {
@@ -2016,7 +2137,7 @@ class MeshCoreManager {
       _result('sendDirect', false, msg.error, requestId: requestId);
       return;
     }
-    if (!stored || !_messages.contains(msg)) {
+    if (!stored || (!isReaction && !_messages.contains(msg))) {
       _result(
         'sendDirect',
         false,
@@ -2166,6 +2287,14 @@ class MeshCoreManager {
     if (msg.state == MeshCoreDelivery.delivered) return;
     msg.error = error;
     _updateState(msg, MeshCoreDelivery.failed);
+    if (msg.isReaction) {
+      _result(
+        'sendReaction',
+        false,
+        error,
+        requestId: msg.reactionRequestId,
+      );
+    }
     _retries.remove(msg.id)?.timer.cancel();
     _activeDirect.remove(msg);
     if (_ackTags.values.any((m) => identical(m, msg))) {
@@ -2196,6 +2325,7 @@ class MeshCoreManager {
     if (msg.state != MeshCoreDelivery.delivered) {
       _updateState(msg, MeshCoreDelivery.delivered);
     }
+    if (msg.isReaction) _applyOutgoingReaction(msg);
     _pumpDirectQueue();
   }
 
@@ -2204,8 +2334,18 @@ class MeshCoreManager {
     String text, {
     String? radioKey,
     String? requestId,
+    bool isReaction = false,
   }) async {
     text = text.trim();
+    if (isReaction && MeshCoreReactionCodec.parse(text) == null) {
+      _result(
+        'sendGroup',
+        false,
+        'Invalid reaction message',
+        requestId: requestId,
+      );
+      return;
+    }
     final ch = _channelByKey(peer);
     final selfName = _self?.name ?? '';
     final error = _sendError(
@@ -2234,6 +2374,8 @@ class MeshCoreManager {
       sender: selfName,
       text: text,
       state: MeshCoreDelivery.pending,
+      isReaction: isReaction,
+      reactionRequestId: isReaction ? requestId : null,
     );
     final bool stored;
     try {
@@ -2253,7 +2395,7 @@ class MeshCoreManager {
       _result('sendGroup', false, msg.error, requestId: requestId);
       return;
     }
-    if (!stored || !_messages.contains(msg)) {
+    if (!stored || (!isReaction && !_messages.contains(msg))) {
       _result(
         'sendGroup',
         false,
@@ -2273,6 +2415,14 @@ class MeshCoreManager {
     if (client == null) {
       msg.error = 'Connection closed before sending';
       _markFailed(msg);
+      if (msg.isReaction) {
+        _result(
+          'sendReaction',
+          false,
+          msg.error,
+          requestId: msg.reactionRequestId,
+        );
+      }
       return;
     }
     _activeGroups.add(msg);
@@ -2284,9 +2434,11 @@ class MeshCoreManager {
         msg.senderTime,
       );
       final fingerprint = MeshCorePacket.payloadFingerprint(5, payload);
-      _groupEchoes.putIfAbsent(fingerprint, () => {}).add(msg);
-      if (_groupEchoes.length > _maxHistory) {
-        _groupEchoes.remove(_groupEchoes.keys.first);
+      if (!msg.isReaction) {
+        _groupEchoes.putIfAbsent(fingerprint, () => {}).add(msg);
+        if (_groupEchoes.length > _maxHistory) {
+          _groupEchoes.remove(_groupEchoes.keys.first);
+        }
       }
       await client.sendChannelText(
         ch.index,
@@ -2295,11 +2447,20 @@ class MeshCoreManager {
       );
       if (gen != _generation || !_activeGroups.contains(msg)) return;
       _updateState(msg, MeshCoreDelivery.sent);
+      if (msg.isReaction) _applyOutgoingReaction(msg);
     } catch (e) {
       if (gen != _generation || !_activeGroups.contains(msg)) return;
       _logError('Group message failed: $e');
       msg.error = e.toString();
       _markFailed(msg);
+      if (msg.isReaction) {
+        _result(
+          'sendReaction',
+          false,
+          msg.error,
+          requestId: msg.reactionRequestId,
+        );
+      }
     } finally {
       _activeGroups.remove(msg);
     }
@@ -2379,6 +2540,10 @@ class MeshCoreManager {
   }
 
   Future<bool> _store(MeshCoreMessage msg) async {
+    if (msg.isReaction) {
+      msg.id = --_localId;
+      return true;
+    }
     _storing.add(msg);
     try {
       final dao = AppDatabase.instance?.meshcore;
@@ -2422,7 +2587,7 @@ class MeshCoreManager {
   void _updateState(MeshCoreMessage msg, String state) {
     msg.state = state;
     final dao = AppDatabase.instance?.meshcore;
-    if (dao != null && msg.id > 0) {
+    if (!msg.isReaction && dao != null && msg.id > 0) {
       unawaited(_safeUpdate(dao, msg));
     }
     _publishMessage(msg);
@@ -2873,7 +3038,12 @@ class MeshCoreManager {
   }
 
   void _publishMessage(MeshCoreMessage msg) {
-    if (msg.radioKey != _radioKey || _disposed || _blocks.blocks(msg)) return;
+    if (msg.isReaction ||
+        msg.radioKey != _radioKey ||
+        _disposed ||
+        _blocks.blocks(msg)) {
+      return;
+    }
     _broker.dispatch(
       deviceId: meshCoreDeviceId,
       name: 'MeshCoreMessage',

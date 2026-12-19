@@ -27,6 +27,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get meshReply => 'Odpowiedz';
 
   @override
+  String get meshReact => 'Zareaguj';
+
+  @override
   String get meshReplyConversationChanged =>
       'Czat został zmieniony. Otwórz menu wiadomości w bieżącym czacie, aby odpowiedzieć.';
 
@@ -752,8 +755,8 @@ class AppLocalizationsPl extends AppLocalizations {
   String get aprsEmptyMessage => 'Wpisz wiadomość APRS.';
 
   @override
-  String get aprsAsciiOnly =>
-      'Wiadomości APRS wymagają drukowalnych znaków ASCII.';
+  String get aprsControlChars =>
+      'Wiadomości APRS nie mogą zawierać znaków sterujących, takich jak podziały wierszy lub tabulatory.';
 
   @override
   String get aprsReservedText =>
@@ -5729,6 +5732,21 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get meshTypeMessage => 'Wpisz wiadomość MeshCore...';
+
+  @override
+  String get meshInsertEmoji => 'Wstaw emoji';
+
+  @override
+  String get meshEmojiSmileys => 'Buźki';
+
+  @override
+  String get meshEmojiNature => 'Przyroda';
+
+  @override
+  String get meshEmojiObjects => 'Przedmioty';
+
+  @override
+  String get meshEmojiSymbols => 'Symbole';
 
   @override
   String meshBytesLeft(int count) {
