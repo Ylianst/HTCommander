@@ -230,6 +230,61 @@ void main() {
     });
   }
 
+  for (final width in [500.0, 1200.0]) {
+    testWidgets('APRS replies to an unsaved SMS thread via the SMS gateway at $width',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bus = DataBrokerClient();
+      addTearDown(bus.dispose);
+      bus.dispatch(deviceId: 0, name: 'CallSign', data: 'N0CALL');
+      bus.dispatch(deviceId: 0, name: 'AprsIsEnabled', data: 1);
+      final sent = <AprsSendMessageData>[];
+      bus.subscribe(deviceId: 1, name: 'SendAprsMessage', callback: (_, _, data) {
+        if (data is AprsSendMessageData) sent.add(data);
+      });
+
+      void frame(String line, int seconds, {bool outgoing = false}) {
+        final ax = Tnc2Codec.decode(line)!
+          ..incoming = !outgoing
+          ..time = DateTime(2026).add(Duration(seconds: seconds));
+        final aprs = AprsPacket.parse(ax)!..fromAprsIs = true;
+        bus.dispatch(deviceId: 1, name: 'AprsFrame',
+          data: AprsFrameEventArgs(aprs, ax, null), store: false);
+      }
+
+      const phone = '2025550198';
+      await tester.pumpWidget(app(const AprsTab()));
+      frame('N0CALL>APRS::SMS      :@$phone First message', 1, outgoing: true);
+      frame('SMSGTE>APRS::N0CALL   :@$phone Incoming reply', 2);
+      await tester.pump();
+      await tester.tap(find.text(phone));
+      await tester.pump();
+      expect(messages(tester).map((m) => m.message), ['First message', 'Incoming reply']);
+
+      final input = find.byType(TextField);
+      await tester.enterText(input, ' Reply ');
+      await tester.pump();
+      await tester.tap(find.widgetWithIcon(ElevatedButton, Icons.send));
+      await tester.pump();
+      final request = sent.single;
+      expect(request.destination, 'SMS');
+      expect(request.message, '@$phone Reply');
+      if (width > 600) {
+        expect(tester.widget<TextField>(input).decoration!.suffixText, '17/67 B');
+      }
+
+      bus.dispatch(deviceId: 1, name: 'AprsMessageQueued', data: request.toJson(), store: false);
+      frame('N0CALL>APRS::${request.destination.padRight(9)}:${request.message}',
+          3, outgoing: true);
+      await tester.pump();
+      expect(messages(tester).map((m) => m.message), ['First message', 'Incoming reply', 'Reply']);
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('APRS draft waits for acceptance and preserves subsequent edits', (tester) async {
     final bus = DataBrokerClient();
     addTearDown(bus.dispose);

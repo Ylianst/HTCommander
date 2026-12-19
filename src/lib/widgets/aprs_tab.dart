@@ -1641,28 +1641,23 @@ class _AprsTabState extends State<AprsTab>
     return null;
   }
 
+  ({String destination, String message}) _composePayload(String text) {
+    final peer = _selectedContact;
+    if (peer != null && _isSmsPeer(peer)) {
+      return (destination: 'SMS', message: '@${_digitsOnly(peer)} ${text.trim()}');
+    }
+    return (
+      destination: peer ?? _destinationController.text.trim().toUpperCase(),
+      message: text,
+    );
+  }
+
   void _sendMessage() {
     if (_pendingCompose != null) return;
-    final inConversation = _selectedContact != null;
-    // Messages to an SMS/phone contact are relayed through the "SMS" gateway,
-    // exactly like the "Send SMS Message..." menu (@<number> <text>).
-    final toSms = inConversation && _smsContacts.contains(_selectedContact);
     final text = _messageController.text;
     if (text.trim().isEmpty) return;
 
-    final String destination;
-    final String outgoing;
-    if (toSms) {
-      destination = 'SMS';
-      // The SMS gateway expects a bare numeric phone number.
-      final phone = _selectedContact!.replaceAll(RegExp(r'[^0-9]'), '');
-      outgoing = '@$phone ${text.trim()}';
-    } else {
-      destination = inConversation
-          ? _selectedContact!
-          : _destinationController.text.trim().toUpperCase();
-      outgoing = text;
-    }
+    final (destination: destination, message: outgoing) = _composePayload(text);
     if (destination.isEmpty) return;
 
     if (_inOtaConversation) {
@@ -3473,8 +3468,7 @@ class _AprsTabState extends State<AprsTab>
     // number's digits, so match SMS contacts by their digits-only id. A peer
     // that is all digits is an SMS phone number even when not yet saved as a
     // contact, so a new one opens as an SMS (not APRS) contact.
-    final isSms =
-        _smsContacts.contains(callsign) || _looksLikePhoneNumber(callsign);
+    final isSms = _isSmsPeer(callsign);
     StationInfo? existing;
     for (final s in stations) {
       final sid = isSms ? _digitsOnly(s.callsign) : s.callsign.toUpperCase();
@@ -3520,11 +3514,10 @@ class _AprsTabState extends State<AprsTab>
   /// "SMS" and "SMS-0" share one thread.
   static String _peerKey(String callsign) => aprsPeerKey(callsign);
 
-  /// Whether [peer] looks like an SMS phone-number conversation key. SMS peers
-  /// are threaded under the phone number's digits, whereas APRS callsigns
-  /// always contain letters, so an all-digits peer is a phone number.
-  bool _looksLikePhoneNumber(String peer) =>
-      peer.isNotEmpty && RegExp(r'^\d+$').hasMatch(peer);
+  /// SMS threads use the phone number's digits as the peer key, even when the
+  /// number isn't saved in the address book.
+  bool _isSmsPeer(String peer) =>
+      _smsContacts.contains(peer) || RegExp(r'^[0-9]+$').hasMatch(peer);
 
   /// Whether [callsign] is the APRS SMS gateway (SMS / SMSGTE, any SSID).
   bool _senderIsSmsGateway(String callsign) => isAprsSmsGateway(callsign);
@@ -4378,13 +4371,12 @@ class _AprsTabState extends State<AprsTab>
   }
 
   String _composeCounter() {
-    final destination = _selectedContact ?? _destinationController.text.trim().toUpperCase();
-    final sms = _smsContacts.contains(destination);
-    final text = sms ? '@${destination.replaceAll(RegExp(r'[^0-9]'), '')} ${_messageController.text.trim()}' : _messageController.text;
+    final (destination: destination, message: text) =
+        _composePayload(_messageController.text);
     final destinations = _broker.getValueDynamic(1, 'AprsAuthenticatedDestinations', []);
-    final authenticated = destinations is List && destinations.contains(aprsPeerKey(sms ? 'SMS' : destination));
+    final authenticated = destinations is List && destinations.contains(aprsPeerKey(destination));
     try {
-      final parts = splitAprsMessage(text, sms ? 'SMS' : destination, authenticated: authenticated);
+      final parts = splitAprsMessage(text, destination, authenticated: authenticated);
       return '${text.length}/${authenticated ? 60 : 67} B${parts.length > 1 ? ' (${parts.length})' : ''}';
     } on AprsComposeException {
       return '${text.length}/${authenticated ? 60 : 67} B';

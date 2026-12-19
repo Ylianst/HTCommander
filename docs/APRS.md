@@ -260,6 +260,8 @@ budget, but keeps the remaining budget of a paused message. Active messages
 cannot be retried manually. Up to 1,000 completed logical messages are retained
 in the outbox; unfinished messages are not evicted.
 
+Replies in SMS threads go to the `SMS` gateway with the full phone number in
+the message, even if the number isn't saved as a contact.
 The composer shows the ASCII byte count and, when needed, the number of parts.
 APRS text has a **67-byte limit**, reduced to **60 bytes** with HTCommander's
 seven-byte authentication suffix. Longer messages are split into numbered parts
