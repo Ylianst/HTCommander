@@ -18,8 +18,8 @@ typedef PcmFeedCallback = void Function(int remainingFrames);
 
 /// Cross-platform 16-bit PCM playback sink.
 ///
-/// flutter_pcm_sound only ships Android / iOS implementations that route to the
-/// OS default device, so on Windows, Linux and macOS we use a native player
+/// We use flutter_pcm_sound on Android and iOS, where it routes to the OS
+/// default device. On Windows, Linux and macOS we use a native player
 /// (see windows/runner/pcm_player_plugin, linux/runner/pcm_player_plugin and the
 /// macOS PcmPlayerHandler) exposing the same small surface over the
 /// `com.htcommander/pcm_player` channels, which also supports output-device
@@ -95,7 +95,7 @@ abstract class PcmPlayer {
   Future<void> release();
 }
 
-/// Android / iOS / macOS implementation backed by flutter_pcm_sound.
+/// Android / iOS implementation backed by flutter_pcm_sound.
 class _FlutterPcmSoundPlayer implements PcmPlayer {
   @override
   Future<void> setLogLevelError() async {
@@ -143,7 +143,7 @@ class _FlutterPcmSoundPlayer implements PcmPlayer {
   Future<void> release() => FlutterPcmSound.release();
 }
 
-/// Windows / Linux implementation backed by a native plugin exposing the
+/// Windows / Linux / macOS implementation backed by a native plugin exposing the
 /// `com.htcommander/pcm_player` method channel and `..._feed` event channel.
 class _NativeChannelPcmPlayer implements PcmPlayer {
   static const MethodChannel _method =

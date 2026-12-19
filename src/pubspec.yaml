@@ -139,9 +139,17 @@ dependency_overrides:
   # AVSpeechSynthesisVoiceQuality / AVSpeechSynthesisVoiceGender switches are
   # not exhaustive, producing Swift 6 warnings ("this is an error in the Swift 6
   # language mode"). The patched copy adds `@unknown default:` cases. See
-  # third_party/flutter_tts/macos/Classes/FlutterTtsPlugin.swift.
+  # third_party/flutter_tts/macos/flutter_tts/Sources/flutter_tts/FlutterTtsPlugin.swift.
   flutter_tts:
     path: third_party/flutter_tts
+  # Only mobile uses this plugin; desktop playback uses the app's native player.
+  flutter_pcm_sound:
+    path: third_party/flutter_pcm_sound
+  # macOS deprecation fixes with fallbacks for the plugins' older OS targets.
+  geolocator_apple:
+    path: third_party/geolocator_apple
+  firebase_messaging:
+    path: third_party/firebase_messaging
   # Pin path_provider_android to the last Pigeon-based release (2.2.23).
   # Version 2.3.0 switched its internal implementation to package:jni, which
   # transitively pulls in the `jni` native plugin. `jni` declares Linux platform

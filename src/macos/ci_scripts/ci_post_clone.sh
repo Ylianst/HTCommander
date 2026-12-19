@@ -5,12 +5,6 @@ set -e
 
 echo "=== Starting ci_post_clone.sh ==="
 
-# Install CocoaPods if not available.
-if ! command -v pod &> /dev/null; then
-  echo "Installing CocoaPods..."
-  gem install cocoapods
-fi
-
 # The default execution directory of this script is the ci_scripts directory.
 cd $CI_PRIMARY_REPOSITORY_PATH/src
 
@@ -33,11 +27,5 @@ flutter pub get
 # These are normally created by 'flutter build' but are required before Xcode runs.
 touch macos/Flutter/ephemeral/FlutterInputs.xcfilelist
 touch macos/Flutter/ephemeral/FlutterOutputs.xcfilelist
-
-# Install CocoaPods dependencies (window_manager, desktop_multi_window, etc.)
-# This must run after flutter pub get which generates Flutter-Generated.xcconfig.
-echo "Running pod install..."
-cd $CI_PRIMARY_REPOSITORY_PATH/src/macos
-pod install
 
 echo "=== ci_post_clone.sh completed ==="

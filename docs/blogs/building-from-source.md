@@ -124,10 +124,7 @@ The result lands in `build/windows/x64/runner/Release/`. To iterate live, use
   ```bash
   sudo xcodebuild -runFirstLaunch
   ```
-- **CocoaPods** for plugin dependencies:
-  ```bash
-  sudo gem install cocoapods
-  ```
+- macOS plugins are built with Swift Package Manager; CocoaPods is not needed.
 
 **Build:**
 
@@ -140,12 +137,13 @@ The app bundle appears in `build/macos/Build/Products/Release/`. Use
 
 **macOS build warnings:**
 
-- `flutter_pcm_sound` and `flutter_tts` currently use CocoaPods instead of Swift
-  Package Manager. Flutter's migration notice is expected; keep CocoaPods
-  installed until those plugins support SPM.
-- Firebase Messaging's deprecated `UNNotificationPresentationOptionAlert`
-  and Geolocator's deprecated `authorizationStatus` warnings come from the
-  upstream plugins, not the app.
+- The minimum supported macOS version is 12. All macOS plugins, including the
+  vendored `flutter_tts` plugin, build through Swift Package Manager. The app
+  uses its native PCM player on macOS and only registers `flutter_pcm_sound` on
+  Android and iOS.
+- The vendored Firebase Messaging and Geolocator plugins use the current
+  notification presentation and location authorization APIs on macOS 11+
+  and retain their legacy fallbacks for older plugin targets.
 - Repeated `Stale file ... is located outside of the allowed root paths` warnings
   indicate Xcode cached outputs from a different build directory (for example,
   a custom validation build). With builds stopped, run `flutter clean`,
@@ -344,8 +342,9 @@ The static site is emitted to `build/web/`. Serve it with any static host, or ru
 - **Wrong directory.** Every command here runs from `HTCommander/src`, not the
   repository root. If Flutter says it can't find `pubspec.yaml`, you're one level
   too high.
-- **Plugin/pod mismatches on macOS/iOS.** From `src/ios` or `src/macos`, run
-  `pod repo update` then `pod install`, or just `flutter clean` and rebuild.
+- **Plugin/pod mismatches on iOS.** From `src/ios`, run `pod repo update` then
+  `pod install`, or just `flutter clean` and rebuild. macOS uses Swift Package
+  Manager only; `flutter clean` and rebuild.
 
 ---
 
@@ -354,7 +353,7 @@ The static site is emitted to `build/web/`. Serve it with any static host, or ru
 | Platform | Host OS to build on | Extra setup beyond Flutter | Build command |
 |---|---|---|---|
 | Windows | Windows | Visual Studio 2022 + C++ workload | `flutter build windows --release` |
-| macOS | macOS | Xcode + CocoaPods | `flutter build macos --release` |
+| macOS | macOS | Xcode | `flutter build macos --release` |
 | Linux (x64/ARM64) | Linux | GTK, BlueZ, PulseAudio, GStreamer dev libs | `flutter build linux --release` |
 | Android | any | Android Studio / SDK + licenses | `flutter build apk --release` |
 | iOS | macOS | Xcode + CocoaPods + signing | `flutter build ios --release` |
