@@ -103,6 +103,10 @@ class HTAboutDialog extends StatelessWidget {
                                   'https://github.com/k0qed/aprs-parser',
                                 ),
                                 _buildAttribution(
+                                  'Port of VardeFM by Mikael (LB1DK) and contributors',
+                                  'https://github.com/notepid/vardeFM',
+                                ),
+                                _buildAttribution(
                                   'Radio firmware update by Cyrus Field, N0TEZ',
                                   'https://github.com/repins267',
                                 ),
