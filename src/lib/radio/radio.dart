@@ -3036,8 +3036,9 @@ class Radio implements FirmwareRadio {
     for (final f in _tncFragmentQueue) {
       if (f.tag == tag ||
           (tag.startsWith('aprs-outbox:') &&
-              f.tag?.startsWith('$tag:') == true))
+              f.tag?.startsWith('$tag:') == true)) {
         f.deleted = true;
+      }
     }
   }
 

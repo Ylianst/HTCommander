@@ -1044,8 +1044,9 @@ class SoftwareModem {
         ),
         onTransmit: (Uint8List pcm) {
           // External audio sources are receive-only.
-          if (_disposed || !identical(_radioModems[state.deviceId], state))
+          if (_disposed || !identical(_radioModems[state.deviceId], state)) {
             return;
+          }
           _broker.dispatch(
             deviceId: state.deviceId,
             name: 'TransmitVoicePCM',

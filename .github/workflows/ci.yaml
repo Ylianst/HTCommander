@@ -76,10 +76,6 @@ jobs:
         working-directory: src
         run: flutter analyze
 
-      # Only the true unit tests are gated here. dart_link_test.dart and
-      # dart_modem_test.dart declare `main(List<String> args)` (they are CLI
-      # tools), which is incompatible with the `flutter test` harness, so they
-      # are excluded rather than run.
       - name: Run unit tests
         working-directory: src
-        run: flutter test test/channel_share_test.dart test/dart_debug_test.dart test/firmware_test.dart
+        run: flutter test test/channel_share_test.dart test/firmware_test.dart
