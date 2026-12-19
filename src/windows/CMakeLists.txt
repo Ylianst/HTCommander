@@ -2,10 +2,6 @@
 cmake_minimum_required(VERSION 3.14)
 project(htcommander LANGUAGES CXX)
 
-# Firebase's downloaded C++ SDK still declares CMake 3.1. CMake 4 requires an
-# explicit compatibility floor before that SDK is added as a subdirectory.
-set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "htcommander")
@@ -60,7 +56,22 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# Firebase's downloaded C++ SDK still declares CMake 3.1. Use the CMake 4
+# policy floor for the plugin subdirectories without patching the SDK.
+set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 include(flutter/generated_plugins.cmake)
+unset(CMAKE_POLICY_VERSION_MINIMUM)
+
+if(MSVC AND TARGET firebase_core_plugin)
+  # The Firebase SDK's prebuilt Debug archive does not ship its object PDBs.
+  target_link_options(${BINARY_NAME} PRIVATE "$<$<CONFIG:Debug>:/IGNORE:4099>")
+
+  if(MSVC_VERSION EQUAL 1951 AND FLUTTER_TARGET_PLATFORM STREQUAL "windows-x64")
+    # Firebase and the MSVC 19.51 debug CRT use different attributes for
+    # .voltbl linker metadata. The section is not carried into the x64 image.
+    target_link_options(${BINARY_NAME} PRIVATE "$<$<CONFIG:Debug>:/IGNORE:4078>")
+  endif()
+endif()
 
 
 # === Installation ===

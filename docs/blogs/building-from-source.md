@@ -99,6 +99,23 @@ flutter build windows --release
 The result lands in `build/windows/x64/runner/Release/`. To iterate live, use
 `flutter run -d windows`.
 
+**Windows build messages:**
+
+- `Nuget.exe not found, trying to download or use cached version` is a plugin
+  status message. Put `nuget.exe` on `PATH` before starting Flutter if you
+  prefer to use a local copy. Pub's newer-version and override notices are
+  informational; they do not mean the build failed.
+- The Windows Debug runner suppresses `LNK4099` when Firebase is linked because
+  its prebuilt SDK does not include the PDBs for its library objects. This does
+  not disable debug information for the application. With MSVC 19.51, the x64
+  Debug runner also suppresses `LNK4078`: the prebuilt Firebase SDK and the
+  debug C++ runtime disagree on the attributes of `.voltbl` linker metadata,
+  which is not carried into the executable. That suppression does not apply
+  to other toolset versions, architectures, or build configurations.
+- `No audio recording device was found` is a runtime error, not a build
+  warning. Check that the selected input is connected and enabled in Windows
+  Sound settings, then reselect it in the app.
+
 ### macOS
 
 **Setup:**
