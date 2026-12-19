@@ -9,6 +9,8 @@ import 'package:htcommander/aprs/aprs_outbox.dart';
 import 'package:htcommander/aprs/aprs_link_policy.dart';
 import 'package:htcommander/aprsis/tnc2_codec.dart';
 import 'package:htcommander/handlers/aprs_observation_handler.dart';
+import 'package:htcommander/meshcore/meshcore_manager.dart'
+    show meshCoreDeviceId;
 import 'package:htcommander/radio/tnc_data_fragment.dart';
 import 'package:htcommander/services/aprs_observation_store.dart';
 import 'package:htcommander/handlers/aprs_handler.dart';
@@ -94,6 +96,107 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
   }
+
+  test(
+    'mirrors MeshCore snapshots and live events without a shared HT radio',
+    () async {
+      Map<String, Object?> decode(String frame) =>
+          jsonDecode(frame.substring(HostBridge.meshCorePrefix.length))
+              as Map<String, Object?>;
+      bool isMeshCore(Object? frame) =>
+          frame is String && frame.startsWith(HostBridge.meshCorePrefix);
+      Future<void> waitForFrame(String name) async {
+        bool seen() => messages
+            .where(isMeshCore)
+            .map(decode)
+            .any((m) => m['name'] == name);
+        for (var i = 0; i < 100 && !seen(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(seen(), isTrue, reason: 'Missing $name frame');
+      }
+
+      void publish(String name, Object? data, {bool store = true}) {
+        listener.dispatch(
+          deviceId: meshCoreDeviceId,
+          name: name,
+          data: data,
+          store: store,
+        );
+      }
+
+      await waitForFrame('MeshCoreUnread');
+      messages.clear();
+
+      const saved = {'radioKey': 'companion', 'id': 42, 'text': 'Earlier'};
+      publish('MeshCoreState', {
+        'radioKey': 'companion',
+        'state': 'connected',
+        'deviceId': 'local-device-id',
+      });
+      publish('MeshCoreChannels', [
+        {
+          'key': 'channel-hash',
+          'name': 'Group',
+          'secret': 'private-channel-secret',
+        },
+      ]);
+      listener.subscribe(
+        deviceId: meshCoreDeviceId,
+        name: 'RequestMeshCoreMessages',
+        callback: (_, _, _) => publish('MeshCoreMessageList', {
+          'radioKey': 'companion',
+          'messages': [saved],
+        }, store: false),
+      );
+
+      final port = DataBroker.getValue<int>(0, 'webServerPort')!;
+      final second = await WebSocket.connect(
+        'ws://127.0.0.1:$port/websocket.aspx',
+        headers: {
+          'cookie': await loginWebServerForTest(port, _testWebPassword),
+        },
+      );
+      addTearDown(second.close);
+      final byName = <Object?, Object?>{};
+      await second
+          .where(isMeshCore)
+          .cast<String>()
+          .map(decode)
+          .firstWhere((entry) {
+            byName[entry['name']] = entry['data'];
+            return entry['name'] == 'MeshCoreMessageList';
+          })
+          .timeout(const Duration(seconds: 5));
+      expect(byName['MeshCoreState'], {
+        'radioKey': 'companion',
+        'state': 'connected',
+      });
+      expect(byName['MeshCoreChannels'], [
+        {'key': 'channel-hash', 'name': 'Group'},
+      ]);
+      expect(byName['MeshCoreMessageList'], {
+        'radioKey': 'companion',
+        'messages': [saved],
+      });
+
+      const live = {'radioKey': 'companion', 'id': 43, 'text': 'Live'};
+      publish('MeshCoreSend', {'text': 'not a mirror event'}, store: false);
+      publish('MeshCoreMessage', live, store: false);
+      publish('MeshCoreMessagesCleared', {
+        'radioKey': 'companion',
+      }, store: false);
+      await waitForFrame('MeshCoreMessagesCleared');
+      final updates = {
+        for (final entry in messages.where(isMeshCore).map(decode))
+          entry['name']: entry['data'],
+      };
+      expect(updates['MeshCoreMessage'], live);
+      expect(updates['MeshCoreMessagesCleared'], {'radioKey': 'companion'});
+      expect(updates, isNot(contains('MeshCoreSend')));
+      expect(updates, isNot(contains('MeshCoreMessageList')));
+    },
+  );
 
   test('re-dispatches browser clears on the host', () async {
     socket.add('clear:{"event":"ClearVoiceText"}');

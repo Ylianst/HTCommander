@@ -29,6 +29,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import '../aprs/aprs_packet.dart';
 import '../aprs/aprs_events.dart';
 import '../aprs/aprs_link_policy.dart';
+import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId;
 import '../models/aircraft.dart';
 import '../models/station_info.dart';
 import '../radio/pcm_player.dart';
@@ -81,6 +82,8 @@ class WebServerHandler {
   /// Latest Winlink mail list seen on the broker, cached so it can be
   /// snapshotted to a browser on connect. Refreshed on demand via `MailGetAll`.
   List<WinLinkMail>? _lastMailList;
+
+  WebSocketClient? _meshCoreSnapshotClient;
 
   /// Device IDs of the currently connected radios. The first entry is the radio
   /// bridged to WebSocket clients.
@@ -169,6 +172,14 @@ class WebServerHandler {
     // Cache the Winlink mail list (dispatched on demand via `MailGetAll`) and
     // push a fresh snapshot to browsers whenever the host's mail changes.
     _broker.subscribe(deviceId: 0, name: 'MailList', callback: _onMailList);
+    _broker.subscribeMultiple(
+      deviceId: meshCoreDeviceId,
+      names: [
+        ...HostBridge.meshCoreStateValues,
+        ...HostBridge.meshCoreMessageEvents,
+      ],
+      callback: _onMeshCoreValue,
+    );
     _broker.subscribe(
       deviceId: 0,
       name: 'MailsChanged',
@@ -415,6 +426,66 @@ class WebServerHandler {
     _sendMailTo(client);
     // Send the host's latest airplanes so the browser's map shows them.
     _sendAirplanesTo(client);
+    _sendMeshCoreTo(client);
+  }
+
+  void _sendMeshCoreTo(WebSocketClient client) {
+    try {
+      for (final name in HostBridge.meshCoreStateValues) {
+        client.sendText(
+          _encodeMeshCore(name, _broker.getValueDynamic(meshCoreDeviceId, name)),
+        );
+      }
+      // The manager responds synchronously. Route this response only to the
+      // new browser, not to clients that already have a mirror.
+      _meshCoreSnapshotClient = client;
+      _broker.dispatch(
+        deviceId: meshCoreDeviceId,
+        name: 'RequestMeshCoreMessages',
+        data: null,
+        store: false,
+      );
+    } on JsonUnsupportedObjectError catch (error) {
+      _broker.logError('[WebServer] Could not encode MeshCore snapshot: $error');
+    } finally {
+      _meshCoreSnapshotClient = null;
+    }
+  }
+
+  String _encodeMeshCore(String name, Object? data) {
+    Map<String, Object?> fields(Map source, List<String> keys) => {
+      for (final key in keys) key: source[key],
+    };
+    final payload = switch (name) {
+      'MeshCoreState' when data is Map => fields(data, ['state', 'radioKey']),
+      'MeshCoreInfo' when data is Map => fields(data, ['name']),
+      'MeshCoreContacts' when data is List => [
+        for (final contact in data.whereType<Map>())
+          fields(contact, ['key', 'prefix', 'name', 'type', 'onDevice']),
+      ],
+      'MeshCoreChannels' when data is List => [
+        for (final channel in data.whereType<Map>())
+          fields(channel, ['key', 'name']),
+      ],
+      _ => data,
+    };
+    return '${HostBridge.meshCorePrefix}${jsonEncode({'name': name, 'data': payload})}';
+  }
+
+  void _onMeshCoreValue(int deviceId, String name, Object? data) {
+    final server = _server;
+    if (_disposed || server == null || server.clientCount == 0) return;
+    try {
+      final message = _encodeMeshCore(name, data);
+      final snapshotClient = _meshCoreSnapshotClient;
+      if (snapshotClient != null && name == 'MeshCoreMessageList') {
+        snapshotClient.sendText(message);
+      } else {
+        server.broadcastText(message);
+      }
+    } on JsonUnsupportedObjectError catch (error) {
+      _broker.logError('[WebServer] Could not encode $name: $error');
+    }
   }
 
   void _onAprsPacketList(int deviceId, String name, Object? data) {

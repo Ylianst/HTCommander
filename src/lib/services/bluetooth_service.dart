@@ -24,6 +24,7 @@ import '../radio/radio_transport.dart';
 import '../radio/websocket_transport.dart';
 import '../models/aircraft.dart';
 import '../aprs/aprs_events.dart';
+import '../meshcore/meshcore_web_mirror.dart';
 import '../models/station_info.dart';
 import '../winlink/winlink_mail.dart';
 import 'bluetooth_classic_macos.dart';
@@ -289,6 +290,7 @@ class BluetoothService {
       // list of radios (name + selection) so the browser can show and switch it.
       transport.onRadioPresence = _onHostRadioPresence;
       transport.onRadioList = _onHostRadioList;
+      transport.onMeshCore = MeshCoreWebMirror(_broker).receive;
       // Play the host's mirrored audio in the browser (when the user enables it).
       transport.onAudioFrame = _onHostAudioFrame;
       _hostTransport = transport;

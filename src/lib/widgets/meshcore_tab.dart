@@ -34,6 +34,7 @@ import '../meshcore/meshcore_protocol.dart'
         utf8Length;
 import '../models/station_info.dart';
 import '../services/data_broker_client.dart';
+import '../services/host_bridge.dart';
 import '../services/window_service.dart';
 import '../utils/comms_export.dart';
 
@@ -183,6 +184,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
   }
 
   void _scheduleRead() {
+    if (HostBridge.isHosted) return;
     if (_readScheduled) return;
     _readScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -541,6 +543,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
   }
 
   void _applyMeshState(Object? data) {
+    if (HostBridge.isHosted && data == null) data = const <String, Object?>{};
     if (data is Map) {
       final radioKey = data['radioKey']?.toString() ?? '';
       if (radioKey != _radioKey) {
@@ -715,7 +718,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       _meshController.clear();
     });
     _scheduleRead();
-    if (_hiddenConversations.contains(key)) {
+    if (!HostBridge.isHosted && _hiddenConversations.contains(key)) {
       unawaited(_changeChatVisibility(key, false, _radioKey));
     }
   }
@@ -1098,19 +1101,19 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       items: [
         PopupMenuItem(value: 'details', child: Text(l10n.aprsDetails)),
         PopupMenuItem(value: 'copy', child: Text(l10n.aprsCopyMessage)),
-        if (canBlock)
+        if (!HostBridge.isHosted && canBlock)
           PopupMenuItem(value: 'block', child: Text(l10n.meshBlockStation)),
-        if (m.kind == MeshCoreKind.group && !m.outgoing)
+        if (!HostBridge.isHosted && m.kind == MeshCoreKind.group && !m.outgoing)
           PopupMenuItem(
             value: 'reply',
             enabled: canReply,
             child: Text(l10n.meshReply),
           ),
-        if (canReact)
+        if (!HostBridge.isHosted && canReact)
           PopupMenuItem(value: 'react', child: Text(l10n.meshReact)),
-        if (canResend)
+        if (!HostBridge.isHosted && canResend)
           PopupMenuItem(value: 'resend', child: Text(l10n.meshResend)),
-        if (canAddContact)
+        if (!HostBridge.isHosted && canAddContact)
           PopupMenuItem(value: 'addContact', child: Text(l10n.aprsAddContact)),
         if (_meshCallsignFor(m) != null)
           PopupMenuItem(value: 'lookup', child: Text(l10n.callsignLookup)),
@@ -1281,7 +1284,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             onPressed: _historyLoading ? null : () => _queryHistory(more: true),
             child: Text(l10n.meshLoadOlder),
           ),
-        if (!_meshConnected)
+        if (!HostBridge.isHosted && !_meshConnected)
           MaterialBanner(
             content: Text(l10n.meshNotConnected),
             actions: [
@@ -1297,7 +1300,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
               Positioned.fill(
                 child: ChatWidget(
                   messages: messages,
-                  composer: sel != null && _meshConnected
+                  composer: !HostBridge.isHosted && sel != null && _meshConnected
                       ? (focusNode: _meshFocusNode, controller: _meshController)
                       : null,
                   composerAutofocusTarget: _selectedMesh,
@@ -1314,7 +1317,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             ],
           ),
         ),
-        if (sel != null) _buildMeshInputPanel(l10n),
+        if (!HostBridge.isHosted && sel != null) _buildMeshInputPanel(l10n),
       ],
     );
   }
@@ -1348,7 +1351,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 message: _meshTitle(MeshCoreKind.user, peer),
                 child: InkWell(
                   customBorder: const CircleBorder(),
-                  onTap: () => _editMeshContact(peer),
+                  onTap: HostBridge.isHosted ? null : () => _editMeshContact(peer),
                   child: _meshUserAvatar(peer, radius: 32),
                 ),
               ),
@@ -1475,7 +1478,9 @@ class _MeshCoreTabState extends State<MeshCoreTab>
     return Tooltip(
       message: 'MeshCore: $tip',
       child: InkWell(
-        onTap: () => showMeshCoreConnectionDialog(context),
+        onTap: HostBridge.isHosted
+            ? null
+            : () => showMeshCoreConnectionDialog(context),
         child: Padding(
           padding: const EdgeInsets.all(4),
           child: Icon(Icons.hub, size: 20, color: color),
@@ -1494,10 +1499,12 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         : (c.lastFromMe ? '→ ${c.lastMessage}' : c.lastMessage);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: (details) =>
-          _onConversationContextMenu(c, details.globalPosition),
-      onLongPressStart: (details) =>
-          _onConversationContextMenu(c, details.globalPosition),
+      onSecondaryTapUp: HostBridge.isHosted
+          ? null
+          : (details) => _onConversationContextMenu(c, details.globalPosition),
+      onLongPressStart: HostBridge.isHosted
+          ? null
+          : (details) => _onConversationContextMenu(c, details.globalPosition),
       child: ListTile(
         selected: _selectedMesh == c.key,
         selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.4),
@@ -1850,6 +1857,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
           PopupMenuButton<String>(
             icon: const Icon(Icons.menu, size: 24),
             itemBuilder: (_) => [
+              if (!HostBridge.isHosted) ...[
               PopupMenuItem(
                 value: 'connection',
                 child: Text(l10n.meshConnectionMenu),
@@ -1880,6 +1888,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                   child: Text(l10n.meshRemoveGroup),
                 ),
               const PopupMenuDivider(),
+              ],
               PopupMenuItem(
                 value: 'csv',
                 enabled: _hasContent,
@@ -1890,7 +1899,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 enabled: _hasContent,
                 child: Text(l10n.commsExportTxt),
               ),
-              PopupMenuItem(
+              if (!HostBridge.isHosted) PopupMenuItem(
                 value: 'clear',
                 enabled: _hasContent,
                 child: Text(l10n.tabClear),
@@ -1963,6 +1972,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 _buildMeshConversationTile(conversations[index]),
           ),
         ),
+        if (!HostBridge.isHosted) ...[
         Divider(height: 1, color: scheme.outlineVariant),
         Container(
           height: 50,
@@ -1986,6 +1996,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             ),
           ),
         ),
+        ],
       ],
     );
   }

@@ -47,6 +47,15 @@ MeshCore entry point. The slice includes:
 
 Not yet implemented: USB support on Android (OTG).
 
+### Browser view served by HTCommander
+
+When you open the desktop app's HTTP server in a browser, the MeshCore tab
+mirrors the host's recent direct and group messages, including live delivery
+updates and reactions. The browser view is read-only: connect and manage the
+companion, send messages, and search older history on the desktop. Anyone who
+can access the hosted UI can read the mirrored messages; enable HTTP server
+authentication when access should be restricted.
+
 ### USB and Wi-Fi
 
 The connection dialog offers **Bluetooth**, **USB** and **Wi-Fi**, depending

@@ -140,6 +140,23 @@ class HostBridge {
     clearAprsConversationEvent,
   };
 
+  /// Read-only MeshCore events. Do not include radio commands, scan results,
+  /// or any event containing channel secrets.
+  static const meshCorePrefix = 'meshcore:';
+  static const meshCoreStateValues = [
+    'MeshCoreState',
+    'MeshCoreInfo',
+    'MeshCoreContacts',
+    'MeshCoreChannels',
+    'MeshCoreHiddenConversations',
+    'MeshCoreUnread',
+  ];
+  static const meshCoreMessageEvents = [
+    'MeshCoreMessageList',
+    'MeshCoreMessage',
+    'MeshCoreMessagesCleared',
+  ];
+
   /// First byte of a host->browser audio frame over the bridge, distinguishing
   /// it from radio command frames (which always start with 0x00). The frame is
   /// `[magic, channels, sampleRateLo, sampleRateHi]` then little-endian 16-bit

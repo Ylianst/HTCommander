@@ -6,6 +6,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 import 'dart:convert';
 
+const meshCoreRecentMessageLimit = 2000;
+
 class MeshCoreReaction {
   const MeshCoreReaction({required this.emoji, required this.sender});
 

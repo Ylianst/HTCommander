@@ -101,7 +101,6 @@ class MeshCoreManager {
   transportFactory;
   static const int _maxDirectAttempts = 3;
   static const int _maxDirectInFlight = 4;
-  static const int _maxHistory = 2000;
   static const Duration _minRetry = Duration(seconds: 5);
   static const Duration _maxRetry = Duration(minutes: 1);
 
@@ -1857,7 +1856,7 @@ class MeshCoreManager {
     if (dao == null) return;
     try {
       final List<MeshCoreMessage> history = await dao.recent(
-        _maxHistory,
+        meshCoreRecentMessageLimit,
         radioKey: radioKey,
       );
       if (_disposed || epoch != _historyEpoch || radioKey != _radioKey) return;
@@ -2436,7 +2435,7 @@ class MeshCoreManager {
       final fingerprint = MeshCorePacket.payloadFingerprint(5, payload);
       if (!msg.isReaction) {
         _groupEchoes.putIfAbsent(fingerprint, () => {}).add(msg);
-        if (_groupEchoes.length > _maxHistory) {
+        if (_groupEchoes.length > meshCoreRecentMessageLimit) {
           _groupEchoes.remove(_groupEchoes.keys.first);
         }
       }
@@ -2569,11 +2568,12 @@ class MeshCoreManager {
           return false;
         }
       }
-      if (_messages.length > _maxHistory) {
+      final excess = _messages.length - meshCoreRecentMessageLimit;
+      if (excess > 0) {
         _forgetGroupEchoes(
-          _messages.take(_messages.length - _maxHistory).toSet(),
+          _messages.take(excess).toSet(),
         );
-        _messages.removeRange(0, _messages.length - _maxHistory);
+        _messages.removeRange(0, excess);
       }
       return true;
     } finally {
