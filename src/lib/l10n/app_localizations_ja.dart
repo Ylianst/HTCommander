@@ -2303,6 +2303,10 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get connectUnsupportedBluetoothRadio =>
+      '選択した Bluetooth デバイスは対応する無線機ではありません。別のデバイスを選択してください。';
+
+  @override
   String get connectNoRadiosTitle => '無線機が見つかりません';
 
   @override

@@ -4240,6 +4240,12 @@ abstract class AppLocalizations {
   /// **'Failed to scan for Bluetooth devices: {error}'**
   String connectScanError(String error);
 
+  /// No description provided for @connectUnsupportedBluetoothRadio.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected Bluetooth device is not a compatible radio. Choose another device.'**
+  String get connectUnsupportedBluetoothRadio;
+
   /// No description provided for @connectNoRadiosTitle.
   ///
   /// In en, this message translates to:

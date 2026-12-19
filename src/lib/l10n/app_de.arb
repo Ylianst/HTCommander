@@ -754,6 +754,7 @@
   "commonRemove": "Entfernen",
 
   "connectScanError": "Suche nach Bluetooth-Geräten fehlgeschlagen: {error}",
+  "connectUnsupportedBluetoothRadio": "Das ausgewählte Bluetooth-Gerät ist kein kompatibles Funkgerät. Wählen Sie ein anderes Gerät aus.",
   "connectNoRadiosTitle": "Keine Funkgeräte gefunden",
   "connectNoRadiosBody": "Es wurde kein kompatibles Funkgerät gefunden.\n\nStellen Sie sicher, dass Ihr Funkgerät eingeschaltet und Bluetooth aktiviert ist.",
   "connectAllConnectedTitle": "Alle verbunden",

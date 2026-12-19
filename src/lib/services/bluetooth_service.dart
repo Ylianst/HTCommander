@@ -10,7 +10,9 @@ import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart' hide BluetoothService;
+import 'package:flutter_blue_plus/flutter_blue_plus.dart' as fbp
+    show BluetoothService;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../radio/bluetooth_classic_transport.dart';
@@ -57,6 +59,15 @@ enum BluetoothAvailability {
   unsupported,
 }
 
+/// The selected Bluetooth device does not expose the radio control service.
+class UnsupportedBluetoothRadioException implements Exception {
+  const UnsupportedBluetoothRadioException();
+
+  @override
+  String toString() =>
+      'The selected Bluetooth device does not expose the radio control service.';
+}
+
 /// BLE GATT service UUIDs the radio control channel may expose.
 ///
 /// On the web (Web Bluetooth API) the set of GATT services an application is
@@ -76,11 +87,9 @@ final List<Guid> kRadioBleOptionalServices = [
 
 /// BLE GATT service UUIDs that uniquely identify a compatible radio.
 ///
-/// Used as the scan filter (`withServices`) and, on the web, as the
-/// `requestDevice` service filter so the browser chooser only lists radios
-/// regardless of their (rebrandable) advertised name. Only the vendor-specific
-/// control service is included here; generic services are intentionally
-/// excluded because they would match unrelated devices.
+/// Used as a scan filter on platforms that support filtered discovery and to
+/// verify the standalone browser's selection after GATT service discovery.
+/// Generic services are excluded because they would match unrelated devices.
 final List<Guid> kRadioBleControlServices = [
   Guid('00001100-d102-11e1-9b23-00025b00a5a5'), // Radio control service
 ];
@@ -242,6 +251,37 @@ class BluetoothService {
       _rememberConnectedRadio(macAddress);
     }
     return deviceId;
+  }
+
+  /// Asks the user to select a BLE device and connects it on standalone web.
+  /// A device is only returned after verifying its radio control service and
+  /// connecting; picker and connection errors are reported to the caller.
+  Future<DiscoveredDevice> pickAndConnectWebRadio({
+    required String Function(DiscoveredDevice device) friendlyNameFor,
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (!kIsWeb || HostBridge.isHosted) {
+      throw UnsupportedError('The BLE radio picker is for standalone web.');
+    }
+
+    final selected = _webDiscoveredDevice(
+      await _pickWebBluetoothDevice(timeout),
+    );
+    final friendlyName = friendlyNameFor(selected);
+    final deviceId = await _connectToRadioBleImpl(
+      this,
+      selected.id,
+      friendlyName,
+      webFastMode: true,
+      propagateFailure: true,
+    );
+    if (deviceId == null) {
+      throw StateError(
+        'Bluetooth connection to "$friendlyName" did not complete.',
+      );
+    }
+    _rememberConnectedRadio(selected.id);
+    return selected;
   }
 
   /// Connects to the radio shared by the desktop HTCommander app that served
@@ -1570,7 +1610,58 @@ class BleRadioTransport implements RadioTransport {
   }
 
   @override
-  Future<bool> connect(DiscoveredDevice device) async {
+  Future<bool> connect(DiscoveredDevice device) => _connect(device);
+
+  Future<List<fbp.BluetoothService>?> _connectGatt(
+    BluetoothDevice device,
+    int generation, {
+    required bool standaloneWeb,
+    required void Function() onLinkEstablished,
+  }) async {
+    for (var attempt = 0; ; attempt++) {
+      _logInfo(
+        'Establishing GATT connection (timeout: ${_gattConnectionTimeout.inSeconds} seconds)...',
+      );
+      await device.connect(
+        license: License.nonprofit,
+        timeout: _gattConnectionTimeout,
+        autoConnect: false,
+      );
+      if (!standaloneWeb) onLinkEstablished();
+      if (generation != _gattGeneration) return null;
+      _logInfo('GATT connected, discovering services...');
+
+      try {
+        return await device.discoverServices().timeout(
+          _gattDiscoveryTimeout,
+          onTimeout: () => throw TimeoutException(
+            'GATT service discovery timed out (${_gattDiscoveryTimeout.inSeconds} seconds)',
+          ),
+        );
+      } on FlutterBluePlusException catch (error) {
+        if (standaloneWeb && _isWebGattServiceNotFound(error)) {
+          throw const UnsupportedBluetoothRadioException();
+        }
+        if (!standaloneWeb ||
+            attempt != 0 ||
+            generation != _gattGeneration ||
+            !_isWebGattDiscoveryDisconnect(error)) {
+          rethrow;
+        }
+        _broker.logInfo(
+          '[BLE] GATT link dropped during service discovery; retrying once: $error',
+        );
+        await device.disconnect(timeout: _gattCleanupTimeout.inSeconds);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (generation != _gattGeneration) return null;
+      }
+    }
+  }
+
+  Future<bool> _connect(
+    DiscoveredDevice device, {
+    bool propagateFailure = false,
+  }) async {
     if (_state == TransportState.connected ||
         _state == TransportState.connecting ||
         _state == TransportState.disconnecting ||
@@ -1587,42 +1678,37 @@ class BleRadioTransport implements RadioTransport {
     );
 
     try {
-      _bleDevice = BluetoothDevice.fromId(device.id);
+      final bleDevice = _bleDevice = BluetoothDevice.fromId(device.id);
+      final standaloneWeb = kIsWeb && !HostBridge.isHosted;
       var gattLinkEstablished = false;
 
       // Listen for connection state changes
-      _connectionSubscription = _bleDevice!.connectionState.listen((state) {
+      _connectionSubscription = bleDevice.connectionState.listen((state) {
         _logInfo('Connection state: ${state.name}');
         // flutter_blue_plus can emit the current disconnected state when a
         // listener is first attached. Ignore that initial snapshot until this
-        // connection attempt has actually completed its GATT connect call.
+        // connection is established. On standalone web the setup owns
+        // disconnect/retry until service discovery is complete.
         if (state == BluetoothConnectionState.disconnected &&
             gattLinkEstablished) {
           _handleDisconnect();
         }
       });
 
-      // Connect to the device
-      _logInfo(
-        'Establishing GATT connection (timeout: ${_gattConnectionTimeout.inSeconds} seconds)...',
+      final services = await _connectGatt(
+        bleDevice,
+        connectionGeneration,
+        standaloneWeb: standaloneWeb,
+        onLinkEstablished: () => gattLinkEstablished = true,
       );
-      await _bleDevice!.connect(
-        license: License.nonprofit,
-        timeout: _gattConnectionTimeout,
-        autoConnect: false,
-      );
+      if (services == null || connectionGeneration != _gattGeneration) {
+        return false;
+      }
       gattLinkEstablished = true;
-      if (connectionGeneration != _gattGeneration) return false;
-      _logInfo('GATT connected, discovering services...');
-
-      // Discover services
-      final services = await _bleDevice!.discoverServices().timeout(
-        _gattDiscoveryTimeout,
-        onTimeout: () => throw TimeoutException(
-          'GATT service discovery timed out (${_gattDiscoveryTimeout.inSeconds} seconds)',
-        ),
-      );
-      if (connectionGeneration != _gattGeneration) return false;
+      if (standaloneWeb &&
+          !services.any((s) => kRadioBleControlServices.contains(s.uuid))) {
+        throw const UnsupportedBluetoothRadioException();
+      }
       _logInfo('Discovered ${services.length} service(s).');
 
       // Find the UART service and characteristics
@@ -1634,6 +1720,9 @@ class BleRadioTransport implements RadioTransport {
           'Service $serviceUuid has ${service.characteristics.length} characteristics.',
         );
 
+        if (standaloneWeb && !kRadioBleControlServices.contains(service.uuid)) {
+          continue;
+        }
         if (serviceUuid == _nordicUartServiceUuid.toLowerCase() ||
             serviceUuid == _sppServiceUuid.toLowerCase() ||
             serviceUuid == _btRadioServiceUuid.toLowerCase()) {
@@ -1795,6 +1884,7 @@ class BleRadioTransport implements RadioTransport {
       );
       await disconnect();
       debugPrint('BLE radio transport: connection stack:\n$stack');
+      if (propagateFailure) rethrow;
       return false;
     }
   }

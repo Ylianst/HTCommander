@@ -176,7 +176,7 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
   );
 
   _ScanState _scanState = _ScanState.idle;
-  String _scanError = '';
+  Object? _scanError;
 
   // Only the mobile OSes grant Bluetooth access per app.
   static bool get _canOpenAppSettings =>
@@ -240,7 +240,7 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
         RadioScanOutcome.completed => _ScanState.done,
       };
     } catch (e) {
-      _scanError = e.toString();
+      _scanError = e;
       result = _ScanState.error;
     }
     if (!mounted) return;
@@ -801,10 +801,17 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
       case _ScanState.bluetoothUnauthorized:
         return l10n.connectBluetoothUnauthorizedBody;
       case _ScanState.error:
-        return l10n.connectScanError(_scanError);
+        return _scanErrorMessage(l10n);
       default:
         return l10n.radioConnectionEmpty;
     }
+  }
+
+  String _scanErrorMessage(AppLocalizations l10n) {
+    if (_scanError is UnsupportedBluetoothRadioException) {
+      return l10n.connectUnsupportedBluetoothRadio;
+    }
+    return l10n.connectScanError(_scanError.toString());
   }
 
   Widget _buildScanningIndicator(AppLocalizations l10n) {
@@ -853,8 +860,14 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
           ),
         );
       case _ScanState.error:
+        if (_scanError is UnsupportedBluetoothRadioException) {
+          return Text(
+            _scanErrorMessage(l10n),
+            style: DialogStyles.bodyStyle.copyWith(color: scheme.error),
+          );
+        }
         return Tooltip(
-          message: l10n.connectScanError(_scanError),
+          message: _scanErrorMessage(l10n),
           child: _buildScanMessage(
             Icons.error_outline,
             l10n.statusErrorScanning,

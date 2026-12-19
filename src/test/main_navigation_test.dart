@@ -75,6 +75,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('radio panel Connect invokes its picker callback on the tap', (
+    tester,
+  ) async {
+    var connects = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: RadioPanelControl(onConnectPressed: () => connects++),
+        ),
+      ),
+    );
+    expect(connects, 0);
+    await tester.tap(find.text('Connect'));
+    expect(connects, 1);
+  });
+
   for (final showOnStart in [false, null]) {
     testWidgets('hosted startup waits for settings (preference: $showOnStart)', (
       tester,

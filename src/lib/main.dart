@@ -1226,6 +1226,7 @@ class _MainFormState extends State<MainForm>
   // Radio connection dialog state: whether it is open, and the in-flight radio
   // scan (shared so reopening the dialog does not start a second scan).
   bool _connectDialogOpen = false;
+  bool _webRadioConnecting = false;
   Future<RadioScanOutcome>? _radioScan;
   final List<CompatibleDevice> _radioScanFound = <CompatibleDevice>[];
   final Set<void Function(CompatibleDevice)> _radioScanListeners =
@@ -3440,6 +3441,8 @@ class _MainFormState extends State<MainForm>
   /// Whether we have at least one connected radio.
   bool get _hasConnectedRadio => _connectedRadioIds.isNotEmpty;
 
+  bool get _usesWebRadioPicker => kIsWeb && !HostBridge.isHosted;
+
   bool get _canBackupRadio =>
       _allChannelsLoaded && _radioBackupInfo(_currentRadioDeviceId) != null;
 
@@ -3580,7 +3583,10 @@ class _MainFormState extends State<MainForm>
         children: [
           AppMenuAction(
             label: l10n.menuConnect,
-            onPressed: _onConnect,
+            onPressed: _usesWebRadioPicker &&
+                    (_webRadioConnecting || _hasConnectedRadio)
+                ? null
+                : _onConnect,
             shortcut: const SingleActivator(
               LogicalKeyboardKey.keyO,
               meta: true,
@@ -3590,6 +3596,30 @@ class _MainFormState extends State<MainForm>
             label: l10n.menuDisconnect,
             onPressed: _canDisconnect ? _onDisconnect : null,
           ),
+          if (_usesWebRadioPicker && _echoLinkAvailable)
+            AppMenuAction(
+              label: '${l10n.commonConnect} (EchoLink)',
+              onPressed: _echoLinkOnline
+                  ? null
+                  : () => _broker.dispatch(
+                      deviceId: echoLinkDeviceId,
+                      name: 'EchoLinkGoOnline',
+                      data: null,
+                      store: false,
+                    ),
+            ),
+          if (_usesWebRadioPicker && _allStarAvailable)
+            AppMenuAction(
+              label: '${l10n.commonConnect} (AllStarLink)',
+              onPressed: _allStarOnline
+                  ? null
+                  : () => _broker.dispatch(
+                      deviceId: allStarDeviceId,
+                      name: 'AllStarGoOnline',
+                      data: null,
+                      store: false,
+                    ),
+            ),
           // When more than one radio is selectable (physical radios plus
           // EchoLink when available), show a "Radios" submenu that lists each
           // one with a checkmark next to the preferred (active) one, so the
@@ -4368,7 +4398,7 @@ class _MainFormState extends State<MainForm>
       ),
       child: RadioPanelControl(
         deviceId: _currentRadioDeviceId,
-        onConnectPressed: _onRadioConnect,
+        onConnectPressed: _usesWebRadioPicker ? _onConnect : null,
       ),
     );
   }
@@ -4764,7 +4794,7 @@ class _MainFormState extends State<MainForm>
       case 'Radio':
         return RadioPanelControl(
           deviceId: _currentRadioDeviceId,
-          onConnectPressed: _onRadioConnect,
+          onConnectPressed: _usesWebRadioPicker ? _onConnect : null,
         );
       case 'Comms':
         return const CommsTab();
@@ -4858,6 +4888,11 @@ class _MainFormState extends State<MainForm>
   // ============================================================================
 
   void _onConnect() async {
+    if (_usesWebRadioPicker) {
+      await _connectWebRadio();
+      return;
+    }
+
     // Ignore repeated Connect clicks while the dialog is already showing.
     if (_connectDialogOpen) return;
     _connectDialogOpen = true;
@@ -4880,6 +4915,38 @@ class _MainFormState extends State<MainForm>
       );
     } finally {
       _connectDialogOpen = false;
+    }
+  }
+
+  Future<void> _connectWebRadio() async {
+    if (_webRadioConnecting || _hasConnectedRadio) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() {
+      _webRadioConnecting = true;
+      _statusText = l10n.stateConnecting;
+    });
+
+    try {
+      await BluetoothService().pickAndConnectWebRadio(
+        friendlyNameFor: (device) =>
+            _applyStoredFriendlyNames([device]).single.name,
+      );
+      if (mounted) setState(() => _statusText = '');
+    } catch (error) {
+      _broker.logError('Error connecting to the selected radio: $error');
+      if (!mounted) return;
+      setState(() => _statusText = l10n.stateUnableToConnect);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is UnsupportedBluetoothRadioException
+                ? l10n.connectUnsupportedBluetoothRadio
+                : '${l10n.stateUnableToConnect}\n$error',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _webRadioConnecting = false);
     }
   }
 
@@ -4921,18 +4988,24 @@ class _MainFormState extends State<MainForm>
       }
     }
 
-    _broker.logInfo('Scanning for compatible radios...');
+    CompatibleDevice displayDevice(DiscoveredDevice device) =>
+        _applyStoredFriendlyNames([device]).single;
+
+    void report(DiscoveredDevice device) {
+      _broker.logInfo('  Found ${device.name} (${device.id})');
+      final compatible = displayDevice(device);
+      _radioScanFound.add(compatible);
+      for (final listener in List.of(_radioScanListeners)) {
+        listener(compatible);
+      }
+    }
+
+    final bluetooth = BluetoothService();
     try {
-      final devices = await BluetoothService().findCompatibleDevices(
+      _broker.logInfo('Scanning for compatible radios...');
+      final devices = await bluetooth.findCompatibleDevices(
         timeout: const Duration(seconds: 5),
-        onDeviceFound: (device) {
-          _broker.logInfo('  Found ${device.name} (${device.id})');
-          final compatible = _applyStoredFriendlyNames([device]).first;
-          _radioScanFound.add(compatible);
-          for (final listener in List.of(_radioScanListeners)) {
-            listener(compatible);
-          }
-        },
+        onDeviceFound: report,
       );
       _broker.logInfo('Found ${devices.length} compatible device(s)');
       return RadioScanOutcome.completed;

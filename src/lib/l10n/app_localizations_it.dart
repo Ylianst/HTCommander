@@ -2381,6 +2381,10 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get connectUnsupportedBluetoothRadio =>
+      'Il dispositivo Bluetooth selezionato non è una radio compatibile. Scegli un altro dispositivo.';
+
+  @override
   String get connectNoRadiosTitle => 'Nessuna radio trovata';
 
   @override

@@ -754,6 +754,7 @@
   "commonRemove": "削除",
 
   "connectScanError": "Bluetooth デバイスの検索に失敗しました: {error}",
+  "connectUnsupportedBluetoothRadio": "選択した Bluetooth デバイスは対応する無線機ではありません。別のデバイスを選択してください。",
   "connectNoRadiosTitle": "無線機が見つかりません",
   "connectNoRadiosBody": "対応する無線機デバイスが見つかりませんでした。\n\n無線機の電源が入っていて、Bluetooth が有効になっていることを確認してください。",
   "connectAllConnectedTitle": "すべて接続済み",

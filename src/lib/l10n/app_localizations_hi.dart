@@ -2353,6 +2353,10 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get connectUnsupportedBluetoothRadio =>
+      'चुना गया ब्लूटूथ डिवाइस संगत रेडियो नहीं है। कोई दूसरा डिवाइस चुनें।';
+
+  @override
   String get connectNoRadiosTitle => 'कोई रेडियो नहीं मिला';
 
   @override

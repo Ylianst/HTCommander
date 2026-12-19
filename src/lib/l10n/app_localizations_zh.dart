@@ -2272,6 +2272,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get connectUnsupportedBluetoothRadio => '所选蓝牙设备不是兼容的电台。请选择其他设备。';
+
+  @override
   String get connectNoRadiosTitle => '未找到电台';
 
   @override

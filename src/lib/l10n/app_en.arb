@@ -1334,6 +1334,7 @@
       }
     }
   },
+  "connectUnsupportedBluetoothRadio": "The selected Bluetooth device is not a compatible radio. Choose another device.",
   "connectNoRadiosTitle": "No Radios Found",
   "connectNoRadiosBody": "No compatible radio devices were found.\n\nMake sure your radio is powered on and Bluetooth is enabled.",
   "connectAllConnectedTitle": "All Connected",

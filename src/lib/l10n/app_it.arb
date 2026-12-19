@@ -746,6 +746,7 @@
   "commonRemove": "Rimuovi",
 
   "connectScanError": "Ricerca dei dispositivi Bluetooth non riuscita: {error}",
+  "connectUnsupportedBluetoothRadio": "Il dispositivo Bluetooth selezionato non è una radio compatibile. Scegli un altro dispositivo.",
   "connectNoRadiosTitle": "Nessuna radio trovata",
   "connectNoRadiosBody": "Non è stato trovato alcun dispositivo radio compatibile.\n\nAssicurati che la tua radio sia accesa e che il Bluetooth sia abilitato.",
   "connectAllConnectedTitle": "Tutte connesse",

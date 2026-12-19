@@ -754,6 +754,7 @@
   "commonRemove": "移除",
 
   "connectScanError": "搜索蓝牙设备失败：{error}",
+  "connectUnsupportedBluetoothRadio": "所选蓝牙设备不是兼容的电台。请选择其他设备。",
   "connectNoRadiosTitle": "未找到电台",
   "connectNoRadiosBody": "未找到兼容的电台设备。\n\n请确保您的电台已开机且蓝牙已启用。",
   "connectAllConnectedTitle": "全部已连接",

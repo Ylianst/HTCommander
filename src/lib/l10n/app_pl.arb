@@ -754,6 +754,7 @@
   "commonRemove": "Usuń",
 
   "connectScanError": "Wyszukiwanie urządzeń Bluetooth nie powiodło się: {error}",
+  "connectUnsupportedBluetoothRadio": "Wybrane urządzenie Bluetooth nie jest zgodnym radiotelefonem. Wybierz inne urządzenie.",
   "connectNoRadiosTitle": "Nie znaleziono radiotelefonów",
   "connectNoRadiosBody": "Nie znaleziono zgodnego radiotelefonu.\n\nUpewnij się, że radiotelefon jest włączony, a Bluetooth aktywny.",
   "connectAllConnectedTitle": "Wszystkie połączone",

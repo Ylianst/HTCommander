@@ -1038,6 +1038,11 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }
 
   void _onConnect() {
+    if (widget.onConnectPressed != null) {
+      widget.onConnectPressed!();
+      return;
+    }
+
     // Dispatch connect request to main form via DataBroker
     // MainForm subscribes to this event and handles the connection flow
     _broker.dispatch(

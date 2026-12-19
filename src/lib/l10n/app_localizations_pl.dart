@@ -2373,6 +2373,10 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get connectUnsupportedBluetoothRadio =>
+      'Wybrane urządzenie Bluetooth nie jest zgodnym radiotelefonem. Wybierz inne urządzenie.';
+
+  @override
   String get connectNoRadiosTitle => 'Nie znaleziono radiotelefonów';
 
   @override

@@ -359,6 +359,7 @@ Future<int?> _connectToRadioBleImpl(
   String macAddress,
   String friendlyName, {
   required bool webFastMode,
+  bool propagateFailure = false,
 }) async {
   for (final entry in service._connectedRadios.entries) {
     if (entry.value.connectedDevice?.id.toUpperCase() ==
@@ -367,17 +368,17 @@ Future<int?> _connectToRadioBleImpl(
     }
   }
 
-  try {
-    final deviceId = service._getNextDeviceId();
-    final transport = BleRadioTransport(webFastMode: webFastMode);
+  final deviceId = service._getNextDeviceId();
+  final transport = BleRadioTransport(webFastMode: webFastMode);
+  service._connectedRadios[deviceId] = transport;
+  var connected = false;
 
+  try {
     final discovered = DiscoveredDevice(
       id: macAddress,
       name: friendlyName.isNotEmpty ? friendlyName : macAddress,
       type: BluetoothType.ble,
     );
-
-    service._connectedRadios[deviceId] = transport;
 
     service._broker.dispatch(
       deviceId: deviceId,
@@ -395,20 +396,12 @@ Future<int?> _connectToRadioBleImpl(
       store: true,
     );
 
-    final success = await transport.connect(discovered);
+    final success = await transport._connect(
+      discovered,
+      propagateFailure: propagateFailure,
+    );
 
-    if (!success) {
-      service._connectedRadios.remove(deviceId);
-      service._broker.dispatch(
-        deviceId: deviceId,
-        name: 'State',
-        data: 'UnableToConnect',
-        store: true,
-      );
-      service._publishConnectedRadios();
-      await transport.dispose();
-      return null;
-    }
+    if (!success) return null;
 
     final radio = Radio(deviceId: deviceId, macAddress: macAddress);
     radio.updateFriendlyName(friendlyName);
@@ -450,8 +443,27 @@ Future<int?> _connectToRadioBleImpl(
       store: true,
     );
     service._publishConnectedRadios();
+    connected = true;
     return deviceId;
-  } catch (_) {
+  } catch (error) {
+    if (propagateFailure) rethrow;
+    service._broker.logError(
+      '[BLE] Could not connect to "$friendlyName": $error',
+    );
     return null;
+  } finally {
+    if (!connected && identical(service._connectedRadios[deviceId], transport)) {
+      service._connectedRadios.remove(deviceId);
+      await service._transportSubs.remove(deviceId)?.cancel();
+      service._radioInstances.remove(deviceId)?.dispose();
+      service._broker.dispatch(
+        deviceId: deviceId,
+        name: 'State',
+        data: 'UnableToConnect',
+        store: true,
+      );
+      service._publishConnectedRadios();
+      await transport.dispose();
+    }
   }
 }

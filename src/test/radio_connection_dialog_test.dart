@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/dialogs/radio_connection_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
+import 'package:htcommander/services/bluetooth_service.dart';
 
 Widget _launcher(
   List<CompatibleDevice> devices, {
@@ -70,6 +71,37 @@ void main() {
     await tester.tap(scan);
     await tester.pumpAndSettle();
     expect(scans, 2);
+    expect(find.text('UV-PRO'), findsOneWidget);
+  });
+
+  testWidgets('manual browser scan rejects non-radios and can retry', (
+    tester,
+  ) async {
+    var scans = 0;
+    await tester.pumpWidget(
+      _launcher(
+        const [],
+        scanOnOpen: false,
+        scanner: (onFound) async {
+          if (++scans == 1) throw const UnsupportedBluetoothRadioException();
+          onFound(CompatibleDevice(name: 'UV-PRO', mac: 'browser-device'));
+          return RadioScanOutcome.completed;
+        },
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final scan = find.widgetWithText(OutlinedButton, 'Scan');
+    final error = find.textContaining('not a compatible radio');
+    expect(scans, 0);
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(error, findsOneWidget);
+
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(error, findsNothing);
     expect(find.text('UV-PRO'), findsOneWidget);
   });
 
