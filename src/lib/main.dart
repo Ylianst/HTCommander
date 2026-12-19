@@ -1645,11 +1645,11 @@ class _MainFormState extends State<MainForm>
       if (mounted) unawaited(_showStartupTipsAndUpdates());
       if (mounted) {
         // On the HTCommander-hosted web build, connect to the host's shared
-        // radio over the WebSocket bridge; otherwise auto-reconnect over
-        // Bluetooth.
+        // radio over the WebSocket bridge. Standalone web Bluetooth needs a
+        // user gesture to open the picker, so only auto-reconnect on native.
         if (HostBridge.isHosted) {
           unawaited(_connectHostRadioIfHosted());
-        } else {
+        } else if (!kIsWeb) {
           unawaited(_autoReconnectRadios());
         }
       }
@@ -2614,7 +2614,7 @@ class _MainFormState extends State<MainForm>
 
     // A full backup adds all radio settings to the all-regions data.
     if (format == ChannelExportFormat.fullBackup) {
-      await _exportFullBackup();
+      if (mounted) await _exportFullBackup();
       return;
     }
 
@@ -2736,16 +2736,19 @@ class _MainFormState extends State<MainForm>
   /// backup JSON file. Paired/trusted Bluetooth devices are intentionally left
   /// out so restoring never touches the radio's pairings.
   Future<void> _exportFullBackup() async {
-    if (_currentRadioDeviceId <= 0 || _regionCount <= 0) return;
-    final info = DataBroker.getValueDynamic(_currentRadioDeviceId, 'Info');
-    final channelCount =
-        (info is Map ? info['channelCount'] as int? : null) ?? 0;
-    if (channelCount <= 0) return;
+    final deviceId = _currentRadioDeviceId;
+    final l10n = AppLocalizations.of(context);
+    final info = _radioBackupInfo(deviceId);
+    final settingsRaw = _broker.getValueDynamic(deviceId, 'SettingsRaw');
+    if (info == null || settingsRaw is! String) {
+      _showRadioBackupMessage(l10n.radioBackupUnavailable);
+      return;
+    }
 
     // Kick off a read of the programmable-function (button) table now; the
     // single reply arrives well before the multi-region read below finishes.
     _broker.dispatch(
-      deviceId: _currentRadioDeviceId,
+      deviceId: deviceId,
       name: 'QueryProgFunctions',
       data: null,
       store: false,
@@ -2755,20 +2758,20 @@ class _MainFormState extends State<MainForm>
     // through each region).
     final regions = await showExportAllRegionsDialog(
       context,
-      deviceId: _currentRadioDeviceId,
-      regionCount: _regionCount,
-      channelCount: channelCount,
+      deviceId: deviceId,
+      regionCount: info.regionCount,
+      channelCount: info.channelCount,
+      requireRegionNames: true,
     );
     if (regions == null || !mounted) return; // Cancelled or failed.
 
-    // Snapshot the radio settings currently held by the broker.
-    final settingsRaw = _broker.getValueDynamic(
-      _currentRadioDeviceId,
-      'SettingsRaw',
-    );
-    final bss = _broker.getValueDynamic(_currentRadioDeviceId, 'BssSettings');
-    final aprsPath = _broker.getValueDynamic(_currentRadioDeviceId, 'AprsPath');
-    final rawPf = _broker.getValueDynamic(_currentRadioDeviceId, 'PfTable');
+    if (_radioBackupInfo(deviceId) != info) {
+      _showRadioBackupMessage(l10n.radioBackupUnavailable);
+      return;
+    }
+    final bss = _broker.getValueDynamic(deviceId, 'BssSettings');
+    final aprsPath = _broker.getValueDynamic(deviceId, 'AprsPath');
+    final rawPf = _broker.getValueDynamic(deviceId, 'PfTable');
     final pfTable = rawPf is List
         ? rawPf.whereType<Map>().map((m) => m.cast<String, dynamic>()).toList()
         : null;
@@ -2777,39 +2780,78 @@ class _MainFormState extends State<MainForm>
       regionCount: regions.regionCount,
       channelCount: regions.channelCount,
       regions: regions.regions,
-      settingsRaw: settingsRaw is String ? settingsRaw : null,
+      radioModel: info.model,
+      settingsRaw: settingsRaw,
       bssSettings: bss is Map ? bss.cast<String, dynamic>() : null,
       aprsPath: aprsPath is String ? aprsPath : null,
       pfTable: pfTable,
     );
+    if (!backup.hasAllChannelSlots) {
+      _showRadioBackupMessage(l10n.radioBackupIncomplete);
+      return;
+    }
 
     final content = backup.toJsonString();
     const defaultFileName = 'radio_backup.json';
-    final needsBytes = kIsWeb || Platform.isAndroid || Platform.isIOS;
-
     try {
       final outputPath = await FilePicker.saveFile(
-        dialogTitle: 'Full Radio Backup',
+        dialogTitle: l10n.menuRadioBackup,
         fileName: defaultFileName,
-        type: needsBytes ? FileType.any : FileType.custom,
-        allowedExtensions: needsBytes ? null : const ['json'],
-        bytes: needsBytes ? Uint8List.fromList(utf8.encode(content)) : null,
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        bytes: utf8.encode(content),
       );
-      if (outputPath == null) return; // Cancelled.
-
-      if (!needsBytes) {
-        await File(outputPath).writeAsString(content);
+      if (kIsWeb) {
+        _showRadioBackupMessage(l10n.radioBackupDownloadStarted);
+      } else if (outputPath != null) {
+        _showRadioBackupMessage(l10n.radioBackupSaved);
       }
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Radio backup saved to $defaultFileName')),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error saving backup: $e')));
+    } on Exception catch (e) {
+      _broker.logError('Error saving radio backup: $e');
+      _showRadioBackupMessage(l10n.radioBackupSaveFailed);
     }
+  }
+
+  Future<void> _onRestoreRadio() async {
+    final deviceId = _currentRadioDeviceId;
+    final l10n = AppLocalizations.of(context);
+    if (_radioBackupInfo(deviceId) == null) {
+      _showRadioBackupMessage(l10n.radioBackupUnavailable);
+      return;
+    }
+    final String? content;
+    try {
+      content = await _pickRadioImportFile(l10n.menuRadioRestore);
+    } on Exception catch (e) {
+      _broker.logError('Error opening radio backup: $e');
+      _showRadioBackupMessage(l10n.radioBackupOpenFailed);
+      return;
+    }
+    if (content == null || !mounted) return;
+    final backup = RadioBackupFile.tryParse(content);
+    if (backup == null) {
+      _showRadioBackupMessage(l10n.radioBackupInvalid);
+      return;
+    }
+    await _importFullBackup(backup, deviceId: deviceId);
+  }
+
+  Future<String?> _pickRadioImportFile(
+    String title, {
+    bool allowMalformed = false,
+  }) async {
+    final result = await FilePicker.pickFiles(
+      dialogTitle: title,
+      type: FileType.any,
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return null;
+    final file = result.files.single;
+    final bytes = file.bytes;
+    if (bytes != null) return utf8.decode(bytes, allowMalformed: allowMalformed);
+    final path = file.path;
+    if (!kIsWeb && path != null) return File(path).readAsString();
+    throw const FormatException('The picker returned no file data');
   }
 
   /// Import channels from a CSV file (CHIRP, native HTCommander, or Repeater
@@ -2819,6 +2861,7 @@ class _MainFormState extends State<MainForm>
   /// Mirrors `importChannelsToolStripMenuItem_Click` in the C# MainForm.
   Future<void> _onImportChannels() async {
     final messenger = mounted ? ScaffoldMessenger.of(context) : null;
+    final deviceId = _currentRadioDeviceId;
 
     // Read the radio's existing channels (the right column of the dialog).
     final raw = _broker.getValueDynamic(_currentRadioDeviceId, 'Channels');
@@ -2831,40 +2874,18 @@ class _MainFormState extends State<MainForm>
 
     // Pick a CSV file. Request the bytes directly so it works on web and
     // mobile, where a filesystem path may not be available.
-    FilePickerResult? result;
+    final String? content;
     try {
-      result = await FilePicker.pickFiles(
-        dialogTitle: 'Import Channels',
-        type: FileType.any,
-        withData: true,
-      );
-    } catch (e) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text('Error opening file dialog: $e')),
-      );
-      return;
-    }
-
-    if (result == null || result.files.isEmpty) return; // Cancelled.
-
-    final file = result.files.single;
-    String? content;
-    try {
-      if (file.bytes != null) {
-        content = utf8.decode(file.bytes!, allowMalformed: true);
-      } else if (!kIsWeb && file.path != null) {
-        content = await File(file.path!).readAsString();
+      content = await _pickRadioImportFile('Import Channels', allowMalformed: true);
+    } on Exception catch (e) {
+      if (mounted) {
+        messenger?.showSnackBar(
+          SnackBar(content: Text('Could not open the selected file: $e')),
+        );
       }
-    } catch (_) {
-      content = null;
-    }
-
-    if (content == null) {
-      messenger?.showSnackBar(
-        const SnackBar(content: Text('Could not read the selected file')),
-      );
       return;
     }
+    if (content == null || !mounted) return;
 
     // Detect the proprietary formats first. A full radio backup restores both
     // channels and settings; an all-regions file restores channels only. Both
@@ -2872,7 +2893,7 @@ class _MainFormState extends State<MainForm>
     // opening the per-region channel assignment dialog.
     final backup = RadioBackupFile.tryParse(content);
     if (backup != null) {
-      await _importFullBackup(backup);
+      await _importFullBackup(backup, deviceId: deviceId);
       return;
     }
     final allRegions = AllRegionsFile.tryParse(content);
@@ -3026,104 +3047,140 @@ class _MainFormState extends State<MainForm>
     );
   }
 
-  /// Restores a full radio backup: every region/channel plus all radio
-  /// settings. Confirms first, since every region and all settings are
-  /// overwritten.
-  Future<void> _importFullBackup(RadioBackupFile backup) async {
-    if (_currentRadioDeviceId <= 0 || _regionCount <= 0) return;
-    final info = DataBroker.getValueDynamic(_currentRadioDeviceId, 'Info');
-    final channelCount =
-        (info is Map ? info['channelCount'] as int? : null) ?? 0;
-    if (channelCount <= 0) return;
+  ({int model, int regionCount, int channelCount})? _radioBackupInfo(
+    int deviceId,
+  ) {
+    if (!_connectedRadioIds.contains(deviceId)) return null;
+    final lock = _broker.getValueDynamic(deviceId, 'LockState');
+    if (lock is Map && lock['isLocked'] == true) return null;
+    final info = _broker.getValueDynamic(deviceId, 'Info');
+    if (info is! Map) return null;
+    final vendor = info['vendorId'];
+    final product = info['productId'];
+    final regions = info['regionCount'];
+    final channels = info['channelCount'];
+    if (vendor is! int ||
+        product is! int ||
+        regions is! int ||
+        regions <= 0 ||
+        channels is! int ||
+        channels <= 0) {
+      return null;
+    }
+    return (
+      model: (vendor << 16) | product,
+      regionCount: regions,
+      channelCount: channels,
+    );
+  }
 
-    if (!mounted) return;
+  void _showRadioBackupMessage(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
+  Future<void> _importFullBackup(
+    RadioBackupFile backup, {
+    required int deviceId,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final info = _radioBackupInfo(deviceId);
+    if (info == null) {
+      _showRadioBackupMessage(l10n.radioBackupUnavailable);
+      return;
+    }
+    if (backup.regionCount != info.regionCount ||
+        backup.channelCount != info.channelCount ||
+        (backup.radioModel != null && backup.radioModel != info.model)) {
+      _showRadioBackupMessage(l10n.radioBackupIncompatible);
+      return;
+    }
+    final Uint8List? settings;
+    final RadioBssSettings? bss;
+    final bssJson = backup.bssSettings;
+    try {
+      settings = backup.settingsPayload;
+      bss = bssJson == null ? null : RadioBssSettings.fromJson(bssJson);
+    } on FormatException {
+      _showRadioBackupMessage(l10n.radioBackupInvalid);
+      return;
+    } on TypeError {
+      _showRadioBackupMessage(l10n.radioBackupInvalid);
+      return;
+    }
+    if (!backup.hasAllChannelSlots || settings == null) {
+      _showRadioBackupMessage(l10n.radioBackupIncomplete);
+      return;
+    }
+    final targetSettings = _broker.getValueDynamic(deviceId, 'SettingsRaw');
+    if (targetSettings is! String) {
+      _showRadioBackupMessage(l10n.radioBackupUnavailable);
+      return;
+    }
+    if (base64Decode(targetSettings).length != settings.length + 5) {
+      _showRadioBackupMessage(l10n.radioBackupIncompatible);
+      return;
+    }
+
+    final radioName = _radioMenuLabel(deviceId);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Restore Radio Backup'),
-        content: Text(
-          'This will reprogram all $_regionCount regions and restore all radio '
-          'settings, overwriting the current channels and settings. This '
-          'cannot be undone.\n\n'
-          'Do you want to continue?',
-        ),
+        title: Text(l10n.menuRadioRestore),
+        content: Text(l10n.radioRestoreConfirm(radioName)),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Restore Backup'),
+            child: Text(l10n.radioRestoreAction),
           ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-
-    // Program every region/channel first.
-    final ok = await showImportAllRegionsDialog(
-      context,
-      deviceId: _currentRadioDeviceId,
-      regionCount: _regionCount,
-      channelCount: channelCount,
-      data: backup.toAllRegionsFile(),
-    );
-    if (!ok) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Backup restore cancelled')));
+    if (_radioBackupInfo(deviceId) != info) {
+      _showRadioBackupMessage(l10n.radioBackupUnavailable);
       return;
     }
 
-    // Restore the radio settings that were captured with the backup.
-    _restoreBackupSettings(backup);
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(
+    final ok = await showImportAllRegionsDialog(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Radio backup restored')));
-  }
-
-  /// Writes the settings, BSS/APRS settings and beacon path carried by a full
-  /// backup back to the radio. Silently skips any pieces the backup omitted.
-  void _restoreBackupSettings(RadioBackupFile backup) {
-    // Main settings: write the raw frame body (everything after the 5-byte
-    // command header), which restores every setting byte exactly.
-    final rawB64 = backup.settingsRaw;
-    if (rawB64 != null && rawB64.isNotEmpty) {
-      try {
-        final frame = base64Decode(rawB64);
-        if (frame.length > 5) {
-          _broker.dispatch(
-            deviceId: _currentRadioDeviceId,
-            name: 'WriteSettings',
-            data: Uint8List.sublistView(frame, 5),
-            store: false,
-          );
-        }
-      } catch (_) {
-        // Ignore a malformed settings blob; channels were still restored.
-      }
+      deviceId: deviceId,
+      regionCount: info.regionCount,
+      channelCount: info.channelCount,
+      data: backup.toAllRegionsFile(),
+    );
+    if (!mounted) return;
+    if (!ok || _radioBackupInfo(deviceId) != info) {
+      _showRadioBackupMessage(l10n.radioRestoreInterrupted);
+      return;
     }
 
-    // BSS / APRS settings.
-    final bss = backup.bssSettings;
+    _broker.dispatch(
+      deviceId: deviceId,
+      name: 'WriteSettings',
+      data: settings,
+      store: false,
+    );
     if (bss != null) {
       _broker.dispatch(
-        deviceId: _currentRadioDeviceId,
+        deviceId: deviceId,
         name: 'SetBssSettings',
-        data: RadioBssSettings.fromJson(bss),
+        data: bss,
         store: false,
       );
     }
 
-    // APRS beacon path.
     final aprsPath = backup.aprsPath;
     if (aprsPath != null) {
       _broker.dispatch(
-        deviceId: _currentRadioDeviceId,
+        deviceId: deviceId,
         name: 'SetAprsPath',
         data: aprsPath,
         store: false,
@@ -3136,15 +3193,16 @@ class _MainFormState extends State<MainForm>
     if (pfTable != null && pfTable.isNotEmpty) {
       final effectBytes = <int>[
         for (final slot in pfTable)
-          ((slot['effectValue'] as num?)?.toInt() ?? 0) & 0xFF,
+          slot['effectValue'] as int,
       ];
       _broker.dispatch(
-        deviceId: _currentRadioDeviceId,
+        deviceId: deviceId,
         name: 'SetProgFunctions',
         data: Uint8List.fromList(effectBytes),
         store: false,
       );
     }
+    _showRadioBackupMessage(l10n.radioRestoreSent);
   }
 
   /// Called when the connect button is pressed in RadioPanelControl.
@@ -3377,6 +3435,9 @@ class _MainFormState extends State<MainForm>
 
   /// Whether we have at least one connected radio.
   bool get _hasConnectedRadio => _connectedRadioIds.isNotEmpty;
+
+  bool get _canBackupRadio =>
+      _allChannelsLoaded && _radioBackupInfo(_currentRadioDeviceId) != null;
 
   /// Whether the Disconnect menu action is available. True when a physical radio
   /// is connected, or when EchoLink is the displayed radio and online. Kept
@@ -3893,6 +3954,14 @@ class _MainFormState extends State<MainForm>
                     initialDeviceId: _currentRadioDeviceId,
                   )
                 : null,
+          ),
+          AppMenuAction(
+            label: l10n.menuRadioBackup,
+            onPressed: _canBackupRadio ? _exportFullBackup : null,
+          ),
+          AppMenuAction(
+            label: l10n.menuRadioRestore,
+            onPressed: _canBackupRadio ? _onRestoreRadio : null,
           ),
           // Firmware update is only supported over Bluetooth Classic transports.
           if (!kIsWeb &&
@@ -4785,8 +4854,7 @@ class _MainFormState extends State<MainForm>
   // ============================================================================
 
   void _onConnect() async {
-    // The dialog opens immediately and scans in the background, so ignore
-    // repeated Connect clicks while it is already showing.
+    // Ignore repeated Connect clicks while the dialog is already showing.
     if (_connectDialogOpen) return;
     _connectDialogOpen = true;
 
@@ -4804,6 +4872,7 @@ class _MainFormState extends State<MainForm>
         context,
         internetDevices,
         scanner: _scanForRadios,
+        scanOnOpen: !kIsWeb,
       );
     } finally {
       _connectDialogOpen = false;
@@ -4835,15 +4904,17 @@ class _MainFormState extends State<MainForm>
   }
 
   Future<RadioScanOutcome> _runRadioScan() async {
-    _broker.logInfo('Connect requested - checking Bluetooth...');
-    final availability = await BluetoothService.getBluetoothAvailability();
-    if (availability == BluetoothAvailability.unauthorized) {
-      _broker.logError('Bluetooth permission denied for this app');
-      return RadioScanOutcome.bluetoothUnauthorized;
-    }
-    if (availability != BluetoothAvailability.available) {
-      _broker.logError('Bluetooth not available (${availability.name})');
-      return RadioScanOutcome.bluetoothUnavailable;
+    if (!kIsWeb) {
+      _broker.logInfo('Connect requested - checking Bluetooth...');
+      final availability = await BluetoothService.getBluetoothAvailability();
+      if (availability == BluetoothAvailability.unauthorized) {
+        _broker.logError('Bluetooth permission denied for this app');
+        return RadioScanOutcome.bluetoothUnauthorized;
+      }
+      if (availability != BluetoothAvailability.available) {
+        _broker.logError('Bluetooth not available (${availability.name})');
+        return RadioScanOutcome.bluetoothUnavailable;
+      }
     }
 
     _broker.logInfo('Scanning for compatible radios...');

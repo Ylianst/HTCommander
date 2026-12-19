@@ -1,11 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/main.dart';
+import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/utils/radio_backup_file.dart';
 import 'package:htcommander/widgets/audio_tab.dart';
 import 'package:htcommander/widgets/compact_tab_bar.dart';
 import 'package:htcommander/widgets/meshcore_tab.dart';
@@ -67,6 +71,136 @@ void main() {
     await tester.tap(find.widgetWithText(MenuItemButton, 'Customize Tabs...'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Help saves and restores a backup only to a compatible radio', (
+    tester,
+  ) async {
+    const deviceId = 3;
+    final settings = Uint8List.fromList(List.generate(27, (i) => i));
+    final channel = RadioChannelInfo(
+      channelId: 0,
+      name: 'Calling',
+      rxFreq: 146520000,
+      txFreq: 146520000,
+    );
+    String? savedFile;
+    late String file;
+    const picker = MethodChannel('miguelruivo.flutter.plugins.filepicker');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      if (call.method == 'save') {
+        expect(call.arguments['fileName'], 'radio_backup.json');
+        savedFile = utf8.decode(call.arguments['bytes'] as Uint8List);
+        return 'radio_backup.json';
+      }
+      expect(call.method, 'any');
+      final bytes = Uint8List.fromList(utf8.encode(file));
+      return [
+        {'name': 'radio_backup.json', 'size': bytes.length, 'bytes': bytes},
+      ];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(picker, null));
+
+    final writes = <(String, Object?)>[];
+    for (final name in [
+      'SetRegionName',
+      'WriteChannel',
+      'WriteSettings',
+      'SetAprsPath',
+      'SetProgFunctions',
+    ]) {
+      broker.subscribe(
+        deviceId: deviceId,
+        name: name,
+        callback: (_, name, data) => writes.add((name, data)),
+      );
+    }
+    await pumpMain(tester);
+    for (final entry in <String, Object>{
+      'Info': {
+        'vendorId': 1,
+        'productId': 2,
+        'regionCount': 1,
+        'channelCount': 1,
+      },
+      'AllChannelsLoaded': true,
+      'SettingsRaw': base64Encode(settings),
+      'HtStatus': {'currRegion': 0},
+      'Channels': [channel.toJson()],
+      'RegionNames': ['Club'],
+      'AprsPath': 'WIDE1-1',
+      'PfTable': [
+        {'effectValue': 5},
+      ],
+    }.entries) {
+      broker.dispatch(deviceId: deviceId, name: entry.key, data: entry.value);
+    }
+    broker.dispatch(
+      deviceId: 1,
+      name: 'ConnectedRadios',
+      data: [
+        {'DeviceId': deviceId, 'FriendlyName': 'Club radio'},
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> openHelp() async {
+      await tester.tap(find.widgetWithText(SubmenuButton, 'Help'));
+      await tester.pumpAndSettle();
+    }
+
+    await openHelp();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Radio Backup...'));
+    await tester.pumpAndSettle();
+    expect(savedFile, isNotNull);
+    final backup = RadioBackupFile.tryParse(savedFile!)!;
+    expect(backup.radioModel, 0x10002);
+    expect(backup.regions.single.name, 'Club');
+    expect(backup.regions.single.channels.single.rxFreq, 146520000);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    Future<void> openRestore() async {
+      await openHelp();
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Radio Restore...'));
+      await tester.pumpAndSettle();
+    }
+
+    final incompatible = jsonDecode(savedFile!) as Map<String, dynamic>;
+    incompatible['radioModel'] = 0x10003;
+    file = jsonEncode(incompatible);
+    await openRestore();
+    expect(
+      find.textContaining('does not match the connected radio'),
+      findsOneWidget,
+    );
+    expect(writes, isEmpty);
+
+    file = savedFile!;
+    await openRestore();
+    expect(
+      find.textContaining('Restore this backup to Club radio?'),
+      findsOneWidget,
+    );
+    expect(writes, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Restore Backup'));
+    await tester.pumpAndSettle();
+    expect(writes.map((entry) => entry.$1), [
+      'SetRegionName',
+      'WriteChannel',
+      'WriteSettings',
+      'SetAprsPath',
+      'SetProgFunctions',
+    ]);
+    expect(
+      writes[1].$2,
+      isA<RadioChannelInfo>().having((c) => c.rxFreq, 'RX', 146520000),
+    );
+    expect(writes[2].$2, settings.sublist(5));
+    expect(writes[3].$2, 'WIDE1-1');
+    expect(writes[4].$2, [5]);
+  });
 
   testWidgets('custom tab order and visibility survive a broker restart', (
     tester,

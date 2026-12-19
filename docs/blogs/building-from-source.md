@@ -305,6 +305,11 @@ flutter build ios --release
 on **Web Bluetooth**, which today means **Chrome or Edge** — Safari and Firefox
 don't expose the Bluetooth APIs the app needs.
 
+In the standalone web app, open **Radio Connection** and click **Scan** to
+open the browser's Bluetooth picker. Select your powered-on radio in the
+picker, then connect to it in HTCommander. The picker uses Bluetooth Low Energy
+(BLE), not Bluetooth Classic.
+
 **Build:**
 
 ```bash

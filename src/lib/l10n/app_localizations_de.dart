@@ -1182,6 +1182,63 @@ class AppLocalizationsDe extends AppLocalizations {
   String get menuRadioInformation => 'Funkgerät-Informationen...';
 
   @override
+  String get menuRadioBackup => 'Funkgerät sichern...';
+
+  @override
+  String get menuRadioRestore => 'Funkgerät wiederherstellen...';
+
+  @override
+  String get radioBackupUnavailable =>
+      'Verbinden Sie ein entsperrtes Funkgerät, dessen Kanäle geladen wurden, bevor Sie eine Sicherung erstellen oder wiederherstellen.';
+
+  @override
+  String get radioBackupIncomplete =>
+      'Der Sicherung fehlen Kanäle oder Funkgeräteinstellungen.';
+
+  @override
+  String get radioBackupInvalid =>
+      'Die ausgewählte Datei ist keine gültige HTCommander-Funksicherung.';
+
+  @override
+  String get radioBackupIncompatible =>
+      'Diese Sicherung passt nicht zum Modell des verbundenen Funkgeräts oder zu dessen Kanal- oder Einstellungslayout.';
+
+  @override
+  String get radioBackupSaved => 'Funksicherung gespeichert.';
+
+  @override
+  String get radioBackupDownloadStarted =>
+      'Der Download der Funksicherung wurde gestartet.';
+
+  @override
+  String get radioBackupSaveFailed =>
+      'Die Funksicherung konnte nicht gespeichert werden.';
+
+  @override
+  String get radioBackupOpenFailed =>
+      'Die Funksicherungsdatei konnte nicht geöffnet werden.';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return 'Diese Sicherung auf $radioName wiederherstellen? Dadurch werden alle Kanäle und die enthaltenen Funkgeräteeinstellungen überschrieben. Dieser Vorgang kann nicht rückgängig gemacht werden. Bluetooth-Kopplungen bleiben unverändert.';
+  }
+
+  @override
+  String get radioRestoreAction => 'Sicherung wiederherstellen';
+
+  @override
+  String get radioRestoreInterrupted =>
+      'Die Wiederherstellung wurde nicht abgeschlossen. Einige Kanäle wurden möglicherweise bereits geändert.';
+
+  @override
+  String get radioRestoreSent =>
+      'Wiederherstellungsbefehle gesendet. Überprüfen Sie vor der Verwendung die Kanäle und Einstellungen am Funkgerät.';
+
+  @override
+  String get radioRegionTransferFailed =>
+      'Zeitüberschreitung beim Warten auf das Laden der Kanäle durch das Funkgerät.';
+
+  @override
   String get menuGpsInformation => 'GPS-Informationen...';
 
   @override

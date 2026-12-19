@@ -11,14 +11,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/dialogs/radio_connection_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 
-Widget _launcher(List<CompatibleDevice> devices, {RadioScanner? scanner}) {
+Widget _launcher(
+  List<CompatibleDevice> devices, {
+  RadioScanner? scanner,
+  bool scanOnOpen = true,
+}) {
   return MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: Builder(
       builder: (context) => TextButton(
-        onPressed: () =>
-            RadioConnectionDialog.show(context, devices, scanner: scanner),
+        onPressed: () => RadioConnectionDialog.show(
+          context,
+          devices,
+          scanner: scanner,
+          scanOnOpen: scanOnOpen,
+        ),
         child: const Text('Open'),
       ),
     ),
@@ -26,6 +34,45 @@ Widget _launcher(List<CompatibleDevice> devices, {RadioScanner? scanner}) {
 }
 
 void main() {
+  testWidgets('manual scan starts on click and can retry a picker error', (
+    tester,
+  ) async {
+    final firstScan = Completer<RadioScanOutcome>();
+    var scans = 0;
+    await tester.pumpWidget(
+      _launcher(
+        const [],
+        scanOnOpen: false,
+        scanner: (onFound) async {
+          scans++;
+          if (scans == 1) return firstScan.future;
+          onFound(CompatibleDevice(name: 'UV-PRO', mac: 'browser-device'));
+          return RadioScanOutcome.completed;
+        },
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(scans, 0);
+    expect(find.textContaining('No compatible radios found.'), findsNothing);
+
+    final scan = find.widgetWithText(OutlinedButton, 'Scan');
+    await tester.tap(scan);
+    expect(scans, 1);
+    await tester.pump();
+    expect(tester.widget<OutlinedButton>(scan).onPressed, isNull);
+
+    firstScan.completeError(StateError('Bluetooth picker blocked'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Bluetooth picker blocked'), findsOneWidget);
+
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(scans, 2);
+    expect(find.text('UV-PRO'), findsOneWidget);
+  });
+
   testWidgets('dialog opens immediately and lists radios as they are found', (
     tester,
   ) async {

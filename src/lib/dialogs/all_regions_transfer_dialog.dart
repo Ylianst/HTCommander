@@ -15,6 +15,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../radio/radio_models.dart';
 import '../services/data_broker_client.dart';
 import '../utils/all_regions_file.dart';
@@ -27,6 +28,7 @@ Future<AllRegionsFile?> showExportAllRegionsDialog(
   required int deviceId,
   required int regionCount,
   required int channelCount,
+  bool requireRegionNames = false,
 }) {
   return showDialog<AllRegionsFile>(
     context: context,
@@ -36,6 +38,7 @@ Future<AllRegionsFile?> showExportAllRegionsDialog(
       regionCount: regionCount,
       channelCount: channelCount,
       writeData: null,
+      requireRegionNames: requireRegionNames,
     ),
   );
 }
@@ -70,12 +73,14 @@ class _AllRegionsTransferDialog extends StatefulWidget {
   /// When null the dialog reads all regions (export). When set it programs the
   /// given regions onto the radio (import).
   final AllRegionsFile? writeData;
+  final bool requireRegionNames;
 
   const _AllRegionsTransferDialog({
     required this.deviceId,
     required this.regionCount,
     required this.channelCount,
     required this.writeData,
+    this.requireRegionNames = false,
   });
 
   @override
@@ -195,29 +200,45 @@ class _AllRegionsTransferDialogState extends State<_AllRegionsTransferDialog> {
     // The radio reports the new region (HtStatus) before it clears and reloads
     // its channels, so a stale "loaded" flag must not complete this switch.
     if (requireLoaded) _allLoaded = false;
-    _broker.dispatch(
-      deviceId: widget.deviceId,
-      name: 'SetRegion',
-      data: region,
-      store: false,
-    );
-    final timer = Timer(const Duration(seconds: 15), () {
-      if (!c.isCompleted) c.complete();
-    });
-    _maybeCompleteSwitch();
-    await c.future;
-    timer.cancel();
-    _switchCompleter = null;
-    _awaitRegion = null;
+    if (_currRegionLive != region) {
+      _broker.dispatch(
+        deviceId: widget.deviceId,
+        name: 'SetRegion',
+        data: region,
+        store: false,
+      );
+    }
+    try {
+      await c.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw TimeoutException('Loading region $region'),
+      );
+    } finally {
+      _switchCompleter = null;
+      _awaitRegion = null;
+    }
   }
 
   // --- Run -------------------------------------------------------------------
 
   Future<void> _run() async {
-    if (_isWriting) {
-      await _runWrite();
-    } else {
-      await _runRead();
+    try {
+      if (_isWriting) {
+        await _runWrite();
+      } else {
+        await _runRead();
+      }
+    } on TimeoutException catch (e) {
+      _broker.logError('Radio region transfer timed out: $e');
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final l10n = AppLocalizations.of(context);
+      Navigator.of(context).pop();
+      if (!_isWriting) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.radioRegionTransferFailed)),
+        );
+      }
     }
   }
 
@@ -233,12 +254,32 @@ class _AllRegionsTransferDialogState extends State<_AllRegionsTransferDialog> {
     }
     // Restore the radio to the region it was on before reading.
     await _switchToRegion(_originalRegion, requireLoaded: true);
-    if (!mounted) return;
+    if (!mounted || _aborted) return;
+    if (widget.requireRegionNames &&
+        (_regionNamesLive.length < widget.regionCount ||
+            _regionNamesLive.take(widget.regionCount).any((name) => name == null))) {
+      final messenger = ScaffoldMessenger.of(context);
+      final l10n = AppLocalizations.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.radioBackupIncomplete)),
+      );
+      return;
+    }
     Navigator.of(context).pop(
       AllRegionsFile(
         regionCount: widget.regionCount,
         channelCount: widget.channelCount,
-        regions: regions,
+        regions: [
+          for (final region in regions)
+            RegionChannelData(
+              index: region.index,
+              name: region.index < _regionNamesLive.length
+                  ? _regionNamesLive[region.index] ?? ''
+                  : '',
+              channels: region.channels,
+            ),
+        ],
       ),
     );
   }
@@ -254,10 +295,7 @@ class _AllRegionsTransferDialogState extends State<_AllRegionsTransferDialog> {
         }
       }
     }
-    final name = index < _regionNamesLive.length
-        ? (_regionNamesLive[index] ?? '')
-        : '';
-    return RegionChannelData(index: index, name: name, channels: channels);
+    return RegionChannelData(index: index, name: '', channels: channels);
   }
 
   /// Programs every region from [widget.writeData] onto the radio, then pops

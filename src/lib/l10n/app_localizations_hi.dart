@@ -1170,6 +1170,61 @@ class AppLocalizationsHi extends AppLocalizations {
   String get menuRadioInformation => 'रेडियो जानकारी...';
 
   @override
+  String get menuRadioBackup => 'रेडियो बैकअप...';
+
+  @override
+  String get menuRadioRestore => 'रेडियो पुनर्स्थापित करें...';
+
+  @override
+  String get radioBackupUnavailable =>
+      'बैकअप लेने या पुनर्स्थापित करने से पहले चैनल लोड होने तक अनलॉक रेडियो कनेक्ट करें।';
+
+  @override
+  String get radioBackupIncomplete =>
+      'बैकअप में चैनल या रेडियो सेटिंग्स मौजूद नहीं हैं।';
+
+  @override
+  String get radioBackupInvalid =>
+      'चुनी गई फ़ाइल मान्य HTCommander रेडियो बैकअप नहीं है।';
+
+  @override
+  String get radioBackupIncompatible =>
+      'यह बैकअप कनेक्ट किए गए रेडियो मॉडल या उसके चैनल अथवा सेटिंग लेआउट से मेल नहीं खाता।';
+
+  @override
+  String get radioBackupSaved => 'रेडियो बैकअप सहेजा गया।';
+
+  @override
+  String get radioBackupDownloadStarted =>
+      'रेडियो बैकअप डाउनलोड शुरू हो गया है।';
+
+  @override
+  String get radioBackupSaveFailed => 'रेडियो बैकअप सहेजा नहीं जा सका।';
+
+  @override
+  String get radioBackupOpenFailed => 'रेडियो बैकअप फ़ाइल खोली नहीं जा सकी।';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return '$radioName पर यह बैकअप पुनर्स्थापित करें? इससे सभी चैनल और शामिल रेडियो सेटिंग्स बदल जाएंगी। इसे पूर्ववत नहीं किया जा सकता। Bluetooth पेयरिंग नहीं बदलेगी।';
+  }
+
+  @override
+  String get radioRestoreAction => 'बैकअप पुनर्स्थापित करें';
+
+  @override
+  String get radioRestoreInterrupted =>
+      'रेडियो पुनर्स्थापना पूरी नहीं हुई। कुछ चैनल पहले ही बदल गए हो सकते हैं।';
+
+  @override
+  String get radioRestoreSent =>
+      'पुनर्स्थापना कमांड भेजे गए। रेडियो का उपयोग करने से पहले चैनल और सेटिंग्स जांचें।';
+
+  @override
+  String get radioRegionTransferFailed =>
+      'रेडियो के चैनल लोड होने की प्रतीक्षा का समय समाप्त हो गया।';
+
+  @override
   String get menuGpsInformation => 'GPS जानकारी...';
 
   @override

@@ -145,6 +145,53 @@ void main() {
         );
       },
     );
+
+    if (locale.languageCode == 'en') continue;
+
+    test('${locale.languageCode} translates radio backup messages', () async {
+      final l10n = await AppLocalizations.delegate.load(locale);
+      final english = await AppLocalizations.delegate.load(const Locale('en'));
+      final messages = {
+        'menuRadioBackup': l10n.menuRadioBackup,
+        'menuRadioRestore': l10n.menuRadioRestore,
+        'radioBackupUnavailable': l10n.radioBackupUnavailable,
+        'radioBackupIncomplete': l10n.radioBackupIncomplete,
+        'radioBackupInvalid': l10n.radioBackupInvalid,
+        'radioBackupIncompatible': l10n.radioBackupIncompatible,
+        'radioBackupSaved': l10n.radioBackupSaved,
+        'radioBackupDownloadStarted': l10n.radioBackupDownloadStarted,
+        'radioBackupSaveFailed': l10n.radioBackupSaveFailed,
+        'radioBackupOpenFailed': l10n.radioBackupOpenFailed,
+        'radioRestoreAction': l10n.radioRestoreAction,
+        'radioRestoreInterrupted': l10n.radioRestoreInterrupted,
+        'radioRestoreSent': l10n.radioRestoreSent,
+        'radioRegionTransferFailed': l10n.radioRegionTransferFailed,
+      };
+      final englishMessages = {
+        'menuRadioBackup': english.menuRadioBackup,
+        'menuRadioRestore': english.menuRadioRestore,
+        'radioBackupUnavailable': english.radioBackupUnavailable,
+        'radioBackupIncomplete': english.radioBackupIncomplete,
+        'radioBackupInvalid': english.radioBackupInvalid,
+        'radioBackupIncompatible': english.radioBackupIncompatible,
+        'radioBackupSaved': english.radioBackupSaved,
+        'radioBackupDownloadStarted': english.radioBackupDownloadStarted,
+        'radioBackupSaveFailed': english.radioBackupSaveFailed,
+        'radioBackupOpenFailed': english.radioBackupOpenFailed,
+        'radioRestoreAction': english.radioRestoreAction,
+        'radioRestoreInterrupted': english.radioRestoreInterrupted,
+        'radioRestoreSent': english.radioRestoreSent,
+        'radioRegionTransferFailed': english.radioRegionTransferFailed,
+      };
+      for (final entry in messages.entries) {
+        expect(entry.value, isNotEmpty, reason: entry.key);
+        expect(entry.value, isNot(englishMessages[entry.key]), reason: entry.key);
+      }
+      expect(
+        l10n.radioRestoreConfirm('Test radio'),
+        allOf(isNotEmpty, contains('Test radio'), isNot(english.radioRestoreConfirm('Test radio'))),
+      );
+    });
   }
 
   test('Polish agent counts use singular, few and many forms', () async {

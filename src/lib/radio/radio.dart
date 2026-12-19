@@ -1840,9 +1840,11 @@ class Radio implements FirmwareRadio {
     _dispatch('VfoChannels', null);
     _dispatch('HtStatus', null);
     _dispatch('Settings', null);
+    _dispatch('SettingsRaw', null);
     _dispatch('BssSettings', null);
     _dispatch('Position', null);
     _dispatch('AprsPath', null);
+    _dispatch('PfTable', null);
     _dispatch('AllChannelsLoaded', false);
     _dispatch('GpsEnabled', false);
     _lockState = null;

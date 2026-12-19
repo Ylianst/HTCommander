@@ -175,7 +175,6 @@ class BluetoothService {
   }) async {
     if (kIsWeb) {
       return _findCompatibleDevicesWeb(
-        this,
         timeout: timeout,
         onDeviceFound: onDeviceFound,
       );

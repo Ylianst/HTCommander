@@ -2206,6 +2206,96 @@ abstract class AppLocalizations {
   /// **'Radio Information...'**
   String get menuRadioInformation;
 
+  /// No description provided for @menuRadioBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio Backup...'**
+  String get menuRadioBackup;
+
+  /// No description provided for @menuRadioRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio Restore...'**
+  String get menuRadioRestore;
+
+  /// No description provided for @radioBackupUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an unlocked radio with loaded channels before backing up or restoring.'**
+  String get radioBackupUnavailable;
+
+  /// No description provided for @radioBackupIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup is missing channels or radio settings.'**
+  String get radioBackupIncomplete;
+
+  /// No description provided for @radioBackupInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file is not a valid HTCommander radio backup.'**
+  String get radioBackupInvalid;
+
+  /// No description provided for @radioBackupIncompatible.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup does not match the connected radio model or its channel or settings layout.'**
+  String get radioBackupIncompatible;
+
+  /// No description provided for @radioBackupSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio backup saved.'**
+  String get radioBackupSaved;
+
+  /// No description provided for @radioBackupDownloadStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio backup download started.'**
+  String get radioBackupDownloadStarted;
+
+  /// No description provided for @radioBackupSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the radio backup.'**
+  String get radioBackupSaveFailed;
+
+  /// No description provided for @radioBackupOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the radio backup file.'**
+  String get radioBackupOpenFailed;
+
+  /// No description provided for @radioRestoreConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore this backup to {radioName}? This overwrites every channel and the included radio settings and cannot be undone. Bluetooth pairings are not changed.'**
+  String radioRestoreConfirm(String radioName);
+
+  /// No description provided for @radioRestoreAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Backup'**
+  String get radioRestoreAction;
+
+  /// No description provided for @radioRestoreInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio restore did not finish. Some channels may already have changed.'**
+  String get radioRestoreInterrupted;
+
+  /// No description provided for @radioRestoreSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore commands sent. Check the channels and settings on the radio before using it.'**
+  String get radioRestoreSent;
+
+  /// No description provided for @radioRegionTransferFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Timed out waiting for the radio to load its channels.'**
+  String get radioRegionTransferFailed;
+
   /// Menu item that opens the GPS information dialog.
   ///
   /// In en, this message translates to:

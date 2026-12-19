@@ -1183,6 +1183,63 @@ class AppLocalizationsFr extends AppLocalizations {
   String get menuRadioInformation => 'Informations sur la radio...';
 
   @override
+  String get menuRadioBackup => 'Sauvegarder la radio...';
+
+  @override
+  String get menuRadioRestore => 'Restaurer la radio...';
+
+  @override
+  String get radioBackupUnavailable =>
+      'Connectez une radio déverrouillée dont les canaux sont chargés avant de créer ou de restaurer une sauvegarde.';
+
+  @override
+  String get radioBackupIncomplete =>
+      'La sauvegarde ne contient pas tous les canaux ou paramètres radio.';
+
+  @override
+  String get radioBackupInvalid =>
+      'Le fichier sélectionné n\'est pas une sauvegarde HTCommander valide.';
+
+  @override
+  String get radioBackupIncompatible =>
+      'Cette sauvegarde ne correspond pas au modèle de la radio connectée ni à sa structure de canaux ou de paramètres.';
+
+  @override
+  String get radioBackupSaved => 'Sauvegarde radio enregistrée.';
+
+  @override
+  String get radioBackupDownloadStarted =>
+      'Le téléchargement de la sauvegarde radio a commencé.';
+
+  @override
+  String get radioBackupSaveFailed =>
+      'Impossible d\'enregistrer la sauvegarde radio.';
+
+  @override
+  String get radioBackupOpenFailed =>
+      'Impossible d\'ouvrir le fichier de sauvegarde radio.';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return 'Restaurer cette sauvegarde sur $radioName ? Tous les canaux et paramètres radio inclus seront remplacés. Cette opération est irréversible. Les jumelages Bluetooth ne seront pas modifiés.';
+  }
+
+  @override
+  String get radioRestoreAction => 'Restaurer la sauvegarde';
+
+  @override
+  String get radioRestoreInterrupted =>
+      'La restauration de la radio n\'a pas abouti. Certains canaux ont peut-être déjà été modifiés.';
+
+  @override
+  String get radioRestoreSent =>
+      'Les commandes de restauration ont été envoyées. Vérifiez les canaux et les paramètres de la radio avant de l\'utiliser.';
+
+  @override
+  String get radioRegionTransferFailed =>
+      'Délai d\'attente dépassé lors du chargement des canaux de la radio.';
+
+  @override
   String get menuGpsInformation => 'Informations GPS...';
 
   @override

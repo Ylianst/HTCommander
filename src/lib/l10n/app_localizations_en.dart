@@ -1173,6 +1173,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuRadioInformation => 'Radio Information...';
 
   @override
+  String get menuRadioBackup => 'Radio Backup...';
+
+  @override
+  String get menuRadioRestore => 'Radio Restore...';
+
+  @override
+  String get radioBackupUnavailable =>
+      'Connect an unlocked radio with loaded channels before backing up or restoring.';
+
+  @override
+  String get radioBackupIncomplete =>
+      'The backup is missing channels or radio settings.';
+
+  @override
+  String get radioBackupInvalid =>
+      'The selected file is not a valid HTCommander radio backup.';
+
+  @override
+  String get radioBackupIncompatible =>
+      'This backup does not match the connected radio model or its channel or settings layout.';
+
+  @override
+  String get radioBackupSaved => 'Radio backup saved.';
+
+  @override
+  String get radioBackupDownloadStarted => 'Radio backup download started.';
+
+  @override
+  String get radioBackupSaveFailed => 'Could not save the radio backup.';
+
+  @override
+  String get radioBackupOpenFailed => 'Could not open the radio backup file.';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return 'Restore this backup to $radioName? This overwrites every channel and the included radio settings and cannot be undone. Bluetooth pairings are not changed.';
+  }
+
+  @override
+  String get radioRestoreAction => 'Restore Backup';
+
+  @override
+  String get radioRestoreInterrupted =>
+      'Radio restore did not finish. Some channels may already have changed.';
+
+  @override
+  String get radioRestoreSent =>
+      'Restore commands sent. Check the channels and settings on the radio before using it.';
+
+  @override
+  String get radioRegionTransferFailed =>
+      'Timed out waiting for the radio to load its channels.';
+
+  @override
   String get menuGpsInformation => 'GPS Information...';
 
   @override

@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/dialogs/all_regions_transfer_dialog.dart';
 import 'package:htcommander/dialogs/region_storage_dialog.dart';
+import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/utils/all_regions_file.dart';
 
 void main() {
   const deviceId = 9876;
@@ -76,6 +79,46 @@ void main() {
     of: find.ancestor(of: find.text(name), matching: find.byType(Stack)).last,
     matching: find.byIcon(Icons.drag_indicator),
   );
+
+  testWidgets('a region switch timeout does not export stale channels', (
+    tester,
+  ) async {
+    const unresponsiveRadio = deviceId + 1;
+    DataBroker.dispatch(
+      deviceId: unresponsiveRadio,
+      name: 'AllChannelsLoaded',
+      data: true,
+    );
+    AllRegionsFile? exported;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                exported = await showExportAllRegionsDialog(
+                  context,
+                  deviceId: unresponsiveRadio,
+                  regionCount: 2,
+                  channelCount: 1,
+                );
+              },
+              child: const Text('Export'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Export'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reading region 2 of 2...'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(find.text('Timed out waiting for the radio to load its channels.'), findsOneWidget);
+    expect(exported, isNull);
+  });
 
   for (final width in [800.0, 500.0]) {
     testWidgets('region cards fill their columns at width $width', (

@@ -69,22 +69,34 @@ class RadioConnectionDialog extends StatefulWidget {
   /// Devices listed as soon as the dialog opens (e.g. EchoLink / AllStarLink).
   final List<CompatibleDevice> devices;
 
-  /// Optional background scan; radios it finds are added to the list live.
+  /// Optional scan; radios it finds are added to the list live.
   final RadioScanner? scanner;
 
-  const RadioConnectionDialog({super.key, required this.devices, this.scanner});
+  /// Web Bluetooth requires a user gesture to start discovery.
+  final bool scanOnOpen;
 
-  /// Shows the radio connection dialog. When [scanner] is given the dialog
-  /// opens immediately and radios are added as the scan discovers them.
+  const RadioConnectionDialog({
+    super.key,
+    required this.devices,
+    this.scanner,
+    this.scanOnOpen = true,
+  });
+
+  /// Shows the radio connection dialog. When [scanOnOpen] is false, the user
+  /// starts [scanner] with the Scan button.
   static Future<void> show(
     BuildContext context,
     List<CompatibleDevice> devices, {
     RadioScanner? scanner,
+    bool scanOnOpen = true,
   }) {
     return showDialog(
       context: context,
-      builder: (context) =>
-          RadioConnectionDialog(devices: devices, scanner: scanner),
+      builder: (context) => RadioConnectionDialog(
+        devices: devices,
+        scanner: scanner,
+        scanOnOpen: scanOnOpen,
+      ),
     );
   }
 
@@ -176,7 +188,7 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
   void initState() {
     super.initState();
 
-    if (widget.scanner != null) {
+    if (widget.scanOnOpen && widget.scanner != null) {
       _scanState = _ScanState.scanning;
       _runScan(widget.scanner!);
     }
@@ -209,6 +221,11 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
   void dispose() {
     _broker.dispose();
     super.dispose();
+  }
+
+  void _startManualScan() {
+    setState(() => _scanState = _ScanState.scanning);
+    _runScan(widget.scanner!);
   }
 
   Future<void> _runScan(RadioScanner scanner) async {
@@ -631,11 +648,16 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
                             ? _buildScanningIndicator(l10n)
                             : Padding(
                                 padding: const EdgeInsets.all(12),
-                                child: Text(
-                                  _emptyListMessage(l10n),
-                                  textAlign: TextAlign.center,
-                                  style: DialogStyles.bodyStyle,
-                                ),
+                                child:
+                                    _scanState == _ScanState.idle &&
+                                        !widget.scanOnOpen &&
+                                        widget.scanner != null
+                                    ? null
+                                    : Text(
+                                        _emptyListMessage(l10n),
+                                        textAlign: TextAlign.center,
+                                        style: DialogStyles.bodyStyle,
+                                      ),
                               ),
                       )
                     : ListView.builder(
@@ -741,6 +763,15 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
                     : _buildScanStatus(l10n, scheme),
               ),
               const SizedBox(width: 12),
+              if (!widget.scanOnOpen && widget.scanner != null) ...[
+                OutlinedButton(
+                  onPressed: _scanState == _ScanState.scanning
+                      ? null
+                      : _startManualScan,
+                  child: Text(l10n.menuScan),
+                ),
+                const SizedBox(width: 8),
+              ],
               if (_scanState == _ScanState.bluetoothUnauthorized &&
                   _canOpenAppSettings) ...[
                 OutlinedButton.icon(

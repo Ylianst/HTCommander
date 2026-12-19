@@ -1183,6 +1183,63 @@ class AppLocalizationsIt extends AppLocalizations {
   String get menuRadioInformation => 'Informazioni radio...';
 
   @override
+  String get menuRadioBackup => 'Backup della radio...';
+
+  @override
+  String get menuRadioRestore => 'Ripristina radio...';
+
+  @override
+  String get radioBackupUnavailable =>
+      'Collega una radio sbloccata con i canali caricati prima di creare o ripristinare un backup.';
+
+  @override
+  String get radioBackupIncomplete =>
+      'Nel backup mancano canali o impostazioni della radio.';
+
+  @override
+  String get radioBackupInvalid =>
+      'Il file selezionato non è un backup valido di una radio HTCommander.';
+
+  @override
+  String get radioBackupIncompatible =>
+      'Questo backup non è compatibile con il modello della radio collegata o con la struttura dei suoi canali o delle sue impostazioni.';
+
+  @override
+  String get radioBackupSaved => 'Backup della radio salvato.';
+
+  @override
+  String get radioBackupDownloadStarted =>
+      'È iniziato il download del backup della radio.';
+
+  @override
+  String get radioBackupSaveFailed =>
+      'Impossibile salvare il backup della radio.';
+
+  @override
+  String get radioBackupOpenFailed =>
+      'Impossibile aprire il file di backup della radio.';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return 'Ripristinare questo backup su $radioName? Verranno sovrascritti tutti i canali e le impostazioni della radio incluse. L\'operazione non può essere annullata. Gli abbinamenti Bluetooth non verranno modificati.';
+  }
+
+  @override
+  String get radioRestoreAction => 'Ripristina backup';
+
+  @override
+  String get radioRestoreInterrupted =>
+      'Il ripristino della radio non è stato completato. Alcuni canali potrebbero essere già stati modificati.';
+
+  @override
+  String get radioRestoreSent =>
+      'Comandi di ripristino inviati. Controlla canali e impostazioni della radio prima di utilizzarla.';
+
+  @override
+  String get radioRegionTransferFailed =>
+      'Tempo scaduto durante l\'attesa del caricamento dei canali della radio.';
+
+  @override
   String get menuGpsInformation => 'Informazioni GPS...';
 
   @override

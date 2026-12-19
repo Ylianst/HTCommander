@@ -25,6 +25,7 @@ void main() {
       final file = RadioBackupFile(
         regionCount: 1,
         channelCount: 2,
+        radioModel: 0x10002,
         regions: [
           RegionChannelData(
             index: 0,
@@ -53,10 +54,13 @@ void main() {
       expect(parsed, isNotNull);
       expect(parsed!.regionCount, 1);
       expect(parsed.channelCount, 2);
+      expect(parsed.radioModel, 0x10002);
+      expect(parsed.hasAllChannelSlots, isTrue);
       expect(parsed.regions.single.name, 'Home');
       expect(parsed.regions.single.channels.length, 2);
       expect(parsed.regions.single.channels[0].rxFreq, 146520000);
       expect(parsed.settingsRaw, 'AQIDBAUGBwgJ');
+      expect(parsed.settingsPayload, [6, 7, 8, 9]);
       expect(parsed.bssSettings?['aprsCallsign'], 'N0CALL');
       expect(parsed.aprsPath, 'WIDE1-1,WIDE2-1');
       expect(parsed.pfTable?.length, 2);
@@ -103,6 +107,37 @@ void main() {
       expect(RadioBackupFile.tryParse('{"format":"htcommander-regions"}'),
           isNull);
       expect(RadioBackupFile.tryParse('not json'), isNull);
+    });
+
+    test('rejects unknown versions and malformed button effects', () {
+      const file = '{"format":"htcommander-radio-backup","version":1,'
+          '"regionCount":1,"channelCount":1,"regions":[]}';
+      expect(RadioBackupFile.tryParse(file.replaceFirst(':1,', ':2,')), isNull);
+      expect(
+        RadioBackupFile.tryParse(
+          '${file.substring(0, file.length - 1)},'
+          '"pfTable":[{"effectValue":256}]}',
+        ),
+        isNull,
+      );
+    });
+
+    test('duplicate channel IDs cannot masquerade as a complete backup', () {
+      final file = RadioBackupFile(
+        regionCount: 1,
+        channelCount: 2,
+        regions: [
+          RegionChannelData(
+            index: 0,
+            name: 'Home',
+            channels: List.generate(2, (_) => RadioChannelInfo(channelId: 0)),
+          ),
+        ],
+      );
+      expect(
+        RadioBackupFile.tryParse(file.toJsonString())!.hasAllChannelSlots,
+        isFalse,
+      );
     });
   });
 }

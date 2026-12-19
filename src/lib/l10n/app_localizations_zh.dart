@@ -1147,6 +1147,53 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuRadioInformation => '电台信息...';
 
   @override
+  String get menuRadioBackup => '备份电台...';
+
+  @override
+  String get menuRadioRestore => '还原电台...';
+
+  @override
+  String get radioBackupUnavailable => '请先连接已解锁且频道已加载的电台，再进行备份或还原。';
+
+  @override
+  String get radioBackupIncomplete => '备份缺少频道或电台设置。';
+
+  @override
+  String get radioBackupInvalid => '所选文件不是有效的 HTCommander 电台备份。';
+
+  @override
+  String get radioBackupIncompatible => '此备份与已连接电台的型号或其频道／设置布局不匹配。';
+
+  @override
+  String get radioBackupSaved => '电台备份已保存。';
+
+  @override
+  String get radioBackupDownloadStarted => '电台备份已开始下载。';
+
+  @override
+  String get radioBackupSaveFailed => '无法保存电台备份。';
+
+  @override
+  String get radioBackupOpenFailed => '无法打开电台备份文件。';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return '要将此备份还原到 $radioName 吗？这将覆盖所有频道及备份中包含的电台设置，且无法撤销。蓝牙配对不会更改。';
+  }
+
+  @override
+  String get radioRestoreAction => '还原备份';
+
+  @override
+  String get radioRestoreInterrupted => '电台还原未完成。部分频道可能已经更改。';
+
+  @override
+  String get radioRestoreSent => '已发送还原命令。使用前请检查电台的频道和设置。';
+
+  @override
+  String get radioRegionTransferFailed => '等待电台加载频道超时。';
+
+  @override
   String get menuGpsInformation => 'GPS 信息...';
 
   @override

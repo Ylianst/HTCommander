@@ -1160,6 +1160,56 @@ class AppLocalizationsJa extends AppLocalizations {
   String get menuRadioInformation => '無線機の情報...';
 
   @override
+  String get menuRadioBackup => '無線機をバックアップ...';
+
+  @override
+  String get menuRadioRestore => '無線機を復元...';
+
+  @override
+  String get radioBackupUnavailable =>
+      'バックアップまたは復元の前に、ロック解除済みでチャンネルの読み込みが完了した無線機を接続してください。';
+
+  @override
+  String get radioBackupIncomplete => 'バックアップにチャンネルまたは無線機の設定が含まれていません。';
+
+  @override
+  String get radioBackupInvalid => '選択したファイルは有効な HTCommander 無線機バックアップではありません。';
+
+  @override
+  String get radioBackupIncompatible =>
+      'このバックアップは、接続中の無線機のモデルまたはチャンネル／設定の構成と一致しません。';
+
+  @override
+  String get radioBackupSaved => '無線機のバックアップを保存しました。';
+
+  @override
+  String get radioBackupDownloadStarted => '無線機バックアップのダウンロードを開始しました。';
+
+  @override
+  String get radioBackupSaveFailed => '無線機のバックアップを保存できませんでした。';
+
+  @override
+  String get radioBackupOpenFailed => '無線機バックアップファイルを開けませんでした。';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return '$radioName にこのバックアップを復元しますか？すべてのチャンネルとバックアップに含まれる無線機設定が上書きされ、元に戻せません。Bluetooth のペアリングは変更されません。';
+  }
+
+  @override
+  String get radioRestoreAction => 'バックアップを復元';
+
+  @override
+  String get radioRestoreInterrupted =>
+      '無線機の復元が完了しませんでした。一部のチャンネルはすでに変更されている可能性があります。';
+
+  @override
+  String get radioRestoreSent => '復元コマンドを送信しました。使用前に無線機のチャンネルと設定を確認してください。';
+
+  @override
+  String get radioRegionTransferFailed => '無線機のチャンネル読み込みがタイムアウトしました。';
+
+  @override
   String get menuGpsInformation => 'GPS 情報...';
 
   @override

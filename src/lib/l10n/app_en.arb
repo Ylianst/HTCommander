@@ -631,6 +631,24 @@
   "@menuRadioInformation": {
     "description": "Menu item that opens the radio information dialog."
   },
+  "menuRadioBackup": "Radio Backup...",
+  "menuRadioRestore": "Radio Restore...",
+  "radioBackupUnavailable": "Connect an unlocked radio with loaded channels before backing up or restoring.",
+  "radioBackupIncomplete": "The backup is missing channels or radio settings.",
+  "radioBackupInvalid": "The selected file is not a valid HTCommander radio backup.",
+  "radioBackupIncompatible": "This backup does not match the connected radio model or its channel or settings layout.",
+  "radioBackupSaved": "Radio backup saved.",
+  "radioBackupDownloadStarted": "Radio backup download started.",
+  "radioBackupSaveFailed": "Could not save the radio backup.",
+  "radioBackupOpenFailed": "Could not open the radio backup file.",
+  "radioRestoreConfirm": "Restore this backup to {radioName}? This overwrites every channel and the included radio settings and cannot be undone. Bluetooth pairings are not changed.",
+  "@radioRestoreConfirm": {
+    "placeholders": { "radioName": { "type": "String" } }
+  },
+  "radioRestoreAction": "Restore Backup",
+  "radioRestoreInterrupted": "Radio restore did not finish. Some channels may already have changed.",
+  "radioRestoreSent": "Restore commands sent. Check the channels and settings on the radio before using it.",
+  "radioRegionTransferFailed": "Timed out waiting for the radio to load its channels.",
   "menuGpsInformation": "GPS Information...",
   "@menuGpsInformation": {
     "description": "Menu item that opens the GPS information dialog."

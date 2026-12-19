@@ -1175,6 +1175,63 @@ class AppLocalizationsPl extends AppLocalizations {
   String get menuRadioInformation => 'Informacje o radiotelefonie...';
 
   @override
+  String get menuRadioBackup => 'Kopia zapasowa radiotelefonu...';
+
+  @override
+  String get menuRadioRestore => 'Przywróć radiotelefon...';
+
+  @override
+  String get radioBackupUnavailable =>
+      'Przed utworzeniem lub przywróceniem kopii zapasowej podłącz odblokowany radiotelefon z załadowanymi kanałami.';
+
+  @override
+  String get radioBackupIncomplete =>
+      'W kopii zapasowej brakuje kanałów lub ustawień radiotelefonu.';
+
+  @override
+  String get radioBackupInvalid =>
+      'Wybrany plik nie jest prawidłową kopią zapasową radiotelefonu HTCommander.';
+
+  @override
+  String get radioBackupIncompatible =>
+      'Ta kopia zapasowa nie pasuje do modelu podłączonego radiotelefonu ani do układu jego kanałów lub ustawień.';
+
+  @override
+  String get radioBackupSaved => 'Zapisano kopię zapasową radiotelefonu.';
+
+  @override
+  String get radioBackupDownloadStarted =>
+      'Rozpoczęto pobieranie kopii zapasowej radiotelefonu.';
+
+  @override
+  String get radioBackupSaveFailed =>
+      'Nie udało się zapisać kopii zapasowej radiotelefonu.';
+
+  @override
+  String get radioBackupOpenFailed =>
+      'Nie udało się otworzyć pliku kopii zapasowej radiotelefonu.';
+
+  @override
+  String radioRestoreConfirm(String radioName) {
+    return 'Przywrócić tę kopię zapasową do urządzenia $radioName? Zastąpi to wszystkie kanały i zawarte w kopii ustawienia radiotelefonu. Tej operacji nie można cofnąć. Parowanie Bluetooth pozostanie bez zmian.';
+  }
+
+  @override
+  String get radioRestoreAction => 'Przywróć kopię zapasową';
+
+  @override
+  String get radioRestoreInterrupted =>
+      'Przywracanie radiotelefonu nie zostało ukończone. Niektóre kanały mogły już ulec zmianie.';
+
+  @override
+  String get radioRestoreSent =>
+      'Wysłano polecenia przywracania. Przed użyciem sprawdź kanały i ustawienia radiotelefonu.';
+
+  @override
+  String get radioRegionTransferFailed =>
+      'Przekroczono limit czasu oczekiwania na załadowanie kanałów radiotelefonu.';
+
+  @override
   String get menuGpsInformation => 'Informacje GPS...';
 
   @override
