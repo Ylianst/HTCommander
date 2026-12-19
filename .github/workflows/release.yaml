@@ -79,7 +79,25 @@ jobs:
           $dup = Join-Path $dest 'assets/assets'
           if (Test-Path $dup) { Remove-Item -Recurse -Force $dup }
 
-      - name: Sign Windows executable
+      - name: Find unsigned Windows binaries
+        id: unsigned
+        shell: pwsh
+        run: |
+          # Smart App Control checks every loaded image, so the executable and all
+          # bundled DLLs (Flutter engine, plugins, native assets) must be signed.
+          # Files that already carry a valid signature are left untouched.
+          $buildDir = (Resolve-Path "src\build\windows\${{ matrix.arch }}\runner\Release").Path
+          $unsigned = Get-ChildItem -Path $buildDir -Recurse -File -Include *.exe, *.dll |
+            Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' } |
+            Sort-Object FullName
+          if (-not $unsigned) { Write-Error "No unsigned binaries found in $buildDir"; exit 1 }
+          $unsigned | ForEach-Object { Write-Output "  will sign $($_.FullName.Substring($buildDir.Length + 1))" }
+          $delimiter = "EOF_$([guid]::NewGuid().ToString('N'))"
+          "files<<$delimiter" >> $env:GITHUB_OUTPUT
+          $unsigned | ForEach-Object { $_.FullName } >> $env:GITHUB_OUTPUT
+          $delimiter >> $env:GITHUB_OUTPUT
+
+      - name: Sign Windows executable and DLLs
         uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -88,11 +106,22 @@ jobs:
           endpoint: ${{ secrets.AZURE_ENDPOINT }}
           trusted-signing-account-name: ${{ secrets.AZURE_CODE_SIGNING_ACCOUNT_NAME }}
           certificate-profile-name: ${{ secrets.AZURE_CERTIFICATE_PROFILE_NAME }}
-          files-folder: src\build\windows\${{ matrix.arch }}\runner\Release
-          files-folder-filter: exe
+          files: ${{ steps.unsigned.outputs.files }}
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+
+      - name: Verify Windows binaries are signed
+        shell: pwsh
+        run: |
+          $buildDir = (Resolve-Path "src\build\windows\${{ matrix.arch }}\runner\Release").Path
+          $bad = Get-ChildItem -Path $buildDir -Recurse -File -Include *.exe, *.dll |
+            Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' }
+          if ($bad) {
+            $bad | ForEach-Object { Write-Output "::error::Unsigned binary: $($_.FullName)" }
+            exit 1
+          }
+          Write-Output "All Windows binaries are signed."
 
       - name: Bundle Visual C++ runtime
         shell: pwsh
