@@ -4,11 +4,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/dialogs/tips_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/main.dart';
 import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/services/host_bridge.dart';
 import 'package:htcommander/utils/radio_backup_file.dart';
 import 'package:htcommander/widgets/audio_tab.dart';
 import 'package:htcommander/widgets/compact_tab_bar.dart';
@@ -39,6 +41,7 @@ void main() {
 
   tearDown(() {
     broker.dispose();
+    DataBroker.setDevice0RemoteMode(false);
     DataBroker.reset();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(windowChannel, null);
@@ -70,6 +73,44 @@ void main() {
     await openView(tester);
     await tester.tap(find.widgetWithText(MenuItemButton, 'Customize Tabs...'));
     await tester.pumpAndSettle();
+  }
+
+  for (final showOnStart in [false, null]) {
+    testWidgets('hosted startup waits for settings (preference: $showOnStart)', (
+      tester,
+    ) async {
+      DataBroker.removeValue(0, 'TipsShowOnStart');
+      DataBroker.setDevice0RemoteMode(true);
+      await pumpMain(tester);
+      final tips = find.byType(TipsDialog);
+      expect(tips, findsNothing);
+
+      if (showOnStart != null) {
+        DataBroker.applyHostDevice0('TipsShowOnStart', showOnStart);
+      }
+      void settingsReady() => broker.dispatch(
+        deviceId: 1,
+        name: HostBridge.hostSettingsReadyValue,
+        data: true,
+      );
+
+      settingsReady();
+      await tester.pumpAndSettle();
+      if (showOnStart == false) {
+        expect(tips, findsNothing);
+        await tester.tap(find.widgetWithText(SubmenuButton, 'Help'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(MenuItemButton, 'Tips'));
+        await tester.pumpAndSettle();
+      }
+      expect(tips, findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
+      await tester.pumpAndSettle();
+
+      settingsReady();
+      await tester.pumpAndSettle();
+      expect(tips, findsNothing);
+    });
   }
 
   testWidgets('Help saves and restores a backup only to a compatible radio', (
@@ -457,6 +498,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(labels(), isNot(contains('MeshCore')));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('tab names follow ShowTabNames updates after startup', (
+    tester,
+  ) async {
+    await pumpMain(tester);
+    bool showNames() =>
+        tester.widget<CompactTabBar>(find.byType(CompactTabBar)).showNames;
+    expect(showNames(), isTrue);
+
+    broker.dispatch(deviceId: 0, name: 'ShowTabNames', data: 0);
+    await tester.pumpAndSettle();
+    expect(showNames(), isFalse);
+
+    broker.dispatch(deviceId: 0, name: 'ShowTabNames', data: 1);
+    await tester.pumpAndSettle();
+    expect(showNames(), isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -33,6 +33,7 @@ import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId;
 import '../models/aircraft.dart';
 import '../models/station_info.dart';
 import '../radio/pcm_player.dart';
+import '../satellite/satellite_models.dart';
 import '../services/bluetooth_service.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
@@ -41,6 +42,7 @@ import '../services/stored_chat_history.dart';
 import '../services/web/web_server.dart';
 import '../winlink/winlink_mail.dart';
 import 'agent_api.dart';
+import 'satellite_handler.dart';
 
 /// Manages the lifecycle of the [WebServer] and bridges WebSocket clients to the
 /// radio, based on app settings.
@@ -85,6 +87,12 @@ class WebServerHandler {
 
   WebSocketClient? _meshCoreSnapshotClient;
 
+  /// In-flight browser MeshCore sends, keyed by host-side request ID, so each
+  /// result is returned only to the browser that asked (with its own ID).
+  final Map<String, (WebSocketClient, String)> _meshCoreSends = {};
+  int _meshCoreSendSerial = 0;
+  static const int _maxMeshCoreSends = 32;
+
   /// Device IDs of the currently connected radios. The first entry is the radio
   /// bridged to WebSocket clients.
   final List<int> _connectedRadios = <int>[];
@@ -105,8 +113,7 @@ class WebServerHandler {
   void init() {
     _enabled = (_broker.getValue<int>(0, 'webServerEnabled', 0) ?? 0) == 1;
     _port = _broker.getValue<int>(0, 'webServerPort', 8080) ?? 8080;
-    _localOnly =
-        (_broker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) == 1;
+    _localOnly = (_broker.getValue<int>(0, 'webServerLocalOnly', 0) ?? 0) == 1;
     _accessPassword =
         _broker.getValue<String>(0, 'webServerPassword', '') ?? '';
     _authEnabled = _broker.getValue<int>(0, 'webServerAuthEnabled');
@@ -169,6 +176,15 @@ class WebServerHandler {
     // Airplanes (Dump1090) polled by the host: cache and push to browsers, which
     // cannot reach the LAN Dump1090 server themselves.
     _broker.subscribe(deviceId: 0, name: 'Airplanes', callback: _onAirplanes);
+    _broker.subscribeMultiple(
+      deviceId: 0,
+      names: const [
+        'SatelliteCatalog',
+        'SatelliteUtc',
+        'SatelliteObserverLocation',
+      ],
+      callback: _onSatelliteValue,
+    );
     // Cache the Winlink mail list (dispatched on demand via `MailGetAll`) and
     // push a fresh snapshot to browsers whenever the host's mail changes.
     _broker.subscribe(deviceId: 0, name: 'MailList', callback: _onMailList);
@@ -179,6 +195,11 @@ class WebServerHandler {
         ...HostBridge.meshCoreMessageEvents,
       ],
       callback: _onMeshCoreValue,
+    );
+    _broker.subscribe(
+      deviceId: meshCoreDeviceId,
+      name: 'MeshCoreResult',
+      callback: _onMeshCoreResult,
     );
     _broker.subscribe(
       deviceId: 0,
@@ -427,13 +448,43 @@ class WebServerHandler {
     // Send the host's latest airplanes so the browser's map shows them.
     _sendAirplanesTo(client);
     _sendMeshCoreTo(client);
+    final satellites = DataBroker.getDataHandler<SatelliteHandler>(
+      'SatelliteHandler',
+    );
+    if (satellites != null) {
+      client.sendText(
+        _encodeSatellite(
+          'SatelliteObserverLocation',
+          satellites.observerLocation,
+        ),
+      );
+      client.sendText(_encodeSatellite('SatelliteCatalog', satellites.catalog));
+    }
+  }
+
+  String _encodeSatellite(String name, Object? data) {
+    final payload = switch (data) {
+      List<SatelliteInfo> catalog => [for (final sat in catalog) sat.toJson()],
+      DateTime utc => utc.millisecondsSinceEpoch,
+      _ => data,
+    };
+    return '${HostBridge.satellitePrefix}${jsonEncode({'name': name, 'data': payload})}';
+  }
+
+  void _onSatelliteValue(int deviceId, String name, Object? data) {
+    final server = _server;
+    if (server == null || server.clientCount == 0) return;
+    server.broadcastText(_encodeSatellite(name, data));
   }
 
   void _sendMeshCoreTo(WebSocketClient client) {
     try {
       for (final name in HostBridge.meshCoreStateValues) {
         client.sendText(
-          _encodeMeshCore(name, _broker.getValueDynamic(meshCoreDeviceId, name)),
+          _encodeMeshCore(
+            name,
+            _broker.getValueDynamic(meshCoreDeviceId, name),
+          ),
         );
       }
       // The manager responds synchronously. Route this response only to the
@@ -446,7 +497,9 @@ class WebServerHandler {
         store: false,
       );
     } on JsonUnsupportedObjectError catch (error) {
-      _broker.logError('[WebServer] Could not encode MeshCore snapshot: $error');
+      _broker.logError(
+        '[WebServer] Could not encode MeshCore snapshot: $error',
+      );
     } finally {
       _meshCoreSnapshotClient = null;
     }
@@ -485,6 +538,94 @@ class WebServerHandler {
       }
     } on JsonUnsupportedObjectError catch (error) {
       _broker.logError('[WebServer] Could not encode $name: $error');
+    }
+  }
+
+  /// Relays a browser-initiated MeshCore text send to the host's manager.
+  /// Only direct / group text sends are accepted; the manager validates the
+  /// peer, the radio identity and the UTF-8 byte limits.
+  void _applyClientMeshCoreSend(WebSocketClient client, String json) {
+    Object? requestId;
+    Object? radioKey;
+    void reject(String error) {
+      _broker.logError('[WebServer] MeshCore send rejected: $error');
+      if (requestId is! String) return;
+      client.sendText(
+        _encodeMeshCore('MeshCoreResult', {
+          'op': 'send',
+          'ok': false,
+          'error': error,
+          'requestId': requestId,
+          'radioKey': radioKey is String ? radioKey : null,
+        }),
+      );
+    }
+
+    final Object? request;
+    try {
+      request = jsonDecode(json);
+    } on FormatException {
+      reject('Invalid MeshCore request');
+      return;
+    }
+    if (request is! Map) {
+      reject('Invalid MeshCore request');
+      return;
+    }
+    requestId = request['requestId'];
+    radioKey = request['radioKey'];
+    final op = request['op'];
+    final peer = request['peer'];
+    final text = request['text'];
+    final key = radioKey;
+    if (requestId is! String || requestId.isEmpty || requestId.length > 128) {
+      requestId = null;
+      reject('Invalid MeshCore request ID');
+      return;
+    }
+    if (op is! String ||
+        !HostBridge.meshCoreSendOps.contains(op) ||
+        peer is! String ||
+        peer.isEmpty ||
+        text is! String ||
+        text.trim().isEmpty ||
+        text.length > 1024 ||
+        key is! String) {
+      reject('Invalid MeshCore request');
+      return;
+    }
+    if (_meshCoreSends.length >= _maxMeshCoreSends) {
+      reject('Too many pending MeshCore messages');
+      return;
+    }
+    final hostId = 'web${client.id}-${++_meshCoreSendSerial}';
+    _meshCoreSends[hostId] = (client, requestId);
+    _broker.dispatch(
+      deviceId: meshCoreDeviceId,
+      name: op,
+      data: {'peer': peer, 'text': text, 'radioKey': key, 'requestId': hostId},
+      store: false,
+    );
+  }
+
+  void _onMeshCoreResult(int deviceId, String name, Object? data) {
+    if (_disposed || data is! Map) return;
+    final pending = _meshCoreSends.remove(data['requestId']);
+    if (pending == null) return;
+    final (client, requestId) = pending;
+    try {
+      client.sendText(
+        _encodeMeshCore('MeshCoreResult', {
+          'op': data['op'],
+          'ok': data['ok'] == true,
+          'error': data['error'],
+          'peer': data['peer'],
+          'requestId': requestId,
+          'radioKey': data['radioKey'],
+        }),
+      );
+    } on JsonUnsupportedObjectError catch (error) {
+      _broker.logError('[WebServer] Could not encode MeshCore result: $error');
     }
   }
 
@@ -657,7 +798,9 @@ class WebServerHandler {
       }
       _broker.dispatch(deviceId: 0, name: name, data: value, store: true);
     } catch (ex) {
-      _broker.logError('[WebServer] Could not apply remote client settings: $ex');
+      _broker.logError(
+        '[WebServer] Could not apply remote client settings: $ex',
+      );
     }
   }
 
@@ -935,6 +1078,13 @@ class WebServerHandler {
       }
       return;
     }
+    if (message.startsWith(HostBridge.meshCoreSendPrefix)) {
+      _applyClientMeshCoreSend(
+        client,
+        message.substring(HostBridge.meshCoreSendPrefix.length),
+      );
+      return;
+    }
     if (message.startsWith('storedhistory:')) {
       unawaited(
         _sendStoredHistory(client, message.substring('storedhistory:'.length)),
@@ -1056,6 +1206,7 @@ class WebServerHandler {
     if (server == null) return;
     if (PcmPlayer.playbackTap == _onHostPcm) PcmPlayer.playbackTap = null;
     _audioClients.clear();
+    _meshCoreSends.clear();
     _server = null;
     server.dispose();
   }
@@ -1063,6 +1214,7 @@ class WebServerHandler {
   void _onClientDisconnected(WebSocketClient client) {
     if (_disposed) return;
     _audioClients.remove(client.id);
+    _meshCoreSends.removeWhere((_, pending) => pending.$1 == client);
     _agent.remove(client);
   }
 

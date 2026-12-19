@@ -50,6 +50,18 @@ class MeshCoreWebMirror {
         _broker.dispatch(deviceId: meshCoreDeviceId, name: name, data: data);
         return;
       }
+      if (name == 'MeshCoreResult') {
+        if (data is! Map<String, dynamic>) {
+          throw const FormatException('Invalid MeshCore result');
+        }
+        _broker.dispatch(
+          deviceId: meshCoreDeviceId,
+          name: name,
+          data: data,
+          store: false,
+        );
+        return;
+      }
       if (!HostBridge.meshCoreMessageEvents.contains(name) ||
           data is! Map<String, dynamic>) {
         throw const FormatException('Invalid MeshCore event');
@@ -64,9 +76,10 @@ class MeshCoreWebMirror {
           _messages
             ..clear()
             ..addEntries(
-              messages.whereType<Map<String, dynamic>>().where(
-                (m) => m['radioKey'] == _radioKey && m['id'] is int,
-              ).map((m) => MapEntry(m['id'] as int, m)),
+              messages
+                  .whereType<Map<String, dynamic>>()
+                  .where((m) => m['radioKey'] == _radioKey && m['id'] is int)
+                  .map((m) => MapEntry(m['id'] as int, m)),
             );
           _publishMessages();
           return;
@@ -83,7 +96,9 @@ class MeshCoreWebMirror {
           final kind = data['kind'];
           final peer = data['peer'];
           _messages.removeWhere(
-            (_, m) => kind == null || peer == null ||
+            (_, m) =>
+                kind == null ||
+                peer == null ||
                 (m['kind'] == kind && m['peer'] == peer),
           );
       }
@@ -94,7 +109,9 @@ class MeshCoreWebMirror {
         store: false,
       );
     } on FormatException catch (error) {
-      _broker.logError('[Hosted Web] Could not sync MeshCore: ${error.message}');
+      _broker.logError(
+        '[Hosted Web] Could not sync MeshCore: ${error.message}',
+      );
     }
   }
 }

@@ -125,8 +125,9 @@ class WebSocketRadioTransport implements RadioTransport {
   /// (`settings:`). Wired up by [BluetoothService].
   void Function(String json)? onSettingsSnapshot;
 
-  /// Read-only MeshCore messages and conversation state from the host.
+  /// MeshCore messages, conversation state and send results from the host.
   void Function(String json)? onMeshCore;
+  void Function(String json)? onSatellite;
 
   /// Invoked with the raw JSON payload for a single device-0 setting change
   /// pushed by the host (`setting:`). Wired up by [BluetoothService].
@@ -340,6 +341,10 @@ class WebSocketRadioTransport implements RadioTransport {
       onMeshCore?.call(message.substring(HostBridge.meshCorePrefix.length));
       return;
     }
+    if (message.startsWith(HostBridge.satellitePrefix)) {
+      onSatellite?.call(message.substring(HostBridge.satellitePrefix.length));
+      return;
+    }
     if (message.startsWith('aprsauth:')) {
       onAprsAuthentication?.call(message.substring('aprsauth:'.length));
       return;
@@ -536,6 +541,8 @@ class WebSocketRadioTransport implements RadioTransport {
   /// Returns false if the socket is not available.
   bool sendClear(Map<String, Object?> data) => _sendText(_kClearPrefix, data);
   bool sendAprs(Map<String, Object?> data) => _sendText('aprsop:', data);
+  bool sendMeshCore(Map<String, Object?> data) =>
+      _sendText(HostBridge.meshCoreSendPrefix, data);
   bool sendStoredHistory(Map<String, Object?> data) =>
       _sendText('storedhistory:', data);
 

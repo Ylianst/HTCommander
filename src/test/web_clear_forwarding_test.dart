@@ -12,6 +12,7 @@ import 'package:htcommander/handlers/aprs_observation_handler.dart';
 import 'package:htcommander/meshcore/meshcore_manager.dart'
     show meshCoreDeviceId;
 import 'package:htcommander/radio/tnc_data_fragment.dart';
+import 'package:htcommander/satellite/satellite_models.dart';
 import 'package:htcommander/services/aprs_observation_store.dart';
 import 'package:htcommander/handlers/aprs_handler.dart';
 import 'package:htcommander/radio/radio.dart';
@@ -96,6 +97,58 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
   }
+
+  test('keeps satellite tracking updates out of the settings stream', () async {
+    bool hasSetting(String name) => messages.any(
+      (m) => m.startsWith('setting:') && m.contains('"name":"$name"'),
+    );
+    bool hasSnapshot() => messages.any((m) => m.startsWith('settings:'));
+    for (var i = 0; i < 100 && !hasSnapshot(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(hasSnapshot(), isTrue);
+    final catalog = [
+      SatelliteInfo(
+        tle: const SatelliteTle(
+          name: 'Desktop test satellite',
+          noradId: -17,
+          line1: '',
+          line2: '',
+        ),
+        isStatic: true,
+      ),
+    ];
+    final utc = DateTime.utc(2026, 12, 19, 7, 3, 42, 170);
+    final tick = [
+      ('SatelliteCatalog', catalog),
+      ('SatelliteUtc', utc),
+      ('SatellitePositions', [catalog.single.staticPosition(utc)]),
+      ('SatelliteObserverLocation', {'lat': 10.0, 'lon': 20.0, 'altM': 30.0}),
+    ];
+    for (final (name, data) in tick) {
+      listener.dispatch(deviceId: 0, name: name, data: data, store: false);
+    }
+    // A real setting acts as an ordered marker after the live updates.
+    listener.dispatch(deviceId: 0, name: 'SatelliteShowGlobe', data: 1);
+    for (var i = 0; i < 100 && !hasSetting('SatelliteShowGlobe'); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(hasSetting('SatelliteShowGlobe'), isTrue);
+    final frames = <String, Object?>{};
+    for (final message in messages) {
+      if (!message.startsWith(HostBridge.satellitePrefix)) continue;
+      final frame = jsonDecode(
+        message.substring(HostBridge.satellitePrefix.length),
+      ) as Map<String, dynamic>;
+      frames[frame['name'] as String] = frame['data'];
+    }
+    expect(frames['SatelliteCatalog'], [catalog.single.toJson()]);
+    expect(frames['SatelliteUtc'], utc.millisecondsSinceEpoch);
+    expect(frames['SatelliteObserverLocation'], tick.last.$2);
+    for (final (name, _) in tick) {
+      expect(hasSetting(name), isFalse, reason: '$name is not a setting');
+    }
+  });
 
   test(
     'mirrors MeshCore snapshots and live events without a shared HT radio',
@@ -195,6 +248,87 @@ void main() {
       expect(updates['MeshCoreMessagesCleared'], {'radioKey': 'companion'});
       expect(updates, isNot(contains('MeshCoreSend')));
       expect(updates, isNot(contains('MeshCoreMessageList')));
+    },
+  );
+
+  test(
+    'relays browser MeshCore text sends and returns only that browser result',
+    () async {
+      final sends = <(String, Map)>[];
+      listener.subscribeMultiple(
+        deviceId: meshCoreDeviceId,
+        names: const [
+          'MeshCoreSendDirect',
+          'MeshCoreSendGroup',
+          'MeshCoreConnect',
+        ],
+        callback: (_, name, data) => sends.add((name, data as Map)),
+      );
+      String request(String op, {String text = 'Hi 👋🏽 73'}) =>
+          '${HostBridge.meshCoreSendPrefix}${jsonEncode({'op': op, 'peer': 'abcd', 'text': text, 'radioKey': 'companion', 'requestId': 'browser-1'})}';
+
+      socket.add(request('MeshCoreConnect'));
+      socket.add(request('MeshCoreSendGroup'));
+      for (var i = 0; i < 100 && sends.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(sends.single.$1, 'MeshCoreSendGroup');
+      final forwarded = sends.single.$2;
+      expect(forwarded['text'], 'Hi 👋🏽 73');
+      expect(forwarded['peer'], 'abcd');
+      expect(forwarded['radioKey'], 'companion');
+      expect(forwarded['requestId'], isNot('browser-1'));
+
+      messages.clear();
+      final port = DataBroker.getValue<int>(0, 'webServerPort')!;
+      final other = await WebSocket.connect(
+        'ws://127.0.0.1:$port/websocket.aspx',
+        headers: {
+          'cookie': await loginWebServerForTest(port, _testWebPassword),
+        },
+      );
+      addTearDown(other.close);
+      final otherResults = <String>[];
+      other.listen((m) {
+        if (m is String && m.contains('"MeshCoreResult"')) otherResults.add(m);
+      });
+      listener.dispatch(
+        deviceId: meshCoreDeviceId,
+        name: 'MeshCoreResult',
+        data: {
+          'op': 'sendGroup',
+          'ok': true,
+          'error': null,
+          'requestId': forwarded['requestId'],
+          'radioKey': 'companion',
+        },
+        store: false,
+      );
+      bool isResult(String m) =>
+          m.startsWith(HostBridge.meshCorePrefix) &&
+          m.contains('"MeshCoreResult"');
+      for (var i = 0; i < 100 && !messages.any(isResult); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final result =
+          jsonDecode(
+                messages
+                    .firstWhere(isResult)
+                    .substring(HostBridge.meshCorePrefix.length),
+              )
+              as Map;
+      expect(result['data'], containsPair('requestId', 'browser-1'));
+      expect(result['data'], containsPair('ok', true));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(otherResults, isEmpty);
+
+      messages.clear();
+      socket.add(request('MeshCoreSendDirect', text: '   '));
+      for (var i = 0; i < 100 && !messages.any(isResult); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(messages.firstWhere(isResult), contains('"ok":false'));
+      expect(sends, hasLength(1));
     },
   );
 

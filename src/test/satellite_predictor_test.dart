@@ -19,6 +19,7 @@ const _tle = SatelliteTle(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final observer = so.Observer(latitudeDeg: 37.4, longitudeDeg: -122.1);
   final now = DateTime.utc(2026, 7, 28);
   final reference = so.SatelliteObserver(
@@ -129,6 +130,58 @@ void main() {
       await expectLater(bad.passes(1, now, 10), throwsStateError);
     },
   );
+
+  test('hosted tracking uses the desktop catalog, observer and UTC', () async {
+    DataBroker.clearDevice(0);
+    final broker = DataBrokerClient();
+    final handler = SatelliteHandler(
+      useNative: false,
+      refreshOnEnable: false,
+      mirrorHost: true,
+    );
+    addTearDown(() {
+      handler.dispose();
+      broker.dispose();
+      DataBroker.clearDevice(0);
+    });
+    final samples = <SatellitePosition>[];
+    broker.subscribe(
+      deviceId: 0,
+      name: 'SatellitePositions',
+      callback: (_, _, data) => samples.addAll(data as List<SatellitePosition>),
+    );
+    broker.dispatch(deviceId: 0, name: 'SatelliteSupport', data: 1);
+    await handler.init();
+    samples.clear();
+    broker.dispatch(
+      deviceId: 0,
+      name: 'HostSatelliteCatalog',
+      data: [SatelliteInfo(tle: _tle)],
+      store: false,
+    );
+    broker.dispatch(
+      deviceId: 0,
+      name: 'HostSatelliteObserver',
+      data: {'lat': 37.4, 'lon': -122.1, 'altM': 0.0},
+      store: false,
+    );
+    broker.dispatch(
+      deviceId: 0,
+      name: 'HostSatelliteUtc',
+      data: now,
+      store: false,
+    );
+    final result = samples.single;
+    final expected = reference.subPointAt(now);
+    expect(result.utc, now);
+    expect(result.name, _tle.name);
+    expect(result.latitudeDeg, closeTo(expected.latitudeDeg, 1e-8));
+    expect(result.longitudeDeg, closeTo(expected.longitudeDeg, 1e-8));
+    expect(
+      result.azimuthDeg,
+      closeTo(reference.lookAngleAt(now).azimuthDeg, 1e-8),
+    );
+  });
 
   testWidgets(
     'tracking reuses tick positions at the unchanged one-second cadence',

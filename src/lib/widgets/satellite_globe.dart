@@ -82,6 +82,7 @@ class _SatelliteGlobeState extends State<SatelliteGlobe> {
   late final SatelliteGlobeWorker _worker;
   Map<int, ({_V3 position, List<_V3> orbit})> _snapshot = {};
   String? _snapshotKey;
+  String? _tleKey;
   List<SatelliteTle> _requestedTles = [];
   late DateTime _requestedUtc;
   int _revision = 0;
@@ -145,21 +146,24 @@ class _SatelliteGlobeState extends State<SatelliteGlobe> {
             now.millisecondsSinceEpoch ~/ 1000 * 1000,
             isUtc: true,
           );
-    final key =
-        '${utc.microsecondsSinceEpoch}\n${tles.map((s) => '${s.noradId}\n${s.line1}\n${s.line2}').join('\n')}';
+    final tleKey = tles
+        .map((s) => '${s.noradId}\n${s.line1}\n${s.line2}')
+        .join('\n');
+    final key = '${utc.microsecondsSinceEpoch}\n$tleKey';
     if (_snapshotKey == key) return;
     _snapshotKey = key;
-    final previousTles = {for (final tle in _requestedTles) tle.noradId: tle};
-    final unchangedIds = {
-      for (final tle in tles)
-        if (previousTles[tle.noradId]?.line1 == tle.line1 &&
-            previousTles[tle.noradId]?.line2 == tle.line2)
-          tle.noradId,
-    };
-    // Keep completed geometry visible during time updates, but not after a
-    // satellite is removed or its orbital elements change.
-    _snapshot.removeWhere((id, _) => !unchangedIds.contains(id));
-    _requestedTles = tles;
+    if (_tleKey != tleKey) {
+      _tleKey = tleKey;
+      final previousTles = {for (final tle in _requestedTles) tle.noradId: tle};
+      final unchangedIds = {
+        for (final tle in tles)
+          if (previousTles[tle.noradId]?.line1 == tle.line1 &&
+              previousTles[tle.noradId]?.line2 == tle.line2)
+            tle.noradId,
+      };
+      _snapshot.removeWhere((id, _) => !unchangedIds.contains(id));
+      _requestedTles = tles;
+    }
     _requestedUtc = utc;
     _revision++;
     if (!_busy) unawaited(_refreshSnapshot());
@@ -167,13 +171,16 @@ class _SatelliteGlobeState extends State<SatelliteGlobe> {
 
   Future<void> _refreshSnapshot() async {
     final revision = _revision;
+    final tles = _requestedTles;
     _busy = true;
     try {
       final result = await (widget.snapshotLoader ?? _worker.snapshot)(
-        _requestedTles,
+        tles,
         _requestedUtc,
       );
-      if (!mounted || revision != _revision) return;
+      // On web a request can take longer than a tick. Show completed geometry
+      // while catching up to the latest time, but never mix different TLEs.
+      if (!mounted || !identical(tles, _requestedTles)) return;
       final snapshot = <int, ({_V3 position, List<_V3> orbit})>{};
       for (final entry in result.entries) {
         final points = entry.value.points;
@@ -412,6 +419,13 @@ class _SatelliteGlobeState extends State<SatelliteGlobe> {
           return Stack(
             children: [
               Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _GlobePainter(scene, background: true),
+                  ),
+                ),
+              ),
+              Positioned.fill(
                 child: Listener(
                   onPointerSignal: _onPointerSignal,
                   child: RawGestureDetector(
@@ -634,10 +648,26 @@ class _GlobePainter extends CustomPainter {
   static const Color observerColor = Color(0xFFFF7043);
 
   final _GlobeScene scene;
-  _GlobePainter(this.scene);
+  final bool background;
+  _GlobePainter(this.scene, {this.background = false});
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (background) {
+      _paintEarth(canvas, size);
+      return;
+    }
+    _paintCone(canvas);
+    for (final sat in scene.satellites) {
+      _paintOrbit(canvas, sat);
+    }
+    _paintObserver(canvas);
+    for (final sat in scene.satellites) {
+      _paintSatellite(canvas, sat);
+    }
+  }
+
+  void _paintEarth(Canvas canvas, Size size) {
     final view = scene.view;
     canvas.drawRect(Offset.zero & size, Paint()..color = spaceColor);
 
@@ -670,15 +700,6 @@ class _GlobePainter extends CustomPainter {
     _paintLand(canvas);
     _paintGraticule(canvas);
     canvas.restore();
-
-    _paintCone(canvas);
-    for (final sat in scene.satellites) {
-      _paintOrbit(canvas, sat);
-    }
-    _paintObserver(canvas);
-    for (final sat in scene.satellites) {
-      _paintSatellite(canvas, sat);
-    }
   }
 
   /// Fills land clipped exactly to the visible hemisphere. Each ring (counter-
@@ -1062,5 +1083,15 @@ class _GlobePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GlobePainter oldDelegate) => true;
+  bool shouldRepaint(covariant _GlobePainter oldDelegate) {
+    if (!background || !oldDelegate.background) return true;
+    final a = scene.view;
+    final b = oldDelegate.scene.view;
+    return !identical(scene.land, oldDelegate.scene.land) ||
+        a.center != b.center ||
+        a.pxPerKm != b.pxPerKm ||
+        a.forward.x != b.forward.x ||
+        a.forward.y != b.forward.y ||
+        a.forward.z != b.forward.z;
+  }
 }

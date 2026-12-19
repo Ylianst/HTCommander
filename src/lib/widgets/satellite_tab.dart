@@ -4,7 +4,6 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -49,7 +48,7 @@ class _SatelliteTabState extends State<SatelliteTab> {
   static const int _deviceId = 0;
 
   final DataBrokerClient _broker = DataBrokerClient();
-  Timer? _clock;
+  DateTime? _utc;
 
   final Map<int, SatelliteInfo> _catalog = {};
   final Map<int, SatellitePosition> _positions = {};
@@ -105,6 +104,13 @@ class _SatelliteTabState extends State<SatelliteTab> {
       deviceId: _deviceId,
       name: 'SatellitePositions',
       callback: _onPositions,
+    );
+    _broker.subscribe(
+      deviceId: _deviceId,
+      name: 'SatelliteUtc',
+      callback: (_, _, data) {
+        if (data is DateTime) _safeSetState(() => _utc = data);
+      },
     );
     _broker.subscribe(
       deviceId: _deviceId,
@@ -164,16 +170,10 @@ class _SatelliteTabState extends State<SatelliteTab> {
       data: DateTime.now().millisecondsSinceEpoch,
       store: false,
     );
-
-    // Repaint countdowns once per second even between position pushes.
-    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
   void dispose() {
-    _clock?.cancel();
     _broker.dispose();
     _listFocusNode.dispose();
     _listScrollController.dispose();
@@ -1125,6 +1125,7 @@ class _SatelliteTabState extends State<SatelliteTab> {
           ? [tracked]
           : _catalog.values.toList(growable: false),
       positions: _positions,
+      utc: _utc,
       observerLatDeg: _observerKnown ? _observerLat : null,
       observerLonDeg: _observerKnown ? _observerLon : null,
       minElevationDeg: _minElevationDeg,
@@ -1296,7 +1297,7 @@ class _SatelliteTabState extends State<SatelliteTab> {
     }
     final next = _nextPass[sat.noradId];
     if (next == null) return _observerKnown ? 'No pass in 48 h' : '';
-    final delta = next.aos.difference(DateTime.now().toUtc());
+    final delta = next.aos.difference(_utc ?? DateTime.now().toUtc());
     return 'AOS in ${formatDurationCompact(delta)} \u2022 max '
         '${next.maxElevationDeg.round()}\u00b0';
   }
@@ -1900,7 +1901,7 @@ class _SatelliteTabState extends State<SatelliteTab> {
       ];
     }
     return _selectedPasses.take(10).map((p) {
-      final now = DateTime.now().toUtc();
+      final now = _utc ?? DateTime.now().toUtc();
       final today = now.toLocal();
       final start = p.aos.toLocal();
       final dayOffset = DateTime.utc(

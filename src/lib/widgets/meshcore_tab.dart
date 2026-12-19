@@ -1300,7 +1300,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
               Positioned.fill(
                 child: ChatWidget(
                   messages: messages,
-                  composer: !HostBridge.isHosted && sel != null && _meshConnected
+                  composer: sel != null && _meshConnected
                       ? (focusNode: _meshFocusNode, controller: _meshController)
                       : null,
                   composerAutofocusTarget: _selectedMesh,
@@ -1317,7 +1317,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             ],
           ),
         ),
-        if (!HostBridge.isHosted && sel != null) _buildMeshInputPanel(l10n),
+        if (sel != null) _buildMeshInputPanel(l10n),
       ],
     );
   }

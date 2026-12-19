@@ -124,6 +124,22 @@ desktop live rather than spinning on a reconnect loop. As far as the rest of the
 app is concerned, it's just another radio that happens to live at the other end of
 a WebSocket instead of a Bluetooth link.
 
+The browser waits for the initial desktop settings sync before deciding whether
+to show startup tips. Tips are still available from the Help menu.
+
+The MeshCore tab mirrors the desktop's companion radio over `meshcore:` frames.
+A browser can also send direct and channel text (including emoji) with a
+`meshcoresend:` request; the desktop sends it through its own MeshCore
+connection and returns the result only to the requesting browser. Other MeshCore
+actions such as contact edits and reactions remain desktop-only.
+
+The hosted Satellite tab uses the desktop's orbital catalog, observer location,
+and UTC tracking samples. The browser still renders the globe and calculates
+passes locally, but it no longer has to rely on its bundled orbital data or its
+own clock while receiving updates from the desktop.
+Live satellite data stays out of settings sync so a settings frame cannot
+overwrite the browser's calculated tracking data.
+
 ### Inbound message-size limit
 
 The desktop radio bridge accepts inbound WebSocket messages up to 64 KiB. The

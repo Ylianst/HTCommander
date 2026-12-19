@@ -146,7 +146,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('time updates keep orbits visible until the latest reply', (
+  testWidgets('slow snapshots keep the globe moving without repainting Earth', (
     tester,
   ) async {
     final sat = globeSatellite();
@@ -177,23 +177,35 @@ void main() {
     await tester.pump();
     final original = globeScene(tester);
     final orbit = original.satellites.single.orbit;
+    CustomPainter earthPainter() => tester
+        .widget<CustomPaint>(
+          find
+              .descendant(
+                of: find.byType(SatelliteGlobe),
+                matching: find.byWidgetPredicate(
+                  (w) => w is CustomPaint && w.painter != null,
+                ),
+              )
+              .first,
+        )
+        .painter!;
+    final originalEarth = earthPainter();
     final later = globeTime.add(const Duration(seconds: 1));
     await tester.pumpWidget(globe(sat, later));
     expect(
       identical(globeScene(tester).satellites.single.orbit, orbit),
       isTrue,
     );
+    expect(earthPainter().shouldRepaint(originalEarth), isFalse);
     expect(globeScene(tester).coneTopKm, original.coneTopKm);
     final latest = later.add(const Duration(seconds: 1));
     await tester.pumpWidget(globe(sat, latest));
     expect(requests, hasLength(2));
     requests.last.complete(snapshotFor(sat.noradId, later, 7100));
     await tester.pump();
+    await tester.pump();
     expect(requests, hasLength(3));
-    expect(
-      identical(globeScene(tester).satellites.single.orbit, orbit),
-      isTrue,
-    );
+    expect(globeScene(tester).satellites.single.position.x, 7100);
     requests.last.complete(snapshotFor(sat.noradId, latest, 7200));
     await tester.pump();
     await tester.pump();

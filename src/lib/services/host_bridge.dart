@@ -83,6 +83,9 @@ class HostBridge {
   /// Browsers cannot change it.
   static const String hostCredentialsValue = 'HostConfiguredCredentials';
 
+  /// Browser-local device-1 flag set once the host settings have been applied.
+  static const String hostSettingsReadyValue = 'HostSettingsReady';
+
   /// Host-side safety and listener controls are synchronized for display, but
   /// a browser must never be able to change them on the desktop host.
   static const Set<String> hostOnlySettings = <String>{
@@ -117,15 +120,27 @@ class HostBridge {
     return (DataBroker.getValue<String>(0, name, '') ?? '').isNotEmpty;
   }
 
+  static const _satelliteTrackingValues = {
+    'SatelliteCatalog',
+    'SatelliteUtc',
+    'SatellitePositions',
+    'SatelliteNextPasses',
+    'SatellitePasses',
+    'SatelliteGroundTrack',
+    'SatelliteObserverKnown',
+    'SatelliteObserverLocation',
+  };
+
   /// Whether a device-0 setting is shared between the host and the browser.
   /// Transient per-instance UI selection state (`Selected*`: current tab, radio,
-  /// satellite, APRS route), local-only settings (see [isLocalOnlySetting]),
-  /// credentials (see [isSecretSetting]) and the agent API controls are
-  /// excluded. The agent settings must never be readable or writable by a
+  /// satellite, APRS route), live tracking data, local-only settings (see
+  /// [isLocalOnlySetting]), credentials (see [isSecretSetting]) and the agent API
+  /// controls are excluded. The agent settings must never be readable or writable by a
   /// browser, or any web client could turn on the automation channel or read
   /// its token.
   static bool isSyncedSetting(String name) =>
       !name.startsWith('Selected') &&
+      !_satelliteTrackingValues.contains(name) &&
       !isLocalOnlySetting(name) &&
       !isSecretSetting(name) &&
       !name.startsWith('AgentApi');
@@ -140,9 +155,16 @@ class HostBridge {
     clearAprsConversationEvent,
   };
 
-  /// Read-only MeshCore events. Do not include radio commands, scan results,
-  /// or any event containing channel secrets.
+  /// Host -> browser MeshCore events. Do not include radio commands, scan
+  /// results, or any event containing channel secrets.
   static const meshCorePrefix = 'meshcore:';
+
+  /// Browser -> host MeshCore text send (JSON `{op, peer, text, radioKey,
+  /// requestId}`). Only [meshCoreSendOps] are accepted; the host replies with a
+  /// `MeshCoreResult` frame sent to the requesting browser only.
+  static const meshCoreSendPrefix = 'meshcoresend:';
+  static const meshCoreSendOps = {'MeshCoreSendDirect', 'MeshCoreSendGroup'};
+  static const satellitePrefix = 'satellite:';
   static const meshCoreStateValues = [
     'MeshCoreState',
     'MeshCoreInfo',

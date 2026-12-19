@@ -62,5 +62,15 @@ void main() {
     receive('MeshCoreMessage', saved);
     request();
     expect(snapshots.last, {'radioKey': 'radio-b', 'messages': []});
+
+    final results = <Object?>[];
+    tab.subscribe(
+      deviceId: meshCoreDeviceId,
+      name: 'MeshCoreResult',
+      callback: (_, _, data) => results.add(data),
+    );
+    const result = {'requestId': 'r1', 'ok': true, 'radioKey': 'radio-b'};
+    receive('MeshCoreResult', result);
+    expect(results.single, result);
   });
 }

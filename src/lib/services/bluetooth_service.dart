@@ -24,8 +24,10 @@ import '../radio/radio_transport.dart';
 import '../radio/websocket_transport.dart';
 import '../models/aircraft.dart';
 import '../aprs/aprs_events.dart';
+import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId;
 import '../meshcore/meshcore_web_mirror.dart';
 import '../models/station_info.dart';
+import '../satellite/satellite_models.dart';
 import '../winlink/winlink_mail.dart';
 import 'bluetooth_classic_macos.dart';
 import 'data_broker.dart';
@@ -291,6 +293,7 @@ class BluetoothService {
       transport.onRadioPresence = _onHostRadioPresence;
       transport.onRadioList = _onHostRadioList;
       transport.onMeshCore = MeshCoreWebMirror(_broker).receive;
+      transport.onSatellite = _onHostSatellite;
       // Play the host's mirrored audio in the browser (when the user enables it).
       transport.onAudioFrame = _onHostAudioFrame;
       _hostTransport = transport;
@@ -479,12 +482,19 @@ class BluetoothService {
   void _onHostSettingsSnapshot(String json) {
     try {
       final data = jsonDecode(json);
-      if (data is! Map) return;
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Expected a host settings object');
+      }
       data.forEach((key, value) {
-        if (key is String && HostBridge.isSyncedSetting(key)) {
+        if (HostBridge.isSyncedSetting(key)) {
           DataBroker.applyHostDevice0(key, _normalizeSetting(value));
         }
       });
+      _broker.dispatch(
+        deviceId: 1,
+        name: HostBridge.hostSettingsReadyValue,
+        data: true,
+      );
     } catch (e) {
       _broker.logError('[BT] Failed to parse host settings: $e');
     }
@@ -516,6 +526,36 @@ class BluetoothService {
   void _wireMailSyncForwarding() {
     if (_mailSyncSubscribed) return;
     _mailSyncSubscribed = true;
+    // The hosted web build has no MeshCore manager: forward text sends to the
+    // host, which owns the companion radio.
+    _broker.subscribeMultiple(
+      deviceId: meshCoreDeviceId,
+      names: HostBridge.meshCoreSendOps.toList(),
+      callback: (_, name, data) {
+        if (data is! Map) return;
+        final sent = _hostTransport?.sendMeshCore({
+          'op': name,
+          'peer': data['peer'],
+          'text': data['text'],
+          'radioKey': data['radioKey'],
+          'requestId': data['requestId'],
+        });
+        if (sent == true) return;
+        _broker.logError('[BT] Host disconnected during MeshCore send');
+        _broker.dispatch(
+          deviceId: meshCoreDeviceId,
+          name: 'MeshCoreResult',
+          data: {
+            'op': name == 'MeshCoreSendGroup' ? 'sendGroup' : 'sendDirect',
+            'ok': false,
+            'error': 'Host disconnected',
+            'requestId': data['requestId'],
+            'radioKey': data['radioKey'],
+          },
+          store: false,
+        );
+      },
+    );
     _broker.subscribeMultiple(
       deviceId: 1,
       names: const [
@@ -676,6 +716,67 @@ class BluetoothService {
 
   /// Applies the host's airplane (Dump1090) snapshot by republishing it on the
   /// local broker so the map tab shows the same aircraft as the desktop host.
+  void _onHostSatellite(String json) {
+    try {
+      final frame = jsonDecode(json);
+      if (frame is Map<String, dynamic>) {
+        final data = frame['data'];
+        switch ((frame['name'], data)) {
+          case ('SatelliteCatalog', final List<dynamic> catalog):
+            _broker.dispatch(
+              deviceId: 0,
+              name: 'HostSatelliteCatalog',
+              data: [
+                for (final entry in catalog)
+                  SatelliteInfo.fromJson(entry as Map<String, dynamic>),
+              ],
+              store: false,
+            );
+            return;
+          case ('SatelliteUtc', final int milliseconds):
+            _broker.dispatch(
+              deviceId: 0,
+              name: 'HostSatelliteUtc',
+              data: DateTime.fromMillisecondsSinceEpoch(
+                milliseconds,
+                isUtc: true,
+              ),
+              store: false,
+            );
+            return;
+          case (
+            'SatelliteObserverLocation',
+            {'lat': final num lat, 'lon': final num lon, 'altM': final num alt},
+          ):
+            _broker.dispatch(
+              deviceId: 0,
+              name: 'HostSatelliteObserver',
+              data: {
+                'lat': lat.toDouble(),
+                'lon': lon.toDouble(),
+                'altM': alt.toDouble(),
+              },
+              store: false,
+            );
+            return;
+          case ('SatelliteObserverLocation', null):
+            _broker.dispatch(
+              deviceId: 0,
+              name: 'HostSatelliteObserver',
+              data: null,
+              store: false,
+            );
+            return;
+        }
+      }
+      _broker.logError('[Hosted Web] Invalid satellite frame');
+    } on FormatException catch (error) {
+      _broker.logError('[Hosted Web] Invalid satellite frame: $error');
+    } on TypeError catch (error) {
+      _broker.logError('[Hosted Web] Invalid satellite catalog: $error');
+    }
+  }
+
   void _onHostAirplanes(String json) {
     try {
       final decoded = jsonDecode(json);

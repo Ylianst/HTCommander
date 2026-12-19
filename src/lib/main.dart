@@ -485,7 +485,7 @@ Future<void> _startApp(List<String> args) async {
   // the satellite tab and map overlay, and their FM up/downlink offered for the
   // radio. Refreshes TLEs (CelesTrak) and transponders (SatNOGS) in the
   // background, self-gated to respect upstream rate limits.
-  final satelliteHandler = SatelliteHandler();
+  final satelliteHandler = SatelliteHandler(mirrorHost: HostBridge.isHosted);
   await satelliteHandler.init();
   DataBroker.addDataHandler('SatelliteHandler', satelliteHandler);
 
@@ -1380,6 +1380,7 @@ class _MainFormState extends State<MainForm>
         'ShowStatusBar',
         'ShowRadio',
         'CompactTabsOnRight',
+        'ShowTabNames',
         'SatelliteSupport',
         'MeshCoreSupport',
       ],
@@ -1642,7 +1643,7 @@ class _MainFormState extends State<MainForm>
     // Check for updates in the background shortly after startup (throttled to
     // once a day). Deferred to after the first frame so a dialog can be shown.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_showStartupTipsAndUpdates());
+      if (mounted) _scheduleStartupTipsAndUpdates();
       if (mounted) {
         // On the HTCommander-hosted web build, connect to the host's shared
         // radio over the WebSocket bridge. Standalone web Bluetooth needs a
@@ -1811,6 +1812,9 @@ class _MainFormState extends State<MainForm>
           break;
         case 'CompactTabsOnRight':
           _compactTabsOnRight = (data as int?) == 1;
+          break;
+        case 'ShowTabNames':
+          _showTabNames = (data as int?) != 0;
           break;
         case 'CheckForUpdates':
           _checkForUpdatesEnabled = (data as int?) == 1;
@@ -5079,6 +5083,22 @@ class _MainFormState extends State<MainForm>
 
   bool _settingsDialogOpen = false;
   bool _tipsDialogOpen = false;
+
+  void _scheduleStartupTipsAndUpdates() {
+    const ready = HostBridge.hostSettingsReadyValue;
+    if (DataBroker.device0RemoteMode && _broker.getValue<bool>(1, ready) != true) {
+      _broker.subscribe(
+        deviceId: 1,
+        name: ready,
+        callback: (_, _, _) {
+          _broker.unsubscribe(1, ready);
+          if (mounted) unawaited(_showStartupTipsAndUpdates());
+        },
+      );
+      return;
+    }
+    unawaited(_showStartupTipsAndUpdates());
+  }
 
   Future<void> _showStartupTipsAndUpdates() async {
     if (TipsDialog.showOnStart) await _onTips();

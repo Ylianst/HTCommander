@@ -42,11 +42,16 @@ import '../services/data_broker_client.dart';
 ///  - `SatObserverLat` / `SatObserverLon` / `SatObserverAltM` → manual observer.
 ///  - `SatMinElevationDeg`→ minimum pass elevation (degrees).
 class SatelliteHandler {
-  SatelliteHandler({this.useNative = true, this.refreshOnEnable = true});
+  SatelliteHandler({
+    this.useNative = true,
+    this.refreshOnEnable = true,
+    this.mirrorHost = false,
+  });
 
   /// Native on supported platforms; false explicitly selects Dart.
   final bool useNative;
   final bool refreshOnEnable;
+  final bool mirrorHost;
   static const int _settingsDeviceId = 0;
   static const int _gpsDeviceId = 1;
 
@@ -108,6 +113,16 @@ class SatelliteHandler {
   // Last-published state, re-emitted on `SatelliteResync` so a tab opened after
   // startup (these events are broadcast-only) gets the current snapshot.
   List<SatelliteInfo> _lastCatalog = const [];
+  List<SatelliteInfo>? _hostCatalog;
+  bool _hasHostObserver = false;
+  Map<String, double>? _hostObserver;
+  DateTime? _hostUtc;
+  final Stopwatch _sinceHostTick = Stopwatch();
+  List<SatelliteInfo> get catalog => _lastCatalog;
+
+  DateTime _nowUtc() =>
+      _hostUtc?.add(_sinceHostTick.elapsed) ?? DateTime.now().toUtc();
+
   List<SatellitePass> _lastNextPasses = const [];
   List<SatellitePass> _lastSelectedPasses = const [];
   List<List<double>> _lastGroundTrack = const [];
@@ -120,6 +135,47 @@ class SatelliteHandler {
   /// subscriptions, starts the per-second tracking loop, and kicks off a
   /// background online refresh. Safe to call once at startup.
   Future<void> init() async {
+    if (mirrorHost) {
+      _broker.subscribe(
+        deviceId: _settingsDeviceId,
+        name: 'HostSatelliteCatalog',
+        callback: (_, _, data) {
+          if (data is! List<SatelliteInfo>) return;
+          _hostCatalog = data;
+          if (_enabled && _loaded) _applyUserChange();
+        },
+      );
+      _broker.subscribe(
+        deviceId: _settingsDeviceId,
+        name: 'HostSatelliteUtc',
+        callback: (_, _, data) {
+          if (data is! DateTime) return;
+          final clockChanged =
+              data.difference(_nowUtc()).abs() >= const Duration(seconds: 3);
+          _hostUtc = data;
+          _sinceHostTick
+            ..reset()
+            ..start();
+          if (_tick != null) {
+            if (clockChanged) {
+              _invalidatePredictions();
+              _createPredictor();
+              _recomputePasses();
+            }
+            _computeAndPublishPositions(data);
+          }
+        },
+      );
+      _broker.subscribe(
+        deviceId: _settingsDeviceId,
+        name: 'HostSatelliteObserver',
+        callback: (_, _, data) {
+          _hasHostObserver = true;
+          _hostObserver = data is Map<String, double> ? data : null;
+          if (_enabled && _loaded) _applyObserverIfChanged();
+        },
+      );
+    }
     _broker.subscribe(
       deviceId: _settingsDeviceId,
       name: 'SelectSatellite',
@@ -394,7 +450,7 @@ class SatelliteHandler {
     _broker.dispatch(
       deviceId: _settingsDeviceId,
       name: 'SatelliteObserverLocation',
-      data: _observerLocation(),
+      data: observerLocation,
       store: false,
     );
   }
@@ -442,6 +498,10 @@ class SatelliteHandler {
 
   void _rebuildCatalog() {
     _catalog.clear();
+    final hostCatalog = _hostCatalog;
+    if (hostCatalog != null) {
+      _catalog.addEntries(hostCatalog.map((sat) => MapEntry(sat.noradId, sat)));
+    }
     final transponders = _transponderRepo.byNorad;
     final overrides = _userStore.overrides;
     final hidden = _userStore.hidden;
@@ -449,13 +509,17 @@ class SatelliteHandler {
     // Live orbital elements keyed by NORAD for quick lookup, so a user override
     // that does not pin its orbit can keep tracking the auto-updating TLE.
     final liveTles = <int, SatelliteTle>{
-      for (final tle in _tleRepo.tles) tle.noradId: tle,
+      if (hostCatalog == null)
+        for (final tle in _tleRepo.tles) tle.noradId: tle
+      else
+        for (final sat in hostCatalog) sat.noradId: sat.tle,
     };
 
     // Build from every NORAD known to either the online catalog or the user's
     // overrides, minus anything the user deleted.
     final noradIds = <int>{...liveTles.keys, ...overrides.keys}
       ..removeAll(hidden);
+    _catalog.removeWhere((id, _) => hidden.contains(id));
 
     for (final noradId in noradIds) {
       final override = overrides[noradId];
@@ -481,7 +545,7 @@ class SatelliteHandler {
         continue;
       }
 
-      if (liveTle == null) continue;
+      if (hostCatalog != null || liveTle == null) continue;
       final usages = transponders[noradId];
       if (usages == null || !usages.any((t) => t.isWorkableFm)) continue;
       _catalog[noradId] = SatelliteInfo(
@@ -606,7 +670,11 @@ class SatelliteHandler {
       'SatObserverLon',
       null,
     );
-    if (mLat != null && mLon != null && (mLat != 0 || mLon != 0)) {
+    if (_hasHostObserver) {
+      lat = _hostObserver?['lat'];
+      lon = _hostObserver?['lon'];
+      altM = _hostObserver?['altM'] ?? 0;
+    } else if (mLat != null && mLon != null && (mLat != 0 || mLon != 0)) {
       lat = mLat.toDouble();
       lon = mLon.toDouble();
       altM =
@@ -643,14 +711,19 @@ class SatelliteHandler {
       return had;
     }
 
-    if (_observer != null &&
-        _lastObsLat != null &&
-        _lastObsLon != null &&
-        (lat - _lastObsLat!).abs() < 0.01 &&
-        (lon - _lastObsLon!).abs() < 0.01 &&
-        (_hasManualObserver()
-            ? altM == _lastObsAltM
-            : (altM - _lastObsAltM!).abs() < 100)) {
+    if (_hasHostObserver
+        ? _observer != null &&
+              lat == _lastObsLat &&
+              lon == _lastObsLon &&
+              altM == _lastObsAltM
+        : _observer != null &&
+              _lastObsLat != null &&
+              _lastObsLon != null &&
+              (lat - _lastObsLat!).abs() < 0.01 &&
+              (lon - _lastObsLon!).abs() < 0.01 &&
+              (_hasManualObserver()
+                  ? altM == _lastObsAltM
+                  : (altM - _lastObsAltM!).abs() < 100)) {
       return false;
     }
 
@@ -681,13 +754,18 @@ class SatelliteHandler {
 
   void _startTicking() {
     _tick?.cancel();
-    _tick = Timer.periodic(_tickInterval, (_) => _computeAndPublishPositions());
+    _tick = Timer.periodic(_tickInterval, (_) {
+      if (!_sinceHostTick.isRunning ||
+          _sinceHostTick.elapsed >= _tickInterval * 3) {
+        _computeAndPublishPositions();
+      }
+    });
     _computeAndPublishPositions();
   }
 
-  void _computeAndPublishPositions() {
+  void _computeAndPublishPositions([DateTime? sampledUtc]) {
     if (_disposed) return;
-    final now = DateTime.now().toUtc();
+    final now = sampledUtc ?? _nowUtc();
     final positions = <SatellitePosition>[
       for (final info in _catalog.values)
         if (info.isStatic) info.staticPosition(now),
@@ -716,6 +794,12 @@ class SatelliteHandler {
         // Skip a satellite whose propagation fails this tick.
       }
     }
+    _broker.dispatch(
+      deviceId: _settingsDeviceId,
+      name: 'SatelliteUtc',
+      data: now,
+      store: false,
+    );
     _broker.dispatch(
       deviceId: _settingsDeviceId,
       name: 'SatellitePositions',
@@ -764,7 +848,7 @@ class SatelliteHandler {
     }
     final usage = info.transponders[_trackUsageIndex];
 
-    now ??= DateTime.now().toUtc();
+    now ??= _nowUtc();
     if (info.isStatic) {
       final rx = usage.downlinkHz;
       if (rx == null) return;
@@ -904,7 +988,7 @@ class SatelliteHandler {
       } else {
         final passes = await predictor.passes(norad, now, _minElevationDeg);
         if (generation == _trackGeneration) {
-          final current = DateTime.now().toUtc();
+          final current = _nowUtc();
           _trackNextAosUtc = passes
               .where((p) => p.aos.isAfter(current))
               .firstOrNull
@@ -944,11 +1028,11 @@ class SatelliteHandler {
       return;
     }
 
-    final now = DateTime.now().toUtc();
+    final now = _nowUtc();
     List<SatellitePass> passes;
     try {
       final found = await predictor.passes(id, now, _minElevationDeg);
-      final current = DateTime.now().toUtc();
+      final current = _nowUtc();
       passes = found.where((p) => !p.aos.isBefore(current)).toList();
     } catch (e) {
       if (_disposed || generation != _selectionGeneration) return;
@@ -986,7 +1070,7 @@ class SatelliteHandler {
       return;
     }
 
-    final now = DateTime.now().toUtc();
+    final now = _nowUtc();
     final track = <List<double>>[];
     // Prefetch only on the native backend. Failed samples remain individually
     // skippable just as in the original loop.
@@ -1023,7 +1107,7 @@ class SatelliteHandler {
     final generation = _predictionGeneration;
     final predictor = _predictor;
     _nextPassesPending = true;
-    final now = DateTime.now().toUtc();
+    final now = _nowUtc();
     final result = <SatellitePass>[];
     // Request all birds before awaiting so a selected/tracked bird shares the
     // same in-flight search rather than scheduling another 48-hour scan.
@@ -1038,7 +1122,7 @@ class SatelliteHandler {
                     now,
                     _minElevationDeg,
                   );
-                  final current = DateTime.now().toUtc();
+                  final current = _nowUtc();
                   final p = passes
                       .where((p) => !p.aos.isBefore(current))
                       .firstOrNull;
@@ -1089,17 +1173,17 @@ class SatelliteHandler {
     _broker.dispatch(
       deviceId: _settingsDeviceId,
       name: 'SatelliteObserverLocation',
-      data: _observerLocation(),
+      data: observerLocation,
       store: false,
     );
   }
 
-  /// Latest resolved observer position as `{lat, lon}`, or null when unknown.
-  Map<String, double>? _observerLocation() {
+  /// Latest resolved observer position, or null when unknown.
+  Map<String, double>? get observerLocation {
     if (!_lastObserverKnown || _lastObsLat == null || _lastObsLon == null) {
       return null;
     }
-    return <String, double>{'lat': _lastObsLat!, 'lon': _lastObsLon!};
+    return {'lat': _lastObsLat!, 'lon': _lastObsLon!, 'altM': _lastObsAltM!};
   }
 
   Future<void> _refresh() async {
