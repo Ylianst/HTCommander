@@ -1,5 +1,4 @@
 name: audioplayers_windows
-resolution: workspace
 description: Windows implementation of audioplayers, a Flutter plugin to play multiple audio files simultaneously
 version: 4.4.1
 homepage: https://github.com/bluefireteam/audioplayers

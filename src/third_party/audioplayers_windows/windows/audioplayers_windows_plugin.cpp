@@ -56,7 +56,7 @@ class AudioplayersWindowsPlugin : public Plugin {
 
   // Event channels and handlers must be kept alive
   std::unique_ptr<EventChannel<EncodableValue>> globalEventChannel{};
-  EventStreamHandler<>* globalEvents = nullptr;  // Owned by globalEventChannel
+  EventStreamHandler<>* globalEvents = nullptr;  // Owned by the messenger
 
   // Map to keep player event channels alive
   std::map<std::string, std::unique_ptr<EventChannel<EncodableValue>>>
@@ -72,6 +72,8 @@ class AudioplayersWindowsPlugin : public Plugin {
 
   void CreatePlayer(std::string playerId);
 
+  void ClearPlayers();
+
   AudioPlayer* GetPlayer(std::string playerId);
 
   void OnGlobalLog(const std::string& message);
@@ -80,6 +82,7 @@ class AudioplayersWindowsPlugin : public Plugin {
 // static
 void AudioplayersWindowsPlugin::RegisterWithRegistrar(
     PluginRegistrarWindows* registrar) {
+  auto handler = std::make_unique<EventStreamHandler<EncodableValue>>();
   auto plugin = std::make_unique<AudioplayersWindowsPlugin>();
 
   plugin->binaryMessenger = registrar->messenger();
@@ -106,7 +109,6 @@ void AudioplayersWindowsPlugin::RegisterWithRegistrar(
         plugin_pointer->HandleGlobalMethodCall(call, std::move(result));
       });
 
-  auto handler = std::make_unique<EventStreamHandler<EncodableValue>>();
   plugin->globalEvents = handler.get();
 
   plugin->globalEventChannel->SetStreamHandler(std::move(handler));
@@ -119,7 +121,17 @@ AudioplayersWindowsPlugin::AudioplayersWindowsPlugin() {}
 AudioplayersWindowsPlugin::~AudioplayersWindowsPlugin() {
   methods->SetMethodCallHandler(nullptr);
   globalMethods->SetMethodCallHandler(nullptr);
+  ClearPlayers();
+  globalEventChannel->SetStreamHandler(nullptr);
+}
+
+void AudioplayersWindowsPlugin::ClearPlayers() {
+  // Stop worker callbacks before unregistering the handlers they refer to.
   audioPlayers.clear();
+  for (const auto& entry : playerEventChannels) {
+    entry.second->SetStreamHandler(nullptr);
+  }
+  playerEventChannels.clear();
 }
 
 void AudioplayersWindowsPlugin::HandleGlobalMethodCall(
@@ -129,10 +141,7 @@ void AudioplayersWindowsPlugin::HandleGlobalMethodCall(
   auto args = method_call.arguments();
 
   if (method_call.method_name().compare("init") == 0) {
-    for (const auto& entry : audioPlayers) {
-      entry.second->Dispose();
-    }
-    audioPlayers.clear();
+    ClearPlayers();
   } else if (method_call.method_name().compare("setAudioContext") == 0) {
     this->OnGlobalLog("Setting AudioContext is not supported on Windows");
   } else if (method_call.method_name().compare("emitLog") == 0) {
@@ -266,6 +275,7 @@ void AudioplayersWindowsPlugin::HandleMethodCall(
   } else if (method_call.method_name().compare("dispose") == 0) {
     player->Dispose();
     audioPlayers.erase(playerId);
+    playerEventChannels.at(playerId)->SetStreamHandler(nullptr);
     playerEventChannels.erase(playerId);
   } else {
     result->NotImplemented();
@@ -285,10 +295,10 @@ void AudioplayersWindowsPlugin::CreatePlayer(std::string playerId) {
 
   auto eventHandler = std::make_unique<EventStreamHandler<EncodableValue>>();
   EventStreamHandler<EncodableValue>* eventHandlerPtr = eventHandler.get();
-  eventChannel->SetStreamHandler(std::move(eventHandler));
 
   auto player =
       std::make_unique<AudioPlayer>(playerId, methods.get(), eventHandlerPtr);
+  eventChannel->SetStreamHandler(std::move(eventHandler));
   audioPlayers.insert(std::make_pair(playerId, std::move(player)));
 
   // Keep the event channel and handler alive as long as the plugin/player
@@ -331,7 +341,12 @@ void AudioplayersWindowsPluginRegisterWithRegistrar(
 
   if (plugin_registrar) {
     std::cout.flush();
-    AudioplayersWindowsPlugin::RegisterWithRegistrar(plugin_registrar);
+    try {
+      AudioplayersWindowsPlugin::RegisterWithRegistrar(plugin_registrar);
+    } catch (const std::system_error& error) {
+      std::cerr << "[Audioplayers] Plugin registration failed: " << error.what()
+                << std::endl;
+    }
   } else {
     std::cerr
         << "====== Audioplayers: Failed to get plugin registrar from manager"

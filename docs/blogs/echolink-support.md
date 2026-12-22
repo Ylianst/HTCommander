@@ -68,7 +68,9 @@ The layering, top to bottom:
 - **`EchoLinkManager`** — the bridge to the app. It turns UI commands (*go
   online*, *connect*, *disconnect*, *transmit*) into client calls, re-emits
   received audio as recordable/transcribable events, and handles the sample-rate
-  conversion between the app's engine and EchoLink.
+  conversion between the app's engine and EchoLink. On Windows, if a burst
+  would exceed the 800 ms playback queue, excess packets are skipped for
+  speaker playback but still reach the recorder and transcription pipeline.
 - **`EchoLinkClient`** — orchestration. Logs into the directory, fetches the
   station list, and manages the connection lifecycle (`offline → online →
   connecting → inQso`).

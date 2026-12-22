@@ -14,12 +14,76 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <thread>
+#include <vector>
 
 #include "..\third_party\desktop_drop\windows\desktop_drop_windows_utils.h"
 #include "..\third_party\audioplayers_windows\windows\MediaFoundationHelpers.h"
 #include "..\third_party\audioplayers_windows\windows\audioplayers_helpers.h"
+#include "..\third_party\audioplayers_windows\windows\event_stream_handler.h"
+
+namespace {
+
+class PlaybackTestSink : public flutter::EventSink<int> {
+ public:
+  PlaybackTestSink(std::vector<int>& received, DWORD platform_thread)
+      : received_(received), platform_thread_(platform_thread) {}
+
+ private:
+  void SuccessInternal(const int* value) override {
+    assert(GetCurrentThreadId() == platform_thread_);
+    received_.push_back(*value);
+  }
+
+  void ErrorInternal(const std::string& code, const std::string& message,
+                     const int* details) override {
+    assert(code == "playback_error" && message == "Playback failed");
+    SuccessInternal(details);
+  }
+
+  void EndOfStreamInternal() override { assert(false); }
+
+  std::vector<int>& received_;
+  DWORD platform_thread_;
+};
+
+void TestPlaybackEvents() {
+  std::vector<int> received;
+  EventStreamHandler<int> handler;
+  auto listen = [&] {
+    handler.OnListen(nullptr, std::make_unique<PlaybackTestSink>(
+                                  received, GetCurrentThreadId()));
+  };
+  auto drain_messages = [] {
+    MSG message{};
+    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+      DispatchMessageW(&message);
+    }
+  };
+
+  listen();
+  std::thread([&] {
+    handler.Success(std::make_unique<int>(1));
+    const int details = 2;
+    handler.Error("playback_error", "Playback failed", &details);
+  }).join();
+  assert(received.empty());
+  drain_messages();
+  assert((received == std::vector<int>{1, 2}));
+
+  std::thread([&] { handler.Success(std::make_unique<int>(3)); }).join();
+  handler.OnCancel(nullptr);
+  listen();
+  handler.Success(std::make_unique<int>(4));
+  drain_messages();
+  assert((received == std::vector<int>{1, 2, 4}));
+  handler.Success(std::make_unique<int>(5));  // Still pending at teardown.
+}
+
+}  // namespace
 
 int main() {
+  TestPlaybackEvents();
   const std::wstring path = L"C:\\" + std::wstring(600, L'x') + L".wav";
   const size_t bytes = sizeof(DROPFILES) + (path.size() + 2) * sizeof(wchar_t);
   HGLOBAL memory = GlobalAlloc(GHND, bytes);
@@ -58,5 +122,5 @@ int main() {
   bool completed = false;
   media::RunSyncInMTA([&] { completed = true; });
   assert(completed);
-  std::cout << "Bundled drop bounds, media time and MTA failure tests passed\n";
+  std::cout << "Playback events, drop bounds, media time and MTA tests passed\n";
 }

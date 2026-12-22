@@ -126,6 +126,9 @@ dependency_overrides:
   # Keep these in sync with upstream when the fixes are released.
   audioplayers_darwin:
     path: third_party/audioplayers_darwin
+  # Dispatch Windows playback events on Flutter's platform thread.
+  audioplayers_windows:
+    path: third_party/audioplayers_windows
   record_darwin:
     path: third_party/record_darwin
   # Vendored, patched copy of desktop_drop: the upstream Windows plugin only

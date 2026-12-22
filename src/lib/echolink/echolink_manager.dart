@@ -33,7 +33,10 @@ limitations under the License.
 //
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
 
 import '../radio/pcm_player.dart';
 import '../services/data_broker_client.dart';
@@ -95,8 +98,10 @@ class EchoLinkManager {
   // await it instead of calling setup()/start() again (see [_initPlayer]).
   Future<void>? _playerInitFuture;
   int _bufferedFrames = 0;
-  // Never let playback fall more than ~1 s behind real time.
-  static const int _maxBufferedFrames = _appSampleRate;
+  // Match NativePcmOutput's 800 ms queue on Windows.
+  static final int _maxBufferedFrames = Platform.isWindows
+      ? _appSampleRate * 800 ~/ 1000
+      : _appSampleRate;
   bool _inRxRun = false;
   Timer? _rxEndTimer;
   int _rxRunStartMs = 0;
@@ -854,12 +859,13 @@ class EchoLinkManager {
       await _initPlayer();
       if (!_playerReady) return;
     }
-    if (_bufferedFrames > _maxBufferedFrames) return; // fell behind; drop
+    // Drop excess speaker audio before feeding it to the native queue.
+    if (_bufferedFrames + pcm.length > _maxBufferedFrames) return;
     _bufferedFrames += pcm.length;
     try {
       await _player.feed(pcm);
-    } catch (_) {
-      // Playback is best-effort; ignore feed errors.
+    } on PlatformException catch (e) {
+      _broker.logError('[EchoLink] PCM player feed failed: $e');
     }
   }
 
