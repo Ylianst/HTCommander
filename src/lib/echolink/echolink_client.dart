@@ -27,6 +27,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../services/data_broker.dart';
+import '../utils/pcm_sample_queue.dart';
 import 'echolink_audio.dart';
 import 'echolink_data_packet.dart';
 import 'echolink_directory.dart';
@@ -75,8 +76,9 @@ class EchoLinkClient {
   final EchoLinkNetwork network;
   final Scheduler scheduler;
 
-  /// Fired with 640 samples (8 kHz) of decoded received audio.
-  void Function(Int16List pcm8k)? onAudio;
+  /// Fired with one decoded voice packet of received audio at [sampleRate]
+  /// (640 samples at 8 kHz, 2560 at 32 kHz).
+  void Function(Int16List pcm)? onAudio;
 
   /// Fired with received chat messages.
   void Function(EchoLinkChat chat)? onChat;
@@ -118,10 +120,14 @@ class EchoLinkClient {
   // UDP is confirmed flowing — otherwise we stay in the "Connecting" state.
   bool _audioPortSeen = false;
 
-  final List<int> _txBuffer = <int>[];
+  final PcmSampleQueue _txBuffer = PcmSampleQueue();
 
   StreamSubscription<EchoLinkDatagram>? _audioSub;
   StreamSubscription<EchoLinkDatagram>? _controlSub;
+
+  /// PCM rate for [sendAudio] and [onAudio]: 8000, or 32000 to resample inside
+  /// the (native) GSM codec.
+  final int sampleRate;
 
   EchoLinkClient({
     required this.localCallsign,
@@ -131,8 +137,13 @@ class EchoLinkClient {
     List<String>? directoryServers,
     required this.network,
     Scheduler? scheduler,
+    this.sampleRate = 8000,
   }) : directoryServers = directoryServers ?? defaultDirectoryServers,
        scheduler = scheduler ?? RealScheduler();
+
+  /// Samples per voice packet at [sampleRate].
+  int get _packetSamples =>
+      EchoLinkAudioEncoder.samplesPerPacket * sampleRate ~/ 8000;
 
   EchoLinkClientState get state => _state;
   StationData? get connectedStation => _remoteStation;
@@ -234,6 +245,7 @@ class EchoLinkClient {
             localInfo: localInfo,
             sendControl: (Uint8List p) => network.sendControl(_remoteHost!, p),
             sendAudio: (Uint8List p) => network.sendAudio(_remoteHost!, p),
+            sampleRate: sampleRate,
           )
           ..onStateChanged = _onQsoState
           ..onKeepAlive = _resetTimeout
@@ -292,39 +304,33 @@ class EchoLinkClient {
   /// Sends station-info text over the active QSO.
   void sendInfo([String? info]) => _qso?.sendInfo(info);
 
-  /// Queues 8 kHz mono PCM for transmission, emitting 640-sample voice packets.
-  /// Returns the number of bytes actually sent to the server (0 if not in QSO).
-  int sendAudio(Int16List pcm8k) {
+  /// Queues mono PCM at [sampleRate] for transmission, emitting one voice
+  /// packet per 80 ms. Returns the number of bytes actually sent to the server
+  /// (0 if not in QSO).
+  int sendAudio(Int16List pcm) {
     final EchoLinkQso? qso = _qso;
     if (qso == null || _state != EchoLinkClientState.inQso) return 0;
-    _txBuffer.addAll(pcm8k);
-    const int block = EchoLinkAudioEncoder.samplesPerPacket; // 640
-    int off = 0;
+    _txBuffer.add(Int16List.fromList(pcm));
+    final int block = _packetSamples;
     int bytesSent = 0;
-    while (_txBuffer.length - off >= block) {
-      bytesSent += qso.sendAudioFrame(
-        Int16List.fromList(_txBuffer.sublist(off, off + block)),
-      );
-      off += block;
+    while (_txBuffer.length >= block) {
+      bytesSent += qso.sendAudioFrame(_txBuffer.take(block));
     }
-    if (off > 0) _txBuffer.removeRange(0, off);
     return bytesSent;
   }
 
   /// Flushes any partial voice buffer left over at the end of a transmission,
-  /// zero-padding it to a full 640-sample packet so the trailing audio (up to
-  /// 80 ms) is sent instead of being dropped. Call this when a push-to-talk
-  /// burst ends.
+  /// zero-padding it to a full packet so the trailing audio (up to 80 ms) is
+  /// sent instead of being dropped. Call this when a push-to-talk burst ends.
   void flushAudio() {
     final EchoLinkQso? qso = _qso;
     if (qso == null || _state != EchoLinkClientState.inQso) return;
-    if (_txBuffer.isEmpty) return;
-    const int block = EchoLinkAudioEncoder.samplesPerPacket; // 640
-    final Int16List packet = Int16List(block);
-    final int n = _txBuffer.length < block ? _txBuffer.length : block;
-    for (int i = 0; i < n; i++) {
-      packet[i] = _txBuffer[i];
-    }
+    if (_txBuffer.length == 0) return;
+    final Int16List packet = Int16List(_packetSamples);
+    final int n = _txBuffer.length < packet.length
+        ? _txBuffer.length
+        : packet.length;
+    packet.setAll(0, _txBuffer.take(n));
     _txBuffer.clear();
     qso.sendAudioFrame(packet);
   }

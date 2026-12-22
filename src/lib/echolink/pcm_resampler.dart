@@ -17,14 +17,15 @@ limitations under the License.
 //
 // pcm_resampler.dart - Streaming linear PCM sample-rate converter.
 //
-// Bridges EchoLink's 8 kHz GSM audio to/from the app's 32 kHz audio engine.
+// Bridges 8 kHz audio (e.g. the AllStar node handler) and other rates to/from
+// the app's 32 kHz audio engine.
 // Uses linear interpolation with cross-chunk continuity (the last input sample
 // and fractional phase are carried between calls), so splitting a stream into
 // arbitrary chunks yields the same result as processing it whole.
 //
-// Note: linear interpolation is a mild low-pass filter. It is adequate for
-// 8 kHz narrow-band voice; a higher-order polyphase FIR could replace it later
-// for improved 32 kHz -> 8 kHz anti-aliasing.
+// Note: linear interpolation is a mild low-pass filter. EchoLink and AllStar
+// voice no longer use it: their GSM codecs resample 8 <-> 32 kHz with a
+// polyphase FIR fused into the (native) codec call (see gsm_resampler.dart).
 //
 
 import 'dart:typed_data';
@@ -37,8 +38,8 @@ class LinearResampler {
   int? _prev; // last input sample of the previous chunk (index -1)
 
   LinearResampler({required int inputRate, required int outputRate})
-      : assert(inputRate > 0 && outputRate > 0),
-        ratio = inputRate / outputRate;
+    : assert(inputRate > 0 && outputRate > 0),
+      ratio = inputRate / outputRate;
 
   /// Resampler for EchoLink -> app audio (8 kHz to 32 kHz).
   factory LinearResampler.up8kTo32k() =>
@@ -61,30 +62,32 @@ class LinearResampler {
     if (n == 0) return Int16List(0);
 
     final int prev = _prev ?? input[0];
-    int sampleAt(int idx) => idx < 0 ? prev : input[idx];
+    final double step = ratio;
+    double pos = _pos; // always >= -1 (see rebase below)
 
-    final List<int> out = <int>[];
-    double pos = _pos;
+    // Outputs are produced while both interpolation neighbours are in this
+    // chunk (pos < n-1); FP drift can make the estimate off by one, which the
+    // grow/trim below absorbs.
+    final int capacity = pos >= n - 1 ? 0 : ((n - 1 - pos) / step).ceil();
+    Int16List out = Int16List(capacity);
+    int count = 0;
 
-    // Produce outputs while both interpolation neighbours are available in this
-    // chunk (i.e. floor(pos)+1 <= n-1).
-    while (pos.floor() + 1 < n) {
-      final int i0 = pos.floor();
+    while (true) {
+      final int i0 = pos < 0 ? -1 : pos.toInt();
+      if (i0 + 1 >= n) break;
       final double frac = pos - i0;
-      final int a = sampleAt(i0);
-      final int b = sampleAt(i0 + 1);
-      int v = (a + (b - a) * frac).round();
-      if (v > 32767) {
-        v = 32767;
-      } else if (v < -32768) {
-        v = -32768;
+      final int a = i0 < 0 ? prev : input[i0];
+      final int b = input[i0 + 1];
+      if (count == out.length) {
+        out = Int16List(count + 8)..setRange(0, count, out);
       }
-      out.add(v);
-      pos += ratio;
+      // a, b are int16 and 0 <= frac < 1, so the result is always in range.
+      out[count++] = (a + (b - a) * frac).round();
+      pos += step;
     }
 
     _prev = input[n - 1];
     _pos = pos - n; // rebase onto the next chunk (index -1 == new _prev)
-    return Int16List.fromList(out);
+    return count == out.length ? out : out.sublist(0, count);
   }
 }

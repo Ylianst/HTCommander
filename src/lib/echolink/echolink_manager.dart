@@ -47,7 +47,6 @@ import 'echolink_proxy.dart';
 import 'echolink_proxy_auto_network.dart';
 import 'echolink_proxy_network.dart';
 import 'echolink_station.dart';
-import 'pcm_resampler.dart';
 
 /// Owns the [EchoLinkClient] and bridges it to the app's Data Broker, audio
 /// player and voice pipeline. Registered as a Data Broker handler in `main()`
@@ -98,7 +97,6 @@ class EchoLinkManager {
   int _bufferedFrames = 0;
   // Never let playback fall more than ~1 s behind real time.
   static const int _maxBufferedFrames = _appSampleRate;
-  final LinearResampler _rxResampler = LinearResampler.up8kTo32k();
   bool _inRxRun = false;
   Timer? _rxEndTimer;
   int _rxRunStartMs = 0;
@@ -110,15 +108,16 @@ class EchoLinkManager {
   int _selectedRadioDeviceId = -1;
 
   // --- Transmit (app -> EchoLink) ------------------------------------------
-  final LinearResampler _txResampler = LinearResampler.down32kTo8k();
+  // Voice stays at the 32 kHz app rate; the GSM codec resamples to/from 8 kHz
+  // internally (natively where available).
   // Mirrors the radio's transmit indicator: true while we are sending voice.
   bool _txActive = false;
   // Real-time pacing of outgoing voice. Morse/TTS hand us the whole multi-second
   // PCM blob at once; sending every GSM packet immediately blasts a 4 s stream
   // in ~1 ms, overflowing the receiver's jitter buffer (the far end -- e.g. the
-  // EchoTest server -- then drops the whole over). Instead we queue the 8 kHz
-  // samples and emit exactly one 640-sample (80 ms) packet per timer tick, so
-  // the stream leaves at real time like a live microphone would.
+  // EchoTest server -- then drops the whole over). Instead we queue the 32 kHz
+  // samples and emit exactly one 80 ms packet per timer tick, so the stream
+  // leaves at real time like a live microphone would.
   final PcmSampleQueue _txPaceQueue = PcmSampleQueue();
   Timer? _txPaceTimer;
   // Set once a burst has no more audio coming (PTT release / one-shot end
@@ -128,7 +127,7 @@ class EchoLinkManager {
   // Consecutive ticks with no full packet available; used to auto-finalize a
   // blob that never sent an explicit end marker (e.g. spoken text).
   int _txIdleTicks = 0;
-  static const int _txPacketSamples = 640; // 80 ms at 8 kHz
+  static const int _txPacketSamples = 2560; // 80 ms at 32 kHz
   static const int _txPacketMs = 80;
   static const int _txIdleFinalizeTicks = 13; // ~1 s of silence ends the burst
   // Per-transmission byte counter, logged at the end so the Debug tab can
@@ -323,6 +322,7 @@ class EchoLinkManager {
               localPassword: password,
               localInfo: location,
               network: network,
+              sampleRate: _appSampleRate,
             )
             ..onAudio = _onRxAudio
             ..onChat = _onRxChat
@@ -748,15 +748,14 @@ class EchoLinkManager {
     unawaited(_initPlayer());
   }
 
-  /// Called with 640 samples (80 ms) of 8 kHz decoded audio for each received
-  /// voice packet. Resamples to the app rate, plays it, and re-emits it as an
-  /// AudioData* run so the CommsHandler records + transcribes it.
-  void _onRxAudio(Int16List pcm8k) {
-    final Int16List pcm32 = _rxResampler.process(pcm8k);
+  /// Called with 80 ms of decoded audio at the 32 kHz app rate for each
+  /// received voice packet. Plays it and re-emits it as an AudioData* run so
+  /// the CommsHandler records + transcribes it.
+  void _onRxAudio(Int16List pcm32) {
     if (pcm32.isEmpty) return;
 
     unawaited(_playPcm(pcm32));
-    _publishRxLevel(pcm8k);
+    _publishRxLevel(pcm32);
 
     final int nowMs = DateTime.now().millisecondsSinceEpoch;
     if (!_inRxRun) {
@@ -902,9 +901,9 @@ class EchoLinkManager {
 
   // --- Transmit audio ------------------------------------------------------
 
-  /// Turns outgoing 32 kHz voice PCM (PTT / spoken text / Morse / DTMF) into
-  /// 8 kHz samples queued for real-time paced transmission. `{hold: false}`
-  /// without data marks the end of a push-to-talk burst.
+  /// Queues outgoing 32 kHz voice PCM (PTT / spoken text / Morse / DTMF) for
+  /// real-time paced transmission. `{hold: false}` without data marks the end
+  /// of a push-to-talk burst.
   void _onTransmitVoicePcm(int deviceId, String name, Object? data) {
     if (data is! Map) return;
     final bool hold = (data['hold'] ?? data['Hold']) as bool? ?? true;
@@ -921,9 +920,9 @@ class EchoLinkManager {
     if (_client == null) return;
 
     final Int16List pcm32 = _int16FromBytes(bytes);
-    final Int16List pcm8k = _txResampler.process(pcm32);
-    if (pcm8k.isNotEmpty) {
-      _txPaceQueue.add(pcm8k);
+    if (pcm32.isNotEmpty) {
+      // Copy: the queue takes ownership and the broker buffer may be reused.
+      _txPaceQueue.add(Int16List.fromList(pcm32));
       _txHadAudio = true;
       _setTxActive(true);
     }
@@ -941,7 +940,7 @@ class EchoLinkManager {
     );
   }
 
-  /// Emits at most one 640-sample voice packet per tick so the outgoing stream
+  /// Emits at most one 80 ms voice packet per tick so the outgoing stream
   /// leaves at real time instead of in a single burst.
   void _onTxPaceTick() {
     final EchoLinkClient? client = _client;
@@ -981,7 +980,6 @@ class EchoLinkManager {
       _txBytesSent += client.sendAudio(_txPaceQueue.take(_txPaceQueue.length));
     }
     client.flushAudio();
-    _txResampler.reset();
     _stopTxPacing();
     _setTxActive(false);
     _finishTxLog();

@@ -28,6 +28,18 @@ HT_GSM_API uint8_t* ht_gsm_frames(ht_gsm_codec* codec);
 // the 1-based invalid frame index. Earlier valid frames advance decoder state.
 HT_GSM_API int32_t ht_gsm_encode(ht_gsm_codec* codec);
 HT_GSM_API int32_t ht_gsm_decode(ht_gsm_codec* codec);
+// Same as above for the first 1..4 frames (AllStarLink IAX2 sends 20 ms
+// frames); returns -1 for an out-of-range frame count.
+HT_GSM_API int32_t ht_gsm_encode_frames(ht_gsm_codec* codec, int32_t frames);
+HT_GSM_API int32_t ht_gsm_decode_frames(ht_gsm_codec* codec, int32_t frames);
+// 32 kHz variants: a streaming 96-tap FIR 4:1 decimator feeds the encoder from
+// ht_gsm_pcm32 (640 samples per frame); the decoder output is interpolated 1:4
+// into ht_gsm_pcm32 (skipped when a frame is invalid). Integer, SIMD-exact.
+HT_GSM_API int16_t* ht_gsm_pcm32(ht_gsm_codec* codec);
+HT_GSM_API int32_t ht_gsm_encode_frames_32k(ht_gsm_codec* codec,
+                                            int32_t frames);
+HT_GSM_API int32_t ht_gsm_decode_frames_32k(ht_gsm_codec* codec,
+                                            int32_t frames);
 
 #ifdef __cplusplus
 }

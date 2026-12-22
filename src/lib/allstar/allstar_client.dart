@@ -27,6 +27,7 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../utils/pcm_sample_queue.dart';
 import 'allstar_audio.dart';
 import 'allstar_node.dart';
 import 'iax2_call.dart';
@@ -49,8 +50,8 @@ enum AllStarClientState { offline, online, connecting, inCall }
 class AllStarClient {
   final Iax2Network network;
 
-  /// Fired with decoded 8 kHz mono PCM received from the node.
-  void Function(Int16List pcm8k)? onAudio;
+  /// Fired with decoded mono PCM at [sampleRate] received from the node.
+  void Function(Int16List pcm)? onAudio;
 
   /// Fired on client-state transitions.
   void Function(AllStarClientState state)? onStateChanged;
@@ -64,7 +65,11 @@ class AllStarClient {
   /// Fired with the node currently being called / in a call, or null.
   void Function(AllStarNode? node)? onConnectedNode;
 
-  AllStarClient({required this.network});
+  /// PCM rate for [sendAudio] and [onAudio]: 8000, or 32000 to resample inside
+  /// the (native) codec.
+  final int sampleRate;
+
+  AllStarClient({required this.network, this.sampleRate = 8000});
 
   AllStarClientState _state = AllStarClientState.offline;
   AllStarClientState get state => _state;
@@ -79,8 +84,8 @@ class AllStarClient {
   bool _opened = false;
   final Random _rand = Random();
 
-  // Outbound PCM accumulated into whole 160-sample (20 ms) voice frames.
-  final List<int> _txBuffer = <int>[];
+  // Outbound PCM accumulated into whole 20 ms voice frames.
+  final PcmSampleQueue _txBuffer = PcmSampleQueue();
 
   AllStarNode? get connectedNode =>
       (_state == AllStarClientState.inCall || _state == AllStarClientState.connecting)
@@ -147,6 +152,7 @@ class AllStarClient {
       callingName: account ? wtToken : myCallSign,
       onSend: (Uint8List d) => network.send(host, port, d),
       onAudio: (Int16List pcm) => onAudio?.call(pcm),
+      sampleRate: sampleRate,
       onStateChanged: _onCallState,
       onDiagnostic: onDiagnostic,
       onText: (String text) => onText?.call(text),
@@ -165,23 +171,18 @@ class AllStarClient {
     if (_opened) _setState(AllStarClientState.online);
   }
 
-  /// Sends outbound 8 kHz mono PCM to the node, framing it into 20 ms frames.
-  /// Returns the number of compressed payload bytes actually put on the wire (0
-  /// if no call is up), so callers can confirm audio is reaching the node.
-  int sendAudio(Int16List pcm8k) {
+  /// Sends outbound mono PCM at [sampleRate] to the node, framing it into 20 ms
+  /// frames. Returns the number of compressed payload bytes actually put on the
+  /// wire (0 if no call is up), so callers can confirm audio is reaching the
+  /// node.
+  int sendAudio(Int16List pcm) {
     final Iax2Call? call = _call;
     if (call == null || call.state != Iax2CallState.up) return 0;
-    for (final int s in pcm8k) {
-      _txBuffer.add(s);
-    }
+    _txBuffer.add(Int16List.fromList(pcm));
+    final int block = allStarGsmFrameSamples * sampleRate ~/ 8000;
     int bytesSent = 0;
-    while (_txBuffer.length >= allStarGsmFrameSamples) {
-      final Int16List frame = Int16List(allStarGsmFrameSamples);
-      for (int i = 0; i < allStarGsmFrameSamples; i++) {
-        frame[i] = _txBuffer[i];
-      }
-      _txBuffer.removeRange(0, allStarGsmFrameSamples);
-      bytesSent += call.sendVoiceFrame(frame);
+    while (_txBuffer.length >= block) {
+      bytesSent += call.sendVoiceFrame(_txBuffer.take(block));
     }
     return bytesSent;
   }

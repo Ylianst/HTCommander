@@ -24,9 +24,19 @@ Local changes:
   all three preprocessing state values are exactly zero; filter tails still run.
 
 The SIMD helper lives in [../gsm_simd.h](../gsm_simd.h): SSE2 on x64, NEON on
-ARM64, scalar elsewhere. It uses unaligned loads, bounded vector loops and
+ARM64 and 32-bit ARM, scalar elsewhere. It uses unaligned loads, bounded vector loops and
 scalar tails. The GSM input scaling bounds these accumulations to int32.
 
 [../echolink_gsm.c](../echolink_gsm.c) owns each direction's independent state
-and fixed packet buffers. Reset preserves SIMD selection and restores `nrp=40`.
+and fixed packet buffers (up to four frames). EchoLink processes four frames per
+call and AllStarLink IAX2 processes 1-4 frames via `ht_gsm_encode_frames` and
+`ht_gsm_decode_frames`. Reset preserves SIMD selection and restores `nrp=40`.
 Malformed frames retain the same partial decoder progress as the Dart codec.
+
+`ht_gsm_encode_frames_32k` / `ht_gsm_decode_frames_32k` fuse a 4:1 FIR
+resampler (32 kHz app audio <-> 8 kHz GSM) into the same call, using the Q15
+taps in [../gsm_resample_taps.h](../gsm_resample_taps.h) and the same exact
+integer SIMD dot product. The taps are mirrored in
+`lib/gsm/gsm_resample_taps.dart` for the bit-exact Dart fallback
+(`lib/gsm/gsm_resampler.dart`); keep both tables in sync. Decode skips
+interpolation when a frame is malformed.

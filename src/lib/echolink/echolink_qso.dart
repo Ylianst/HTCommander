@@ -68,7 +68,7 @@ class EchoLinkQso {
   /// Fired when the connection state changes.
   void Function(QsoState state)? onStateChanged;
 
-  /// Fired with 640 decoded samples for each received voice packet.
+  /// Fired with one decoded voice packet at the QSO's sample rate.
   void Function(Int16List pcm)? onAudio;
 
   /// Fired when a station-info message is received.
@@ -86,11 +86,13 @@ class EchoLinkQso {
 
   final Uint8List _sdes;
   final EchoLinkAudioEncoder _encoder;
-  final EchoLinkAudioDecoder _decoder = EchoLinkAudioDecoder();
+  final EchoLinkAudioDecoder _decoder;
 
   QsoState _state = QsoState.disconnected;
   bool _remoteInitiated = false;
 
+  /// [sampleRate] (8000 or 32000) is the PCM rate of [sendAudioFrame] and
+  /// [onAudio]; 32000 resamples inside the GSM codec.
   EchoLinkQso({
     required this.localCallsign,
     this.localName = '',
@@ -98,8 +100,10 @@ class EchoLinkQso {
     int ssrc = 0,
     required this.sendControl,
     required this.sendAudio,
+    int sampleRate = 8000,
   })  : _sdes = buildSdes(callsign: localCallsign, name: localName),
-        _encoder = EchoLinkAudioEncoder(ssrc: ssrc);
+        _encoder = EchoLinkAudioEncoder(ssrc: ssrc, sampleRate: sampleRate),
+        _decoder = EchoLinkAudioDecoder(sampleRate: sampleRate);
 
   QsoState get state => _state;
 
@@ -165,11 +169,11 @@ class EchoLinkQso {
     return true;
   }
 
-  /// Encodes and sends one 640-sample (80 ms) voice packet. Returns the number
-  /// of bytes put on the wire (0 if not connected).
-  int sendAudioFrame(Int16List pcm640) {
+  /// Encodes and sends one 80 ms voice packet (640 samples at 8 kHz, 2560 at
+  /// 32 kHz). Returns the number of bytes put on the wire (0 if not connected).
+  int sendAudioFrame(Int16List pcm) {
     if (_state != QsoState.connected) return 0;
-    final Uint8List packet = _encoder.encodePacket(pcm640);
+    final Uint8List packet = _encoder.encodePacket(pcm);
     sendAudio(packet);
     return packet.length;
   }

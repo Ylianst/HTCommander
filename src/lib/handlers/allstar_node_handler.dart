@@ -22,8 +22,8 @@ limitations under the License.
 // AllStarNodeStart it locks the chosen radio to the 'AllStarLink' usage, opens
 // an inbound IAX2 server on UDP 4569, registers the node with AllStarLink, and
 // bridges audio both ways:
-//   * radio RX (usage-tagged, 32 kHz) -> resample 8 kHz -> all linked peers
-//   * linked-peer audio -> mix -> resample 32 kHz -> keys the radio PTT
+//   * radio RX (usage-tagged, 32 kHz) -> FIR decimate to 8 kHz -> all linked peers
+//   * linked-peer audio -> mix -> FIR interpolate to 32 kHz -> keys the radio PTT
 // Half-duplex is arbitrated by the radio's RX carrier (HtStatus.isInRx): local
 // RF always has priority, so network audio never keys the radio while a local
 // station is transmitting.
@@ -41,7 +41,7 @@ import '../allstar/iax2_network.dart';
 import '../allstar/iax2_network_io.dart';
 import '../allstar/iax2_registrar.dart';
 import '../allstar/iax2_server.dart';
-import '../echolink/pcm_resampler.dart';
+import '../gsm/gsm_resampler.dart';
 import '../radio/radio.dart';
 import '../radio/radio_models.dart';
 import '../services/data_broker_client.dart';
@@ -70,12 +70,12 @@ class AllStarNodeHandler {
   AllStarPortalService? _portal;
 
   // Radio RX -> network.
-  final LinearResampler _rxDown = LinearResampler.down32kTo8k();
+  final GsmStreamingDecimator4 _rxDown = GsmStreamingDecimator4();
   final List<int> _rxAccum = <int>[];
   bool _radioInRx = false;
 
   // Network -> radio (mixed).
-  final LinearResampler _txUp = LinearResampler.up8kTo32k();
+  final GsmInterpolator4 _txUp = GsmInterpolator4();
   final Map<int, List<int>> _peerAudio = <int, List<int>>{};
   Timer? _mixTimer;
   bool _radioKeyed = false;
@@ -349,6 +349,7 @@ class AllStarNodeHandler {
       _server?.broadcastVoiceFrame(frame);
       _rxAccum.clear();
     }
+    _rxDown.reset();
     _server?.broadcastKey(false);
   }
 

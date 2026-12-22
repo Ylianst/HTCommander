@@ -5,5 +5,5 @@ bool get supported => false;
 int get simdWidth => 1;
 NativeGsmEncoder createEncoder(bool simd) =>
     throw UnsupportedError('Native GSM is unavailable');
-NativeGsmDecoder createDecoder() =>
+NativeGsmDecoder createDecoder(bool simd) =>
     throw UnsupportedError('Native GSM is unavailable');

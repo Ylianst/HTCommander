@@ -797,6 +797,8 @@ class Iax2ServerSession {
     _inactivityTimer = null;
     _pending.clear();
     _clock.stop();
+    _encoder.dispose();
+    _decoder.dispose();
     if (_keyed) {
       _keyed = false;
       _server.onKeyed?.call(this, false);

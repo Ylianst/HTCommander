@@ -105,6 +105,10 @@ buffers, allocated only on its first audio operation and released on QSO teardow
 (with native finalizers as a backstop). Reset, disposal, empty TX and rejected RX
 packets do not allocate unused codec state.
 The protocol and RTP framing remain Dart. Other platforms retain the Dart codec.
+AllStarLink IAX2 calls use the same native codec for GSM, encoding one 20 ms
+frame per call and decoding any whole number of 33-byte frames in batches of up
+to four; their codec state is released when the call is torn down. G.711 mu-law
+stays a Dart table lookup, since one 160-byte frame costs less than an FFI call.
 
 TX encodes directly into the final 144-byte RTP datagram, avoiding a temporary
 132-byte payload buffer, a payload copy, and a packet-wrapper object. The Dart
@@ -112,7 +116,7 @@ fallback also writes its four frames into that final buffer. Returned packets
 and decoded PCM remain caller-owned; later codec calls never overwrite them.
 
 The encoder uses exact integer **SSE2** dot products on x64 and **NEON** on
-ARM64 for pitch search and LPC autocorrelation, with a scalar path elsewhere.
+ARM64 and 32-bit ARM, for pitch search and LPC autocorrelation, with a scalar path elsewhere.
 Recursive filters retain their sequential arithmetic to preserve bit-exact
 output. Native failures are surfaced, never silently retried with a different
 codec halfway through a stream.
@@ -151,23 +155,33 @@ per-frame Dart allocation pressure; this does not guarantee lower total process
 RSS, since the native library also adds code pages.
 
 There's a sample-rate mismatch to bridge, though. HTCommander's internal audio
-engine runs at **32 kHz**, while EchoLink is **8 kHz**. So the pipeline includes
-a small linear resampler on each side:
+engine runs at **32 kHz**, while EchoLink is **8 kHz**. Rather than resampling
+in Dart and crossing the FFI boundary twice, the 4:1 resampler is fused into the
+same native call as the GSM codec (`ht_gsm_encode_frames_32k` /
+`ht_gsm_decode_frames_32k`), so audio stays in native code from 32 kHz PCM to
+GSM frames and back:
 
 ```mermaid
 flowchart TB
   subgraph RX["Receive  (network → speaker)"]
-    R1["RTP voice packet"] --> R2["GSM decode\n4×33B → 640 samples @ 8kHz"]
-    R2 --> R3["Resample 8k → 32k"] --> R4["PcmPlayer"]
+    R1["RTP voice packet"] --> R2["Native: GSM decode 4×33B → 640 @ 8kHz\n→ FIR interpolate → 2560 @ 32kHz"]
+    R2 --> R4["PcmPlayer"]
   end
   subgraph TX["Transmit  (mic → network)"]
-    T1["32 kHz PCM"] --> T2["Resample 32k → 8k"]
-    T2 --> T3["GSM encode\n640 samples → 4×33B"] --> T4["RTP wrap + UDP send"]
+    T1["32 kHz PCM (2560 samples)"] --> T2["Native: FIR decimate → 640 @ 8kHz\n→ GSM encode → 4×33B"]
+    T2 --> T4["RTP wrap + UDP send"]
   end
 ```
 
-The resampler keeps cross-chunk continuity (it remembers the last sample of the
-previous block), so there are no clicks at the 80 ms packet boundaries.
+The resampler is a 96-tap Kaiser-windowed sinc low-pass (flat to 3 kHz, ≥75 dB
+stopband above 4.5 kHz) quantized to Q15 integers; the interpolator runs it as
+four 24-tap polyphase branches. Integer accumulation fits in int32, so the
+SSE2/NEON dot product is exact and matches the scalar path and the Dart
+fallback (`lib/gsm/gsm_resampler.dart`) bit-for-bit. Filter history carries
+across packets, so there are no clicks at the 80 ms boundaries. AllStarLink uses
+the same fused path for its 20 ms (640-sample at 32 kHz) IAX2 GSM frames. On
+desktop JIT this takes ~26 µs per 80 ms packet to receive (down from ~70 µs with
+the former Dart linear resampler) and ~29 µs to transmit (from ~38 µs).
 
 ---
 

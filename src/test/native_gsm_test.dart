@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/gsm/gsm_codec.dart';
+import 'package:htcommander/gsm/gsm_resampler.dart';
 import 'package:htcommander/gsm/native_gsm.dart';
 
 Int16List _samples(int packet, Random random) => Int16List.fromList(
@@ -197,6 +198,65 @@ void main() {
     }
   }, skip: !nativeGsmEnabled);
 
+  test('native GSM frame-count API matches Dart for IAX2-sized payloads', () {
+    final encoder = createNativeGsmEncoder()!;
+    final decoder = createNativeGsmDecoder()!;
+    final reference = GsmEncoder();
+    final referenceDecoder = GsmDecoder();
+    final random = Random(2026);
+    try {
+      for (var p = 0; p < 40; p++) {
+        final frames = 1 + p % 4;
+        final pcm = Int16List.sublistView(_samples(p, random), 0, frames * 160);
+        final out = Uint8List(frames * 33);
+        encoder.encodeFrames(pcm, 0, frames, out, 0);
+        expect(out, reference.encode(pcm), reason: 'packet $p');
+      }
+      for (final frames in [1, 3, 5, 9]) {
+        final data = reference.encode(
+          Int16List.sublistView(_samples(6, random), 0, 160),
+        );
+        final payload = Uint8List(frames * 33);
+        for (var f = 0; f < frames; f++) {
+          payload.setAll(f * 33, data);
+        }
+        expect(
+          decoder.decodeFrames(payload),
+          referenceDecoder.decode(payload),
+          reason: '$frames frames',
+        );
+      }
+      final bad = Uint8List(9 * 33);
+      for (var f = 0; f < 9; f++) {
+        bad[f * 33] = 0xD0;
+      }
+      bad[6 * 33] = 0;
+      expect(
+        () => decoder.decodeFrames(bad),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'Invalid GSM frame magic at frame 6',
+          ),
+        ),
+      );
+      expect(decoder.decodeFrames(Uint8List(0)), isEmpty);
+      expect(() => decoder.decodeFrames(Uint8List(34)), throwsArgumentError);
+      expect(
+        () => encoder.encodeFrames(Int16List(800), 0, 5, Uint8List(165), 0),
+        throwsRangeError,
+      );
+      expect(
+        () => encoder.encodeFrames(Int16List(160), 0, 2, Uint8List(66), 0),
+        throwsRangeError,
+      );
+    } finally {
+      encoder.dispose();
+      decoder.dispose();
+    }
+  }, skip: !nativeGsmEnabled);
+
   test(
     'native GSM validates buffers before consuming state and owns results',
     () {
@@ -233,4 +293,91 @@ void main() {
     },
     skip: !nativeGsmEnabled,
   );
+
+  for (final simd in [false, true]) {
+    test('native fused 32 kHz GSM simd=$simd matches Dart FIR + codec', () {
+      final encoder = createNativeGsmEncoder(simd: simd)!;
+      final decoder = createNativeGsmDecoder(simd: simd)!;
+      final random = Random(32);
+      final decimator = GsmDecimator4();
+      final interpolator = GsmInterpolator4();
+      final dartEncoder = GsmEncoder();
+      final dartDecoder = GsmDecoder();
+      try {
+        for (var packet = 0; packet < 24; packet++) {
+          if (packet == 13) {
+            encoder.reset();
+            decoder.reset();
+            decimator.reset();
+            interpolator.reset();
+            dartEncoder.reset();
+            dartDecoder.reset();
+          }
+          final frames = packet % 4 + 1;
+          final pcm32 = Int16List(frames * 640 + 3);
+          for (var i = 0; i < frames * 640; i++) {
+            pcm32[i + 3] = _samples(packet, random)[i % 640];
+          }
+          final encoded = Uint8List(frames * 33 + 1);
+          encoder.encodeFrames32k(pcm32, 3, frames, encoded, 1);
+
+          final pcm8 = Int16List(frames * 160);
+          decimator.process(pcm32, 3, frames * 640, pcm8, 0);
+          final expected = Uint8List(frames * 33);
+          for (var f = 0; f < frames; f++) {
+            dartEncoder.encodeFrame(
+              pcm8,
+              pcmOff: f * 160,
+              out: expected,
+              outOff: f * 33,
+            );
+          }
+          final gsm = Uint8List.sublistView(encoded, 1);
+          expect(gsm, expected, reason: 'encode packet $packet');
+
+          // Exercise >4-frame chunking on the decode side.
+          final payload = Uint8List.fromList([...gsm, ...gsm]);
+          expect(
+            decoder.decodeFrames32k(payload),
+            interpolator.process(dartDecoder.decode(payload)),
+            reason: 'decode packet $packet',
+          );
+        }
+      } finally {
+        encoder.dispose();
+        decoder.dispose();
+      }
+    }, skip: !nativeGsmEnabled);
+  }
+
+  test('native fused 32 kHz GSM validates arguments', () {
+    final encoder = createNativeGsmEncoder()!;
+    final decoder = createNativeGsmDecoder()!;
+    try {
+      final out = Uint8List(132);
+      expect(
+        () => encoder.encodeFrames32k(Int16List(2559), 0, 4, out, 0),
+        throwsRangeError,
+      );
+      expect(
+        () => encoder.encodeFrames32k(Int16List(2560), 0, 5, out, 0),
+        throwsRangeError,
+      );
+      expect(() => decoder.decodeFrames32k(Uint8List(34)), throwsArgumentError);
+      final bad = Uint8List(66)..[0] = 0xD0;
+      expect(
+        () => decoder.decodeFrames32k(bad),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('frame 1'),
+          ),
+        ),
+      );
+    } finally {
+      encoder.dispose();
+      decoder.dispose();
+    }
+  }, skip: !nativeGsmEnabled);
 }

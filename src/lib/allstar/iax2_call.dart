@@ -42,8 +42,8 @@ class Iax2Call {
   /// Sends an encoded datagram to the remote node.
   final void Function(Uint8List datagram) onSend;
 
-  /// Delivers decoded 8 kHz mono PCM received from the node.
-  final void Function(Int16List pcm8k) onAudio;
+  /// Delivers decoded mono PCM at [sampleRate] received from the node.
+  final void Function(Int16List pcm) onAudio;
 
   /// Reports call-state transitions.
   final void Function(Iax2CallState state) onStateChanged;
@@ -90,7 +90,19 @@ class Iax2Call {
     this.onDiagnostic,
     this.onHangupCause,
     this.onText,
-  });
+    this.sampleRate = 8000,
+  })  : _encoder = AllStarAudioEncoder(
+          format: Iax2Format.gsm,
+          sampleRate: sampleRate,
+        ),
+        _decoder = AllStarAudioDecoder(
+          format: Iax2Format.gsm,
+          sampleRate: sampleRate,
+        );
+
+  /// PCM rate of [onAudio] and [sendVoiceFrame] (8000 or 32000); 32000
+  /// resamples inside the codec.
+  final int sampleRate;
 
   // Timing.
   static const int _pingIntervalMs = 20000;
@@ -117,10 +129,8 @@ class Iax2Call {
   bool _acceptReceived = false;
   bool _hangingUp = false;
 
-  final AllStarAudioEncoder _encoder =
-      AllStarAudioEncoder(format: Iax2Format.gsm);
-  final AllStarAudioDecoder _decoder =
-      AllStarAudioDecoder(format: Iax2Format.gsm);
+  final AllStarAudioEncoder _encoder;
+  final AllStarAudioDecoder _decoder;
   int _lastFullVoiceTs = -_fullVoiceResyncMs;
   bool _voiceStreamStarted = false;
 
@@ -210,6 +220,8 @@ class Iax2Call {
     _connectTimer = null;
     _pending.clear();
     _clock.stop();
+    _encoder.dispose();
+    _decoder.dispose();
     _setState(finalState);
   }
 
@@ -525,12 +537,13 @@ class Iax2Call {
     _sendReliable(Iax2FrameType.text, 0, payload: payload);
   }
 
-  /// Sends one 20 ms (160-sample) frame of outbound 8 kHz PCM. Uses a full voice
-  /// frame to (re)establish the codec, then mini frames. Returns the number of
-  /// compressed payload bytes actually put on the wire (0 if the call isn't up).
-  int sendVoiceFrame(Int16List pcm160) {
+  /// Sends one 20 ms frame of outbound PCM at [sampleRate] (160 samples at
+  /// 8 kHz, 640 at 32 kHz). Uses a full voice frame to (re)establish the codec,
+  /// then mini frames. Returns the number of compressed payload bytes actually
+  /// put on the wire (0 if the call isn't up).
+  int sendVoiceFrame(Int16List pcm) {
     if (_state != Iax2CallState.up) return 0;
-    final Uint8List payload = _encoder.encodeFrame(pcm160);
+    final Uint8List payload = _encoder.encodeFrame(pcm);
     final int ts = _timestamp();
     final bool needFull = !_voiceStreamStarted ||
         (ts - _lastFullVoiceTs) >= _fullVoiceResyncMs ||

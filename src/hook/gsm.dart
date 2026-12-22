@@ -36,6 +36,7 @@ Future<void> buildGsm(BuildInput input, BuildOutputBuilder output) async {
     for (final name in ['config', 'gsm', 'private', 'proto', 'unproto'])
       input.packageRoot.resolve('native/gsm/inc/$name.h'),
     input.packageRoot.resolve('native/echolink_gsm.h'),
+    input.packageRoot.resolve('native/gsm_resample_taps.h'),
     input.packageRoot.resolve('native/gsm_simd.h'),
   ]);
 }

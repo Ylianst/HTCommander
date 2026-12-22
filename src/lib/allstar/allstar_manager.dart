@@ -33,7 +33,6 @@ limitations under the License.
 import 'dart:async';
 import 'dart:typed_data';
 
-import '../echolink/pcm_resampler.dart';
 import '../radio/pcm_player.dart';
 import '../services/data_broker_client.dart';
 import '../utils/pcm_sample_queue.dart';
@@ -74,7 +73,6 @@ class AllStarManager {
   Future<void>? _playerInitFuture;
   int _bufferedFrames = 0;
   static const int _maxBufferedFrames = _appSampleRate;
-  final LinearResampler _rxResampler = LinearResampler.up8kTo32k();
   bool _inRxRun = false;
   Timer? _rxEndTimer;
   int _rxRunStartMs = 0;
@@ -82,12 +80,13 @@ class AllStarManager {
   int _selectedRadioDeviceId = -1;
 
   // --- Transmit (app -> AllStar) -------------------------------------------
-  final LinearResampler _txResampler = LinearResampler.down32kTo8k();
+  // Voice stays at the 32 kHz app rate; the codec resamples to/from 8 kHz
+  // internally (natively where available).
   bool _txActive = false;
   // Outbound audio is paced at one 20 ms frame per tick so pre-rendered buffers
   // (Morse, spoken text, voice clips) go out in real time with advancing IAX2
   // timestamps, instead of an instantaneous burst the node cannot play back.
-  static const int _txFrameSamples = 160; // 20 ms at 8 kHz.
+  static const int _txFrameSamples = 640; // 20 ms at 32 kHz.
   static const int _txIdleTicksBeforeStop = 15; // ~300 ms tail before stopping.
   final PcmSampleQueue _txQueue = PcmSampleQueue();
   Timer? _txPaceTimer;
@@ -193,6 +192,7 @@ class AllStarManager {
       final AllStarClient client =
           AllStarClient(
               network: DartIoIax2Network()..onDiagnostic = _onDiagnostic,
+              sampleRate: _appSampleRate,
             )
             ..onAudio = _onRxAudio
             ..onStateChanged = _onClientState
@@ -532,15 +532,15 @@ class AllStarManager {
 
   // --- Received audio ------------------------------------------------------
 
-  /// Called with one decoded 8 kHz voice frame per received IAX2 voice packet.
-  void _onRxAudio(Int16List pcm8k) {
-    final Int16List pcm32 = _rxResampler.process(pcm8k);
+  /// Called with one decoded 20 ms voice frame at the 32 kHz app rate per
+  /// received IAX2 voice packet.
+  void _onRxAudio(Int16List pcm32) {
     if (pcm32.isEmpty) return;
 
     // Voice-operated gate: only frames above the silence level start or extend a
     // recording run, so the node's continuous idle frames are not recorded or
     // played out to the output device.
-    final double level = _peakLevel(pcm8k);
+    final double level = _peakLevel(pcm32);
     final bool loud = level >= _rxSilenceLevel;
     _publishRxLevel(loud ? level : 0.0);
 
@@ -697,9 +697,9 @@ class AllStarManager {
     if (_client == null) return;
 
     final Int16List pcm32 = _int16FromBytes(bytes);
-    final Int16List pcm8k = _txResampler.process(pcm32);
-    if (pcm8k.isNotEmpty) {
-      _txQueue.add(pcm8k);
+    if (pcm32.isNotEmpty) {
+      // Copy: the queue takes ownership and the broker buffer may be reused.
+      _txQueue.add(Int16List.fromList(pcm32));
       _txHadAudio = true;
       _startTxPacer();
     }
@@ -764,7 +764,6 @@ class AllStarManager {
     _txBytesSent = 0;
     _txHadAudio = false;
     _client?.flushAudio();
-    _txResampler.reset();
     _setTxActive(false);
   }
 

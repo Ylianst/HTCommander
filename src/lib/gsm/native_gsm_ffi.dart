@@ -64,17 +64,36 @@ external Pointer<Int16> _pcm(Pointer<_Codec> codec);
 )
 external Pointer<Uint8> _frames(Pointer<_Codec> codec);
 
-@Native<Int32 Function(Pointer<_Codec>)>(
-  symbol: 'ht_gsm_encode',
+@Native<Int32 Function(Pointer<_Codec>, Int32)>(
+  symbol: 'ht_gsm_encode_frames',
   assetId: _asset,
 )
-external int _encode(Pointer<_Codec> codec);
+external int _encode(Pointer<_Codec> codec, int frames);
 
-@Native<Int32 Function(Pointer<_Codec>)>(
-  symbol: 'ht_gsm_decode',
+@Native<Int32 Function(Pointer<_Codec>, Int32)>(
+  symbol: 'ht_gsm_decode_frames',
   assetId: _asset,
 )
-external int _decode(Pointer<_Codec> codec);
+external int _decode(Pointer<_Codec> codec, int frames);
+
+@Native<Pointer<Int16> Function(Pointer<_Codec>)>(
+  symbol: 'ht_gsm_pcm32',
+  assetId: _asset,
+  isLeaf: true,
+)
+external Pointer<Int16> _pcm32(Pointer<_Codec> codec);
+
+@Native<Int32 Function(Pointer<_Codec>, Int32)>(
+  symbol: 'ht_gsm_encode_frames_32k',
+  assetId: _asset,
+)
+external int _encode32k(Pointer<_Codec> codec, int frames);
+
+@Native<Int32 Function(Pointer<_Codec>, Int32)>(
+  symbol: 'ht_gsm_decode_frames_32k',
+  assetId: _asset,
+)
+external int _decode32k(Pointer<_Codec> codec, int frames);
 
 abstract class _Storage implements Finalizable {
   static final _finalizer = NativeFinalizer(
@@ -84,6 +103,7 @@ abstract class _Storage implements Finalizable {
   );
   final Pointer<_Codec> _handle;
   late final Int16List _pcmView;
+  late final Int16List _pcm32View;
   late final Uint8List _framesView;
   bool _disposed = false;
 
@@ -99,6 +119,7 @@ abstract class _Storage implements Finalizable {
       externalSize: _storageBytes(),
     );
     _pcmView = _pcm(_handle).asTypedList(640);
+    _pcm32View = _pcm32(_handle).asTypedList(2560);
     _framesView = _frames(_handle).asTypedList(132);
   }
 
@@ -120,38 +141,107 @@ abstract class _Storage implements Finalizable {
 }
 
 NativeGsmEncoder createEncoder(bool simd) => _Encoder(simd);
-NativeGsmDecoder createDecoder() => _Decoder();
+NativeGsmDecoder createDecoder(bool simd) => _Decoder(simd);
 
 final class _Encoder extends _Storage implements NativeGsmEncoder {
   _Encoder(bool simd) : super(true, simd);
 
   @override
-  void encode(Int16List pcm, int pcmOff, Uint8List out, int outOff) {
+  void encode(Int16List pcm, int pcmOff, Uint8List out, int outOff) =>
+      encodeFrames(pcm, pcmOff, 4, out, outOff);
+
+  @override
+  void encodeFrames(
+    Int16List pcm,
+    int pcmOff,
+    int frames,
+    Uint8List out,
+    int outOff,
+  ) => _encodeWith(pcm, pcmOff, frames, out, outOff, 160, _pcmView, false);
+
+  @override
+  void encodeFrames32k(
+    Int16List pcm32,
+    int pcmOff,
+    int frames,
+    Uint8List out,
+    int outOff,
+  ) => _encodeWith(pcm32, pcmOff, frames, out, outOff, 640, _pcm32View, true);
+
+  void _encodeWith(
+    Int16List pcm,
+    int pcmOff,
+    int frames,
+    Uint8List out,
+    int outOff,
+    int frameSamples,
+    Int16List input,
+    bool wide,
+  ) {
     _checkAlive();
-    RangeError.checkValidRange(pcmOff, pcmOff + 640, pcm.length, 'pcmOff');
-    RangeError.checkValidRange(outOff, outOff + 132, out.length, 'outOff');
-    _pcmView.setRange(0, 640, pcm, pcmOff);
-    final status = _encode(_handle);
+    RangeError.checkValueInInterval(frames, 1, 4, 'frames');
+    final samples = frames * frameSamples, bytes = frames * 33;
+    RangeError.checkValidRange(pcmOff, pcmOff + samples, pcm.length, 'pcmOff');
+    RangeError.checkValidRange(outOff, outOff + bytes, out.length, 'outOff');
+    input.setRange(0, samples, pcm, pcmOff);
+    final status = wide
+        ? _encode32k(_handle, frames)
+        : _encode(_handle, frames);
     if (status != 0) throw StateError('Native GSM encode failed ($status)');
-    out.setRange(outOff, outOff + 132, _framesView);
+    out.setRange(outOff, outOff + bytes, _framesView);
   }
 }
 
 final class _Decoder extends _Storage implements NativeGsmDecoder {
-  _Decoder() : super(false, false);
+  _Decoder(bool simd) : super(false, simd);
 
   @override
   Int16List decode(Uint8List frames) {
-    _checkAlive();
     if (frames.length != 132) {
+      _checkAlive();
       throw ArgumentError.value(frames.length, 'frames.length', 'Expected 132');
     }
-    _framesView.setAll(0, frames);
-    final status = _decode(_handle);
-    if (status > 0 && status <= 4) {
-      throw FormatException('Invalid GSM frame magic at frame ${status - 1}');
+    return decodeFrames(frames);
+  }
+
+  @override
+  Int16List decodeFrames(Uint8List data) =>
+      _decodeWith(data, 160, _pcmView, false);
+
+  @override
+  Int16List decodeFrames32k(Uint8List data) =>
+      _decodeWith(data, 640, _pcm32View, true);
+
+  Int16List _decodeWith(
+    Uint8List data,
+    int frameSamples,
+    Int16List output,
+    bool wide,
+  ) {
+    _checkAlive();
+    if (data.length % 33 != 0) {
+      throw ArgumentError('data length must be a multiple of 33');
     }
-    if (status != 0) throw StateError('Native GSM decode failed ($status)');
-    return Int16List.fromList(_pcmView);
+    final total = data.length ~/ 33;
+    final out = Int16List(total * frameSamples);
+    for (var first = 0; first < total; first += 4) {
+      final frames = total - first < 4 ? total - first : 4;
+      _framesView.setRange(0, frames * 33, data, first * 33);
+      final status = wide
+          ? _decode32k(_handle, frames)
+          : _decode(_handle, frames);
+      if (status > 0 && status <= frames) {
+        throw FormatException(
+          'Invalid GSM frame magic at frame ${first + status - 1}',
+        );
+      }
+      if (status != 0) throw StateError('Native GSM decode failed ($status)');
+      out.setRange(
+        first * frameSamples,
+        (first + frames) * frameSamples,
+        output,
+      );
+    }
+    return out;
   }
 }
