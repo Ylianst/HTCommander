@@ -113,6 +113,8 @@ class MeshCoreManager {
   String? _deviceId;
   String _deviceName = '';
   String _transport = MeshCoreTransportKind.ble;
+  String? _defaultFloodScopeName;
+  final Map<String, Map<String, String>> _channelFloodScopes = {};
   bool _initialized = false;
   bool _disposed = false;
   String _radioKey = '';
@@ -152,6 +154,10 @@ class MeshCoreManager {
   final Set<MeshCoreMessage> _activeDirect = {};
   final Set<MeshCoreMessage> _activeGroups = {};
   final Map<String, Set<MeshCoreMessage>> _groupEchoes = {};
+  final List<
+    ({String peer, int senderTime, String text, bool scoped, String? code})
+  >
+  _receivedGroupPackets = [];
   final Set<MeshCoreMessage> _storing = {};
   final Map<int, Timer> _lateAckTimers = {};
   final Map<int, int> _earlyAcks = {};
@@ -221,6 +227,8 @@ class MeshCoreManager {
         'MeshCoreMarkRead',
         'MeshCoreSetConversationHidden',
         'MeshCoreSetStationBlocked',
+        'MeshCoreSetDefaultFloodScope',
+        'MeshCoreSetChannelFloodScope',
         'MeshCoreSaveContact',
         'MeshCoreRemoveContact',
         'MeshCoreShareContact',
@@ -339,6 +347,20 @@ class MeshCoreManager {
       _cachedChannels = (snapshot['channels'] as List)
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
+      _channelFloodScopes
+        ..clear()
+        ..addEntries(
+          (snapshot['channelFloodScopes'] as Map? ?? {}).entries.map(
+            (entry) => MapEntry(
+              '${entry.key}',
+              Map<String, String>.from(
+                (entry.value as Map).map(
+                  (key, value) => MapEntry('$key', '$value'),
+                ),
+              ),
+            ),
+          ),
+        );
       _blockedBookKeys
         ..clear()
         ..addAll(List<String>.from(snapshot['blockedBookKeys'] as List));
@@ -390,26 +412,19 @@ class MeshCoreManager {
     }
   }
 
-  Future<bool> _saveSnapshot() async {
+  Future<bool> _saveSnapshot({String? radioKey}) async {
     final dao = AppDatabase.instance?.meshcore;
-    if (_radioKey.isEmpty) return false;
+    final radio = radioKey ?? _radioKey;
+    if (radio.isEmpty || radio != _radioKey) return false;
     final info = _broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreInfo');
-    final channels = _client == null
-        ? _cachedChannels
-        : [
-            for (final c in _channels)
-              if (!c.isEmpty)
-                {
-                  'index': c.index,
-                  'name': c.name,
-                  'key': c.key,
-                  'kind': c.kind.name,
-                },
-          ];
+    final channels = _client == null ? _cachedChannels : _channelSnapshot();
     _cachedChannels = channels;
     final snapshot = <String, dynamic>{
       'info': info,
       'channels': channels,
+      'channelFloodScopes': {
+        for (final entry in _channelFloodScopes.entries) entry.key: entry.value,
+      },
       'blockedBookKeys': _blockedBookKeys.toList(),
       'hiddenConversations': _hiddenConversations.toList(),
       'routes': {
@@ -429,10 +444,13 @@ class MeshCoreManager {
       ],
       'nodes': _discoveryNodes.values.toList(),
     };
-    _snapshots[_radioKey] = snapshot;
-    if (dao == null) return true;
+    if (dao == null) {
+      _snapshots[radio] = snapshot;
+      return true;
+    }
     try {
-      await dao.saveSnapshot(_radioKey, snapshot);
+      await dao.saveSnapshot(radio, snapshot);
+      _snapshots[radio] = snapshot;
       return true;
     } catch (e) {
       _logError('Unable to save radio snapshot: $e');
@@ -1201,6 +1219,8 @@ class MeshCoreManager {
       'MeshCoreMarkRead' => 'markRead',
       'MeshCoreSetConversationHidden' => 'setConversationHidden',
       'MeshCoreSetStationBlocked' => 'setStationBlocked',
+      'MeshCoreSetDefaultFloodScope' => 'setDefaultFloodScope',
+      'MeshCoreSetChannelFloodScope' => 'setChannelFloodScope',
       'MeshCoreSaveContact' => 'saveContact',
       'MeshCoreRemoveContact' => 'removeContact',
       'MeshCoreShareContact' => 'shareContact',
@@ -1282,6 +1302,10 @@ class MeshCoreManager {
         unawaited(_contactAction(op, map));
       case 'MeshCoreDiscover':
         unawaited(_discover(requestId));
+      case 'MeshCoreSetDefaultFloodScope':
+        unawaited(_setDefaultFloodScope(map, requestId));
+      case 'MeshCoreSetChannelFloodScope':
+        unawaited(_setChannelFloodScope(map, requestId));
       case 'MeshCoreChannelDetails':
         final index = map['index'];
         if (index is! int || index < 0 || index > 255) {
@@ -1526,6 +1550,8 @@ class MeshCoreManager {
         _contacts.clear();
         _onDevice.clear();
         _channels = const [];
+        _channelFloodScopes.clear();
+        _defaultFloodScopeName = null;
         _battery = null;
         _cachedInfo = null;
         _cachedChannels = [];
@@ -1555,9 +1581,14 @@ class MeshCoreManager {
       }
       await _syncContacts(client);
       final channels = await client.getChannels();
+      final defaultFloodScope =
+          MeshCoreCapabilities(device.firmwareVersionCode).defaultFloodScope
+          ? await client.getDefaultFloodScope()
+          : null;
       final battery = await _readBattery(client);
       if (gen != _generation) return;
       _channels = channels;
+      _defaultFloodScopeName = defaultFloodScope?.name;
       _battery = battery;
       final dao = AppDatabase.instance?.meshcore;
       if (dao != null) {
@@ -1674,6 +1705,7 @@ class MeshCoreManager {
     _earlyAcks.clear();
     _incomingPending.clear();
     _groupEchoes.clear();
+    _receivedGroupPackets.clear();
     await eventSub?.cancel();
     if (client != null) {
       try {
@@ -1731,11 +1763,11 @@ class MeshCoreManager {
       case MeshCoreContactsFullEvent():
         _logError('The MeshCore contact table is full');
       case MeshCoreFrameEvent(:final frame):
-        if (frame[0] == MeshCorePush.logRxData &&
-            (_capturePackets || _groupEchoes.isNotEmpty)) {
+        if (frame[0] == MeshCorePush.logRxData) {
           try {
             final packet = MeshCorePacket.parse(frame);
             _recordGroupEcho(packet);
+            _recordReceivedGroupPacket(packet);
             if (_capturePackets) {
               _packets.add({
                 ...packet.toJson(),
@@ -1743,7 +1775,9 @@ class MeshCoreManager {
               });
             }
           } on FormatException catch (e) {
-            _logError('Invalid received MeshCore packet: $e');
+            if (_capturePackets || _groupEchoes.isNotEmpty) {
+              _logError('Invalid received MeshCore packet: $e');
+            }
             if (_capturePackets) {
               _packets.add({
                 'raw': bytesToHex(frame),
@@ -1897,7 +1931,13 @@ class MeshCoreManager {
     int ts,
     String text,
     String sender,
-  ) => jsonEncode([kind, peer, ts, if (kind == MeshCoreKind.group) sender, text]);
+  ) => jsonEncode([
+    kind,
+    peer,
+    ts,
+    if (kind == MeshCoreKind.group) sender,
+    text,
+  ]);
 
   Future<void> _onIncoming(MeshCoreIncomingMessage m) async {
     if (m.txtType == MeshCoreTxtType.cliData) return;
@@ -1957,6 +1997,7 @@ class MeshCoreManager {
       return;
     }
     if (msg.radioKey != _radioKey || !_messages.contains(msg)) return;
+    if (m.isChannel) _matchReceivedGroupPacket(msg);
     _publishMessage(msg);
     _applyPendingReactions(msg);
     unawaited(_publishUnread());
@@ -1995,7 +2036,8 @@ class MeshCoreManager {
       }
     }
     if (target == null) return false;
-    if (!target.addReaction(pending.reaction.emoji, pending.sender)) return true;
+    if (!target.addReaction(pending.reaction.emoji, pending.sender))
+      return true;
 
     final dao = AppDatabase.instance?.meshcore;
     if (dao != null && target.id > 0) {
@@ -2287,12 +2329,7 @@ class MeshCoreManager {
     msg.error = error;
     _updateState(msg, MeshCoreDelivery.failed);
     if (msg.isReaction) {
-      _result(
-        'sendReaction',
-        false,
-        error,
-        requestId: msg.reactionRequestId,
-      );
+      _result('sendReaction', false, error, requestId: msg.reactionRequestId);
     }
     _retries.remove(msg.id)?.timer.cancel();
     _activeDirect.remove(msg);
@@ -2439,10 +2476,16 @@ class MeshCoreManager {
           _groupEchoes.remove(_groupEchoes.keys.first);
         }
       }
+      final scope = _channelFloodScopes[ch.key];
+      final scopeMode = scope?['mode'] ?? 'default';
       await client.sendChannelText(
         ch.index,
         msg.text,
         timestamp: msg.senderTime,
+        floodScopeKey: scopeMode == 'region'
+            ? meshCoreRegionKey(scope?['name'] ?? '')
+            : null,
+        unscoped: scopeMode == 'unscoped',
       );
       if (gen != _generation || !_activeGroups.contains(msg)) return;
       _updateState(msg, MeshCoreDelivery.sent);
@@ -2481,6 +2524,80 @@ class MeshCoreManager {
     final message = matches.single;
     if (message.radioKey != _radioKey || !_messages.contains(message)) return;
     message.repeatCount++;
+    _updateState(message, message.state);
+  }
+
+  void _recordReceivedGroupPacket(MeshCorePacket packet) {
+    if (!packet.isFlood || packet.payloadType != 5 || packet.version != 0) {
+      return;
+    }
+    for (final channel in _channels.where((channel) => !channel.isEmpty)) {
+      final decoded = decodeMeshCoreGroupPayload(
+        channel.secret,
+        packet.payload,
+      );
+      if (decoded == null) continue;
+      final fullText = decoded.text;
+      final entry = (
+        peer: channel.key,
+        senderTime: decoded.timestamp,
+        text: fullText,
+        scoped: packet.isScoped,
+        code: packet.transportCode?.toRadixString(16).padLeft(4, '0'),
+      );
+      _receivedGroupPackets.add(entry);
+      if (_receivedGroupPackets.length > 100) {
+        _receivedGroupPackets.removeAt(0);
+      }
+      final matches = _messages
+          .where((message) => _matchesReceivedGroupPacket(message, entry))
+          .toList();
+      if (matches.length == 1) {
+        _applyReceivedGroupPacket(matches.single, entry);
+        _receivedGroupPackets.remove(entry);
+      }
+      return;
+    }
+  }
+
+  void _matchReceivedGroupPacket(MeshCoreMessage message) {
+    final matches = _receivedGroupPackets
+        .where((entry) => _matchesReceivedGroupPacket(message, entry))
+        .toList();
+    if (matches.isEmpty) return;
+    final classifications = matches
+        .map((entry) => (entry.scoped, entry.code))
+        .toSet();
+    if (classifications.length != 1) return;
+    _applyReceivedGroupPacket(message, matches.first);
+    _receivedGroupPackets.removeWhere(
+      (entry) => _matchesReceivedGroupPacket(message, entry),
+    );
+  }
+
+  bool _matchesReceivedGroupPacket(
+    MeshCoreMessage message,
+    ({String peer, int senderTime, String text, bool scoped, String? code})
+    entry,
+  ) {
+    final fullText = message.sender.isEmpty
+        ? message.text
+        : '${message.sender}: ${message.text}';
+    return !message.outgoing &&
+        message.kind == MeshCoreKind.group &&
+        message.peer == entry.peer &&
+        message.senderTime == entry.senderTime &&
+        fullText == entry.text;
+  }
+
+  void _applyReceivedGroupPacket(
+    MeshCoreMessage message,
+    ({String peer, int senderTime, String text, bool scoped, String? code})
+    entry,
+  ) {
+    if (message.regionScoped != null) return;
+    message.regionScoped = entry.scoped;
+    message.regionScopeCode = entry.code;
     _updateState(message, message.state);
   }
 
@@ -2570,9 +2687,7 @@ class MeshCoreManager {
       }
       final excess = _messages.length - meshCoreRecentMessageLimit;
       if (excess > 0) {
-        _forgetGroupEchoes(
-          _messages.take(excess).toSet(),
-        );
+        _forgetGroupEchoes(_messages.take(excess).toSet());
         _messages.removeRange(0, excess);
       }
       return true;
@@ -2833,6 +2948,124 @@ class MeshCoreManager {
     }
   }
 
+  Future<void> _setDefaultFloodScope(
+    Map<dynamic, dynamic> map,
+    String? requestId,
+  ) async {
+    final client = _client;
+    final radio = _radioKey;
+    final gen = _generation;
+    try {
+      if (client == null ||
+          _state != MeshCoreState.connected ||
+          !MeshCoreCapabilities(
+            _device?.firmwareVersionCode ?? 0,
+          ).defaultFloodScope) {
+        throw const MeshCoreException(
+          'Default flood scopes require firmware code 11+',
+        );
+      }
+      final rawName = map['name']?.toString();
+      final name = rawName == null || rawName.trim().isEmpty
+          ? null
+          : normalizeMeshCoreRegionName(rawName);
+      await client.setDefaultFloodScope(name);
+      final scope = await client.getDefaultFloodScope();
+      if (_disposed || gen != _generation || radio != _radioKey) return;
+      if (scope?.name != name ||
+          (scope != null &&
+              bytesToHex(scope.key) != bytesToHex(meshCoreRegionKey(name!)))) {
+        throw const MeshCoreException(
+          'The radio did not store the default flood scope',
+        );
+      }
+      _defaultFloodScopeName = scope?.name;
+      _publishState();
+      _result('setDefaultFloodScope', true, null, requestId: requestId);
+    } catch (e) {
+      if (_disposed || gen != _generation || radio != _radioKey) return;
+      _result(
+        'setDefaultFloodScope',
+        false,
+        e.toString(),
+        requestId: requestId,
+      );
+    }
+  }
+
+  Future<void> _setChannelFloodScope(
+    Map<dynamic, dynamic> map,
+    String? requestId,
+  ) async {
+    final client = _client;
+    final radio = _radioKey;
+    final gen = _generation;
+    final index = map['index'];
+    final mode = map['mode']?.toString();
+    try {
+      final capabilities = MeshCoreCapabilities(
+        _device?.firmwareVersionCode ?? 0,
+      );
+      if (client == null ||
+          _state != MeshCoreState.connected ||
+          !capabilities.floodScopeOverride) {
+        throw const MeshCoreException(
+          'Per-message flood scopes require firmware code 8+',
+        );
+      }
+      if (index is! int || index < 0 || index > 255) {
+        throw const FormatException('Invalid channel index');
+      }
+      if (mode != 'default' && mode != 'region' && mode != 'unscoped') {
+        throw const FormatException('Invalid channel flood scope');
+      }
+      if (mode == 'unscoped' && !capabilities.explicitUnscopedFlood) {
+        throw const MeshCoreException(
+          'Explicit unscoped sends require firmware code 12+',
+        );
+      }
+      final channel = _channels
+          .where((c) => c.index == index && !c.isEmpty)
+          .firstOrNull;
+      if (channel == null) {
+        throw const MeshCoreException('Unknown channel');
+      }
+      final scope = <String, String>{'mode': mode!};
+      if (mode == 'region') {
+        scope['name'] = normalizeMeshCoreRegionName(
+          map['name']?.toString() ?? '',
+        );
+      }
+      final oldScope = _channelFloodScopes[channel.key];
+      if (mode == 'default') {
+        _channelFloodScopes.remove(channel.key);
+      } else {
+        _channelFloodScopes[channel.key] = scope;
+      }
+      final saved = await _saveSnapshot(radioKey: radio);
+      if (_disposed || gen != _generation || radio != _radioKey) return;
+      if (!saved) {
+        if (oldScope == null) {
+          _channelFloodScopes.remove(channel.key);
+        } else {
+          _channelFloodScopes[channel.key] = oldScope;
+        }
+        _cachedChannels = _channelSnapshot();
+        throw StateError('Unable to persist channel flood scope');
+      }
+      _publishChannels();
+      _result('setChannelFloodScope', true, null, requestId: requestId);
+    } catch (e) {
+      if (_disposed || gen != _generation || radio != _radioKey) return;
+      _result(
+        'setChannelFloodScope',
+        false,
+        e.toString(),
+        requestId: requestId,
+      );
+    }
+  }
+
   Future<void> _removeChannel(String key, {String? requestId}) async {
     final client = _client;
     final ch = _channelByKey(key);
@@ -2884,6 +3117,7 @@ class MeshCoreManager {
         'deviceName': _deviceName,
         'transport': _transport,
         'radioKey': _radioKey,
+        'defaultFloodScope': _defaultFloodScopeName,
       },
     );
     _publishHiddenConversations();
@@ -3010,12 +3244,22 @@ class MeshCoreManager {
     if (_state == MeshCoreState.connected) unawaited(_saveSnapshot());
   }
 
+  List<Map<String, dynamic>> _channelSnapshot() => [
+    for (final c in _channels)
+      if (!c.isEmpty)
+        {
+          'index': c.index,
+          'name': c.name,
+          'key': c.key,
+          'kind': c.kind.name,
+          'floodScopeMode': _channelFloodScopes[c.key]?['mode'] ?? 'default',
+          'floodScopeName': _channelFloodScopes[c.key]?['name'],
+        },
+  ];
+
   void _publishChannels() {
-    final list = [
-      for (final c in _channels)
-        if (!c.isEmpty)
-          {'index': c.index, 'name': c.name, 'key': c.key, 'kind': c.kind.name},
-    ];
+    final list = _channelSnapshot();
+    if (_client != null) _cachedChannels = list;
     _broker.dispatch(
       deviceId: meshCoreDeviceId,
       name: 'MeshCoreChannels',

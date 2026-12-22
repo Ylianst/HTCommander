@@ -1855,6 +1855,15 @@
   "meshGroupPublicHelp": "众所周知的公共频道，任何人都可以读取。",
   "meshGroupHashtagHelp": "空中传输时已加密，但任何知道或猜到名称的人都可以读取。",
   "meshGroupPrivateHelp": "只有拥有密钥的人才能读取。请私下分享密钥。",
+  "meshDefaultFloodScope": "设备默认泛洪范围",
+  "meshDefaultFloodScopeHelp": "设置电台用于广播和泛洪直连消息的默认泛洪区域。留空则不限制范围。",
+  "meshRegionNameHint": "区域名称，例如 #pt-lisboa",
+  "meshRegionScope": "泛洪范围",
+  "meshScopeDefault": "使用设备默认范围",
+  "meshScopeRegion": "区域",
+  "meshScopeUnscoped": "不限制范围",
+  "meshRegionScopeHelp": "带范围的消息只会送达识别该区域的中继器和接收者。请使用与其他参与者相同的区域名称。",
+  "meshScopeNameRequired": "请输入区域名称。",
   "meshSecret": "密钥",
   "meshSecretHint": "32 位十六进制数字",
   "meshInvalidSecret": "请输入 32 位十六进制密钥。",
@@ -1924,6 +1933,16 @@
   "meshDetailTime": "时间",
   "meshDetailSenderTime": "发送方时间",
   "meshDetailRoute": "路由",
+  "meshDetailRegionScope": "区域范围",
+  "meshRegionScopeUnknown": "未知（未收到匹配的数据包）",
+  "meshRegionUnscoped": "未限定范围",
+  "meshRegionScopedUnknown": "已限定范围（区域未知；标签 {code}）",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "投递",
   "meshDetailLength": "长度",
   "meshDetailBytes": "{count} 字节",

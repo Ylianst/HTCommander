@@ -52,6 +52,8 @@ class MeshCoreDao {
         error TEXT,
         path_bytes TEXT,
         path_hash_width INTEGER,
+        region_scoped INTEGER,
+        region_scope_code TEXT,
         repeat_count INTEGER NOT NULL DEFAULT 0,
         reactions_json TEXT NOT NULL DEFAULT '[]'
       )
@@ -102,6 +104,11 @@ class MeshCoreDao {
 
   static Future<void> addReactions(DatabaseExecutor db) =>
       _addColumnIfMissing(db, 'reactions_json', "TEXT NOT NULL DEFAULT '[]'");
+
+  static Future<void> addRegionScope(DatabaseExecutor db) async {
+    await _addColumnIfMissing(db, 'region_scoped', 'INTEGER');
+    await _addColumnIfMissing(db, 'region_scope_code', 'TEXT');
+  }
 
   static Future<void> _addColumnIfMissing(
     DatabaseExecutor db,

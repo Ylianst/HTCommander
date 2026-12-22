@@ -1855,6 +1855,15 @@
   "meshGroupPublicHelp": "Le canal public bien connu. Tout le monde peut le lire.",
   "meshGroupHashtagHelp": "Chiffré sur les ondes, mais toute personne qui connaît ou devine le nom peut le lire.",
   "meshGroupPrivateHelp": "Seules les personnes qui possèdent la clé secrète peuvent le lire. Partagez la clé en privé.",
+  "meshDefaultFloodScope": "Portée de diffusion par défaut de l'appareil",
+  "meshDefaultFloodScopeHelp": "Définit la région de diffusion par défaut de la radio pour les annonces et les messages directs diffusés. Laissez vide pour envoyer sans portée.",
+  "meshRegionNameHint": "Nom de région, par ex. #pt-lisboa",
+  "meshRegionScope": "Portée de diffusion",
+  "meshScopeDefault": "Utiliser la portée par défaut de l'appareil",
+  "meshScopeRegion": "Région",
+  "meshScopeUnscoped": "Sans portée",
+  "meshRegionScopeHelp": "Un message avec portée est remis uniquement aux répéteurs et destinataires qui reconnaissent cette région. Utilisez le même nom de région que les autres participants.",
+  "meshScopeNameRequired": "Saisissez un nom de région.",
   "meshSecret": "Clé secrète",
   "meshSecretHint": "32 chiffres hexadécimaux",
   "meshInvalidSecret": "Saisissez une clé secrète de 32 chiffres hexadécimaux.",
@@ -1924,6 +1933,16 @@
   "meshDetailTime": "Heure",
   "meshDetailSenderTime": "Heure de l'expéditeur",
   "meshDetailRoute": "Route",
+  "meshDetailRegionScope": "Portée régionale",
+  "meshRegionScopeUnknown": "Inconnue (paquet correspondant non reçu)",
+  "meshRegionUnscoped": "Sans portée",
+  "meshRegionScopedUnknown": "Avec portée (région inconnue ; code {code})",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "Remise",
   "meshDetailLength": "Longueur",
   "meshDetailBytes": "{count} octets",

@@ -102,15 +102,37 @@ class MeshCoreDisconnectedEvent extends MeshCoreEvent {
 }
 
 class _PendingCommand {
-  final Uint8List frame;
-  final Set<int> doneCodes;
+  final List<Uint8List> sequence;
+  final List<Set<int>> sequenceDoneCodes;
   final Set<int> partialCodes;
   final Duration timeout;
+
+  /// On failure before this step, skip to it so the temporary state is cleared.
+  final int? cleanupIndex;
   final List<Uint8List> frames = [];
   final Completer<List<Uint8List>> completer = Completer<List<Uint8List>>();
   Timer? timer;
+  int sequenceIndex = 0;
+  Object? deferredError;
 
-  _PendingCommand(this.frame, this.doneCodes, this.partialCodes, this.timeout);
+  _PendingCommand(
+    Uint8List frame,
+    Set<int> doneCodes,
+    this.partialCodes,
+    this.timeout,
+  ) : sequence = [frame],
+      sequenceDoneCodes = [doneCodes],
+      cleanupIndex = null;
+
+  _PendingCommand.sequence(
+    this.sequence,
+    this.sequenceDoneCodes,
+    this.timeout, {
+    this.cleanupIndex,
+  }) : partialCodes = const {};
+
+  Uint8List get frame => sequence[sequenceIndex];
+  Set<int> get doneCodes => sequenceDoneCodes[sequenceIndex];
 }
 
 class MeshCoreClient {
@@ -376,6 +398,20 @@ class MeshCoreClient {
     {MeshCoreResp.ok},
   );
 
+  Future<MeshCoreDefaultFloodScope?> getDefaultFloodScope() async {
+    final frame = await _single(MeshCoreCommands.getDefaultFloodScope(), {
+      MeshCoreResp.defaultFloodScope,
+    });
+    final scope = MeshCoreDefaultFloodScope.parse(frame);
+    if (frame.length > 1 && scope == null) {
+      throw const MeshCoreException('Invalid default flood scope response');
+    }
+    return scope;
+  }
+
+  Future<void> setDefaultFloodScope(String? name) =>
+      _single(MeshCoreCommands.setDefaultFloodScope(name), {MeshCoreResp.ok});
+
   Future<MeshCoreSentInfo> sendText(
     List<int> publicKey,
     String text, {
@@ -396,15 +432,40 @@ class MeshCoreClient {
     return info;
   }
 
+  /// Sends a channel message with an optional temporary flood scope.
+  ///
+  /// The set, send, and clear commands run as one queue entry so no other
+  /// radio command can inherit the temporary scope.
   Future<void> sendChannelText(
     int channelIndex,
     String text, {
     required int timestamp,
-  }) => _single(
-    MeshCoreCommands.sendChannelText(channelIndex, text, timestamp: timestamp),
-    // The guide documents RESP_CODE_SENT; v1.16 firmware replies OK.
-    {MeshCoreResp.ok, MeshCoreResp.sent},
-  );
+    List<int>? floodScopeKey,
+    bool unscoped = false,
+  }) {
+    final sendFrame = MeshCoreCommands.sendChannelText(
+      channelIndex,
+      text,
+      timestamp: timestamp,
+    );
+    if (floodScopeKey == null && !unscoped) {
+      return _single(sendFrame, {MeshCoreResp.ok, MeshCoreResp.sent});
+    }
+    final setFrame = MeshCoreCommands.setFloodScopeKey(
+      floodScopeKey,
+      unscoped: unscoped,
+    );
+    final clearFrame = MeshCoreCommands.setFloodScopeKey(null);
+    return _requestSequence(
+      [setFrame, sendFrame, clearFrame],
+      [
+        {MeshCoreResp.ok},
+        {MeshCoreResp.ok, MeshCoreResp.sent},
+        {MeshCoreResp.ok},
+      ],
+      cleanupIndex: 2,
+    ).then((_) {});
+  }
 
   Future<MeshCoreBattery?> getBattery() async {
     final f = await _single(MeshCoreCommands.getBattery(), {
@@ -484,25 +545,74 @@ class MeshCoreClient {
     return cmd.completer.future;
   }
 
+  Future<List<Uint8List>> _requestSequence(
+    List<Uint8List> frames,
+    List<Set<int>> doneCodes, {
+    required int cleanupIndex,
+  }) {
+    if (_closed) {
+      return Future.error(const MeshCoreException('Not connected'));
+    }
+    if (frames.length != doneCodes.length ||
+        cleanupIndex < 0 ||
+        cleanupIndex >= frames.length) {
+      throw ArgumentError('Invalid command sequence');
+    }
+    final cmd = _PendingCommand.sequence(
+      frames,
+      doneCodes,
+      commandTimeout,
+      cleanupIndex: cleanupIndex,
+    );
+    _queue.add(cmd);
+    _pump();
+    return cmd.completer.future;
+  }
+
   void _pump() {
     if (_current != null || _queue.isEmpty || _closed) return;
     final cmd = _current = _queue.removeAt(0);
+    _sendCurrent(cmd);
+  }
+
+  void _sendCurrent(_PendingCommand cmd) {
     _armTimer(cmd);
     _transport.sendFrame(cmd.frame).catchError((Object e) {
-      _finish(cmd, error: MeshCoreException('Write failed: $e'));
+      _advance(cmd, error: MeshCoreException('Write failed: $e'));
     });
   }
 
   void _armTimer(_PendingCommand cmd) {
     cmd.timer?.cancel();
     cmd.timer = Timer(cmd.timeout, () {
-      _finish(
+      _advance(
         cmd,
         error: MeshCoreException(
           'Timed out waiting for reply to command ${cmd.frame[0]}',
         ),
       );
     });
+  }
+
+  void _advance(_PendingCommand cmd, {Object? error}) {
+    if (!identical(_current, cmd)) return;
+    if (error != null) {
+      final cleanupIndex = cmd.cleanupIndex;
+      if (cleanupIndex != null && cmd.sequenceIndex < cleanupIndex) {
+        cmd.deferredError ??= error;
+        cmd.sequenceIndex = cleanupIndex;
+        _sendCurrent(cmd);
+        return;
+      }
+      _finish(cmd, error: error);
+      return;
+    }
+    if (cmd.sequenceIndex + 1 < cmd.sequence.length) {
+      cmd.sequenceIndex++;
+      _sendCurrent(cmd);
+      return;
+    }
+    _finish(cmd, error: cmd.deferredError);
   }
 
   void _finish(_PendingCommand cmd, {Object? error}) {
@@ -552,7 +662,7 @@ class MeshCoreClient {
     if (cmd != null) {
       if (code == MeshCoreResp.err) {
         final err = parseErrorCode(f);
-        _finish(
+        _advance(
           cmd,
           error: MeshCoreException(
             'Radio rejected command ${cmd.frame[0]}: '
@@ -563,12 +673,12 @@ class MeshCoreClient {
         return;
       }
       if (code == MeshCoreResp.disabled) {
-        _finish(cmd, error: const MeshCoreException('Command disabled'));
+        _advance(cmd, error: const MeshCoreException('Command disabled'));
         return;
       }
       if (cmd.doneCodes.contains(code)) {
         cmd.frames.add(f);
-        _finish(cmd);
+        _advance(cmd);
         return;
       }
       if (cmd.partialCodes.contains(code)) {

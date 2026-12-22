@@ -1855,6 +1855,15 @@
   "meshGroupPublicHelp": "Powszechnie znany kanał publiczny. Każdy może go czytać.",
   "meshGroupHashtagHelp": "Szyfrowany w eterze, ale każdy, kto zna lub odgadnie nazwę, może go czytać.",
   "meshGroupPrivateHelp": "Mogą go czytać tylko osoby, które mają tajny klucz. Udostępniaj klucz prywatnie.",
+  "meshDefaultFloodScope": "Domyślny zakres flood urządzenia",
+  "meshDefaultFloodScopeHelp": "Ustawia domyślny region flood radia dla ogłoszeń i bezpośrednich wiadomości wysyłanych przez flood. Pozostaw puste, aby wysyłać bez zakresu.",
+  "meshRegionNameHint": "Nazwa regionu, np. #pt-lisboa",
+  "meshRegionScope": "Zakres flood",
+  "meshScopeDefault": "Użyj domyślnego zakresu urządzenia",
+  "meshScopeRegion": "Region",
+  "meshScopeUnscoped": "Bez zakresu",
+  "meshRegionScopeHelp": "Wiadomość z zakresem dociera tylko do repeaterów i odbiorców rozpoznających ten region. Użyj tej samej nazwy regionu co pozostali uczestnicy.",
+  "meshScopeNameRequired": "Wpisz nazwę regionu.",
   "meshSecret": "Tajny klucz",
   "meshSecretHint": "32 cyfry szesnastkowe",
   "meshInvalidSecret": "Wpisz tajny klucz składający się z 32 cyfr szesnastkowych.",
@@ -1924,6 +1933,16 @@
   "meshDetailTime": "Czas",
   "meshDetailSenderTime": "Czas nadawcy",
   "meshDetailRoute": "Trasa",
+  "meshDetailRegionScope": "Zakres regionu",
+  "meshRegionScopeUnknown": "Nieznany (nie odebrano pasującego pakietu)",
+  "meshRegionUnscoped": "Bez zakresu",
+  "meshRegionScopedUnknown": "Z zakresem (nieznany region; kod {code})",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "Doręczenie",
   "meshDetailLength": "Długość",
   "meshDetailBytes": "Bajty: {count}",

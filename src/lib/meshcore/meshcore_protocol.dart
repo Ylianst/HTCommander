@@ -48,11 +48,14 @@ abstract final class MeshCoreCmd {
   static const int sendTelemetryReq = 39;
   static const int getCustomVars = 40;
   static const int setCustomVar = 41;
+  static const int setFloodScopeKey = 54;
   static const int sendControlData = 55;
   static const int getStats = 56;
   static const int setAutoAddConfig = 58;
   static const int getAutoAddConfig = 59;
   static const int setPathHashMode = 61;
+  static const int setDefaultFloodScope = 63;
+  static const int getDefaultFloodScope = 64;
 }
 
 /// Direct responses to commands (codes below 0x80).
@@ -78,6 +81,7 @@ abstract final class MeshCoreResp {
   static const int stats = 24;
   static const int autoAddConfig = 25;
   static const int channelDataRecv = 27;
+  static const int defaultFloodScope = 28;
 
   static bool isMessage(int code) =>
       code == contactMsgRecv ||
@@ -180,6 +184,7 @@ class MeshCoreCapabilities {
   bool get radioStats => firmwareVersionCode >= 8;
   bool get autoAddConfig => firmwareVersionCode >= 8;
   bool get nodeDiscovery => firmwareVersionCode >= 8;
+  bool get floodScopeOverride => firmwareVersionCode >= 8;
   bool get pathHashMode => firmwareVersionCode >= 10;
   bool get channelData => firmwareVersionCode >= 11;
   bool get defaultFloodScope => firmwareVersionCode >= 11;
@@ -190,11 +195,50 @@ class MeshCoreCapabilities {
     'radioStats': radioStats,
     'autoAddConfig': autoAddConfig,
     'nodeDiscovery': nodeDiscovery,
+    'floodScopeOverride': floodScopeOverride,
     'pathHashMode': pathHashMode,
     'channelData': channelData,
     'defaultFloodScope': defaultFloodScope,
     'explicitUnscopedFlood': explicitUnscopedFlood,
   };
+}
+
+String normalizeMeshCoreRegionName(String name) {
+  final trimmed = name.trim();
+  final normalized = trimmed.startsWith('#') ? trimmed : '#$trimmed';
+  if (trimmed.isEmpty ||
+      normalized == '#' ||
+      normalized.contains('\u0000') ||
+      utf8Length(normalized) >= MeshCoreConst.nameFieldSize) {
+    throw const FormatException(
+      'Region name must fit in 30 UTF-8 bytes and cannot be empty',
+    );
+  }
+  return normalized;
+}
+
+Uint8List meshCoreRegionKey(String name) {
+  return hashtagChannelSecret(normalizeMeshCoreRegionName(name));
+}
+
+class MeshCoreDefaultFloodScope {
+  final String name;
+  final Uint8List key;
+
+  const MeshCoreDefaultFloodScope({required this.name, required this.key});
+
+  static MeshCoreDefaultFloodScope? parse(Uint8List frame) {
+    if (frame.isEmpty ||
+        frame[0] != MeshCoreResp.defaultFloodScope ||
+        frame.length == 1) {
+      return null;
+    }
+    if (frame.length != 1 + 31 + 16) return null;
+    return MeshCoreDefaultFloodScope(
+      name: _cString(frame, 1, 31),
+      key: Uint8List.fromList(frame.sublist(32, 48)),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1102,6 +1146,34 @@ abstract final class MeshCoreCommands {
       ..bytes(secret);
     return w.take();
   }
+
+  static Uint8List setFloodScopeKey(List<int>? key, {bool unscoped = false}) {
+    if (unscoped) {
+      if (key != null) {
+        throw ArgumentError('An unscoped override cannot include a key');
+      }
+      return Uint8List.fromList([MeshCoreCmd.setFloodScopeKey, 1]);
+    }
+    if (key != null && key.length != 16) {
+      throw ArgumentError('Flood scope key must be 16 bytes');
+    }
+    return Uint8List.fromList([MeshCoreCmd.setFloodScopeKey, 0, ...?key]);
+  }
+
+  static Uint8List setDefaultFloodScope(String? name) {
+    if (name == null || name.trim().isEmpty) {
+      return Uint8List.fromList([MeshCoreCmd.setDefaultFloodScope]);
+    }
+    final normalized = normalizeMeshCoreRegionName(name);
+    final writer = _Writer()
+      ..u8(MeshCoreCmd.setDefaultFloodScope)
+      ..fixed(utf8.encode(normalized), 31)
+      ..bytes(meshCoreRegionKey(normalized));
+    return writer.take();
+  }
+
+  static Uint8List getDefaultFloodScope() =>
+      Uint8List.fromList([MeshCoreCmd.getDefaultFloodScope]);
 
   /// Direct text message. [publicKey] may be the full key or a prefix; only
   /// the first six bytes are sent.

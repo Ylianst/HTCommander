@@ -5525,6 +5525,35 @@ class AppLocalizationsJa extends AppLocalizations {
   String get meshGroupPrivateHelp => '秘密鍵を持つ人だけが読むことができます。鍵は個別に共有してください。';
 
   @override
+  String get meshDefaultFloodScope => 'デバイスの既定フラッドスコープ';
+
+  @override
+  String get meshDefaultFloodScopeHelp =>
+      'アドバタイズとフラッド送信のダイレクトメッセージに使う、無線機の既定リージョンを設定します。スコープなしで送信する場合は空欄にします。';
+
+  @override
+  String get meshRegionNameHint => 'リージョン名（例: #pt-lisboa）';
+
+  @override
+  String get meshRegionScope => 'フラッドスコープ';
+
+  @override
+  String get meshScopeDefault => 'デバイスの既定値を使用';
+
+  @override
+  String get meshScopeRegion => 'リージョン';
+
+  @override
+  String get meshScopeUnscoped => 'スコープなし';
+
+  @override
+  String get meshRegionScopeHelp =>
+      'スコープ付きメッセージは、そのリージョンを認識するリピーターと受信者にのみ届きます。他の参加者と同じリージョン名を使用してください。';
+
+  @override
+  String get meshScopeNameRequired => 'リージョン名を入力してください。';
+
+  @override
   String get meshSecret => '秘密鍵';
 
   @override
@@ -5747,6 +5776,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get meshDetailRoute => '経路';
+
+  @override
+  String get meshDetailRegionScope => '地域スコープ';
+
+  @override
+  String get meshRegionScopeUnknown => '不明（一致するパケット未受信）';
+
+  @override
+  String get meshRegionUnscoped => 'スコープなし';
+
+  @override
+  String meshRegionScopedUnknown(String code) {
+    return 'スコープあり（地域不明、タグ $code）';
+  }
 
   @override
   String get meshDetailDelivery => '配信';

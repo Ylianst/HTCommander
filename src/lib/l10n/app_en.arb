@@ -2945,6 +2945,15 @@
   "meshGroupPublicHelp": "The well-known public channel. Anyone can read it.",
   "meshGroupHashtagHelp": "Encrypted on air, but anyone who knows or guesses the name can read it.",
   "meshGroupPrivateHelp": "Only people who have the secret key can read it. Share the key privately.",
+  "meshDefaultFloodScope": "Device default flood scope",
+  "meshDefaultFloodScopeHelp": "Set the radio's default flood region for broadcasts and direct-message floods. Leave blank for unscoped floods.",
+  "meshRegionNameHint": "Region name, e.g. #pt-lisboa",
+  "meshRegionScope": "Flood scope",
+  "meshScopeDefault": "Use device default",
+  "meshScopeRegion": "Region",
+  "meshScopeUnscoped": "Unscoped",
+  "meshRegionScopeHelp": "A scoped message is only delivered to repeaters and recipients that recognize this region. Use the same region name as other participants.",
+  "meshScopeNameRequired": "Enter a region name.",
   "meshSecret": "Secret key",
   "meshSecretHint": "32 hexadecimal digits",
   "meshInvalidSecret": "Enter a 32-digit hexadecimal secret key.",
@@ -3038,6 +3047,16 @@
   "meshDetailTime": "Time",
   "meshDetailSenderTime": "Sender time",
   "meshDetailRoute": "Route",
+  "meshDetailRegionScope": "Region scope",
+  "meshRegionScopeUnknown": "Unknown (matching packet not seen)",
+  "meshRegionUnscoped": "Unscoped",
+  "meshRegionScopedUnknown": "Scoped (region unknown; tag {code})",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "Delivery",
   "meshDetailLength": "Length",
   "meshDetailBytes": "{count} bytes",

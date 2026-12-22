@@ -217,6 +217,8 @@ class MeshCorePacket {
   int get payloadType => (frame[3] >> 2) & 15;
   int get version => frame[3] >> 6;
   bool get isFlood => routeType == 0 || routeType == 1;
+  bool get isScoped => routeType == 0 || routeType == 3;
+  int? get transportCode => isScoped ? frame[4] | (frame[5] << 8) : null;
   String get fingerprint => payloadFingerprint(payloadType, payload);
 
   static String payloadFingerprint(int type, List<int> payload) =>
@@ -262,6 +264,8 @@ class MeshCorePacket {
     'version': version,
     'width': width,
     'hops': hops,
+    if (transportCode != null)
+      'transportCode': transportCode!.toRadixString(16).padLeft(4, '0'),
     'path': bytesToHex(path),
     'payloadBytes': payload.length,
     'raw': bytesToHex(frame),
@@ -270,6 +274,45 @@ class MeshCorePacket {
 
 Map<String, dynamic> decodeMeshCorePacket(Uint8List frame) =>
     MeshCorePacket.parse(frame).toJson();
+
+class MeshCoreDecodedChannelPayload {
+  final int timestamp;
+  final String text;
+
+  const MeshCoreDecodedChannelPayload(this.timestamp, this.text);
+}
+
+MeshCoreDecodedChannelPayload? decodeMeshCoreGroupPayload(
+  Uint8List secret,
+  Uint8List payload,
+) {
+  if (secret.length != MeshCoreConst.channelSecretSize ||
+      payload.length < 19 ||
+      payload[0] != sha256.convert(secret).bytes.first) {
+    return null;
+  }
+  final encrypted = Uint8List.sublistView(payload, 3);
+  if (encrypted.length % 16 != 0) return null;
+  final macKey = Uint8List(32)..setRange(0, 16, secret);
+  final mac = Hmac(sha256, macKey).convert(encrypted).bytes;
+  if (payload[1] != mac[0] || payload[2] != mac[1]) return null;
+
+  final plain = Uint8List(encrypted.length);
+  final cipher = AESEngine()..init(false, KeyParameter(secret));
+  for (var offset = 0; offset < encrypted.length; offset += 16) {
+    cipher.processBlock(encrypted, offset, plain, offset);
+  }
+  final timestamp = ByteData.sublistView(plain).getUint32(0, Endian.little);
+  final end = plain.indexOf(0, 5);
+  try {
+    return MeshCoreDecodedChannelPayload(
+      timestamp,
+      utf8.decode(plain.sublist(5, end < 0 ? plain.length : end)),
+    );
+  } on FormatException {
+    return null;
+  }
+}
 
 /// Reconstructs only our own channel payload for exact echo matching.
 /// Firmware excludes the terminator and zero-pads partial AES blocks.

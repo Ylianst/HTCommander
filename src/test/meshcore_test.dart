@@ -88,7 +88,10 @@ class _FakeTransport implements MeshCoreTransport {
 
 void main() {
   test('MeshCore radio errors have English diagnostics', () {
-    expect(MeshCoreErr.describe(MeshCoreErr.unsupportedCmd), 'unsupported command');
+    expect(
+      MeshCoreErr.describe(MeshCoreErr.unsupportedCmd),
+      'unsupported command',
+    );
     expect(MeshCoreErr.describe(MeshCoreErr.tableFull), 'table or queue full');
     expect(
       () => MeshCoreRoute.fromJson({'mode': 'invalid'}),
@@ -157,6 +160,14 @@ void main() {
       expect(scoped.fingerprint, flood.fingerprint);
       expect(scoped.hops, 2);
       expect(scoped.width, 2);
+      expect(scoped.isScoped, isTrue);
+      expect(scoped.transportCode, 0x0201);
+      final decoded = decodeMeshCoreGroupPayload(
+        publicChannelSecret(),
+        payload,
+      );
+      expect(decoded?.timestamp, 7);
+      expect(decoded?.text, 'Test: hello');
       expect(
         () => meshCoreGroupPayload(Uint8List(15), 'Test', 'hello', 7),
         throwsFormatException,
@@ -530,6 +541,37 @@ void main() {
         expect(maxChannelTextBytes('é' * 30), 127);
       },
     );
+
+    test('region flood scopes derive the firmware key and encode commands', () {
+      expect(
+        bytesToHex(meshCoreRegionKey('test')),
+        '9cd8fcf22a47333b591d96a2b848b73f',
+      );
+      final set = MeshCoreCommands.setDefaultFloodScope('test');
+      expect(set.length, 48);
+      expect(set[0], MeshCoreCmd.setDefaultFloodScope);
+      expect(utf8.decode(set.sublist(1, 6)), '#test');
+      expect(set.sublist(32), meshCoreRegionKey('#test'));
+      expect(MeshCoreCommands.setDefaultFloodScope(null), [63]);
+      expect(MeshCoreCommands.getDefaultFloodScope(), [64]);
+      final parsed = MeshCoreDefaultFloodScope.parse(
+        Uint8List.fromList([
+          MeshCoreResp.defaultFloodScope,
+          ..._fixed('#test', 31),
+          ...meshCoreRegionKey('#test'),
+        ]),
+      );
+      expect(parsed?.name, '#test');
+      expect(parsed?.key, meshCoreRegionKey('#test'));
+      expect(MeshCoreCommands.setFloodScopeKey(null), [54, 0]);
+      expect(MeshCoreCommands.setFloodScopeKey(null, unscoped: true), [54, 1]);
+      expect(MeshCoreCommands.setFloodScopeKey(meshCoreRegionKey('#test')), [
+        54,
+        0,
+        ...meshCoreRegionKey('#test'),
+      ]);
+      expect(() => meshCoreRegionKey(''), throwsFormatException);
+    });
 
     test('setChannel is 50 bytes with a padded name', () {
       final secret = hashtagChannelSecret('#test');
@@ -919,6 +961,96 @@ void main() {
       expect(batt!.millivolts, 0x0F10);
       expect(batt.totalKb, 100);
     });
+
+    test(
+      'scoped channel sends are atomic and always clear the override',
+      () async {
+        var failSend = false;
+        var failScope = false;
+        transport.onSend = (frame) {
+          scheduleMicrotask(() {
+            if (frame[0] == MeshCoreCmd.getBattAndStorage) {
+              transport.receive(
+                _frame([
+                  [MeshCoreResp.battAndStorage],
+                  [0x10, 0x0F],
+                  _u32(10),
+                  _u32(100),
+                ]),
+              );
+            } else if (frame[0] == MeshCoreCmd.setFloodScopeKey &&
+                frame.length > 2 &&
+                failScope) {
+              transport.receive(
+                Uint8List.fromList([MeshCoreResp.err, MeshCoreErr.illegalArg]),
+              );
+            } else if (frame[0] == MeshCoreCmd.sendChannelTxtMsg && failSend) {
+              transport.receive(
+                Uint8List.fromList([MeshCoreResp.err, MeshCoreErr.badState]),
+              );
+            } else {
+              transport.receive(Uint8List.fromList([MeshCoreResp.ok]));
+            }
+          });
+        };
+        final scopeKey = meshCoreRegionKey('#test');
+        final send = client.sendChannelText(
+          2,
+          'hello',
+          timestamp: 7,
+          floodScopeKey: scopeKey,
+        );
+        final battery = client.getBattery();
+        await send;
+        await battery;
+        expect(transport.sent.map((frame) => frame[0]), [
+          MeshCoreCmd.setFloodScopeKey,
+          MeshCoreCmd.sendChannelTxtMsg,
+          MeshCoreCmd.setFloodScopeKey,
+          MeshCoreCmd.getBattAndStorage,
+        ]);
+        expect(transport.sent[0], [54, 0, ...scopeKey]);
+        expect(transport.sent[2], [54, 0]);
+
+        transport.sent.clear();
+        failSend = true;
+        final failedSend = client.sendChannelText(
+          2,
+          'hello',
+          timestamp: 8,
+          unscoped: true,
+        );
+        final nextBattery = client.getBattery();
+        await expectLater(failedSend, throwsA(isA<MeshCoreException>()));
+        await nextBattery;
+        expect(transport.sent.map((frame) => frame[0]), [
+          MeshCoreCmd.setFloodScopeKey,
+          MeshCoreCmd.sendChannelTxtMsg,
+          MeshCoreCmd.setFloodScopeKey,
+          MeshCoreCmd.getBattAndStorage,
+        ]);
+        expect(transport.sent[0], [54, 1]);
+        expect(transport.sent[2], [54, 0]);
+
+        transport.sent.clear();
+        failSend = false;
+        failScope = true;
+        final rejectedScope = client.sendChannelText(
+          2,
+          'hello',
+          timestamp: 9,
+          floodScopeKey: scopeKey,
+        );
+        final finalBattery = client.getBattery();
+        await expectLater(rejectedScope, throwsA(isA<MeshCoreException>()));
+        await finalBattery;
+        expect(transport.sent.map((frame) => frame[0]), [
+          MeshCoreCmd.setFloodScopeKey,
+          MeshCoreCmd.setFloodScopeKey,
+          MeshCoreCmd.getBattAndStorage,
+        ]);
+      },
+    );
 
     test('collects contacts until end of contacts', () async {
       transport.onSend = (f) {

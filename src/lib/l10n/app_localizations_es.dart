@@ -5680,6 +5680,37 @@ class AppLocalizationsEs extends AppLocalizations {
       'Solo quienes tienen la clave secreta pueden leerlo. Comparta la clave en privado.';
 
   @override
+  String get meshDefaultFloodScope =>
+      'Ámbito de difusión predeterminado del dispositivo';
+
+  @override
+  String get meshDefaultFloodScopeHelp =>
+      'Establece la región predeterminada de difusión de la radio para anuncios y mensajes directos difundidos. Déjelo vacío para enviar sin ámbito.';
+
+  @override
+  String get meshRegionNameHint => 'Nombre de región, p. ej., #pt-lisboa';
+
+  @override
+  String get meshRegionScope => 'Ámbito de difusión';
+
+  @override
+  String get meshScopeDefault =>
+      'Usar el ámbito predeterminado del dispositivo';
+
+  @override
+  String get meshScopeRegion => 'Región';
+
+  @override
+  String get meshScopeUnscoped => 'Sin ámbito';
+
+  @override
+  String get meshRegionScopeHelp =>
+      'Un mensaje con ámbito solo se entrega a repetidores y destinatarios que reconocen esta región. Use el mismo nombre de región que los demás participantes.';
+
+  @override
+  String get meshScopeNameRequired => 'Introduzca un nombre de región.';
+
+  @override
   String get meshSecret => 'Clave secreta';
 
   @override
@@ -5913,6 +5944,21 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get meshDetailRoute => 'Ruta';
+
+  @override
+  String get meshDetailRegionScope => 'Ámbito de región';
+
+  @override
+  String get meshRegionScopeUnknown =>
+      'Desconocido (no se recibió el paquete coincidente)';
+
+  @override
+  String get meshRegionUnscoped => 'Sin ámbito';
+
+  @override
+  String meshRegionScopedUnknown(String code) {
+    return 'Con ámbito (región desconocida; etiqueta $code)';
+  }
 
   @override
   String get meshDetailDelivery => 'Entrega';

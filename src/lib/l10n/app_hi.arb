@@ -1855,6 +1855,15 @@
   "meshGroupPublicHelp": "सर्वविदित सार्वजनिक चैनल। इसे कोई भी पढ़ सकता है।",
   "meshGroupHashtagHelp": "प्रसारण में एन्क्रिप्टेड, लेकिन जो भी नाम जानता है या अनुमान लगा लेता है, वह इसे पढ़ सकता है।",
   "meshGroupPrivateHelp": "केवल वे लोग इसे पढ़ सकते हैं जिनके पास गुप्त कुंजी है। कुंजी निजी रूप से साझा करें।",
+  "meshDefaultFloodScope": "डिवाइस का डिफ़ॉल्ट फ़्लड स्कोप",
+  "meshDefaultFloodScopeHelp": "रेडियो के विज्ञापनों और फ़्लड किए गए सीधे संदेशों के लिए डिफ़ॉल्ट फ़्लड क्षेत्र सेट करता है। बिना स्कोप भेजने के लिए खाली छोड़ें।",
+  "meshRegionNameHint": "क्षेत्र का नाम, जैसे #pt-lisboa",
+  "meshRegionScope": "फ़्लड स्कोप",
+  "meshScopeDefault": "डिवाइस का डिफ़ॉल्ट उपयोग करें",
+  "meshScopeRegion": "क्षेत्र",
+  "meshScopeUnscoped": "बिना स्कोप",
+  "meshRegionScopeHelp": "स्कोप वाला संदेश केवल उन्हीं रिपीटर और प्राप्तकर्ताओं तक पहुँचता है जो इस क्षेत्र को पहचानते हैं। अन्य प्रतिभागियों वाला ही क्षेत्र नाम उपयोग करें।",
+  "meshScopeNameRequired": "क्षेत्र का नाम दर्ज करें।",
   "meshSecret": "गुप्त कुंजी",
   "meshSecretHint": "32 हेक्साडेसिमल अंक",
   "meshInvalidSecret": "32 अंकों की हेक्साडेसिमल गुप्त कुंजी दर्ज करें।",
@@ -1924,6 +1933,16 @@
   "meshDetailTime": "समय",
   "meshDetailSenderTime": "प्रेषक का समय",
   "meshDetailRoute": "मार्ग",
+  "meshDetailRegionScope": "क्षेत्र स्कोप",
+  "meshRegionScopeUnknown": "अज्ञात (मिलता हुआ पैकेट नहीं मिला)",
+  "meshRegionUnscoped": "बिना स्कोप",
+  "meshRegionScopedUnknown": "स्कोप किया गया (क्षेत्र अज्ञात; टैग {code})",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "डिलीवरी",
   "meshDetailLength": "लंबाई",
   "meshDetailBytes": "{count} बाइट",

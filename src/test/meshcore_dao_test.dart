@@ -61,6 +61,19 @@ void main() {
     expect(restored.reactions, message.reactions);
   });
 
+  test('persists received region scope metadata', () async {
+    final message = _msg(1000, 'channel')
+      ..regionScoped = true
+      ..regionScopeCode = '1a2b';
+    message.id = await db.meshcore.insert(message);
+
+    final restored = (await db.meshcore.recent(10, radioKey: 'radio-a')).single;
+    expect(restored.regionScoped, isTrue);
+    expect(restored.regionScopeCode, '1a2b');
+    expect(MeshCoreMessage.fromJson(restored.toJson()).regionScoped, isTrue);
+    expect(MeshCoreMessage.fromJson(restored.toJson()).regionScopeCode, '1a2b');
+  });
+
   test(
     'blocking filters before pagination and unread counting, without deleting history',
     () async {
@@ -229,6 +242,45 @@ void main() {
       },
     );
   }
+
+  test(
+    'v14 upgrade adds region scope metadata without losing history',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'htcommander_meshcore_scope_',
+      );
+      addTearDown(() async {
+        await AppDatabase.close();
+        await directory.delete(recursive: true);
+      });
+      final path = '${directory.path}\\history.sqlite';
+      db = await AppDatabase.openFileForTesting(path);
+      await db.meshcore.insert(_msg(1000, 'aa'));
+      await db.db.execute(
+        'ALTER TABLE meshcore_messages DROP COLUMN region_scoped',
+      );
+      await db.db.execute(
+        'ALTER TABLE meshcore_messages DROP COLUMN region_scope_code',
+      );
+      await db.db.execute('PRAGMA user_version = 14');
+      await AppDatabase.close();
+
+      db = await AppDatabase.openFileForTesting(path);
+      var message = (await db.meshcore.recent(1, radioKey: 'radio-a')).single;
+      expect(message.text, 'x');
+      expect(message.regionScoped, isNull);
+      message
+        ..regionScoped = true
+        ..regionScopeCode = '1a2b';
+      await db.meshcore.updateMessage(message);
+      await AppDatabase.close();
+
+      db = await AppDatabase.openFileForTesting(path);
+      message = (await db.meshcore.recent(1, radioKey: 'radio-a')).single;
+      expect(message.regionScoped, isTrue);
+      expect(message.regionScopeCode, '1a2b');
+    },
+  );
 
   test(
     'history, updates, clearing and retention are isolated by radio',

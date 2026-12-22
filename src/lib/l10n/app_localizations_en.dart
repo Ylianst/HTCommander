@@ -5617,6 +5617,35 @@ class AppLocalizationsEn extends AppLocalizations {
       'Only people who have the secret key can read it. Share the key privately.';
 
   @override
+  String get meshDefaultFloodScope => 'Device default flood scope';
+
+  @override
+  String get meshDefaultFloodScopeHelp =>
+      'Set the radio\'s default flood region for broadcasts and direct-message floods. Leave blank for unscoped floods.';
+
+  @override
+  String get meshRegionNameHint => 'Region name, e.g. #pt-lisboa';
+
+  @override
+  String get meshRegionScope => 'Flood scope';
+
+  @override
+  String get meshScopeDefault => 'Use device default';
+
+  @override
+  String get meshScopeRegion => 'Region';
+
+  @override
+  String get meshScopeUnscoped => 'Unscoped';
+
+  @override
+  String get meshRegionScopeHelp =>
+      'A scoped message is only delivered to repeaters and recipients that recognize this region. Use the same region name as other participants.';
+
+  @override
+  String get meshScopeNameRequired => 'Enter a region name.';
+
+  @override
   String get meshSecret => 'Secret key';
 
   @override
@@ -5846,6 +5875,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get meshDetailRoute => 'Route';
+
+  @override
+  String get meshDetailRegionScope => 'Region scope';
+
+  @override
+  String get meshRegionScopeUnknown => 'Unknown (matching packet not seen)';
+
+  @override
+  String get meshRegionUnscoped => 'Unscoped';
+
+  @override
+  String meshRegionScopedUnknown(String code) {
+    return 'Scoped (region unknown; tag $code)';
+  }
 
   @override
   String get meshDetailDelivery => 'Delivery';

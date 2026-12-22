@@ -116,6 +116,7 @@ class _Radio implements MeshCoreTransport {
   bool holdChannels = false;
   bool failContacts = false;
   bool closed = false;
+  String? defaultFloodScope;
 
   String get radioKey => bytesToHex(_key(seed));
   String peer(int seed) => meshCorePeerForKey(bytesToHex(_key(seed)));
@@ -215,6 +216,30 @@ class _Radio implements MeshCoreTransport {
             ...utf8.encode('gps:${gps ? 1 : 0}'),
             0,
           ]);
+        case MeshCoreCmd.getDefaultFloodScope:
+          final scope = defaultFloodScope;
+          receive(
+            scope == null
+                ? [MeshCoreResp.defaultFloodScope]
+                : [
+                    MeshCoreResp.defaultFloodScope,
+                    ..._fixed(scope, 31),
+                    ...meshCoreRegionKey(scope),
+                  ],
+          );
+        case MeshCoreCmd.setDefaultFloodScope:
+          if (frame.length == 1) {
+            defaultFloodScope = null;
+          } else {
+            final name = frame.sublist(1, 32);
+            final end = name.indexOf(0);
+            defaultFloodScope = utf8.decode(
+              name.sublist(0, end < 0 ? name.length : end),
+            );
+          }
+          receive([MeshCoreResp.ok]);
+        case MeshCoreCmd.setFloodScopeKey:
+          receive([MeshCoreResp.ok]);
         case MeshCoreCmd.setCustomVar:
           gps = utf8.decode(frame.sublist(1, frame.length - 1)) == 'gps=1';
           receive([MeshCoreResp.ok]);
@@ -540,18 +565,22 @@ void main() {
         }
       }
 
-      Future<void> channel(_Radio radio, int time, String sender, {String? text}) =>
-          receive(radio, time, [
-            MeshCoreResp.channelMsgRecvV3,
-            0,
-            0,
-            0,
-            0,
-            0xff,
-            0,
-            ..._u32(time),
-            ...utf8.encode('$sender: ${text ?? 'Channel $time'}'),
-          ]);
+      Future<void> channel(
+        _Radio radio,
+        int time,
+        String sender, {
+        String? text,
+      }) => receive(radio, time, [
+        MeshCoreResp.channelMsgRecvV3,
+        0,
+        0,
+        0,
+        0,
+        0xff,
+        0,
+        ..._u32(time),
+        ...utf8.encode('$sender: ${text ?? 'Channel $time'}'),
+      ]);
       Future<void> direct(_Radio radio, int time) => receive(radio, time, [
         MeshCoreResp.contactMsgRecvV3,
         0,
@@ -1040,9 +1069,7 @@ void main() {
         'hello',
         target.senderTime,
       );
-      radio.receive(
-        _channelTextRx(51, 'Bob: @[Alice]❤️\n$mc1Hash'),
-      );
+      radio.receive(_channelTextRx(51, 'Bob: @[Alice]❤️\n$mc1Hash'));
       final openHash = MeshCoreReactionCodec.meshCoreOpenHash(
         'hello',
         target.senderTime,
@@ -1053,9 +1080,7 @@ void main() {
       expect(rig.messages.values, hasLength(1));
       expect(
         rig.messages.values.single.reactions,
-        containsAll([
-          const MeshCoreReaction(emoji: '❤️', sender: 'Bob'),
-        ]),
+        containsAll([const MeshCoreReaction(emoji: '❤️', sender: 'Bob')]),
       );
 
       final expected = '@[Alice]👍\n$mc1Hash';
@@ -1092,7 +1117,9 @@ void main() {
       await _flush(tester);
       expect(
         rig.messages.values.single.reactions,
-        isNot(contains(const MeshCoreReaction(emoji: '🔥', sender: 'Test radio'))),
+        isNot(
+          contains(const MeshCoreReaction(emoji: '🔥', sender: 'Test radio')),
+        ),
       );
       expect(
         rig.results.any(
@@ -1192,6 +1219,54 @@ void main() {
       radio.receive(_groupRx(payload));
       await _flush(tester);
       expect(rig.messages, isEmpty);
+      await tester.runAsync(rig.dispose);
+    },
+  );
+
+  testWidgets(
+    'received channel details correlate scoped and unscoped packet tags',
+    (tester) async {
+      final radio = _Radio(100);
+      final rig = _Rig({'a': radio});
+      addTearDown(rig.dispose);
+      rig.connect('a');
+      await _flush(tester);
+
+      final scoped = meshCoreGroupPayload(
+        publicChannelSecret(),
+        'Alice',
+        'scoped',
+        501,
+      );
+      radio.receive(_groupRx(scoped, route: 0));
+      radio.receive(_channelTextRx(501, 'Alice: scoped'));
+
+      final unscoped = meshCoreGroupPayload(
+        publicChannelSecret(),
+        'Bob',
+        'unscoped',
+        502,
+      );
+      radio.receive(_groupRx(unscoped));
+      radio.receive(_channelTextRx(502, 'Bob: unscoped'));
+      radio.receive(_channelTextRx(503, 'Carol: no raw packet'));
+      final corrupt = Uint8List.fromList(
+        meshCoreGroupPayload(publicChannelSecret(), 'Dave', 'corrupt tag', 504),
+      )..[1] ^= 1;
+      radio.receive(_groupRx(corrupt, route: 0));
+      radio.receive(_channelTextRx(504, 'Dave: corrupt tag'));
+      await _flush(tester);
+
+      final messages = rig.messages.values.toList()
+        ..sort((a, b) => a.senderTime.compareTo(b.senderTime));
+      expect(messages[0].regionScoped, isTrue);
+      expect(messages[0].regionScopeCode, '0201');
+      expect(messages[1].regionScoped, isFalse);
+      expect(messages[1].regionScopeCode, isNull);
+      expect(messages[2].regionScoped, isNull);
+      expect(messages[2].regionScopeCode, isNull);
+      expect(messages[3].regionScoped, isNull);
+      expect(messages[3].regionScopeCode, isNull);
       await tester.runAsync(rig.dispose);
     },
   );
@@ -1614,7 +1689,10 @@ void main() {
       await _flush(tester);
       final unsupportedResult = await unsupported;
       expect(unsupportedResult['ok'], isFalse);
-      expect(unsupportedResult['error'], 'Multi-byte paths require firmware code 10+');
+      expect(
+        unsupportedResult['error'],
+        'Multi-byte paths require firmware code 10+',
+      );
       await tester.runAsync(rig.dispose);
     },
   );
@@ -2404,6 +2482,52 @@ void main() {
         contains('Unknown or ambiguous contact'),
       );
       expect(radio.directFrames, isEmpty);
+      await tester.runAsync(rig.dispose);
+    },
+  );
+
+  testWidgets(
+    'default and per-channel flood scopes are applied to outgoing groups',
+    (tester) async {
+      final radio = _Radio(100);
+      final rig = _Rig({'a': radio});
+      addTearDown(rig.dispose);
+      rig.connect('a');
+      await _flush(tester);
+
+      final defaultScope = rig.invoke('MeshCoreSetDefaultFloodScope', {
+        'radioKey': radio.radioKey,
+        'name': 'pt',
+      });
+      await _flush(tester);
+      expect((await defaultScope)['ok'], isTrue);
+      expect(radio.defaultFloodScope, '#pt');
+
+      final channelScope = rig.invoke('MeshCoreSetChannelFloodScope', {
+        'radioKey': radio.radioKey,
+        'index': 0,
+        'mode': 'region',
+        'name': 'pt-lisboa',
+      });
+      await _flush(tester);
+      expect((await channelScope)['ok'], isTrue);
+      final channels =
+          rig.broker.getValueDynamic(204, 'MeshCoreChannels') as List;
+      expect(channels.single['floodScopeName'], '#pt-lisboa');
+
+      rig.request('MeshCoreSendGroup', {
+        'radioKey': radio.radioKey,
+        'peer': channelKeyForSecret(publicChannelSecret()),
+        'text': 'scoped message',
+      });
+      await _flush(tester);
+      final scopeKey = meshCoreRegionKey('#pt-lisboa');
+      final scopedFrames = radio.sent
+          .where((frame) => frame[0] == MeshCoreCmd.setFloodScopeKey)
+          .toList();
+      expect(scopedFrames, hasLength(2));
+      expect(scopedFrames.first, [54, 0, ...scopeKey]);
+      expect(scopedFrames.last, [54, 0]);
       await tester.runAsync(rig.dispose);
     },
   );

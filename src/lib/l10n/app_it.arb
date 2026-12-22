@@ -1747,6 +1747,15 @@
   "meshGroupPublicHelp": "Il canale pubblico noto. Chiunque può leggerlo.",
   "meshGroupHashtagHelp": "Cifrato via radio, ma chiunque conosca o indovini il nome può leggerlo.",
   "meshGroupPrivateHelp": "Solo chi possiede la chiave segreta può leggerlo. Condividi la chiave in privato.",
+  "meshDefaultFloodScope": "Ambito di flooding predefinito del dispositivo",
+  "meshDefaultFloodScopeHelp": "Imposta la regione di flooding predefinita della radio per annunci e messaggi diretti inoltrati via flooding. Lascia vuoto per inviare senza ambito.",
+  "meshRegionNameHint": "Nome della regione, ad es. #pt-lisboa",
+  "meshRegionScope": "Ambito di flooding",
+  "meshScopeDefault": "Usa l'ambito predefinito del dispositivo",
+  "meshScopeRegion": "Regione",
+  "meshScopeUnscoped": "Senza ambito",
+  "meshRegionScopeHelp": "Un messaggio con ambito viene consegnato solo ai ripetitori e ai destinatari che riconoscono questa regione. Usa lo stesso nome di regione degli altri partecipanti.",
+  "meshScopeNameRequired": "Inserisci il nome di una regione.",
   "meshSecret": "Chiave segreta",
   "meshSecretHint": "32 cifre esadecimali",
   "meshInvalidSecret": "Inserisci una chiave segreta di 32 cifre esadecimali.",
@@ -1816,6 +1825,16 @@
   "meshDetailTime": "Ora",
   "meshDetailSenderTime": "Ora del mittente",
   "meshDetailRoute": "Percorso",
+  "meshDetailRegionScope": "Ambito regionale",
+  "meshRegionScopeUnknown": "Sconosciuto (pacchetto corrispondente non ricevuto)",
+  "meshRegionUnscoped": "Senza ambito",
+  "meshRegionScopedUnknown": "Con ambito (regione sconosciuta; codice {code})",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "Consegna",
   "meshDetailLength": "Lunghezza",
   "meshDetailBytes": "{count} byte",

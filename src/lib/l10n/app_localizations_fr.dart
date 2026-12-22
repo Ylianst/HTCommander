@@ -5681,6 +5681,36 @@ class AppLocalizationsFr extends AppLocalizations {
       'Seules les personnes qui possèdent la clé secrète peuvent le lire. Partagez la clé en privé.';
 
   @override
+  String get meshDefaultFloodScope =>
+      'Portée de diffusion par défaut de l\'appareil';
+
+  @override
+  String get meshDefaultFloodScopeHelp =>
+      'Définit la région de diffusion par défaut de la radio pour les annonces et les messages directs diffusés. Laissez vide pour envoyer sans portée.';
+
+  @override
+  String get meshRegionNameHint => 'Nom de région, par ex. #pt-lisboa';
+
+  @override
+  String get meshRegionScope => 'Portée de diffusion';
+
+  @override
+  String get meshScopeDefault => 'Utiliser la portée par défaut de l\'appareil';
+
+  @override
+  String get meshScopeRegion => 'Région';
+
+  @override
+  String get meshScopeUnscoped => 'Sans portée';
+
+  @override
+  String get meshRegionScopeHelp =>
+      'Un message avec portée est remis uniquement aux répéteurs et destinataires qui reconnaissent cette région. Utilisez le même nom de région que les autres participants.';
+
+  @override
+  String get meshScopeNameRequired => 'Saisissez un nom de région.';
+
+  @override
   String get meshSecret => 'Clé secrète';
 
   @override
@@ -5914,6 +5944,21 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get meshDetailRoute => 'Route';
+
+  @override
+  String get meshDetailRegionScope => 'Portée régionale';
+
+  @override
+  String get meshRegionScopeUnknown =>
+      'Inconnue (paquet correspondant non reçu)';
+
+  @override
+  String get meshRegionUnscoped => 'Sans portée';
+
+  @override
+  String meshRegionScopedUnknown(String code) {
+    return 'Avec portée (région inconnue ; code $code)';
+  }
 
   @override
   String get meshDetailDelivery => 'Remise';

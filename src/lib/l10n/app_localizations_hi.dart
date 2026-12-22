@@ -5633,6 +5633,35 @@ class AppLocalizationsHi extends AppLocalizations {
       'केवल वे लोग इसे पढ़ सकते हैं जिनके पास गुप्त कुंजी है। कुंजी निजी रूप से साझा करें।';
 
   @override
+  String get meshDefaultFloodScope => 'डिवाइस का डिफ़ॉल्ट फ़्लड स्कोप';
+
+  @override
+  String get meshDefaultFloodScopeHelp =>
+      'रेडियो के विज्ञापनों और फ़्लड किए गए सीधे संदेशों के लिए डिफ़ॉल्ट फ़्लड क्षेत्र सेट करता है। बिना स्कोप भेजने के लिए खाली छोड़ें।';
+
+  @override
+  String get meshRegionNameHint => 'क्षेत्र का नाम, जैसे #pt-lisboa';
+
+  @override
+  String get meshRegionScope => 'फ़्लड स्कोप';
+
+  @override
+  String get meshScopeDefault => 'डिवाइस का डिफ़ॉल्ट उपयोग करें';
+
+  @override
+  String get meshScopeRegion => 'क्षेत्र';
+
+  @override
+  String get meshScopeUnscoped => 'बिना स्कोप';
+
+  @override
+  String get meshRegionScopeHelp =>
+      'स्कोप वाला संदेश केवल उन्हीं रिपीटर और प्राप्तकर्ताओं तक पहुँचता है जो इस क्षेत्र को पहचानते हैं। अन्य प्रतिभागियों वाला ही क्षेत्र नाम उपयोग करें।';
+
+  @override
+  String get meshScopeNameRequired => 'क्षेत्र का नाम दर्ज करें।';
+
+  @override
   String get meshSecret => 'गुप्त कुंजी';
 
   @override
@@ -5863,6 +5892,20 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get meshDetailRoute => 'मार्ग';
+
+  @override
+  String get meshDetailRegionScope => 'क्षेत्र स्कोप';
+
+  @override
+  String get meshRegionScopeUnknown => 'अज्ञात (मिलता हुआ पैकेट नहीं मिला)';
+
+  @override
+  String get meshRegionUnscoped => 'बिना स्कोप';
+
+  @override
+  String meshRegionScopedUnknown(String code) {
+    return 'स्कोप किया गया (क्षेत्र अज्ञात; टैग $code)';
+  }
 
   @override
   String get meshDetailDelivery => 'डिलीवरी';

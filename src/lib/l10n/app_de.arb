@@ -1855,6 +1855,15 @@
   "meshGroupPublicHelp": "Der bekannte öffentliche Kanal. Jeder kann ihn lesen.",
   "meshGroupHashtagHelp": "Über Funk verschlüsselt, aber jeder, der den Namen kennt oder errät, kann ihn lesen.",
   "meshGroupPrivateHelp": "Nur wer den geheimen Schlüssel hat, kann ihn lesen. Den Schlüssel vertraulich weitergeben.",
+  "meshDefaultFloodScope": "Standard-Flood-Scope des Geräts",
+  "meshDefaultFloodScopeHelp": "Legt die Standard-Flood-Region des Radios für Aussendungen und geflutete Direktnachrichten fest. Leer lassen, um ohne Scope zu senden.",
+  "meshRegionNameHint": "Regionsname, z. B. #pt-lisboa",
+  "meshRegionScope": "Flood-Scope",
+  "meshScopeDefault": "Geräte-Standard verwenden",
+  "meshScopeRegion": "Region",
+  "meshScopeUnscoped": "Ohne Scope",
+  "meshRegionScopeHelp": "Eine Nachricht mit Scope wird nur an Repeater und Empfänger zugestellt, die diese Region erkennen. Verwenden Sie denselben Regionsnamen wie die anderen Teilnehmer.",
+  "meshScopeNameRequired": "Geben Sie einen Regionsnamen ein.",
   "meshSecret": "Geheimer Schlüssel",
   "meshSecretHint": "32 Hexadezimalziffern",
   "meshInvalidSecret": "Geheimen Schlüssel mit 32 Hexadezimalziffern eingeben.",
@@ -1924,6 +1933,16 @@
   "meshDetailTime": "Zeit",
   "meshDetailSenderTime": "Zeit des Absenders",
   "meshDetailRoute": "Route",
+  "meshDetailRegionScope": "Regionsbereich",
+  "meshRegionScopeUnknown": "Unbekannt (passendes Paket nicht empfangen)",
+  "meshRegionUnscoped": "Ohne Bereich",
+  "meshRegionScopedUnknown": "Mit Bereich (Region unbekannt; Kennung {code})",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "Zustellung",
   "meshDetailLength": "Länge",
   "meshDetailBytes": "{count} Bytes",

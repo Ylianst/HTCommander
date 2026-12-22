@@ -1040,6 +1040,17 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             l10n.meshDetailRoute,
             hops == null ? l10n.meshDirect : l10n.meshHops(hops),
           ),
+        if (!m.outgoing && group)
+          AprsDetailItem(
+            l10n.meshDetailRegionScope,
+            m.regionScoped == null
+                ? l10n.meshRegionScopeUnknown
+                : m.regionScoped!
+                ? l10n.meshRegionScopedUnknown(
+                    '0x${m.regionScopeCode ?? '????'}',
+                  )
+                : l10n.meshRegionUnscoped,
+          ),
         if (m.snr != null)
           AprsDetailItem('SNR', '${m.snr!.toStringAsFixed(2)} dB'),
         AprsDetailItem(l10n.meshDetailDelivery, state),
@@ -1351,7 +1362,9 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 message: _meshTitle(MeshCoreKind.user, peer),
                 child: InkWell(
                   customBorder: const CircleBorder(),
-                  onTap: HostBridge.isHosted ? null : () => _editMeshContact(peer),
+                  onTap: HostBridge.isHosted
+                      ? null
+                      : () => _editMeshContact(peer),
                   child: _meshUserAvatar(peer, radius: 32),
                 ),
               ),
@@ -1858,36 +1871,36 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             icon: const Icon(Icons.menu, size: 24),
             itemBuilder: (_) => [
               if (!HostBridge.isHosted) ...[
-              PopupMenuItem(
-                value: 'connection',
-                child: Text(l10n.meshConnectionMenu),
-              ),
-              PopupMenuItem(value: 'manage', child: Text(l10n.meshManage)),
-              PopupMenuItem(value: 'tools', child: Text(l10n.meshRadioTools)),
-              if (sel?.kind == MeshCoreKind.user)
                 PopupMenuItem(
-                  value: 'routing',
-                  enabled: routingContact != null,
-                  child: Text(l10n.meshRouting),
+                  value: 'connection',
+                  child: Text(l10n.meshConnectionMenu),
                 ),
-              PopupMenuItem(
-                value: 'search',
-                enabled: _hasContent,
-                child: Text(l10n.meshHistorySearch),
-              ),
-              if (sel?.kind == MeshCoreKind.group)
+                PopupMenuItem(value: 'manage', child: Text(l10n.meshManage)),
+                PopupMenuItem(value: 'tools', child: Text(l10n.meshRadioTools)),
+                if (sel?.kind == MeshCoreKind.user)
+                  PopupMenuItem(
+                    value: 'routing',
+                    enabled: routingContact != null,
+                    child: Text(l10n.meshRouting),
+                  ),
                 PopupMenuItem(
-                  value: 'editGroup',
-                  enabled: _meshConnected,
-                  child: Text(l10n.commonEdit),
+                  value: 'search',
+                  enabled: _hasContent,
+                  child: Text(l10n.meshHistorySearch),
                 ),
-              if (sel?.kind == MeshCoreKind.group)
-                PopupMenuItem(
-                  value: 'remove',
-                  enabled: _meshConnected,
-                  child: Text(l10n.meshRemoveGroup),
-                ),
-              const PopupMenuDivider(),
+                if (sel?.kind == MeshCoreKind.group)
+                  PopupMenuItem(
+                    value: 'editGroup',
+                    enabled: _meshConnected,
+                    child: Text(l10n.commonEdit),
+                  ),
+                if (sel?.kind == MeshCoreKind.group)
+                  PopupMenuItem(
+                    value: 'remove',
+                    enabled: _meshConnected,
+                    child: Text(l10n.meshRemoveGroup),
+                  ),
+                const PopupMenuDivider(),
               ],
               PopupMenuItem(
                 value: 'csv',
@@ -1899,11 +1912,12 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 enabled: _hasContent,
                 child: Text(l10n.commsExportTxt),
               ),
-              if (!HostBridge.isHosted) PopupMenuItem(
-                value: 'clear',
-                enabled: _hasContent,
-                child: Text(l10n.tabClear),
-              ),
+              if (!HostBridge.isHosted)
+                PopupMenuItem(
+                  value: 'clear',
+                  enabled: _hasContent,
+                  child: Text(l10n.tabClear),
+                ),
               if (windowService.canDetach)
                 PopupMenuItem(value: 'detach', child: Text(l10n.tabDetach)),
             ],
@@ -1973,29 +1987,29 @@ class _MeshCoreTabState extends State<MeshCoreTab>
           ),
         ),
         if (!HostBridge.isHosted) ...[
-        Divider(height: 1, color: scheme.outlineVariant),
-        Container(
-          height: 50,
-          color: scheme.surfaceContainerHigh,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          alignment: Alignment.centerLeft,
-          child: PopupMenuButton<bool>(
-            tooltip: '',
-            onSelected: _addMeshConversation,
-            itemBuilder: (_) => [
-              PopupMenuItem(value: false, child: Text(l10n.meshUserShort)),
-              PopupMenuItem(value: true, child: Text(l10n.meshGroup)),
-            ],
-            child: ElevatedButton(
-              onPressed: null,
-              style: ElevatedButton.styleFrom(
-                disabledBackgroundColor: scheme.primary,
-                disabledForegroundColor: scheme.onPrimary,
+          Divider(height: 1, color: scheme.outlineVariant),
+          Container(
+            height: 50,
+            color: scheme.surfaceContainerHigh,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            alignment: Alignment.centerLeft,
+            child: PopupMenuButton<bool>(
+              tooltip: '',
+              onSelected: _addMeshConversation,
+              itemBuilder: (_) => [
+                PopupMenuItem(value: false, child: Text(l10n.meshUserShort)),
+                PopupMenuItem(value: true, child: Text(l10n.meshGroup)),
+              ],
+              child: ElevatedButton(
+                onPressed: null,
+                style: ElevatedButton.styleFrom(
+                  disabledBackgroundColor: scheme.primary,
+                  disabledForegroundColor: scheme.onPrimary,
+                ),
+                child: Text(l10n.commonAddEllipsis),
               ),
-              child: Text(l10n.commonAddEllipsis),
             ),
           ),
-        ),
         ],
       ],
     );

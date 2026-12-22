@@ -10090,6 +10090,60 @@ abstract class AppLocalizations {
   /// **'Only people who have the secret key can read it. Share the key privately.'**
   String get meshGroupPrivateHelp;
 
+  /// No description provided for @meshDefaultFloodScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Device default flood scope'**
+  String get meshDefaultFloodScope;
+
+  /// No description provided for @meshDefaultFloodScopeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set the radio\'s default flood region for broadcasts and direct-message floods. Leave blank for unscoped floods.'**
+  String get meshDefaultFloodScopeHelp;
+
+  /// No description provided for @meshRegionNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Region name, e.g. #pt-lisboa'**
+  String get meshRegionNameHint;
+
+  /// No description provided for @meshRegionScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Flood scope'**
+  String get meshRegionScope;
+
+  /// No description provided for @meshScopeDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Use device default'**
+  String get meshScopeDefault;
+
+  /// No description provided for @meshScopeRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get meshScopeRegion;
+
+  /// No description provided for @meshScopeUnscoped.
+  ///
+  /// In en, this message translates to:
+  /// **'Unscoped'**
+  String get meshScopeUnscoped;
+
+  /// No description provided for @meshRegionScopeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A scoped message is only delivered to repeaters and recipients that recognize this region. Use the same region name as other participants.'**
+  String get meshRegionScopeHelp;
+
+  /// No description provided for @meshScopeNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a region name.'**
+  String get meshScopeNameRequired;
+
   /// No description provided for @meshSecret.
   ///
   /// In en, this message translates to:
@@ -10503,6 +10557,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Route'**
   String get meshDetailRoute;
+
+  /// No description provided for @meshDetailRegionScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Region scope'**
+  String get meshDetailRegionScope;
+
+  /// No description provided for @meshRegionScopeUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown (matching packet not seen)'**
+  String get meshRegionScopeUnknown;
+
+  /// No description provided for @meshRegionUnscoped.
+  ///
+  /// In en, this message translates to:
+  /// **'Unscoped'**
+  String get meshRegionUnscoped;
+
+  /// Region scope tag displayed when a received packet is scoped but its region name is unknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Scoped (region unknown; tag {code})'**
+  String meshRegionScopedUnknown(String code);
 
   /// No description provided for @meshDetailDelivery.
   ///

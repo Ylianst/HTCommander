@@ -85,6 +85,8 @@ class MeshCoreMessage {
   String? error;
   List<int>? pathBytes;
   int? pathHashWidth;
+  bool? regionScoped;
+  String? regionScopeCode;
   List<MeshCoreReaction> reactions;
 
   /// Transient outgoing reaction packet; it is sent but not saved as chat text.
@@ -111,6 +113,8 @@ class MeshCoreMessage {
     this.error,
     this.pathBytes,
     this.pathHashWidth,
+    this.regionScoped,
+    this.regionScopeCode,
     List<MeshCoreReaction>? reactions,
     this.isReaction = false,
     this.reactionRequestId,
@@ -138,6 +142,8 @@ class MeshCoreMessage {
     'error': error,
     'pathBytes': pathBytes,
     'pathHashWidth': pathHashWidth,
+    'regionScoped': regionScoped,
+    'regionScopeCode': regionScopeCode,
     'reactions': [for (final reaction in reactions) reaction.toJson()],
   };
 
@@ -165,6 +171,8 @@ class MeshCoreMessage {
         ? List<int>.from(j['pathBytes'] as List)
         : null,
     pathHashWidth: (j['pathHashWidth'] as num?)?.toInt(),
+    regionScoped: j['regionScoped'] as bool?,
+    regionScopeCode: j['regionScopeCode'] as String?,
     reactions: j['reactions'] is List
         ? (j['reactions'] as List)
               .whereType<Map>()
@@ -192,6 +200,8 @@ class MeshCoreMessage {
     'error': error,
     'path_bytes': pathBytes == null ? null : jsonEncode(pathBytes),
     'path_hash_width': pathHashWidth,
+    'region_scoped': regionScoped == null ? null : (regionScoped! ? 1 : 0),
+    'region_scope_code': regionScopeCode,
     'reactions_json': jsonEncode([
       for (final reaction in reactions) reaction.toJson(),
     ]),
@@ -219,6 +229,10 @@ class MeshCoreMessage {
         ? null
         : List<int>.from(jsonDecode(r['path_bytes'] as String) as List),
     pathHashWidth: r['path_hash_width'] as int?,
+    regionScoped: r['region_scoped'] == null
+        ? null
+        : (r['region_scoped'] as int) != 0,
+    regionScopeCode: r['region_scope_code'] as String?,
     reactions: r['reactions_json'] is String
         ? (jsonDecode(r['reactions_json'] as String) as List)
               .whereType<Map>()

@@ -5454,6 +5454,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meshGroupPrivateHelp => '只有拥有密钥的人才能读取。请私下分享密钥。';
 
   @override
+  String get meshDefaultFloodScope => '设备默认泛洪范围';
+
+  @override
+  String get meshDefaultFloodScopeHelp => '设置电台用于广播和泛洪直连消息的默认泛洪区域。留空则不限制范围。';
+
+  @override
+  String get meshRegionNameHint => '区域名称，例如 #pt-lisboa';
+
+  @override
+  String get meshRegionScope => '泛洪范围';
+
+  @override
+  String get meshScopeDefault => '使用设备默认范围';
+
+  @override
+  String get meshScopeRegion => '区域';
+
+  @override
+  String get meshScopeUnscoped => '不限制范围';
+
+  @override
+  String get meshRegionScopeHelp => '带范围的消息只会送达识别该区域的中继器和接收者。请使用与其他参与者相同的区域名称。';
+
+  @override
+  String get meshScopeNameRequired => '请输入区域名称。';
+
+  @override
   String get meshSecret => '密钥';
 
   @override
@@ -5673,6 +5700,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meshDetailRoute => '路由';
+
+  @override
+  String get meshDetailRegionScope => '区域范围';
+
+  @override
+  String get meshRegionScopeUnknown => '未知（未收到匹配的数据包）';
+
+  @override
+  String get meshRegionUnscoped => '未限定范围';
+
+  @override
+  String meshRegionScopedUnknown(String code) {
+    return '已限定范围（区域未知；标签 $code）';
+  }
 
   @override
   String get meshDetailDelivery => '投递';

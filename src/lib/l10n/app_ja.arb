@@ -1855,6 +1855,15 @@
   "meshGroupPublicHelp": "よく知られた公開チャンネルです。誰でも読むことができます。",
   "meshGroupHashtagHelp": "電波上では暗号化されますが、名前を知っているか推測できる人は誰でも読むことができます。",
   "meshGroupPrivateHelp": "秘密鍵を持つ人だけが読むことができます。鍵は個別に共有してください。",
+  "meshDefaultFloodScope": "デバイスの既定フラッドスコープ",
+  "meshDefaultFloodScopeHelp": "アドバタイズとフラッド送信のダイレクトメッセージに使う、無線機の既定リージョンを設定します。スコープなしで送信する場合は空欄にします。",
+  "meshRegionNameHint": "リージョン名（例: #pt-lisboa）",
+  "meshRegionScope": "フラッドスコープ",
+  "meshScopeDefault": "デバイスの既定値を使用",
+  "meshScopeRegion": "リージョン",
+  "meshScopeUnscoped": "スコープなし",
+  "meshRegionScopeHelp": "スコープ付きメッセージは、そのリージョンを認識するリピーターと受信者にのみ届きます。他の参加者と同じリージョン名を使用してください。",
+  "meshScopeNameRequired": "リージョン名を入力してください。",
   "meshSecret": "秘密鍵",
   "meshSecretHint": "16 進数 32 桁",
   "meshInvalidSecret": "16 進数 32 桁の秘密鍵を入力してください。",
@@ -1924,6 +1933,16 @@
   "meshDetailTime": "時刻",
   "meshDetailSenderTime": "送信者の時刻",
   "meshDetailRoute": "経路",
+  "meshDetailRegionScope": "地域スコープ",
+  "meshRegionScopeUnknown": "不明（一致するパケット未受信）",
+  "meshRegionUnscoped": "スコープなし",
+  "meshRegionScopedUnknown": "スコープあり（地域不明、タグ {code}）",
+  "@meshRegionScopedUnknown": {
+    "description": "Region scope tag displayed when a received packet is scoped but its region name is unknown.",
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
   "meshDetailDelivery": "配信",
   "meshDetailLength": "長さ",
   "meshDetailBytes": "{count} バイト",

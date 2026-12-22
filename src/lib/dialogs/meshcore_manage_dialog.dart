@@ -26,6 +26,8 @@ class _ManageDialogState extends State<_ManageDialog> {
   bool _connected = false;
   bool _scanning = false;
   bool _busy = false;
+  int _firmwareVersionCode = 0;
+  String? _defaultFloodScope;
   List<Map> _contacts = [];
   final Map<String, Map> _nearby = {};
   List<Map> _channels = [];
@@ -36,6 +38,7 @@ class _ManageDialogState extends State<_ManageDialog> {
   void initState() {
     super.initState();
     _updateState(_broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreState'));
+    _updateInfo(_broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreInfo'));
     _contacts = _maps(
       _broker.getValueDynamic(meshCoreDeviceId, 'MeshCoreContacts'),
     );
@@ -58,6 +61,7 @@ class _ManageDialogState extends State<_ManageDialog> {
     _search.addListener(() => setState(() {}));
     for (final name in [
       'MeshCoreState',
+      'MeshCoreInfo',
       'MeshCoreContacts',
       'MeshCoreChannels',
       'MeshCoreDiscovery',
@@ -74,6 +78,8 @@ class _ManageDialogState extends State<_ManageDialog> {
                 _updateBlocks(data);
               case 'MeshCoreState':
                 _updateState(data);
+              case 'MeshCoreInfo':
+                _updateInfo(data);
               case 'MeshCoreContacts':
                 _contacts = _maps(data);
               case 'MeshCoreChannels':
@@ -103,10 +109,7 @@ class _ManageDialogState extends State<_ManageDialog> {
     if (data['error'] != null) _error = data['error'].toString();
   }
 
-  Future<void> _setBlocked(
-    MeshCoreBlockedStation station,
-    bool blocked,
-  ) async {
+  Future<void> _setBlocked(MeshCoreBlockedStation station, bool blocked) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -130,14 +133,14 @@ class _ManageDialogState extends State<_ManageDialog> {
   Widget _blockedList() {
     final l10n = AppLocalizations.of(context);
     final query = _search.text.toLowerCase();
-    final stations = _blocks.entries
-        .where(
-          (station) => '${station.name} ${station.id}'
-              .toLowerCase()
-              .contains(query),
-        )
-        .toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
+    final stations =
+        _blocks.entries
+            .where(
+              (station) =>
+                  '${station.name} ${station.id}'.toLowerCase().contains(query),
+            )
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
     if (_blocks.entries.isEmpty) {
       return Center(child: Text(l10n.meshNoBlockedStations));
     }
@@ -168,11 +171,23 @@ class _ManageDialogState extends State<_ManageDialog> {
     if (key != _radioKey) {
       _contacts = [];
       _channels = [];
+      _defaultFloodScope = null;
+      _firmwareVersionCode = 0;
       _radioKey = key;
       _scanning = false;
       _nearby.clear();
     }
     _connected = data['state'] == MeshCoreState.connected;
+    _defaultFloodScope = data['defaultFloodScope']?.toString();
+  }
+
+  void _updateInfo(Object? data) {
+    if (data is! Map) return;
+    final capabilities = data['capabilities'];
+    if (capabilities is Map) {
+      _firmwareVersionCode =
+          (capabilities['firmwareVersionCode'] as num?)?.toInt() ?? 0;
+    }
   }
 
   @override
@@ -325,13 +340,11 @@ class _ManageDialogState extends State<_ManageDialog> {
             onSelected: (value) => _contactAction(value, c),
             itemBuilder: (_) => [
               PopupMenuItem(
-                value: _blocks.contains(
-                  MeshCoreKind.user,
-                  '${c['prefix']}',
-                )
+                value: _blocks.contains(MeshCoreKind.user, '${c['prefix']}')
                     ? 'unblock'
                     : 'block',
-                enabled: !_busy &&
+                enabled:
+                    !_busy &&
                     MeshCoreBlockedStation.isValidIdentity(
                       MeshCoreKind.user,
                       '${c['prefix']}',
@@ -382,6 +395,20 @@ class _ManageDialogState extends State<_ManageDialog> {
     final radio = _radioKey;
     if (action == 'message') {
       Navigator.pop(context, 'group:${channel['key']}');
+    } else if (action == 'scope') {
+      final result = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (_) => _ChannelFloodScopeDialog(
+          mode: channel['floodScopeMode']?.toString() ?? 'default',
+          name: channel['floodScopeName']?.toString() ?? '',
+          allowUnscoped: _firmwareVersionCode >= 12,
+        ),
+      );
+      if (!mounted || result == null || radio != _radioKey) return;
+      await _action('setChannelFloodScope', 'MeshCoreSetChannelFloodScope', {
+        'index': channel['index'],
+        ...result,
+      });
     } else if (action == 'edit') {
       await showMeshCoreEditGroupDialog(
         context,
@@ -418,6 +445,20 @@ class _ManageDialogState extends State<_ManageDialog> {
     }
   }
 
+  Future<void> _editDefaultFloodScope() async {
+    final l10n = AppLocalizations.of(context);
+    final radio = _radioKey;
+    final name = await _text(
+      l10n.meshDefaultFloodScope,
+      initial: _defaultFloodScope ?? '',
+      label: l10n.meshRegionNameHint,
+    );
+    if (!mounted || name == null || radio != _radioKey) return;
+    await _action('setDefaultFloodScope', 'MeshCoreSetDefaultFloodScope', {
+      'name': name.trim(),
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -431,6 +472,23 @@ class _ManageDialogState extends State<_ManageDialog> {
           child: Column(
             children: [
               if (!_connected) Text(l10n.meshNotConnected),
+              if (_firmwareVersionCode >= 11)
+                ListTile(
+                  dense: true,
+                  leading: Tooltip(
+                    message: l10n.meshDefaultFloodScopeHelp,
+                    child: const Icon(Icons.info_outline),
+                  ),
+                  title: Text(l10n.meshDefaultFloodScope),
+                  subtitle: Text(_defaultFloodScope ?? l10n.meshScopeUnscoped),
+                  trailing: IconButton(
+                    tooltip: l10n.commonEdit,
+                    onPressed: _connected && !_busy
+                        ? _editDefaultFloodScope
+                        : null,
+                    icon: const Icon(Icons.edit),
+                  ),
+                ),
               TextField(
                 controller: _search,
                 decoration: InputDecoration(
@@ -457,11 +515,18 @@ class _ManageDialogState extends State<_ManageDialog> {
                         for (final c in _channels)
                           ListTile(
                             title: Text('${c['name']}'),
-                            subtitle: Text(switch (c['kind']) {
-                              'public' => l10n.meshGroupPublic,
-                              'hashtag' => l10n.meshGroupHashtag,
-                              _ => l10n.meshGroupPrivate,
-                            }),
+                            subtitle: Text(
+                              switch (c['kind']) {
+                                    'public' => l10n.meshGroupPublic,
+                                    'hashtag' => l10n.meshGroupHashtag,
+                                    _ => l10n.meshGroupPrivate,
+                                  } +
+                                  (c['floodScopeMode'] == 'region'
+                                      ? ' · ${c['floodScopeName']}'
+                                      : c['floodScopeMode'] == 'unscoped'
+                                      ? ' · ${l10n.meshScopeUnscoped}'
+                                      : ''),
+                            ),
                             trailing: PopupMenuButton<String>(
                               onSelected: (value) => _channelAction(value, c),
                               itemBuilder: (_) => [
@@ -469,6 +534,12 @@ class _ManageDialogState extends State<_ManageDialog> {
                                   value: 'message',
                                   child: Text(l10n.meshTypeMessage),
                                 ),
+                                if (_firmwareVersionCode >= 8)
+                                  PopupMenuItem(
+                                    value: 'scope',
+                                    enabled: _connected && !_busy,
+                                    child: Text(l10n.meshRegionScope),
+                                  ),
                                 PopupMenuItem(
                                   value: 'copy',
                                   enabled: _connected && !_busy,
@@ -564,6 +635,117 @@ class _TextPromptState extends State<_TextPrompt> {
           onPressed: () => Navigator.pop(context, _controller.text),
           child: Text(l10n.commonOk),
         ),
+      ],
+    );
+  }
+}
+
+class _ChannelFloodScopeDialog extends StatefulWidget {
+  const _ChannelFloodScopeDialog({
+    required this.mode,
+    required this.name,
+    required this.allowUnscoped,
+  });
+
+  final String mode;
+  final String name;
+  final bool allowUnscoped;
+
+  @override
+  State<_ChannelFloodScopeDialog> createState() =>
+      _ChannelFloodScopeDialogState();
+}
+
+class _ChannelFloodScopeDialogState extends State<_ChannelFloodScopeDialog> {
+  late final _name = TextEditingController(text: widget.name);
+  late String _mode =
+      widget.mode == 'region' ||
+          (widget.mode == 'unscoped' && widget.allowUnscoped)
+      ? widget.mode
+      : 'default';
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final l10n = AppLocalizations.of(context);
+    if (_mode == 'region' && _name.text.trim().isEmpty) {
+      setState(() => _error = l10n.meshScopeNameRequired);
+      return;
+    }
+    Navigator.pop(context, {'mode': _mode, 'name': _name.text.trim()});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.meshRegionScope),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: _mode,
+              decoration: InputDecoration(labelText: l10n.meshGroupType),
+              items: [
+                DropdownMenuItem(
+                  value: 'default',
+                  child: Text(l10n.meshScopeDefault),
+                ),
+                DropdownMenuItem(
+                  value: 'region',
+                  child: Text(l10n.meshScopeRegion),
+                ),
+                if (widget.allowUnscoped)
+                  DropdownMenuItem(
+                    value: 'unscoped',
+                    child: Text(l10n.meshScopeUnscoped),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() {
+                    _mode = value;
+                    _error = null;
+                  });
+                }
+              },
+            ),
+            if (_mode == 'region') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _name,
+                autofocus: true,
+                decoration: InputDecoration(labelText: l10n.meshRegionNameHint),
+                onSubmitted: (_) => _save(),
+              ),
+              const SizedBox(height: 8),
+              Text(l10n.meshRegionScopeHelp),
+            ],
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(onPressed: _save, child: Text(l10n.commonOk)),
       ],
     );
   }

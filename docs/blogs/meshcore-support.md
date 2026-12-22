@@ -44,6 +44,17 @@ MeshCore entry point. The slice includes:
   address-book user missing from the companion's contact table so direct
   messages can be sent. Removing a contact from the address book does not
   remove it from the radio.
+- **Region-scoped flooding**: the manage dialog can set a device-wide default
+  region on firmware code 11+, and a separate flood scope for each group on
+  firmware code 8+. Group scopes can inherit the device default, select a named
+  region, or explicitly send unscoped on firmware code 12+. Region names are
+  normalized to `#name`; the companion derives the 16-byte key and tags each
+  flood packet. Scope limits delivery as well as propagation, so all intended
+  repeaters and recipients must recognize the same region. Received group
+  message details show whether a matching packet was scoped; if scoped, they
+  include its transport tag. The tag is message-specific, not a region name,
+  so details may report the region as unknown or show unknown when the matching
+  raw packet was not observed.
 
 Not yet implemented: USB support on Android (OTG).
 
