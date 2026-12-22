@@ -1,8 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/allstar/allstar_client.dart';
+import 'package:htcommander/echolink/echolink_client.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/widgets/aprs_tab.dart';
 import 'package:htcommander/widgets/chat_widget.dart';
 import 'package:htcommander/widgets/comms_tab.dart';
@@ -13,6 +17,83 @@ import 'package:htcommander/widgets/terminal_tab.dart';
 void main() {
   setUp(DataBroker.reset);
   tearDown(DataBroker.reset);
+
+  for (final (deviceId, availableKey) in [
+    (echoLinkDeviceId, 'EchoLinkAvailable'),
+    (allStarDeviceId, 'AllStarAvailable'),
+  ]) {
+    testWidgets('Comms Speak targets $availableKey on iOS', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      configureComposer('Comms');
+      DataBroker.dispatch(deviceId: 1, name: availableKey, data: true);
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'SelectedRadioDeviceId',
+        data: deviceId,
+      );
+      final bus = DataBrokerClient();
+      addTearDown(bus.dispose);
+      final spoken = <(int, Object?)>[];
+      bus.subscribe(
+        deviceId: -1,
+        name: 'Speak',
+        callback: (id, _, text) => spoken.add((id, text)),
+      );
+      final app = MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: CommsTab()),
+        theme: ThemeData(
+          popupMenuTheme: const PopupMenuThemeData(
+            labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
+          ),
+        ),
+      );
+      final menu = find.image(const AssetImage('assets/images/MenuIcon.png'));
+      final input = find.byType(TextField).last;
+      final speak = find.widgetWithText(ElevatedButton, 'Speak');
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speak'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ElevatedButton>(speak).onPressed, isNull);
+      await tester.tap(speak);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No radio is connected for voice transmission.'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+
+      DataBroker.dispatch(deviceId: deviceId, name: 'State', data: 'Connected');
+      await tester.pumpAndSettle();
+      await tester.enterText(input, 'Testing one two');
+      await tester.tap(speak);
+      await tester.pumpAndSettle();
+      expect(spoken, [(deviceId, 'Testing one two')]);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ElevatedButton>(speak).onPressed, isNotNull);
+
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'SelectedRadioDeviceId',
+        data: 100,
+      );
+      await tester.pumpAndSettle();
+      expect(speak, findsNothing);
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Speak'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   for (final (name, tab) in [
     ('Comms', const CommsTab()),

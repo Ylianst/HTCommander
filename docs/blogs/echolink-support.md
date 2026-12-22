@@ -367,6 +367,10 @@ samples ready; a push-to-talk burst that ends mid-packet is zero-padded to a ful
 
 ## How chat (and station info) works
 
+During an active EchoLink connection, select **Speak** in the Comms menu to
+transmit typed text as voice instead of chat, including on iOS. This uses the
+text-to-speech voice configured in Settings.
+
 Text on EchoLink is not a separate protocol — it's a specially-tagged packet on
 the **audio** port, distinguished from voice by its first bytes:
 

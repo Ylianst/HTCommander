@@ -235,7 +235,12 @@ class _CommsTabState extends State<CommsTab>
   /// Whether the radio's audio channel is available on this platform. Web and
   /// iOS talk to physical radios over the BLE control channel only (no audio
   /// channel), so radio audio features are hidden there.
-  bool get _audioChannelSupported => !kIsWeb && !Platform.isIOS;
+  bool get _audioChannelSupported =>
+      !kIsWeb && defaultTargetPlatform != TargetPlatform.iOS;
+
+  /// Internet links accept synthesized PCM without a radio audio channel.
+  bool get _speechModeSupported =>
+      _audioChannelSupported || (!kIsWeb && (_isEchoLink || _isAllStar));
 
   /// PTT can use the normal radio audio channel or an internet-link connection.
   /// EchoLink and AllStarLink accept microphone PCM directly, including on iOS.
@@ -467,10 +472,14 @@ class _CommsTabState extends State<CommsTab>
     _currentMode = _modeFromName(
       _broker.getValue<String>(0, 'VoiceTransmitMode', null),
     );
-    // Restore PTT on iOS only for internet-link radios, which accept microphone
-    // PCM directly without a physical-radio audio channel.
+    // On iOS, internet links can transmit microphone or synthesized PCM
+    // without a physical-radio audio channel.
     if (!_audioChannelSupported &&
-        (_currentMode != VoiceTransmitMode.ptt || !_pttModeSupported)) {
+        !(switch (_currentMode) {
+          VoiceTransmitMode.ptt => _pttModeSupported,
+          VoiceTransmitMode.speak => _speechModeSupported,
+          _ => false,
+        })) {
       _currentMode = VoiceTransmitMode.chat;
     }
     final storedMorse = _broker.getValue<Map<dynamic, dynamic>>(
@@ -903,11 +912,7 @@ class _CommsTabState extends State<CommsTab>
       _sstvAutoMuted = _readSstvAutoMuteState();
       _updateVfoAInfo();
     });
-    if (_currentMode == VoiceTransmitMode.ptt && !_pttModeSupported) {
-      _setMode(VoiceTransmitMode.chat);
-    } else {
-      _updatePttMic();
-    }
+    _updateTransmitModeForRadio();
   }
 
   void _onSelectedRadioChanged(int deviceId, String name, Object? data) {
@@ -919,7 +924,12 @@ class _CommsTabState extends State<CommsTab>
       _sstvAutoMuted = _readSstvAutoMuteState();
       _updateVfoAInfo();
     });
-    if (_currentMode == VoiceTransmitMode.ptt && !_pttModeSupported) {
+    _updateTransmitModeForRadio();
+  }
+
+  void _updateTransmitModeForRadio() {
+    if ((_currentMode == VoiceTransmitMode.ptt && !_pttModeSupported) ||
+        (_currentMode == VoiceTransmitMode.speak && !_speechModeSupported)) {
       _setMode(VoiceTransmitMode.chat);
     } else {
       _updatePttMic();
@@ -2021,6 +2031,10 @@ class _CommsTabState extends State<CommsTab>
       message = l10n.commsWaitTransmission;
     } else if (_currentMode == VoiceTransmitMode.chat) {
       message = l10n.commsConnectRadioChat;
+    } else if (_currentMode == VoiceTransmitMode.speak &&
+        (_isEchoLink || _isAllStar) &&
+        !_isCurrentRadioConnected) {
+      message = l10n.commsNoRadioVoice;
     } else {
       message = l10n.commsEnableAudioMode;
     }
@@ -2150,13 +2164,16 @@ class _CommsTabState extends State<CommsTab>
 
   /// Whether the input field and Send button should be enabled. In Chat mode
   /// the radio's internal modem is used, so a connected radio is sufficient;
-  /// the other modes require the audio channel to be enabled.
+  /// voice modes require audio to be enabled or an active internet call.
   bool get _canSend {
     if (_isTransmitting) return false;
     if (_isRadioLocked) return false;
     if (_isVfoAAprs) return false;
     if (_currentMode == VoiceTransmitMode.chat) {
       return _isCurrentRadioConnected;
+    }
+    if (_currentMode == VoiceTransmitMode.speak) {
+      return _allowTransmit && _speechModeSupported && _audioEnabled;
     }
     return _audioEnabled;
   }
@@ -3033,7 +3050,7 @@ class _CommsTabState extends State<CommsTab>
           VoiceTransmitMode.chat,
           AppLocalizations.of(context).commsModeChat,
         ),
-        if (!kIsWeb)
+        if (_speechModeSupported && _allowTransmit)
           modeItem(
             VoiceTransmitMode.speak,
             AppLocalizations.of(context).commsModeSpeak,
@@ -3091,8 +3108,7 @@ class _CommsTabState extends State<CommsTab>
             ],
           ),
         ),
-        // Mode selection. On iOS, PTT remains available for internet links even
-        // though physical-radio audio modes are unavailable.
+        // On iOS, internet links support PTT and Speech without radio audio.
         if (_pttModeSupported && _allowTransmit)
           PopupMenuItem<String>(
             value: 'modePtt',
@@ -3127,7 +3143,7 @@ class _CommsTabState extends State<CommsTab>
               ],
             ),
           ),
-        if (_audioChannelSupported && _allowTransmit)
+        if (_speechModeSupported && _allowTransmit)
           PopupMenuItem<String>(
             value: 'modeSpeak',
             height: menuItemHeight,

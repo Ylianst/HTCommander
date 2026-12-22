@@ -319,6 +319,9 @@ tap the connected tile again to hang up. From there it behaves like any other
 radio: PTT transmits, received audio plays and is recorded/transcribed, and it
 shows up in the switcher for one-tap source changes.
 
+During a call, select **Speak** in the Comms menu to transmit typed text as
+voice, including on iOS. This uses the text-to-speech voice configured in Settings.
+
 If you close the app mid-call, it remembers (a `WasOnline` flag plus the last
 node) and reconnects on the next launch — the same auto-reconnect behavior the
 Bluetooth radios and EchoLink already have.
