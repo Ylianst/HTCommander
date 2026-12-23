@@ -16,9 +16,11 @@ limitations under the License.
 
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sqflite/sqflite.dart';
 
 import '../../handlers/comms_handler.dart' show DecodedTextEntry;
+import '../comms_history_search.dart';
 import 'history_page.dart';
 
 /// Persists Comms tab decoded-text / APRS message history (`comms_events`).
@@ -46,15 +48,89 @@ class CommsDao {
     await db.execute('ALTER TABLE $_table ADD COLUMN original_text TEXT');
   }
 
-  Future<Map<String, Object?>> page({List<int>? before}) => readHistoryPage(
-    _db,
-    table: _table,
-    timeColumn: 'time_ms',
-    before: before,
-    filter:
-        "(encoding != 'APRS' OR channel IS NULL OR channel NOT IN ('APRS', 'APRS-IS'))",
-    decode: (row) => _fromRow(row).toJson(),
-  );
+  static const String _commsFilter =
+      "(encoding != 'APRS' OR channel IS NULL OR channel NOT IN ('APRS', 'APRS-IS'))";
+
+  /// Returns one archive page, optionally narrowed by [search]. The first page
+  /// of an SQL-only search also reports the total number of matches.
+  Future<Map<String, Object?>> page({
+    List<int>? before,
+    CommsHistorySearch? search,
+  }) async {
+    final (filter, args) = searchFilter(search);
+    final page = await readHistoryPage(
+      _db,
+      table: _table,
+      timeColumn: 'time_ms',
+      before: before,
+      filter: filter,
+      filterArgs: args,
+      matches: search != null && search.textNeedsUnicodeMatch
+          ? search.matchesText
+          : null,
+      decode: (row) => _fromRow(row).toJson(),
+    );
+    if (search == null ||
+        search.isEmpty ||
+        search.textNeedsUnicodeMatch ||
+        before != null) {
+      return page;
+    }
+    final rows = await _db.rawQuery(
+      'SELECT COUNT(*) AS n FROM $_table WHERE $filter',
+      args,
+    );
+    return {...page, 'total': (rows.first['n'] as int?) ?? 0};
+  }
+
+  /// Builds the SQL predicate and arguments for [search]. Text containing
+  /// non-ASCII characters is left to [CommsHistorySearch.matchesText].
+  @visibleForTesting
+  static (String, List<Object?>) searchFilter(CommsHistorySearch? search) {
+    final predicates = <String>[_commsFilter];
+    final args = <Object?>[];
+    if (search != null) {
+      final encodings = search.type.encodings;
+      if (encodings.isNotEmpty) {
+        predicates.add(
+          'encoding IN (${List.filled(encodings.length, '?').join(',')})',
+        );
+        args.addAll(encodings);
+      }
+      switch (search.direction) {
+        case CommsHistoryDirection.received:
+          predicates.add('is_received = 1');
+        case CommsHistoryDirection.sent:
+          predicates.add('is_received = 0');
+        case CommsHistoryDirection.all:
+          break;
+      }
+      if (search.from != null) {
+        predicates.add('time_ms >= ?');
+        args.add(search.from!.millisecondsSinceEpoch);
+      }
+      if (search.to != null) {
+        predicates.add('time_ms < ?');
+        args.add(search.to!.millisecondsSinceEpoch);
+      }
+      if (search.text.isNotEmpty && !search.textNeedsUnicodeMatch) {
+        final pattern =
+            '%${search.text.replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')}%';
+        const columns = [
+          'text',
+          'original_text',
+          'source',
+          'destination',
+          'channel',
+        ];
+        predicates.add(
+          '(${columns.map((c) => "$c LIKE ? ESCAPE '\\'").join(' OR ')})',
+        );
+        args.addAll(List.filled(columns.length, pattern));
+      }
+    }
+    return (predicates.map((p) => '($p)').join(' AND '), args);
+  }
 
   /// Appends one history entry.
   Future<void> insert(DecodedTextEntry entry) async {

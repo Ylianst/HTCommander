@@ -4349,6 +4349,84 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commsExportTxt => 'Save as TXT...';
 
   @override
+  String get commsSearchHistory => 'Search History...';
+
+  @override
+  String get commsSearchTitle => 'Search History';
+
+  @override
+  String get commsSearchHint => 'Search text, callsigns or channels';
+
+  @override
+  String get commsSearchTypeAll => 'All types';
+
+  @override
+  String get commsSearchTypeSpeech => 'Speech';
+
+  @override
+  String get commsSearchTypeMessages => 'Text messages';
+
+  @override
+  String get commsSearchTypeMorse => 'Morse';
+
+  @override
+  String get commsSearchTypeRecordings => 'Recordings';
+
+  @override
+  String get commsSearchTypePictures => 'Pictures';
+
+  @override
+  String get commsSearchTypeOther => 'Other';
+
+  @override
+  String get commsSearchDirectionAll => 'Received and sent';
+
+  @override
+  String get commsSearchDirectionReceived => 'Received';
+
+  @override
+  String get commsSearchDirectionSent => 'Sent';
+
+  @override
+  String get commsSearchAnyDate => 'Any date';
+
+  @override
+  String get commsSearchClearDates => 'Clear dates';
+
+  @override
+  String commsSearchMatches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count matches',
+      one: '1 match',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commsSearchPageResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count results on this page',
+      one: '1 result on this page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commsSearchNoResults => 'No matching records';
+
+  @override
+  String get commsSearchSaveResults => 'Save results';
+
+  @override
+  String commsSearchExportLimited(int count) {
+    return 'Only the newest $count matching records were saved.';
+  }
+
+  @override
   String get commsNoMessagesToSave => 'There are no messages to save';
 
   @override

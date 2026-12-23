@@ -4405,6 +4405,84 @@ class AppLocalizationsEs extends AppLocalizations {
   String get commsExportTxt => 'Guardar como TXT...';
 
   @override
+  String get commsSearchHistory => 'Buscar en el historial...';
+
+  @override
+  String get commsSearchTitle => 'Buscar en el historial';
+
+  @override
+  String get commsSearchHint => 'Buscar texto, indicativos o canales';
+
+  @override
+  String get commsSearchTypeAll => 'Todos los tipos';
+
+  @override
+  String get commsSearchTypeSpeech => 'Voz';
+
+  @override
+  String get commsSearchTypeMessages => 'Mensajes de texto';
+
+  @override
+  String get commsSearchTypeMorse => 'Morse';
+
+  @override
+  String get commsSearchTypeRecordings => 'Grabaciones';
+
+  @override
+  String get commsSearchTypePictures => 'Im?genes';
+
+  @override
+  String get commsSearchTypeOther => 'Otros';
+
+  @override
+  String get commsSearchDirectionAll => 'Recibidos y enviados';
+
+  @override
+  String get commsSearchDirectionReceived => 'Recibidos';
+
+  @override
+  String get commsSearchDirectionSent => 'Enviados';
+
+  @override
+  String get commsSearchAnyDate => 'Cualquier fecha';
+
+  @override
+  String get commsSearchClearDates => 'Borrar fechas';
+
+  @override
+  String commsSearchMatches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count coincidencias',
+      one: '1 coincidencia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commsSearchPageResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count resultados en esta p?gina',
+      one: '1 resultado en esta p?gina',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commsSearchNoResults => 'No hay registros coincidentes';
+
+  @override
+  String get commsSearchSaveResults => 'Guardar resultados';
+
+  @override
+  String commsSearchExportLimited(int count) {
+    return 'Solo se guardaron los $count registros coincidentes m?s recientes.';
+  }
+
+  @override
   String get commsNoMessagesToSave => 'No hay mensajes para guardar';
 
   @override

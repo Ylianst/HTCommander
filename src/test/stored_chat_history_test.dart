@@ -73,6 +73,91 @@ void main() {
     expect(await db.comms.count(), 405);
   });
 
+  test('comms search filters text, type, direction and dates', () async {
+    await db.comms.importAll([
+      DecodedTextEntry(
+        text: 'K7VZT this is W1AW',
+        originalText: 'kilo seven victor zulu tango',
+        channel: 'Calling',
+        time: DateTime(2026, 1, 1, 10),
+      ),
+      DecodedTextEntry(
+        text: 'net starts at 1900',
+        channel: 'Repeater',
+        time: DateTime(2026, 1, 2, 10),
+        isReceived: false,
+      ),
+      DecodedTextEntry(
+        text: 'K7VZT de N0CALL',
+        channel: 'Calling',
+        encoding: VoiceTextEncodingType.bss,
+        time: DateTime(2026, 1, 3, 10),
+      ),
+      DecodedTextEntry(
+        text: '100%_done',
+        channel: 'Calling',
+        time: DateTime(2026, 1, 3, 11),
+      ),
+      DecodedTextEntry(
+        text: 'Привет МИР',
+        channel: 'Calling',
+        time: DateTime(2026, 1, 4, 10),
+      ),
+      DecodedTextEntry(
+        text: 'K7VZT on APRS',
+        channel: 'APRS',
+        encoding: VoiceTextEncodingType.aprs,
+        time: DateTime(2026, 1, 4, 11),
+      ),
+    ]);
+    Future<List<String>> search(Map<String, Object?> filters) async {
+      final page = await service.page({
+        'requestId': 'search',
+        'source': 'comms',
+        'search': filters,
+      });
+      expect(page['error'], isNull);
+      return [
+        for (final row in (page['entries'] as List).cast<Map>())
+          (row['data'] as Map)['text'] as String,
+      ];
+    }
+
+    expect(await search({'text': 'k7vzt'}), [
+      'K7VZT this is W1AW',
+      'K7VZT de N0CALL',
+    ]);
+    expect(await search({'text': 'VICTOR ZULU'}), ['K7VZT this is W1AW']);
+    expect(await search({'text': 'repeater'}), ['net starts at 1900']);
+    expect(await search({'text': 'k7vzt', 'type': 'speech'}), [
+      'K7VZT this is W1AW',
+    ]);
+    expect(await search({'direction': 'sent'}), ['net starts at 1900']);
+    expect(
+      await search({
+        'from': DateTime(2026, 1, 2).millisecondsSinceEpoch,
+        'to': DateTime(2026, 1, 3).millisecondsSinceEpoch,
+      }),
+      ['net starts at 1900'],
+    );
+    expect(await search({'text': '%_'}), ['100%_done']);
+    expect(await search({'text': 'привет мир'}), ['Привет МИР']);
+
+    final counted = await service.page({
+      'requestId': 'count',
+      'source': 'comms',
+      'search': {'text': 'k7vzt'},
+    });
+    expect(counted['total'], 2);
+
+    final invalid = await service.page({
+      'requestId': 'invalid',
+      'source': 'comms',
+      'search': {'type': 'nope'},
+    });
+    expect(invalid['error'], contains('Invalid history search'));
+  });
+
   test(
     'bad cursors return explicit errors rather than an empty success',
     () async {

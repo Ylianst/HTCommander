@@ -2305,6 +2305,47 @@
   "commsSaveAsTitle": "Save As",
   "commsExportCsv": "Save as CSV...",
   "commsExportTxt": "Save as TXT...",
+  "commsSearchHistory": "Search History...",
+  "commsSearchTitle": "Search History",
+  "commsSearchHint": "Search text, callsigns or channels",
+  "commsSearchTypeAll": "All types",
+  "commsSearchTypeSpeech": "Speech",
+  "commsSearchTypeMessages": "Text messages",
+  "commsSearchTypeMorse": "Morse",
+  "commsSearchTypeRecordings": "Recordings",
+  "commsSearchTypePictures": "Pictures",
+  "commsSearchTypeOther": "Other",
+  "commsSearchDirectionAll": "Received and sent",
+  "commsSearchDirectionReceived": "Received",
+  "commsSearchDirectionSent": "Sent",
+  "commsSearchAnyDate": "Any date",
+  "commsSearchClearDates": "Clear dates",
+  "commsSearchMatches": "{count, plural, =1{1 match} other{{count} matches}}",
+  "@commsSearchMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commsSearchPageResults": "{count, plural, =1{1 result on this page} other{{count} results on this page}}",
+  "@commsSearchPageResults": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "commsSearchNoResults": "No matching records",
+  "commsSearchSaveResults": "Save results",
+  "commsSearchExportLimited": "Only the newest {count} matching records were saved.",
+  "@commsSearchExportLimited": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "commsNoMessagesToSave": "There are no messages to save",
   "commsTransmitDisabledAprs": "Transmit is disabled while VFO A is set to the APRS channel.",
   "commsAprsSatelliteUseAprsTab": "Tracking an APRS satellite. Use the APRS tab to transmit.",

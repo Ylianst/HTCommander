@@ -4402,6 +4402,85 @@ class AppLocalizationsFr extends AppLocalizations {
   String get commsExportTxt => 'Enregistrer au format TXT...';
 
   @override
+  String get commsSearchHistory => 'Rechercher dans l\'historique...';
+
+  @override
+  String get commsSearchTitle => 'Rechercher dans l\'historique';
+
+  @override
+  String get commsSearchHint =>
+      'Rechercher du texte, des indicatifs ou des canaux';
+
+  @override
+  String get commsSearchTypeAll => 'Tous les types';
+
+  @override
+  String get commsSearchTypeSpeech => 'Parole';
+
+  @override
+  String get commsSearchTypeMessages => 'Messages texte';
+
+  @override
+  String get commsSearchTypeMorse => 'Morse';
+
+  @override
+  String get commsSearchTypeRecordings => 'Enregistrements';
+
+  @override
+  String get commsSearchTypePictures => 'Images';
+
+  @override
+  String get commsSearchTypeOther => 'Autres';
+
+  @override
+  String get commsSearchDirectionAll => 'Re?us et envoy?s';
+
+  @override
+  String get commsSearchDirectionReceived => 'Re?us';
+
+  @override
+  String get commsSearchDirectionSent => 'Envoy?s';
+
+  @override
+  String get commsSearchAnyDate => 'Toutes les dates';
+
+  @override
+  String get commsSearchClearDates => 'Effacer les dates';
+
+  @override
+  String commsSearchMatches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count r?sultats',
+      one: '1 r?sultat',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commsSearchPageResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count r?sultats sur cette page',
+      one: '1 r?sultat sur cette page',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commsSearchNoResults => 'Aucun enregistrement correspondant';
+
+  @override
+  String get commsSearchSaveResults => 'Enregistrer les r?sultats';
+
+  @override
+  String commsSearchExportLimited(int count) {
+    return 'Seuls les $count enregistrements correspondants les plus r?cents ont ?t? enregistr?s.';
+  }
+
+  @override
   String get commsNoMessagesToSave => 'Il n\'y a aucun message à enregistrer';
 
   @override

@@ -7789,6 +7789,126 @@ abstract class AppLocalizations {
   /// **'Save as TXT...'**
   String get commsExportTxt;
 
+  /// No description provided for @commsSearchHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Search History...'**
+  String get commsSearchHistory;
+
+  /// No description provided for @commsSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search History'**
+  String get commsSearchTitle;
+
+  /// No description provided for @commsSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search text, callsigns or channels'**
+  String get commsSearchHint;
+
+  /// No description provided for @commsSearchTypeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All types'**
+  String get commsSearchTypeAll;
+
+  /// No description provided for @commsSearchTypeSpeech.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech'**
+  String get commsSearchTypeSpeech;
+
+  /// No description provided for @commsSearchTypeMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Text messages'**
+  String get commsSearchTypeMessages;
+
+  /// No description provided for @commsSearchTypeMorse.
+  ///
+  /// In en, this message translates to:
+  /// **'Morse'**
+  String get commsSearchTypeMorse;
+
+  /// No description provided for @commsSearchTypeRecordings.
+  ///
+  /// In en, this message translates to:
+  /// **'Recordings'**
+  String get commsSearchTypeRecordings;
+
+  /// No description provided for @commsSearchTypePictures.
+  ///
+  /// In en, this message translates to:
+  /// **'Pictures'**
+  String get commsSearchTypePictures;
+
+  /// No description provided for @commsSearchTypeOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get commsSearchTypeOther;
+
+  /// No description provided for @commsSearchDirectionAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Received and sent'**
+  String get commsSearchDirectionAll;
+
+  /// No description provided for @commsSearchDirectionReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get commsSearchDirectionReceived;
+
+  /// No description provided for @commsSearchDirectionSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get commsSearchDirectionSent;
+
+  /// No description provided for @commsSearchAnyDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Any date'**
+  String get commsSearchAnyDate;
+
+  /// No description provided for @commsSearchClearDates.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear dates'**
+  String get commsSearchClearDates;
+
+  /// No description provided for @commsSearchMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 match} other{{count} matches}}'**
+  String commsSearchMatches(int count);
+
+  /// No description provided for @commsSearchPageResults.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 result on this page} other{{count} results on this page}}'**
+  String commsSearchPageResults(int count);
+
+  /// No description provided for @commsSearchNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching records'**
+  String get commsSearchNoResults;
+
+  /// No description provided for @commsSearchSaveResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Save results'**
+  String get commsSearchSaveResults;
+
+  /// No description provided for @commsSearchExportLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the newest {count} matching records were saved.'**
+  String commsSearchExportLimited(int count);
+
   /// No description provided for @commsNoMessagesToSave.
   ///
   /// In en, this message translates to:

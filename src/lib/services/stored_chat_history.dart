@@ -3,6 +3,7 @@ import 'dart:async';
 
 import '../aprs/aprs_conversation.dart';
 import '../aprs/aprs_packet.dart';
+import 'comms_history_search.dart';
 import 'data_broker_client.dart';
 import 'db/app_database.dart';
 
@@ -80,7 +81,11 @@ class StoredChatHistory {
       final Map<String, Object?> page;
       switch (data['source']) {
         case 'comms':
-          page = await db.comms.page(before: before);
+          final search = data['search'];
+          page = await db.comms.page(
+            before: before,
+            search: search == null ? null : CommsHistorySearch.fromJson(search),
+          );
         case 'rf':
           page = await db.packets.page(
             before: before,

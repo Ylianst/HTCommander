@@ -4224,6 +4224,82 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commsExportTxt => '另存为TXT...';
 
   @override
+  String get commsSearchHistory => '??????...';
+
+  @override
+  String get commsSearchTitle => '??????';
+
+  @override
+  String get commsSearchHint => '??????????';
+
+  @override
+  String get commsSearchTypeAll => '????';
+
+  @override
+  String get commsSearchTypeSpeech => '??';
+
+  @override
+  String get commsSearchTypeMessages => '????';
+
+  @override
+  String get commsSearchTypeMorse => '???';
+
+  @override
+  String get commsSearchTypeRecordings => '??';
+
+  @override
+  String get commsSearchTypePictures => '??';
+
+  @override
+  String get commsSearchTypeOther => '??';
+
+  @override
+  String get commsSearchDirectionAll => '?????';
+
+  @override
+  String get commsSearchDirectionReceived => '??';
+
+  @override
+  String get commsSearchDirectionSent => '??';
+
+  @override
+  String get commsSearchAnyDate => '????';
+
+  @override
+  String get commsSearchClearDates => '????';
+
+  @override
+  String commsSearchMatches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ???',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commsSearchPageResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '?? $count ???',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commsSearchNoResults => '???????';
+
+  @override
+  String get commsSearchSaveResults => '????';
+
+  @override
+  String commsSearchExportLimited(int count) {
+    return '??????? $count ??????';
+  }
+
+  @override
   String get commsNoMessagesToSave => '没有可保存的消息';
 
   @override

@@ -9,6 +9,7 @@ Future<Map<String, Object?>> readHistoryPage(
   required Map<String, Object?> Function(Map<String, Object?>) decode,
   List<int>? before,
   String? filter,
+  List<Object?> filterArgs = const [],
   bool Function(Map<String, Object?> data)? matches,
 }) async {
   const pageSize = 200;
@@ -20,10 +21,14 @@ Future<Map<String, Object?>> readHistoryPage(
       if (filter != null) '($filter)',
       if (cursor != null) '($timeColumn < ? OR ($timeColumn = ? AND id < ?))',
     ];
+    final args = [
+      ...filterArgs,
+      if (cursor != null) ...[cursor[0], cursor[0], cursor[1]],
+    ];
     final rows = await db.query(
       table,
       where: predicates.isEmpty ? null : predicates.join(' AND '),
-      whereArgs: cursor == null ? null : [cursor[0], cursor[0], cursor[1]],
+      whereArgs: args.isEmpty ? null : args,
       orderBy: '$timeColumn DESC, id DESC',
       limit: pageSize + 1,
     );

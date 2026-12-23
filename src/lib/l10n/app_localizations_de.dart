@@ -4408,6 +4408,84 @@ class AppLocalizationsDe extends AppLocalizations {
   String get commsExportTxt => 'Als TXT speichern...';
 
   @override
+  String get commsSearchHistory => 'Verlauf durchsuchen...';
+
+  @override
+  String get commsSearchTitle => 'Verlauf durchsuchen';
+
+  @override
+  String get commsSearchHint => 'Text, Rufzeichen oder Kan?le suchen';
+
+  @override
+  String get commsSearchTypeAll => 'Alle Typen';
+
+  @override
+  String get commsSearchTypeSpeech => 'Sprache';
+
+  @override
+  String get commsSearchTypeMessages => 'Textnachrichten';
+
+  @override
+  String get commsSearchTypeMorse => 'Morse';
+
+  @override
+  String get commsSearchTypeRecordings => 'Aufnahmen';
+
+  @override
+  String get commsSearchTypePictures => 'Bilder';
+
+  @override
+  String get commsSearchTypeOther => 'Sonstiges';
+
+  @override
+  String get commsSearchDirectionAll => 'Empfangen und gesendet';
+
+  @override
+  String get commsSearchDirectionReceived => 'Empfangen';
+
+  @override
+  String get commsSearchDirectionSent => 'Gesendet';
+
+  @override
+  String get commsSearchAnyDate => 'Beliebiges Datum';
+
+  @override
+  String get commsSearchClearDates => 'Datum l?schen';
+
+  @override
+  String commsSearchMatches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Treffer',
+      one: '1 Treffer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commsSearchPageResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Ergebnisse auf dieser Seite',
+      one: '1 Ergebnis auf dieser Seite',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commsSearchNoResults => 'Keine passenden Eintr?ge';
+
+  @override
+  String get commsSearchSaveResults => 'Ergebnisse speichern';
+
+  @override
+  String commsSearchExportLimited(int count) {
+    return 'Nur die neuesten $count passenden Eintr?ge wurden gespeichert.';
+  }
+
+  @override
   String get commsNoMessagesToSave => 'Es gibt keine Nachrichten zum Speichern';
 
   @override

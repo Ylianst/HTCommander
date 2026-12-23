@@ -4397,6 +4397,89 @@ class AppLocalizationsPl extends AppLocalizations {
   String get commsExportTxt => 'Zapisz jako TXT...';
 
   @override
+  String get commsSearchHistory => 'Przeszukaj histori?...';
+
+  @override
+  String get commsSearchTitle => 'Przeszukaj histori?';
+
+  @override
+  String get commsSearchHint =>
+      'Szukaj tekstu, znak?w wywo?awczych lub kana??w';
+
+  @override
+  String get commsSearchTypeAll => 'Wszystkie typy';
+
+  @override
+  String get commsSearchTypeSpeech => 'Mowa';
+
+  @override
+  String get commsSearchTypeMessages => 'Wiadomo?ci tekstowe';
+
+  @override
+  String get commsSearchTypeMorse => 'Morse';
+
+  @override
+  String get commsSearchTypeRecordings => 'Nagrania';
+
+  @override
+  String get commsSearchTypePictures => 'Obrazy';
+
+  @override
+  String get commsSearchTypeOther => 'Inne';
+
+  @override
+  String get commsSearchDirectionAll => 'Odebrane i wys?ane';
+
+  @override
+  String get commsSearchDirectionReceived => 'Odebrane';
+
+  @override
+  String get commsSearchDirectionSent => 'Wys?ane';
+
+  @override
+  String get commsSearchAnyDate => 'Dowolna data';
+
+  @override
+  String get commsSearchClearDates => 'Wyczy?? daty';
+
+  @override
+  String commsSearchMatches(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dopasowania',
+      many: '$count dopasowa?',
+      few: '$count dopasowania',
+      one: '1 dopasowanie',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String commsSearchPageResults(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count wyniku na tej stronie',
+      many: '$count wynik?w na tej stronie',
+      few: '$count wyniki na tej stronie',
+      one: '1 wynik na tej stronie',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commsSearchNoResults => 'Brak pasuj?cych wpis?w';
+
+  @override
+  String get commsSearchSaveResults => 'Zapisz wyniki';
+
+  @override
+  String commsSearchExportLimited(int count) {
+    return 'Zapisano tylko $count najnowszych pasuj?cych wpis?w.';
+  }
+
+  @override
   String get commsNoMessagesToSave => 'Brak wiadomości do zapisania';
 
   @override

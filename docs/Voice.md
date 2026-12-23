@@ -171,6 +171,29 @@ web clients when the host database is available. Stand-alone web builds retain
 only the bounded in-memory live window. Settings' history-retention limits
 continue to control how much older data remains on disk.
 
+## Searching Stored History
+
+Open the **Comms** tab menu and select **Search History...** to search everything
+saved on disk, not just the messages currently in the tab. The search box matches
+literal text, case-insensitively, against the displayed text, the raw recognizer
+text kept before callsign and number corrections, source and destination
+callsigns, and channel names. You can narrow the results by type (speech, text
+messages, Morse, recordings, pictures, or other), by direction (received or
+sent), and by date range. Results update as you type. They are shown newest
+first, 200 per page. Use the arrows to move between pages. A count of all
+matches is shown when the search runs inside the database. Text containing
+non-ASCII characters is filtered after loading so case-insensitive matching
+works for every language, and no total is shown for that search. Double-click a
+result to see its details, or right-click it for the usual message actions.
+
+Use the save button in the search window to save **every** matching record,
+across all pages, as CSV or TXT in the format described below. A single export
+stores at most the 20,000 newest matches, so narrow the date range to export
+more. For example, search for a channel's name and pick a date range to export
+one channel's log for one day. Search is available in the main app, detached
+windows, and hosted web clients when the host database is available. It is not
+available in stand-alone web builds.
+
 ## Exporting Comms Conversations
 
 Open the **Comms** tab menu and select **Save as CSV...** or **Save as TXT...**.

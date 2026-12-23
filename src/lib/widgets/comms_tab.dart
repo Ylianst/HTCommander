@@ -47,6 +47,7 @@ import '../models/radio_models.dart';
 import '../radio/radio_models.dart' as radio;
 import '../utils/channel_share.dart';
 import '../utils/comms_export.dart';
+import '../dialogs/comms_history_search_dialog.dart';
 import '../utils/format_utils.dart';
 import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../allstar/allstar_client.dart' show allStarDeviceId;
@@ -2472,6 +2473,18 @@ class _CommsTabState extends State<CommsTab>
   Future<void> _exportConversation(CommsExportFormat format) =>
       saveMessagesToFile(context, List.of(_messages), format, 'comms');
 
+  void _showHistorySearch() {
+    showDialog<void>(
+      context: context,
+      builder: (_) => CommsHistorySearchDialog(
+        messageBuilder: (data, id) =>
+            _entryToMessage(data, completed: true, index: id, storedId: id),
+        onMessageDoubleTap: _onMessageDoubleTap,
+        onMessageContextMenu: _onMessageContextMenu,
+      ),
+    );
+  }
+
   String _historyMessageKey(ChatMessage message) {
     final details = message.tag as CommsMessageDetails;
     return jsonEncode([
@@ -3338,6 +3351,20 @@ class _CommsTabState extends State<CommsTab>
           ),
         ),
         PopupMenuItem<String>(
+          value: 'searchHistory',
+          height: menuItemHeight,
+          padding: menuItemPadding,
+          enabled:
+              _broker.getValue<bool>(1, 'StoredChatHistoryAvailable', false) ==
+              true,
+          child: Row(
+            children: [
+              const SizedBox(width: 20),
+              Text(AppLocalizations.of(context).commsSearchHistory),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
           value: 'exportCsv',
           height: menuItemHeight,
           padding: menuItemPadding,
@@ -3460,6 +3487,9 @@ class _CommsTabState extends State<CommsTab>
               initialDeviceId: _currentRadioDeviceId,
             );
           }
+          break;
+        case 'searchHistory':
+          _showHistorySearch();
           break;
         case 'exportCsv':
           _exportConversation(CommsExportFormat.csv);
