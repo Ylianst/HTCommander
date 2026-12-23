@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 3,
+  "packageId": "com.htcommander.app",
+  "appName": "Handi-Talky Commander.app",
+  "version": "0.2.13",
+  "buildNumber": 115,
+  "platform": "macos",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/Ylianst/HTCommander/releases/download/v0.2.13/htcommander-0.2.13-macos.zip",
+    "sha256": "4fca9068d76fa866c92aade3740adc4ae64faa8f980b8c0f3d91985555f36a2a",
+    "length": 78970865
+  },
+  "install": {
+    "strategy": "wholeBundleReplace"
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-23T07:59:38.796085Z"
+}
