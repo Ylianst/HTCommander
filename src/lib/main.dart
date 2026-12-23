@@ -1196,6 +1196,7 @@ class _MainFormState extends State<MainForm>
   bool _hostAudioEnabled = false; // Hosted web: play the host's mirrored audio
   bool _xaraWide = false; // XARA FM bandwidth: wide (true) or narrow
   bool _vardeFmWide = false; // VardeFM bandwidth: wide (true) or narrow
+  bool _data2gFmWide = false; // Data2G FM bandwidth cap: WIDE (true) or NARROW
   String _aprsModemMode = 'none'; // APRS modem mode (off or AFSK 1200)
   bool _aprsModemFec = true; // FX.25 FEC on transmit (APRS modem)
   int _regionCount =
@@ -1592,6 +1593,13 @@ class _MainFormState extends State<MainForm>
       callback: _onVardeFmWideChanged,
     );
     _vardeFmWide = _broker.getValue<bool>(0, 'VardeFmWide', false) ?? false;
+
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'Data2gFmWide',
+      callback: _onData2gFmWideChanged,
+    );
+    _data2gFmWide = _broker.getValue<bool>(0, 'Data2gFmWide', false) ?? false;
 
     // Subscribe to the independent APRS modem mode / FEC changes
     _broker.subscribe(
@@ -2201,6 +2209,10 @@ class _MainFormState extends State<MainForm>
     if (data is bool) setState(() => _vardeFmWide = data);
   }
 
+  void _onData2gFmWideChanged(int deviceId, String name, Object? data) {
+    if (data is bool) setState(() => _data2gFmWide = data);
+  }
+
   /// Handle APRS modem mode changes from the DataBroker.
   void _onAprsModemModeChanged(int deviceId, String name, Object? data) {
     if (data is String) {
@@ -2439,6 +2451,15 @@ class _MainFormState extends State<MainForm>
     _dispatchModemControl(
       command: 'SetVardeFmWide',
       setting: 'VardeFmWide',
+      value: wide,
+    );
+  }
+
+  /// Select the Data2G FM bandwidth cap (NARROW or WIDE) via the DataBroker.
+  void _setData2gFmWide(bool wide) {
+    _dispatchModemControl(
+      command: 'SetData2gFmWide',
+      setting: 'Data2gFmWide',
       value: wide,
     );
   }
@@ -3805,7 +3826,13 @@ class _MainFormState extends State<MainForm>
                   onPressed: () => _setSoftwareModemMode('VardeFM'),
                   checked: _softwareModemMode == 'vardefm',
                 ),
-                if (_softwareModemMode != 'vardefm') ...[
+                AppMenuAction(
+                  label: 'Data2G FM',
+                  onPressed: () => _setSoftwareModemMode('Data2GFM'),
+                  checked: _softwareModemMode == 'data2gfm',
+                ),
+                if (_softwareModemMode != 'vardefm' &&
+                    _softwareModemMode != 'data2gfm') ...[
                   const AppMenuDivider(),
                   AppMenuAction(
                     label: 'FX.25 FEC',
@@ -3849,6 +3876,28 @@ class _MainFormState extends State<MainForm>
                     label: 'Wide',
                     onPressed: () => _setVardeFmWide(true),
                     checked: _vardeFmWide,
+                  ),
+                ],
+              ),
+            if (_softwareModemMode == 'data2gfm')
+              AppSubmenu(
+                label: 'Data2G FM',
+                children: [
+                  AppMenuAction(
+                    label: 'Narrow',
+                    onPressed: () => _setData2gFmWide(false),
+                    checked: !_data2gFmWide,
+                  ),
+                  AppMenuAction(
+                    label: 'Wide',
+                    onPressed: () => _setData2gFmWide(true),
+                    checked: _data2gFmWide,
+                  ),
+                  const AppMenuDivider(),
+                  AppMenuAction(
+                    label: l10n.menuSettings,
+                    onPressed: () =>
+                        showTimingSettingsDialog(context, TimingModem.data2gFm),
                   ),
                 ],
               ),

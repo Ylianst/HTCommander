@@ -4878,6 +4878,17 @@ class AppLocalizationsFr extends AppLocalizations {
   String get xaraSettingsSave => 'Enregistrer';
 
   @override
+  String get data2gSettingsTitle => 'Paramètres Data2G FM';
+
+  @override
+  String get data2gSettingsLatencyHelp =>
+      'Délai entre la transmission de l\'audio à la radio et sa réception par la station distante. N\'incluez pas le silence avant émission ; Data2G l\'ajoute automatiquement. Une latence trop faible peut entraîner des réponses manquées.';
+
+  @override
+  String get data2gSettingsApplyNote =>
+      'Ces paramètres s\'appliquent à toutes les radios Data2G FM et prennent effet immédiatement, sans interrompre une liaison active.';
+
+  @override
   String get assConnectTerminal => 'Se connecter à la station Terminal';
 
   @override

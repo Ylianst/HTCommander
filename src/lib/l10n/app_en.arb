@@ -1891,14 +1891,14 @@
   "audioSpectMenuNone": "No Spectrograph",
   "audioSignalQuality": "{protocol} Reception Quality",
   "@audioSignalQuality": {
-    "description": "Audio tab reception analysis title for the selected software modem (XARA or VardeFM).",
+    "description": "Audio tab reception analysis title for the selected software modem (XARA, VardeFM or Data2G).",
     "placeholders": {
       "protocol": { "type": "String" }
     }
   },
   "audioSignalAnalysis": "{protocol} Signal Analysis",
   "@audioSignalAnalysis": {
-    "description": "Audio tab reception analysis title for the selected software modem (XARA or VardeFM).",
+    "description": "Audio tab reception analysis title for the selected software modem (XARA, VardeFM or Data2G).",
     "placeholders": {
       "protocol": { "type": "String" }
     }
@@ -2526,6 +2526,9 @@
   "xaraSettingsLinkWarning": "These settings apply to all XARA radios. Saving changed timings disconnects any active XARA links.",
   "xaraSettingsRestoreDefaults": "Restore Defaults",
   "xaraSettingsSave": "Save",
+  "data2gSettingsTitle": "Data2G FM Settings",
+  "data2gSettingsLatencyHelp": "Delay from handing audio to the radio until the remote station hears it. Do not include the key-up pre-roll; Data2G adds it automatically. Too little latency can cause missed replies.",
+  "data2gSettingsApplyNote": "These settings apply to all Data2G FM radios and take effect immediately, without dropping an active link.",
 
   "assConnectTerminal": "Connect to Terminal Station",
   "assConnectBbs": "Connect to BBS Station",

@@ -4,7 +4,7 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 
 Reception-quality analysis widgets for the Audio tab. Renders the last received
-XARA or VardeFM burst's signal metrics (SNR, EVM, CRC results) and an I/Q
+XARA, VardeFM or Data2G FM burst's signal metrics (SNR, EVM, CRC results) and an I/Q
 constellation scatter diagram (ideal points in blue, received symbols in red),
 so the user can watch reception quality change as they tweak radio settings.
 */
@@ -18,7 +18,7 @@ import 'package:pasteboard/pasteboard.dart';
 /// Immutable view model for one received burst's reception analysis.
 ///
 /// Built from the JSON-safe map published by the software modem on device 1
-/// under 'SignalAnalysis' for XARA and VardeFM.
+/// under 'SignalAnalysis' for XARA, VardeFM and Data2G FM.
 class SignalAnalysis {
   final String protocol;
   final int modeIndex;
@@ -279,7 +279,10 @@ class SignalAnalysisSection extends StatelessWidget {
       _chip(
         scheme,
         a.protocol == 'XARA' ? 'Record' : 'Mode',
-        '${a.modeIndex} — ${a.modeDescription}',
+        // Data2G names its submodes (f108-64l-r67) rather than numbering them.
+        a.protocol == 'Data2G'
+            ? a.modeDescription
+            : '${a.modeIndex} — ${a.modeDescription}',
       ),
       _chip(scheme, 'SNR', '${a.snrDb.toStringAsFixed(1)} dB', emphasize: true),
       if (a.evmPercent case final evm?)
@@ -288,7 +291,8 @@ class SignalAnalysisSection extends StatelessWidget {
         _chip(scheme, 'Coherence', a.coherence!.toStringAsFixed(2)),
       if (a.turboIterations != null)
         _chip(scheme, 'Turbo iterations', '${a.turboIterations}'),
-      _chip(scheme, 'Payload', '${a.payloadLength} B'),
+      if (a.protocol != 'Data2G')
+        _chip(scheme, 'Payload', '${a.payloadLength} B'),
       if (a.durationMs case final duration?)
         _chip(scheme, 'Duration', '${duration.toStringAsFixed(0)} ms'),
       if ((a.codewords ?? 0) > 0 && a.codewordsOk != null)

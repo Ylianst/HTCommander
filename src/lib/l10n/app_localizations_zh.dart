@@ -4671,6 +4671,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get xaraSettingsSave => '保存';
 
   @override
+  String get data2gSettingsTitle => 'Data2G FM 设置';
+
+  @override
+  String get data2gSettingsLatencyHelp =>
+      '从将音频交给电台到远端台站听到音频的延迟。不要包含发射前的静音时长；Data2G 会自动将其加上。延迟过短可能导致错过回复。';
+
+  @override
+  String get data2gSettingsApplyNote =>
+      '这些设置适用于所有 Data2G FM 电台，并立即生效，不会中断活动链路。';
+
+  @override
   String get assConnectTerminal => '连接到终端台站';
 
   @override

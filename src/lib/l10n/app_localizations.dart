@@ -6115,13 +6115,13 @@ abstract class AppLocalizations {
   /// **'No Spectrograph'**
   String get audioSpectMenuNone;
 
-  /// Audio tab reception analysis title for the selected software modem (XARA or VardeFM).
+  /// Audio tab reception analysis title for the selected software modem (XARA, VardeFM or Data2G).
   ///
   /// In en, this message translates to:
   /// **'{protocol} Reception Quality'**
   String audioSignalQuality(String protocol);
 
-  /// Audio tab reception analysis title for the selected software modem (XARA or VardeFM).
+  /// Audio tab reception analysis title for the selected software modem (XARA, VardeFM or Data2G).
   ///
   /// In en, this message translates to:
   /// **'{protocol} Signal Analysis'**
@@ -8598,6 +8598,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save'**
   String get xaraSettingsSave;
+
+  /// No description provided for @data2gSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Data2G FM Settings'**
+  String get data2gSettingsTitle;
+
+  /// No description provided for @data2gSettingsLatencyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Delay from handing audio to the radio until the remote station hears it. Do not include the key-up pre-roll; Data2G adds it automatically. Too little latency can cause missed replies.'**
+  String get data2gSettingsLatencyHelp;
+
+  /// No description provided for @data2gSettingsApplyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings apply to all Data2G FM radios and take effect immediately, without dropping an active link.'**
+  String get data2gSettingsApplyNote;
 
   /// No description provided for @assConnectTerminal.
   ///

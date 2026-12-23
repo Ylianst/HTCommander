@@ -2789,9 +2789,10 @@ class Radio implements FirmwareRadio {
           m.toLowerCase() == 'none') {
         return '';
       }
-      // VardeFM carries connected byte streams, not packet frames. Keep packet
-      // traffic on the radio's hardware TNC while the stream modem is selected.
-      if (m.toLowerCase() == 'vardefm') return '';
+      // VardeFM and Data2G FM carry connected byte streams, not packet frames.
+      // Keep packet traffic on the radio's hardware TNC while either is
+      // selected.
+      if (_isStreamModem(m)) return '';
       final bool audioOn =
           _broker.getValue<bool>(deviceId, 'AudioState', false) ?? false;
       return audioOn ? m : '';
@@ -2826,8 +2827,13 @@ class Radio implements FirmwareRadio {
           'None',
     );
     if (mode.isEmpty || mode.toLowerCase() == 'none') return '';
-    if (mode.toLowerCase() == 'vardefm') return '';
+    if (_isStreamModem(mode)) return '';
     return mode;
+  }
+
+  static bool _isStreamModem(String mode) {
+    final String m = mode.toLowerCase();
+    return m == 'vardefm' || m == 'data2gfm';
   }
 
   /// The channel id of this radio's channel named 'APRS', or -1.

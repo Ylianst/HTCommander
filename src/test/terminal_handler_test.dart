@@ -213,6 +213,84 @@ void main() {
     expect(commands.last, 'SetUnlock');
   });
 
+  test('Data2G FM Terminal sessions use the Data2gFm stream commands', () async {
+    final connectRequests = <Map>[];
+    final sentBytes = <int>[];
+    final modemCommands = <String>[];
+    bus.dispatch(deviceId: radioId, name: 'AudioState', data: true);
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'Settings',
+      data: {'channelA': 2, 'scan': false, 'doubleChannel': 0},
+    );
+    bus.subscribe(
+      deviceId: radioId,
+      name: 'Data2gFmConnect',
+      callback: (_, _, data) => connectRequests.add(data! as Map),
+    );
+    bus.subscribe(
+      deviceId: radioId,
+      name: 'Data2gFmSend',
+      callback: (_, _, data) => sentBytes.addAll(data! as Uint8List),
+    );
+    bus.subscribe(
+      deviceId: radioId,
+      name: 'Data2gFmDisconnect',
+      callback: (_, _, _) => modemCommands.add('disconnect'),
+    );
+    bus.subscribe(
+      deviceId: radioId,
+      name: 'VardeFmConnect',
+      callback: (_, _, _) => modemCommands.add('vardefm'),
+    );
+
+    command('TerminalConnect', {
+      'RadioId': radioId,
+      'Station': station(TerminalProtocol.data2gFm).toJson(),
+    });
+    expect(commands.first, 'SetLock:Data2GFM');
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(connectRequests.single['Remote'], 'N1ABC-1');
+
+    // Another stream modem's events on the same radio are not ours.
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'VardeFmEvent',
+      data: {'evt': 'connected'},
+      store: false,
+    );
+    expect(state()['status'], 'connecting');
+
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'Data2gFmEvent',
+      data: {'evt': 'connected'},
+      store: false,
+    );
+    expect(state()['status'], 'connected');
+    command('TerminalSend', {'Text': 'hi'});
+    expect(sentBytes, utf8.encode('hi\r'));
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'Data2gFmDataReceived',
+      data: Uint8List.fromList(utf8.encode('welcome\r')),
+      store: false,
+    );
+    expect(texts.last['outgoing'], isFalse);
+    expect(texts.last['text'], contains('welcome'));
+
+    command('TerminalDisconnect');
+    expect(modemCommands, ['disconnect']);
+    bus.dispatch(
+      deviceId: radioId,
+      name: 'Data2gFmEvent',
+      data: {'evt': 'disconnected'},
+      store: false,
+    );
+    expect(state()['status'], 'idle');
+    expect(commands.last, 'SetUnlock');
+  });
+
   test('station frequency prefers an exact simplex channel without tones', () {
     final contact = station(
       TerminalProtocol.rawX25,

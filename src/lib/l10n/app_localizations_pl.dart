@@ -4877,6 +4877,17 @@ class AppLocalizationsPl extends AppLocalizations {
   String get xaraSettingsSave => 'Zapisz';
 
   @override
+  String get data2gSettingsTitle => 'Ustawienia Data2G FM';
+
+  @override
+  String get data2gSettingsLatencyHelp =>
+      'Opóźnienie od przekazania dźwięku do radia do jego usłyszenia przez stację zdalną. Nie uwzględniaj ciszy przed nadawaniem; Data2G dodaje ją automatycznie. Zbyt małe opóźnienie może powodować utratę odpowiedzi.';
+
+  @override
+  String get data2gSettingsApplyNote =>
+      'Te ustawienia dotyczą wszystkich radiotelefonów Data2G FM i zaczynają działać natychmiast, bez zrywania aktywnego połączenia.';
+
+  @override
   String get assConnectTerminal => 'Połącz ze stacją terminalową';
 
   @override

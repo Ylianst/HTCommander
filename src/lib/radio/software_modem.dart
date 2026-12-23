@@ -29,12 +29,13 @@ import 'modem_rx_worker.dart';
 import 'modem_tx_encoder.dart';
 import 'radio_models.dart' as radio;
 import 'tnc_data_fragment.dart';
+import 'data2g_fm_modem.dart';
 import 'vardefm_modem.dart';
 import 'xara_capture.dart';
 import 'xara_modem.dart';
 
 /// Software modem mode types.
-enum SoftwareModemMode { none, afsk1200, psk2400, xara, vardefm }
+enum SoftwareModemMode { none, afsk1200, psk2400, xara, vardefm, data2gfm }
 
 /// Holds a frame waiting to be transmitted once the channel is clear. The
 /// audio is generated at flush time so multiple queued frames can be bundled
@@ -162,6 +163,9 @@ class _ModemInstance {
   /// Non-null only for [SoftwareModemMode.vardefm], running in its own isolate.
   VardeFmModem? vardefm;
 
+  /// Non-null only for [SoftwareModemMode.data2gfm], running in its own isolate.
+  Data2gFmModem? data2gfm;
+
   _ModemInstance({
     required this.mode,
     required this.encoding,
@@ -173,6 +177,10 @@ class _ModemInstance {
   /// Feed a block of little-endian 16-bit mono PCM to this pipeline's
   /// demodulator.
   void processSamples(Uint8List data, int offset, int length) {
+    if (data2gfm != null) {
+      data2gfm!.pushRx(data, offset, length);
+      return;
+    }
     if (vardefm != null) {
       vardefm!.pushRx(data, offset, length);
       return;
@@ -190,6 +198,8 @@ class _ModemInstance {
     receiveContext = null;
     vardefm?.dispose();
     vardefm = null;
+    data2gfm?.dispose();
+    data2gfm = null;
     xara?.dispose();
     xara = null;
   }
@@ -435,6 +445,29 @@ class SoftwareModem {
       name: 'SetVardeFmWide',
       callback: _onSetVardeFmWideRequested,
     );
+    for (final String command in const <String>[
+      'Data2gFmConnect',
+      'Data2gFmSend',
+      'Data2gFmDisconnect',
+      'Data2gFmAbort',
+      'Data2gFmPing',
+    ]) {
+      _broker.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: command,
+        callback: _onData2gFmCommand,
+      );
+    }
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'SetData2gFmWide',
+      callback: _onSetData2gFmWideRequested,
+    );
+    _broker.subscribeMultiple(
+      deviceId: 0,
+      names: const <String>['SetData2gFmTxLatencyMs', 'SetData2gFmTxKeyUpMs'],
+      callback: _onSetData2gFmTimingRequested,
+    );
 
     // Publish initial mode
     _broker.dispatch(
@@ -502,6 +535,10 @@ class SoftwareModem {
         return nativeVardeFmSupported
             ? SoftwareModemMode.vardefm
             : SoftwareModemMode.none;
+      case 'DATA2GFM':
+        return nativeData2gFmSupported
+            ? SoftwareModemMode.data2gfm
+            : SoftwareModemMode.none;
       default:
         return SoftwareModemMode.none;
     }
@@ -525,6 +562,7 @@ class SoftwareModem {
       case SoftwareModemMode.xara:
         return FragmentEncodingType.softwareXara;
       case SoftwareModemMode.vardefm:
+      case SoftwareModemMode.data2gfm:
       default:
         return FragmentEncodingType.unknown;
     }
@@ -561,7 +599,10 @@ class SoftwareModem {
                 _effectiveXaraWide(state)) &&
         (mode != SoftwareModemMode.vardefm ||
             state.generalModem?.vardefm?.config.wide ==
-                _effectiveVardeFmWide)) {
+                _effectiveVardeFmWide) &&
+        (mode != SoftwareModemMode.data2gfm ||
+            state.generalModem?.data2gfm?.config.wide ==
+                _effectiveData2gFmWide)) {
       return;
     }
     state.generalModem?.dispose();
@@ -578,12 +619,37 @@ class SoftwareModem {
   bool get _effectiveVardeFmWide =>
       _broker.getValue<bool>(0, 'VardeFmWide', false) ?? false;
 
+  bool get _effectiveData2gFmWide =>
+      _broker.getValue<bool>(0, 'Data2gFmWide', false) ?? false;
+
+  int get _data2gFmKeyUpMs =>
+      _broker.getValue<int>(
+        0,
+        'Data2gFmTxKeyUpMs',
+        Data2gFmModemConfig.defaultTxKeyUpMs,
+      ) ??
+      Data2gFmModemConfig.defaultTxKeyUpMs;
+
+  int get _data2gFmLatencyMs =>
+      _broker.getValue<int>(
+        0,
+        'Data2gFmTxLatencyMs',
+        Data2gFmModemConfig.defaultTxLatencyMs,
+      ) ??
+      Data2gFmModemConfig.defaultTxLatencyMs;
+
   /// Sets the software modem mode. When [persist] is false the change is
   /// applied live but the stored user preference (device 0 'SoftwareModemMode')
   /// is left untouched - used for temporary per-session overrides.
   void setMode(SoftwareModemMode mode, {bool persist = true}) {
     if (mode == SoftwareModemMode.vardefm && !nativeVardeFmSupported) {
       _broker.logError('[SoftwareModem] VardeFM is unavailable on this platform');
+      mode = SoftwareModemMode.none;
+    }
+    if (mode == SoftwareModemMode.data2gfm && !nativeData2gFmSupported) {
+      _broker.logError(
+        '[SoftwareModem] Data2G FM is unavailable on this platform',
+      );
       mode = SoftwareModemMode.none;
     }
     if (_currentMode == mode) return;
@@ -677,6 +743,7 @@ class SoftwareModem {
     for (final state in _radioModems.values) {
       state.generalModem?.xara?.setAnalysis(_signalAnalysisEnabled);
       state.generalModem?.vardefm?.setAnalysis(_signalAnalysisEnabled);
+      state.generalModem?.data2gfm?.setAnalysis(_signalAnalysisEnabled);
     }
     _broker.dispatch(
       deviceId: 0,
@@ -994,6 +1061,7 @@ class SoftwareModem {
         audioConfig.channels[0].v26Alt = V26Alternative.b;
         break;
       case SoftwareModemMode.vardefm:
+      case SoftwareModemMode.data2gfm:
       case SoftwareModemMode.xara:
       case SoftwareModemMode.none:
         break;
@@ -1110,6 +1178,59 @@ class SoftwareModem {
         store: true,
       );
       _debug('Built VardeFM modem instance for device ${state.deviceId}');
+      return instance;
+    }
+
+    if (mode == SoftwareModemMode.data2gfm) {
+      final String myCall = (_broker.getValue<String>(0, 'CallSign', '') ?? '')
+          .trim()
+          .toUpperCase();
+      final int stationId = _broker.getValue<int>(0, 'StationId', 0) ?? 0;
+      instance.data2gfm = Data2gFmModem(
+        config: Data2gFmModemConfig(
+          callsign: myCall,
+          aliases: [
+            if (stationId > 0 && myCall.isNotEmpty) '$myCall-$stationId',
+          ],
+          wide: _effectiveData2gFmWide,
+          txLatencyMs: _data2gFmLatencyMs,
+          txKeyUpMs: _data2gFmKeyUpMs,
+          sampleRate: sampleRate,
+        ),
+        onTransmit: (Uint8List pcm) {
+          if (_disposed ||
+              !identical(_radioModems[state.deviceId], state) ||
+              !identical(state.generalModem, instance)) {
+            return;
+          }
+          _broker.dispatch(
+            deviceId: state.deviceId,
+            name: 'TransmitVoicePCM',
+            data: {'Data': pcm, 'PlayLocally': false, 'IsDataFrame': true},
+            store: false,
+          );
+        },
+        onEvent: (Map<String, Object?> event) =>
+            _onData2gFmEvent(state, instance, event),
+      );
+      // Answer incoming connects only while a BBS serves this radio. Unlike
+      // XARA, the default is off, so the station stays silent when nothing
+      // would serve the caller (Data2G starts LISTEN OFF).
+      if (_broker.getValue<bool>(state.deviceId, 'BbsEnabled', false) ??
+          false) {
+        instance.data2gfm!.setListen(true);
+      }
+      if (_radioReceiving.contains(state.deviceId)) {
+        instance.data2gfm!.setRadioReceiving(true);
+      }
+      if (_signalAnalysisEnabled) instance.data2gfm!.setAnalysis(true);
+      _broker.dispatch(
+        deviceId: state.deviceId,
+        name: 'Data2gFmLinkState',
+        data: <String, Object?>{'status': 'idle'},
+        store: true,
+      );
+      _debug('Built Data2G FM modem instance for device ${state.deviceId}');
       return instance;
     }
 
@@ -1507,6 +1628,161 @@ class SoftwareModem {
     }
   }
 
+  void _onData2gFmEvent(
+    _RadioModemState state,
+    _ModemInstance instance,
+    Map<String, Object?> event,
+  ) {
+    if (_disposed ||
+        !identical(_radioModems[state.deviceId], state) ||
+        !identical(state.generalModem, instance)) {
+      return;
+    }
+
+    final int deviceId = state.deviceId;
+    if (event['evt'] == 'analysis') {
+      _publishStreamAnalysis(event);
+      return;
+    }
+    final String? status = switch (event['evt']) {
+      'pending' => 'connecting',
+      'connected' => 'connected',
+      'disconnected' || 'cancelPending' || 'unableToConnect' => 'idle',
+      'error' => 'error',
+      _ => null,
+    };
+    if (status != null) {
+      _broker.dispatch(
+        deviceId: deviceId,
+        name: 'Data2gFmLinkState',
+        data: <String, Object?>{...event, 'status': status},
+        store: true,
+      );
+    }
+    if (event['evt'] == 'data' && event['data'] is Uint8List) {
+      _broker.dispatch(
+        deviceId: deviceId,
+        name: 'Data2gFmDataReceived',
+        data: event['data'],
+        store: false,
+      );
+    } else if (event['evt'] == 'buffer') {
+      _broker.dispatch(
+        deviceId: deviceId,
+        name: 'Data2gFmBuffer',
+        data: event,
+        store: false,
+      );
+    } else if (event['evt'] == 'error') {
+      _broker.logError(
+        '[Data2G FM $deviceId] ${event['error'] ?? 'Unknown modem error'}',
+      );
+    }
+    _broker.dispatch(
+      deviceId: deviceId,
+      name: 'Data2gFmEvent',
+      data: event,
+      store: false,
+    );
+  }
+
+  Data2gFmModem? _data2gFmFor(int deviceId) {
+    if (!_softwareActiveForDevice(deviceId)) return null;
+    _RadioModemState? state = _radioModems[deviceId];
+    if (state == null) {
+      state = _createRadioModemState(deviceId);
+      if (state == null) return null;
+      _radioModems[deviceId] = state;
+    }
+    return state.generalModem?.data2gfm;
+  }
+
+  /// Switches Data2G FM between its NARROW (f55) and WIDE (f108) bandwidth
+  /// caps. Live modems are rebuilt, which drops any link in progress.
+  void _onSetData2gFmWideRequested(int deviceId, String name, Object? data) {
+    if (_disposed || data is! bool) return;
+    _broker.dispatch(deviceId: 0, name: 'Data2gFmWide', data: data, store: true);
+    for (final _RadioModemState state in _radioModems.values) {
+      if (state.generalModem?.data2gfm == null) continue;
+      _rebuildGeneralModem(state);
+    }
+    _debug('Data2G FM bandwidth set to ${data ? "wide" : "narrow"}');
+  }
+
+  /// Changes Data2G FM's key-up pre-roll or transmit latency
+  /// (`SetData2gFmTxKeyUpMs` / `SetData2gFmTxLatencyMs`, in ms). Unlike XARA,
+  /// live modems take the new timing without dropping a link.
+  void _onSetData2gFmTimingRequested(int deviceId, String name, Object? data) {
+    if (_disposed || data is! num) return;
+    final int ms = data.toInt().clamp(0, 5000);
+    final String setting = name.substring('Set'.length);
+    _broker.dispatch(deviceId: 0, name: setting, data: ms, store: true);
+    for (final _RadioModemState state in _radioModems.values) {
+      state.generalModem?.data2gfm?.setTiming(
+        txKeyUpMs: _data2gFmKeyUpMs,
+        txLatencyMs: _data2gFmLatencyMs,
+      );
+    }
+    _debug('$setting set to $ms ms');
+  }
+
+  void _onData2gFmCommand(int deviceId, String name, Object? data) {
+    if (_disposed || deviceId <= 0) return;
+    final Data2gFmModem? modem = _data2gFmFor(deviceId);
+    if (modem == null) {
+      _debug(
+        '$name ignored: Data2G FM is not the software modem on device $deviceId',
+      );
+      return;
+    }
+
+    switch (name) {
+      case 'Data2gFmConnect' || 'Data2gFmPing':
+        if (_broker.getValue<bool>(deviceId, 'AudioState', false) != true) {
+          final Map<String, Object?> error = <String, Object?>{
+            'evt': 'error',
+            'error': 'Radio audio is disabled',
+          };
+          _broker.logError(
+            '[Data2G FM $deviceId] Cannot transmit: radio audio is disabled',
+          );
+          _broker.dispatch(
+            deviceId: deviceId,
+            name: 'Data2gFmEvent',
+            data: error,
+            store: false,
+          );
+          return;
+        }
+        final Object? remote = data is Map
+            ? (data['Remote'] ?? data['remote'])
+            : data;
+        if (remote is! String || remote.trim().isEmpty) {
+          _debug('$name ignored: missing remote callsign');
+          return;
+        }
+        if (name == 'Data2gFmPing') {
+          modem.ping(remote.trim().toUpperCase());
+        } else {
+          modem.connect(remote.trim().toUpperCase());
+        }
+      case 'Data2gFmSend':
+        if (data is Uint8List) {
+          modem.send(data);
+        } else if (data is List<int>) {
+          modem.send(Uint8List.fromList(data));
+        } else if (data is String) {
+          modem.send(Uint8List.fromList(utf8.encode(data)));
+        } else {
+          _debug('Data2gFmSend ignored: expected bytes or text');
+        }
+      case 'Data2gFmDisconnect':
+        modem.disconnect();
+      case 'Data2gFmAbort':
+        modem.abort();
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // HtStatus tracking
   // ---------------------------------------------------------------------------
@@ -1589,6 +1865,7 @@ class SoftwareModem {
     ]) {
       m?.xara?.setRadioReceiving(on);
       m?.vardefm?.setRadioReceiving(on);
+      m?.data2gfm?.setRadioReceiving(on);
     }
     if (on) {
       state.channelIsClear = false;
@@ -1666,7 +1943,9 @@ class SoftwareModem {
 
   void _onBbsEnabled(int deviceId, String name, Object? data) {
     if (_disposed || data is! bool) return;
-    _radioModems[deviceId]?.generalModem?.xara?.setListen(data);
+    final _ModemInstance? modem = _radioModems[deviceId]?.generalModem;
+    modem?.xara?.setListen(data);
+    modem?.data2gfm?.setListen(data);
   }
 
   void _onTransmitPacketRequested(int deviceId, String name, Object? data) {
@@ -2040,7 +2319,7 @@ class SoftwareModem {
   }
 
   /// Maps a packet software-modem mode to the encoder isolate's modulation kind.
-  /// Returns null for non-packet modes (XARA, VardeFM, and none).
+  /// Returns null for non-packet modes (XARA, VardeFM, Data2G FM, and none).
   PacketModulation? _packetModulationFor(SoftwareModemMode mode) {
     switch (mode) {
       case SoftwareModemMode.afsk1200:
@@ -2049,6 +2328,7 @@ class SoftwareModem {
         return PacketModulation.psk2400;
       case SoftwareModemMode.xara:
       case SoftwareModemMode.vardefm:
+      case SoftwareModemMode.data2gfm:
       case SoftwareModemMode.none:
         return null;
     }

@@ -173,7 +173,7 @@ class _CommsTabState extends State<CommsTab>
   bool _audioRelayEnabled = false;
 
   /// Current software modem mode from device 0 'SoftwareModemMode'
-  /// ('none'/'afsk1200'/'psk2400'/'xara'/'vardefm').
+  /// ('none'/'afsk1200'/'psk2400'/'xara'/'vardefm'/'data2gfm').
   String _softwareModemMode = 'none';
 
   /// Whether the radio shown in the Radio Panel is muted. While an SSTV image

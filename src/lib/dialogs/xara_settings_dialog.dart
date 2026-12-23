@@ -7,20 +7,49 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../radio/data2g_fm_modem.dart' show Data2gFmModemConfig;
 import '../radio/xara_modem.dart' show XaraModemConfig;
 import '../services/data_broker_client.dart';
 import '../services/host_bridge.dart';
 import 'dialog_utils.dart';
 
-Future<void> showXaraSettingsDialog(BuildContext context) {
+/// The software modems whose transmit timing this dialog edits. Each keeps
+/// its own `<prefix>TxKeyUpMs` / `<prefix>TxLatencyMs` settings.
+enum TimingModem {
+  xara(
+    'Xara',
+    XaraModemConfig.defaultTxKeyUpMs,
+    XaraModemConfig.defaultTxLatencyMs,
+  ),
+  data2gFm(
+    'Data2gFm',
+    Data2gFmModemConfig.defaultTxKeyUpMs,
+    Data2gFmModemConfig.defaultTxLatencyMs,
+  );
+
+  const TimingModem(this.prefix, this.defaultKeyUpMs, this.defaultLatencyMs);
+  final String prefix;
+  final int defaultKeyUpMs;
+  final int defaultLatencyMs;
+}
+
+Future<void> showXaraSettingsDialog(BuildContext context) =>
+    showTimingSettingsDialog(context, TimingModem.xara);
+
+Future<void> showTimingSettingsDialog(
+  BuildContext context,
+  TimingModem modem,
+) {
   return showDialog<void>(
     context: context,
-    builder: (context) => const XaraSettingsDialog(),
+    builder: (context) => XaraSettingsDialog(modem: modem),
   );
 }
 
 class XaraSettingsDialog extends StatefulWidget {
-  const XaraSettingsDialog({super.key});
+  const XaraSettingsDialog({super.key, this.modem = TimingModem.xara});
+
+  final TimingModem modem;
 
   @override
   State<XaraSettingsDialog> createState() => _XaraSettingsDialogState();
@@ -32,17 +61,18 @@ class _XaraSettingsDialogState extends State<XaraSettingsDialog> {
   late final TextEditingController _keyUp;
   late final TextEditingController _latency;
 
+  TimingModem get _modem => widget.modem;
+  String get _keyUpSetting => '${_modem.prefix}TxKeyUpMs';
+  String get _latencySetting => '${_modem.prefix}TxLatencyMs';
+
   @override
   void initState() {
     super.initState();
     _keyUp = TextEditingController(
-      text: _read('XaraTxKeyUpMs', XaraModemConfig.defaultTxKeyUpMs).toString(),
+      text: _read(_keyUpSetting, _modem.defaultKeyUpMs).toString(),
     );
     _latency = TextEditingController(
-      text: _read(
-        'XaraTxLatencyMs',
-        XaraModemConfig.defaultTxLatencyMs,
-      ).toString(),
+      text: _read(_latencySetting, _modem.defaultLatencyMs).toString(),
     );
   }
 
@@ -59,8 +89,8 @@ class _XaraSettingsDialogState extends State<XaraSettingsDialog> {
 
   void _restoreDefaults() {
     _formKey.currentState!.reset();
-    _keyUp.text = XaraModemConfig.defaultTxKeyUpMs.toString();
-    _latency.text = XaraModemConfig.defaultTxLatencyMs.toString();
+    _keyUp.text = _modem.defaultKeyUpMs.toString();
+    _latency.text = _modem.defaultLatencyMs.toString();
   }
 
   void _apply(String setting, int value, int defaultValue) {
@@ -80,14 +110,14 @@ class _XaraSettingsDialogState extends State<XaraSettingsDialog> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     _apply(
-      'XaraTxKeyUpMs',
+      _keyUpSetting,
       int.parse(_keyUp.text.trim()),
-      XaraModemConfig.defaultTxKeyUpMs,
+      _modem.defaultKeyUpMs,
     );
     _apply(
-      'XaraTxLatencyMs',
+      _latencySetting,
       int.parse(_latency.text.trim()),
-      XaraModemConfig.defaultTxLatencyMs,
+      _modem.defaultLatencyMs,
     );
     Navigator.of(context).pop();
   }
@@ -119,8 +149,9 @@ class _XaraSettingsDialogState extends State<XaraSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final xara = _modem == TimingModem.xara;
     return AlertDialog(
-      title: Text(l10n.xaraSettingsTitle),
+      title: Text(xara ? l10n.xaraSettingsTitle : l10n.data2gSettingsTitle),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
@@ -133,7 +164,7 @@ class _XaraSettingsDialogState extends State<XaraSettingsDialog> {
                 _timingField(
                   _keyUp,
                   l10n.xaraSettingsKeyUp,
-                  XaraModemConfig.defaultTxKeyUpMs,
+                  _modem.defaultKeyUpMs,
                 ),
                 const SizedBox(height: 8),
                 Text(l10n.xaraSettingsKeyUpHelp),
@@ -141,12 +172,20 @@ class _XaraSettingsDialogState extends State<XaraSettingsDialog> {
                 _timingField(
                   _latency,
                   l10n.xaraSettingsLatency,
-                  XaraModemConfig.defaultTxLatencyMs,
+                  _modem.defaultLatencyMs,
                 ),
                 const SizedBox(height: 8),
-                Text(l10n.xaraSettingsLatencyHelp),
+                Text(
+                  xara
+                      ? l10n.xaraSettingsLatencyHelp
+                      : l10n.data2gSettingsLatencyHelp,
+                ),
                 const SizedBox(height: 20),
-                Text(l10n.xaraSettingsLinkWarning),
+                Text(
+                  xara
+                      ? l10n.xaraSettingsLinkWarning
+                      : l10n.data2gSettingsApplyNote,
+                ),
               ],
             ),
           ),

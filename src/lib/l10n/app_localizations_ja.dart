@@ -4738,6 +4738,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get xaraSettingsSave => '保存';
 
   @override
+  String get data2gSettingsTitle => 'Data2G FM 設定';
+
+  @override
+  String get data2gSettingsLatencyHelp =>
+      '音声を無線機に渡してから相手局に聞こえるまでの遅延です。送信前の無音時間は含めないでください。Data2G が自動的に加算します。遅延が短すぎると応答を受信できない場合があります。';
+
+  @override
+  String get data2gSettingsApplyNote =>
+      'これらの設定はすべての Data2G FM 無線機に適用され、アクティブなリンクを切断せずに即座に反映されます。';
+
+  @override
   String get assConnectTerminal => 'ターミナル局に接続';
 
   @override

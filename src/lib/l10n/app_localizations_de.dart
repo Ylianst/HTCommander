@@ -4882,6 +4882,17 @@ class AppLocalizationsDe extends AppLocalizations {
   String get xaraSettingsSave => 'Speichern';
 
   @override
+  String get data2gSettingsTitle => 'Data2G FM-Einstellungen';
+
+  @override
+  String get data2gSettingsLatencyHelp =>
+      'Verzögerung von der Audioübergabe an das Funkgerät bis zum Empfang an der Gegenstation. Den Sendevorlauf nicht einrechnen; Data2G addiert ihn automatisch. Eine zu geringe Latenz kann dazu führen, dass Antworten verpasst werden.';
+
+  @override
+  String get data2gSettingsApplyNote =>
+      'Diese Einstellungen gelten für alle Data2G-FM-Funkgeräte und wirken sofort, ohne eine aktive Verbindung zu trennen.';
+
+  @override
   String get assConnectTerminal => 'Mit Terminal-Station verbinden';
 
   @override

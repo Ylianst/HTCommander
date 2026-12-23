@@ -49,6 +49,17 @@ works, what doesn't, and what we still don't know. New topics are added as we go
 
 ---
 
+## Data2G FM Modem
+
+1. **[Bringing Data2G FM Into HTCommander: A Third Open FM Modem](data2g-fm-integration-plan.md)**
+   What Data2G's FM profile is: its 16 kHz OFDM, the `f55` narrow and `f108`
+   wide ladders, `mic`/`flat` TX paths, ping, and turnaround negotiation.
+   Explains why we would compile its Qt-free C++20 core directly through a
+   C ABI shim instead of porting it, and covers the Bluetooth path, licensing
+   and a validation plan.
+
+---
+
 ## Firmware Updates
 
 FIguring out the radio's firmware-update path — from
