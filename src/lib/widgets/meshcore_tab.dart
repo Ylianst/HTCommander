@@ -37,6 +37,7 @@ import '../services/data_broker_client.dart';
 import '../services/host_bridge.dart';
 import '../services/window_service.dart';
 import '../utils/comms_export.dart';
+import 'meshcore_gif_preview.dart';
 
 /// A MeshCore conversation: a direct-message user (peer = key prefix) or a
 /// group channel (peer = channel key).
@@ -872,6 +873,30 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       MeshCoreDelivery.failed => (Icons.error_outline, Colors.red),
       _ => (null, null),
     };
+    final gifId = meshCoreGifId(m.text);
+    final bubbleContent = <Widget>[
+      if (gifId != null)
+        MeshCoreGifPreview(
+          gifId: gifId,
+          previewLabel: l10n.settingsPreview,
+          retryLabel: l10n.settingsRetry,
+        ),
+      if (counts.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 2,
+            children: [
+              for (final count in counts)
+                Text(
+                  count,
+                  style: const TextStyle(fontSize: 12, color: Colors.black87),
+                ),
+            ],
+          ),
+        ),
+    ];
     return ChatMessage(
       id: 'mc-${m.radioKey}-${m.id}',
       route: parts.where((p) => p.isNotEmpty).join(' · '),
@@ -882,24 +907,12 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       isSender: m.outgoing,
       icon: icon,
       iconColor: color,
-      bubbleContent: counts.isEmpty
+      bubbleContent: bubbleContent.isEmpty
           ? null
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 2,
-                children: [
-                  for (final count in counts)
-                    Text(
-                      count,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black87,
-                      ),
-                    ),
-                ],
-              ),
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: bubbleContent,
             ),
       bubbleFooter: m.reactions.isEmpty
           ? null

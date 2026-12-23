@@ -47,6 +47,50 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('MeshCore GIF messages load only when previewed', (tester) async {
+    dispatch('MeshCoreSupport', 1, deviceId: 0);
+    dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
+    dispatch('MeshCoreOpenConversation', 'group:public');
+    await pumpTab(tester, const MeshCoreTab(), 390);
+    dispatch(
+      'MeshCoreMessage',
+      MeshCoreMessage(
+        id: 1,
+        radioKey: radioKey,
+        time: DateTime.fromMillisecondsSinceEpoch(1000),
+        senderTime: 1,
+        kind: MeshCoreKind.group,
+        peer: 'public',
+        outgoing: false,
+        sender: 'Alice',
+        text: 'g:a5viI92PAF89q',
+        state: MeshCoreDelivery.received,
+      ).toJson(),
+    );
+    await tester.pumpAndSettle();
+
+    final chat = find.byType(ChatWidget);
+    expect(
+      find.descendant(of: chat, matching: find.text('g:a5viI92PAF89q')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: chat, matching: find.text('GIF')),
+      findsOneWidget,
+    );
+    expect(find.byType(Image), findsNothing);
+
+    await tester.tap(find.descendant(of: chat, matching: find.text('GIF')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: chat, matching: find.text('GIF')), findsNothing);
+    expect(
+      find.descendant(of: chat, matching: find.text('g:a5viI92PAF89q')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('received MeshCore messages can be reacted to', (tester) async {
     dispatch('MeshCoreSupport', 1, deviceId: 0);
     dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
