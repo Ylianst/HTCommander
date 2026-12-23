@@ -95,6 +95,7 @@ import 'services/data_broker.dart';
 import 'services/stored_chat_history.dart';
 import 'services/db/app_database.dart';
 import 'services/settings_migration.dart';
+import 'services/sherpa_model_manager.dart';
 import 'services/data_broker_client.dart';
 import 'services/data_broker_serializers.dart';
 import 'services/history_limiter.dart';
@@ -321,6 +322,7 @@ Future<void> _startApp(List<String> args) async {
   // preferences store are opened below. No-op on non-Windows and after the
   // first successful import.
   await SettingsMigration.run();
+  unawaited(SherpaModelManager.cleanRetiredModels());
 
   // Resolve the on-disk crash log as early as possible so any failure during
   // the initialization below is still recorded. Works on every non-web

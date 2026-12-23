@@ -2706,7 +2706,7 @@ class _SettingsDialogState extends State<SettingsDialog>
           const SizedBox(height: 6),
           Text(model.description, style: _secondaryStyle()),
           const SizedBox(height: 16),
-          if (model.multilingual) ...[
+          if (model.hasLanguageSelection) ...[
             Text(
               l10n.settingsRecognitionLanguage,
               style: DialogStyles.labelStyle,

@@ -65,6 +65,7 @@ import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/db/app_database.dart';
 import '../services/notification_service.dart';
+import '../services/sherpa_model_manager.dart';
 import '../services/tts_service.dart';
 import '../services/wav_recording_writer.dart';
 import '../sstv/sstv_monitor.dart';
@@ -807,7 +808,7 @@ class CommsHandler {
   String? _sttConfiguredLanguage;
   void _onSpeechConfigurationChanged(int deviceId, String name, Object? data) {
     if (!_speechToTextEnabled || !isRadioSpeechSupported) return;
-    final model = _broker.getValue<String>(0, 'VoiceModel', 'sense-voice');
+    final model = SherpaModelManager.selectedModelId();
     final language = _broker.getValue<String>(0, 'VoiceLanguage', 'auto');
     if (name == 'SpeechModelReady' && data != model) return;
     if (_sttReady &&
@@ -850,11 +851,7 @@ class CommsHandler {
       final localeId =
           _broker.getValue<String>(0, 'VoiceLanguage', 'auto') ?? 'auto';
       _sttConfiguredLanguage = localeId;
-      _sttConfiguredModel = _broker.getValue<String>(
-        0,
-        'VoiceModel',
-        'sense-voice',
-      );
+      _sttConfiguredModel = SherpaModelManager.selectedModelId();
       final ready = await engine.initialize(localeId: localeId);
       // The engine may have been disposed while we awaited initialization.
       if (_disposed || _sttEngine != engine) return;

@@ -68,7 +68,7 @@ dependencies:
   native_toolchain_c: ^0.19.5
   flutter_tts: ^4.2.5
   record: ^7.1.1
-  sherpa_onnx: ^1.13.3
+  sherpa_onnx: ^2.0.4
   archive: ^4.0.9
   pasteboard: ^0.5.0
   desktop_updater: ^2.7.0
@@ -117,10 +117,6 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   flutter_launcher_icons: ^0.14.1
 
-# Override sherpa_onnx Android platform packages with empty stubs to exclude
-# the large native .so libraries from the Android APK. Speech-to-text is
-# disabled on Android at runtime; these stubs prevent ~50 MB of unused native
-# code from being bundled.
 dependency_overrides:
   # Darwin audio patches for Swift concurrency and CoreAudio pointer warnings.
   # Keep these in sync with upstream when the fixes are released.
@@ -163,6 +159,8 @@ dependency_overrides:
   # below 2.3.0 removes jni/jni_flutter from the dependency graph entirely with
   # no loss of functionality.
   path_provider_android: 2.2.23
+  # Android uses the OS on-device recognizer, not sherpa-onnx. Keep the empty
+  # stubs at the matching sherpa_onnx version to avoid bundling unused .so files.
   sherpa_onnx_android_arm64:
     path: sherpa_stubs/sherpa_onnx_android_arm64
   sherpa_onnx_android_armeabi:

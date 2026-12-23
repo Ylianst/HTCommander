@@ -421,7 +421,7 @@ void _sherpaWorkerEntry(SendPort main) {
         appendSpeechText(committed, drainStreaming(), overlap: overlap),
       );
     }
-    // Includes retained overlap, so Whisper never receives >=30 seconds.
+    // Includes retained overlap and caps the work per recognition chunk.
     if (audioSamples >= rate * 26) {
       finishUtterance(keepOverlap: true);
     }
@@ -475,7 +475,10 @@ void _sherpaWorkerEntry(SendPort main) {
           ),
           bufferSizeInSeconds: 30,
         );
-        if (message['family'] == 'streamingZipformer') {
+        final family = SttModelFamily.values.byName(
+          message['family'] as String,
+        );
+        if (family == SttModelFamily.streamingZipformer) {
           online = sherpa.OnlineRecognizer(
             sherpa.OnlineRecognizerConfig(
               model: sherpa.OnlineModelConfig(
@@ -498,28 +501,43 @@ void _sherpaWorkerEntry(SendPort main) {
           );
         } else {
           final lang = message['language'] as String;
-          final model = message['family'] == 'whisper'
-              ? sherpa.OfflineModelConfig(
-                  whisper: sherpa.OfflineWhisperModelConfig(
-                    encoder: files['encoder.int8.onnx']!,
-                    decoder: files['decoder.int8.onnx']!,
-                    language: lang == 'auto' ? '' : lang,
-                    task: 'transcribe',
-                  ),
-                  tokens: tokens,
-                  numThreads: 2,
-                  debug: false,
-                )
-              : sherpa.OfflineModelConfig(
-                  senseVoice: sherpa.OfflineSenseVoiceModelConfig(
-                    model: files['model.int8.onnx']!,
-                    language: lang,
-                    useInverseTextNormalization: true,
-                  ),
-                  tokens: tokens,
-                  numThreads: 2,
-                  debug: false,
-                );
+          final model = switch (family) {
+            SttModelFamily.moonshine => sherpa.OfflineModelConfig(
+              moonshine: sherpa.OfflineMoonshineModelConfig(
+                preprocessor: files['preprocess.onnx']!,
+                encoder: files['encode.int8.onnx']!,
+                uncachedDecoder: files['uncached_decode.int8.onnx']!,
+                cachedDecoder: files['cached_decode.int8.onnx']!,
+              ),
+              tokens: tokens,
+              numThreads: 2,
+              debug: false,
+            ),
+            SttModelFamily.senseVoice => sherpa.OfflineModelConfig(
+              senseVoice: sherpa.OfflineSenseVoiceModelConfig(
+                model: files['model.int8.onnx']!,
+                language: lang,
+                useInverseTextNormalization: true,
+              ),
+              tokens: tokens,
+              numThreads: 2,
+              debug: false,
+            ),
+            SttModelFamily.parakeet => sherpa.OfflineModelConfig(
+              transducer: sherpa.OfflineTransducerModelConfig(
+                encoder: files['encoder.int8.onnx']!,
+                decoder: files['decoder.int8.onnx']!,
+                joiner: files['joiner.int8.onnx']!,
+              ),
+              tokens: tokens,
+              modelType: 'nemo_transducer',
+              numThreads: 2,
+              debug: false,
+            ),
+            SttModelFamily.streamingZipformer => throw StateError(
+              'Streaming Zipformer requires an online recognizer',
+            ),
+          };
           offline = sherpa.OfflineRecognizer(
             sherpa.OfflineRecognizerConfig(model: model),
           );

@@ -7,11 +7,28 @@ and supported Android devices. **Web and iOS do not support radio audio streams
 and have no local speech-to-text engine or model controls.** Hosted web clients
 can still display transcripts produced by the desktop host.
 
-Desktop recognition uses sherpa-onnx in a background isolate. In **Settings >
+Desktop recognition uses sherpa-onnx 2.x in a background isolate. In **Settings >
 Voice**, choose and download SenseVoice (English, Chinese, Japanese, Korean and
-Cantonese), Whisper Tiny/Base English, or streaming Zipformer English. Zipformer
-shows live partial text; batch models update after speech pauses. Audio is
-processed in memory, independently of the optional WAV recording feature.
+Cantonese), Parakeet TDT 0.6B v3, Moonshine Tiny/Base English, or streaming Zipformer
+English. Zipformer shows live partial text; batch models update after speech
+pauses. Audio is processed in memory, independently of the optional WAV
+recording feature.
+
+[Moonshine Tiny and Base](https://k2-fsa.github.io/sherpa/onnx/moonshine/models.html)
+are English-only and process the actual length of each speech chunk without
+padding it to a fixed duration. They replace Whisper Tiny and Base, respectively.
+If you previously selected Whisper, click **Download** to install the
+corresponding Moonshine model (~110 MB for Tiny or ~250 MB for Base).
+HTCommander removes the retired Whisper cache files at desktop startup.
+Other models and recordings are left untouched.
+
+The optional Parakeet download (~490 MB) automatically recognizes Bulgarian,
+Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German,
+Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese,
+Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. The
+[NVIDIA model](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) is licensed
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and downloaded
+as an int8 ONNX export from sherpa-onnx.
 
 WAV recordings are saved in the application-support `recordings` folder as
 `Recording_<timestamp>_<channel>_<frequency>MHz.wav`. The channel name is made
@@ -55,8 +72,8 @@ vocabulary) and the operator's configured callsign spoken in NATO phonetics.
 The original model's 500-piece SentencePiece vocabulary (about 9 KiB) is bundled
 so native hotword tokenization matches the trained model rather than guessing
 from token IDs.
-Android receives the same phrases as optional OS biasing strings. SenseVoice
-and Whisper do not use transducer hotwords.
+Android receives the same phrases as optional OS biasing strings. HTCommander
+does not pass hotwords to the batch models (SenseVoice, Moonshine or Parakeet).
 
 Complete NATO-phonetic runs shaped like callsigns are normalized, for example
 "kilo six alpha bravo charlie" becomes `K6ABC`. Ordinary names, frequencies and
@@ -72,8 +89,11 @@ five-second low-water mark. Existing partial text is retained, but an interrupte
 transcript is not complete. Playback and other audio decoders are unaffected.
 
 For native integration testing, `src/test/sherpa_speech_test.dart` accepts local
-public Zipformer archive contents via `STT_MODEL_FIXTURE` and a Silero model via
-`STT_VAD_FIXTURE`. On Windows also set `STT_NATIVE_LIBRARY_DIRECTORY` to the
+Zipformer and Parakeet int8 archive contents via `STT_MODEL_FIXTURE` and
+`STT_PARAKEET_FIXTURE`, respectively. Set `STT_MOONSHINE_FIXTURES` to the parent
+directory containing both extracted `sherpa-onnx-moonshine-*-en-int8` folders,
+and set `STT_VAD_FIXTURE` to the Silero model. On Windows also set
+`STT_NATIVE_LIBRARY_DIRECTORY` to the
 matching sherpa Windows DLL directory; the test preloads its ONNX runtime to
 avoid the older Windows system DLL. No model files are committed or downloaded
 by the test.

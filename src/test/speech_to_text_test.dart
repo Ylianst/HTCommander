@@ -142,6 +142,43 @@ void main() {
   );
 
   test(
+    'installing Moonshine starts recognition for a saved Whisper selection',
+    () async {
+      final pending = _SpeechEngine()
+        ..initialization = (Completer<bool>()..complete(false));
+      engine = pending;
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'VoiceModel',
+        data: 'whisper-tiny.en',
+      );
+      await settle();
+      expect(pending.locales, ['auto']);
+      expect(pending.ready, isFalse);
+
+      engine = _SpeechEngine();
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'SpeechModelReady',
+        data: 'moonshine-base-en',
+        store: false,
+      );
+      await settle();
+      expect(engine.locales, isEmpty);
+
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'SpeechModelReady',
+        data: 'moonshine-tiny-en',
+        store: false,
+      );
+      await settle();
+      expect(pending.output.isClosed, isTrue);
+      expect(engine.ready, isTrue);
+    },
+  );
+
+  test(
     'late finals correct their own history entry without clearing newer speech',
     () async {
       start(2, 'Local');

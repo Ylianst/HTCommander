@@ -370,8 +370,8 @@ and an adaptive next-generation waveform.
 
 #sub("Voice & Audio")
 #feat(
-  "Speech-to-Text (Whisper AI)",
-  [On-device transcription of received audio using OpenAI Whisper models (tiny to medium), with selectable language hints.],
+  "Speech-to-Text",
+  [On-device transcription of received audio using SenseVoice, Parakeet, Moonshine, or streaming Zipformer on desktop.],
   [Hands-free logging and net monitoring, fully offline — nothing is sent to a cloud service.],
 )
 #feat(

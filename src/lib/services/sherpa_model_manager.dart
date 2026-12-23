@@ -19,7 +19,7 @@ import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show PlatformException, rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import 'data_broker.dart';
@@ -27,7 +27,7 @@ import 'tls_ca_bundle.dart';
 
 /// Recognizer family a model belongs to; selects the sherpa-onnx config the
 /// recognition isolate builds.
-enum SttModelFamily { senseVoice, whisper, streamingZipformer }
+enum SttModelFamily { senseVoice, moonshine, streamingZipformer, parakeet }
 
 /// A speech-to-text model the user can download and use.
 class SttModel {
@@ -45,8 +45,8 @@ class SttModel {
   /// Local file name whose presence (and size) marks a complete install.
   final String primaryFile;
 
-  /// Recognition language codes the user may pick, or null for single-language
-  /// (English-only) models.
+  /// Recognition language codes the user may pick, or null when the model
+  /// does not accept a language override.
   final List<String>? languages;
 
   const SttModel({
@@ -62,7 +62,7 @@ class SttModel {
     this.languages,
   });
 
-  bool get multilingual => (languages?.length ?? 0) > 1;
+  bool get hasLanguageSelection => (languages?.length ?? 0) > 1;
 }
 
 /// Resolved on-disk paths for a downloaded model, ready for the engine.
@@ -113,6 +113,19 @@ class SherpaModelManager {
   /// Default model when none is selected or an unknown id is stored.
   static const String defaultModelId = 'sense-voice';
 
+  static const _retiredModels = {
+    'whisper-tiny.en': 'moonshine-tiny-en',
+    'whisper-base.en': 'moonshine-base-en',
+  };
+
+  static const _moonshineFiles = {
+    'preprocess.onnx': 'preprocess.onnx',
+    'encode.int8.onnx': 'encode.int8.onnx',
+    'uncached_decode.int8.onnx': 'uncached_decode.int8.onnx',
+    'cached_decode.int8.onnx': 'cached_decode.int8.onnx',
+    'tokens.txt': 'tokens.txt',
+  };
+
   /// Catalog of selectable models.
   static const List<SttModel> models = [
     SttModel(
@@ -131,44 +144,57 @@ class SherpaModelManager {
       languages: ['auto', 'en', 'zh', 'ja', 'ko', 'yue'],
     ),
     SttModel(
-      id: 'whisper-tiny.en',
-      name: 'Whisper Tiny — English',
+      id: 'parakeet-tdt-0.6b-v3',
+      name: 'Parakeet TDT 0.6B v3',
       description:
-          'English only. Smallest and fastest download; lower accuracy than '
-          'the larger models.',
-      downloadLabel: '~110 MB download',
-      family: SttModelFamily.whisper,
-      archiveUrl: '${_releaseBase}sherpa-onnx-whisper-tiny.en.tar.bz2',
-      dirName: 'whisper-tiny.en',
+          'Automatically recognizes 25 European languages, including English, '
+          'French, German, Spanish, Italian, Portuguese, Polish and Ukrainian. '
+          'Text appears after speech pauses.',
+      downloadLabel: '~490 MB download',
+      family: SttModelFamily.parakeet,
+      archiveUrl:
+          '${_releaseBase}sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2',
+      dirName: 'parakeet-tdt-0.6b-v3-int8',
       files: {
-        'encoder.int8.onnx': 'tiny.en-encoder.int8.onnx',
-        'decoder.int8.onnx': 'tiny.en-decoder.int8.onnx',
-        'tokens.txt': 'tiny.en-tokens.txt',
+        'encoder.int8.onnx': 'encoder.int8.onnx',
+        'decoder.int8.onnx': 'decoder.int8.onnx',
+        'joiner.int8.onnx': 'joiner.int8.onnx',
+        'tokens.txt': 'tokens.txt',
       },
-      primaryFile: 'decoder.int8.onnx',
+      primaryFile: 'encoder.int8.onnx',
     ),
     SttModel(
-      id: 'whisper-base.en',
-      name: 'Whisper Base — English',
-      description: 'English only. A good balance of accuracy and size.',
-      downloadLabel: '~210 MB download',
-      family: SttModelFamily.whisper,
-      archiveUrl: '${_releaseBase}sherpa-onnx-whisper-base.en.tar.bz2',
-      dirName: 'whisper-base.en',
-      files: {
-        'encoder.int8.onnx': 'base.en-encoder.int8.onnx',
-        'decoder.int8.onnx': 'base.en-decoder.int8.onnx',
-        'tokens.txt': 'base.en-tokens.txt',
-      },
-      primaryFile: 'decoder.int8.onnx',
+      id: 'moonshine-tiny-en',
+      name: 'Moonshine Tiny — English',
+      description:
+          'English only. The smaller Moonshine model for short transmissions. '
+          'Text appears after speech pauses.',
+      downloadLabel: '~110 MB download',
+      family: SttModelFamily.moonshine,
+      archiveUrl: '${_releaseBase}sherpa-onnx-moonshine-tiny-en-int8.tar.bz2',
+      dirName: 'moonshine-tiny-en-int8',
+      files: _moonshineFiles,
+      primaryFile: 'encode.int8.onnx',
+    ),
+    SttModel(
+      id: 'moonshine-base-en',
+      name: 'Moonshine Base — English',
+      description:
+          'English only. The larger Moonshine model. '
+          'Text appears after speech pauses.',
+      downloadLabel: '~250 MB download',
+      family: SttModelFamily.moonshine,
+      archiveUrl: '${_releaseBase}sherpa-onnx-moonshine-base-en-int8.tar.bz2',
+      dirName: 'moonshine-base-en-int8',
+      files: _moonshineFiles,
+      primaryFile: 'encode.int8.onnx',
     ),
     SttModel(
       id: 'streaming-zipformer-en',
       name: 'Zipformer — English (real-time)',
       description:
           'English only. Low-latency streaming recognition: text appears live '
-          'as audio arrives. Lower accuracy than SenseVoice or Whisper, but '
-          'minimal delay.',
+          'as audio arrives with minimal delay.',
       downloadLabel: '~42 MB download',
       family: SttModelFamily.streamingZipformer,
       archiveUrl:
@@ -184,10 +210,11 @@ class SherpaModelManager {
     ),
   ];
 
-  /// Looks up a model by id, falling back to the default for unknown/empty ids.
+  /// Resolves current and retired model IDs, defaulting to SenseVoice.
   static SttModel modelById(String? id) {
+    final resolvedId = _retiredModels[id] ?? id;
     for (final m in models) {
-      if (m.id == id) return m;
+      if (m.id == resolvedId) return m;
     }
     return models.firstWhere((m) => m.id == defaultModelId);
   }
@@ -239,6 +266,55 @@ class SherpaModelManager {
 
   /// Public helper returning the on-disk directory for [model].
   static Future<Directory> modelDirectory(SttModel model) => _modelDir(model);
+
+  /// Removes only known retired cache files, without following model links.
+  static Future<void> cleanRetiredModels() async {
+    if (kIsWeb ||
+        !(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      return;
+    }
+    final Directory supportDir;
+    try {
+      supportDir = await getApplicationSupportDirectory();
+    } on MissingPlatformDirectoryException catch (e) {
+      debugPrint('[SherpaModelManager] Cannot locate model cache: $e');
+      return;
+    } on PlatformException catch (e) {
+      debugPrint('[SherpaModelManager] Cannot locate model cache: $e');
+      return;
+    }
+    final modelsPath = '${supportDir.path}/models';
+    if (await FileSystemEntity.type(modelsPath, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      return;
+    }
+    for (final id in _retiredModels.keys) {
+      final dir = Directory('$modelsPath/$id');
+      try {
+        if (await FileSystemEntity.type(dir.path, followLinks: false) !=
+            FileSystemEntityType.directory) {
+          continue;
+        }
+        for (final name in [
+          'encoder.int8.onnx',
+          'decoder.int8.onnx',
+          'tokens.txt',
+          '$id.tar.bz2.part',
+        ]) {
+          final file = File('${dir.path}/$name');
+          if (await FileSystemEntity.type(file.path, followLinks: false) ==
+              FileSystemEntityType.file) {
+            await file.delete();
+          }
+        }
+        if (await dir.list(followLinks: false).isEmpty) await dir.delete();
+      } on FileSystemException catch (e) {
+        debugPrint(
+          '[SherpaModelManager] Retired cache cleanup failed for $id: $e',
+        );
+      }
+    }
+  }
 
   static Future<bool> _asrInstalledIn(SttModel model, Directory dir) async {
     for (final local in model.files.keys) {
