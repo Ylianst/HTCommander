@@ -44,12 +44,17 @@ existing recognition model is installed without VAD, click **Download** again:
 only the missing VAD is fetched, not the full recognition archive. Initialization
 never downloads models automatically or silently falls back to ungated audio.
 
-Silero uses a conservative 0.35 threshold, 64 ms minimum speech, and 650 ms
-silence endpointing, with approximately 320 ms pre-roll. These are starting
-values, not guarantees for weak or noisy radio signals. Speech-free stretches
-do not reach the recognizer. Internal chunks are capped at approximately
-26 seconds; forced splits retain audio overlap and reconcile matching boundary
-words. All utterances remain in **one bubble per radio transmission**.
+Desktop audio is anti-aliased while resampling to 16 kHz, band-limited to
+250–3400 Hz, and passed through capped automatic gain control before VAD.
+Silero uses a conservative 0.35 threshold and 64 ms minimum speech. Silence
+endpointing is 400 ms for Moonshine, 500 ms for streaming Zipformer, 550 ms for
+SenseVoice, and 700 ms for Parakeet, with approximately 320 ms pre-roll. These
+are starting values, not guarantees for weak or noisy radio signals.
+Speech-free stretches do not reach the recognizer. Internal chunks are capped at
+approximately 26 seconds; forced splits retain audio overlap and reconcile
+matching boundary words. Radio audio start/end events define each transmission;
+VAD segments speech within continuous audio runs. All utterances remain in
+**one bubble per radio transmission**.
 
 Each transmission has its own ID, radio, channel and start time. Delayed final
 results update that transmission's bubble without overwriting a newer one.

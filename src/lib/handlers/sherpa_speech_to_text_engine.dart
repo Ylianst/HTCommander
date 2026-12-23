@@ -16,6 +16,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../services/sherpa_model_manager.dart';
 import 'radio_speech.dart';
+import 'speech_audio_preprocessor.dart';
 import 'speech_to_text_engine.dart';
 
 class SherpaSpeechToTextEngine implements SpeechToTextEngine {
@@ -23,7 +24,7 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
   final _processing = StreamController<bool>.broadcast();
   final _diagnostics = StreamController<SpeechDiagnostics>.broadcast();
   final _backlog = SpeechAudioBacklog();
-  final _resampler = _LinearResampler(16000);
+  final _audioPreprocessor = SpeechAudioPreprocessor();
   Isolate? _isolate;
   SendPort? _workerSend;
   ReceivePort? _receivePort;
@@ -184,7 +185,7 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
   }) async {
     if (!_ready || _disposed) return;
     _segmentId = segmentId;
-    _resampler.reset();
+    _audioPreprocessor.reset();
     _workerSend!.send({
       'cmd': 'start',
       'segmentId': segmentId,
@@ -200,7 +201,12 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
     int sampleRate,
   ) async {
     if (!_ready || _disposed || length <= 0) return;
-    final samples = _resampler.process(data, offset, length, sampleRate);
+    final samples = _audioPreprocessor.process(
+      data,
+      offset,
+      length,
+      sampleRate,
+    );
     if (samples.isEmpty) return;
     if (!_backlog.enqueue(samples.length)) {
       _emitDiagnostics(
@@ -223,6 +229,7 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
     if (_ready && !_disposed) {
       _workerSend!.send({'cmd': 'complete', 'segmentId': _segmentId});
     }
+    _audioPreprocessor.reset();
   }
 
   @override
@@ -234,7 +241,7 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
 
   @override
   Future<void> resetSegment() async {
-    _resampler.reset();
+    _audioPreprocessor.reset();
     if (_ready && !_disposed) {
       _workerSend!.send({'cmd': 'reset', 'segmentId': _segmentId});
     }
@@ -265,46 +272,6 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
   static String _languageFromLocale(String localeId) {
     final lang = localeId.split(RegExp('[-_]')).first.toLowerCase();
     return const {'zh', 'en', 'ja', 'ko', 'yue'}.contains(lang) ? lang : 'auto';
-  }
-}
-
-class _LinearResampler {
-  _LinearResampler(this.targetRate);
-  final int targetRate;
-  double _nextPos = 0;
-  double _prev = 0;
-  bool _hasPrev = false;
-
-  void reset() {
-    _nextPos = 0;
-    _prev = 0;
-    _hasPrev = false;
-  }
-
-  Float32List process(Uint8List data, int offset, int length, int sourceRate) {
-    final count = length ~/ 2;
-    if (count == 0) return Float32List(0);
-    final view = ByteData.sublistView(data, offset, offset + count * 2);
-    double at(int i) => i < 0
-        ? (_hasPrev ? _prev : view.getInt16(0, Endian.little) / 32768)
-        : view.getInt16(i * 2, Endian.little) / 32768;
-    final ratio = sourceRate / targetRate;
-    final output = <double>[];
-    var pos = _nextPos;
-    while (pos <= count - 1) {
-      final index = pos.floor();
-      final fraction = pos - index;
-      output.add(
-        fraction == 0
-            ? at(index)
-            : at(index) + (at(index + 1) - at(index)) * fraction,
-      );
-      pos += ratio;
-    }
-    _nextPos = pos - count;
-    _prev = at(count - 1);
-    _hasPrev = true;
-    return Float32List.fromList(output);
   }
 }
 
@@ -462,21 +429,27 @@ void _sherpaWorkerEntry(SendPort main) {
         sherpa.initBindings();
         final files = (message['files'] as Map).cast<String, String>();
         final tokens = files['tokens.txt']!;
+        final family = SttModelFamily.values.byName(
+          message['family'] as String,
+        );
+        final minSilenceDuration = switch (family) {
+          SttModelFamily.moonshine => 0.4,
+          SttModelFamily.streamingZipformer => 0.5,
+          SttModelFamily.senseVoice => 0.55,
+          SttModelFamily.parakeet => 0.7,
+        };
         vad = sherpa.VoiceActivityDetector(
           config: sherpa.VadModelConfig(
             sileroVad: sherpa.SileroVadModelConfig(
               model: files['silero_vad.onnx']!,
               threshold: 0.35,
               minSpeechDuration: 0.064,
-              minSilenceDuration: 0.65,
+              minSilenceDuration: minSilenceDuration,
               maxSpeechDuration: 27,
             ),
             debug: false,
           ),
           bufferSizeInSeconds: 30,
-        );
-        final family = SttModelFamily.values.byName(
-          message['family'] as String,
         );
         if (family == SttModelFamily.streamingZipformer) {
           online = sherpa.OnlineRecognizer(
