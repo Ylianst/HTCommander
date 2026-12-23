@@ -60,10 +60,10 @@ exists today, and where it differs from the plan.
 
 **What is in the tree**
 
-- `src/native/third_party/data2g/`: the pinned, unmodified upstream core,
-  the FM profile tables, pocketfft and zlib's deflate/inflate files. It was
-  copied by `src/tools/vendor_data2g.py`; `UPSTREAM.md` records the
-  revision.
+- `src/native/third_party/data2g/`: the pinned upstream core, the FM profile
+  tables, pocketfft and zlib's deflate/inflate files.
+  `src/tools/vendor_data2g.py` applies a recorder formatting compatibility patch
+  for older Apple deployment targets; `UPSTREAM.md` records the revision.
 - `src/native/data2g_fm_ffi.{h,cpp}`: the C ABI shim, `ht_d2g_*`. It is
   close to the sketch below, but transmit audio is pulled separately
   (`ht_d2g_tx_pending` / `ht_d2g_take_tx`) rather than returned from `step`,

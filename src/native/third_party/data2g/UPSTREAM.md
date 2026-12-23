@@ -1,8 +1,11 @@
 # Vendored Data2G (FM profile)
 
-Unmodified copies of upstream files. Do not edit them here: change
-upstream and re-run `python tools/vendor_data2g.py`. HTCommander's own
-code (the C ABI shim) is `native/data2g_fm_ffi.cpp`.
+Copies of upstream files plus `tools/data2g-apple-charconv.patch`,
+applied by `python tools/vendor_data2g.py`. The patch keeps Data2G
+buildable at the macOS 12 and iOS 15 deployment targets by using
+locale-independent round-trip formatting for recorder JSON where
+floating-point `std::to_chars` is unavailable. It does not affect the
+modem protocol. HTCommander's C ABI shim is `native/data2g_fm_ffi.cpp`.
 
 - Data2G: https://github.com/arodland/Data2G at `d1f9ff8a74c4cc4dbd26938ef1d3ad878d60d2f0`
 - Data2G version: `1.0.0-beta4`

@@ -5,7 +5,8 @@
 Usage:
     python tools/vendor_data2g.py <path-to-Data2G-checkout> <zlib-1.3.2.tar.gz>
 
-The files are copied unmodified. Only what hook/data2g.dart compiles is kept:
+The files are copied as-is, then a targeted Apple compatibility patch is
+applied. Only what hook/data2g.dart compiles is kept:
 native/core without its device backends (rig, monitor and the qt / android /
 miniaudio audio drivers) or the HF tables the FM profile replaces,
 native/profiles/fm, pocketfft, Data2G's license
@@ -75,7 +76,9 @@ def main() -> int:
         print(f"{tarball}: sha256 {digest}, expected {ZLIB_SHA256}")
         return 1
 
-    dest = Path(__file__).resolve().parents[1] / "native" / "third_party" / "data2g"
+    script = Path(__file__).resolve()
+    project = script.parents[2]
+    dest = script.parents[1] / "native" / "third_party" / "data2g"
     if dest.exists():
         shutil.rmtree(dest)
     n = copy_tree(native / "core", dest / "core", CORE_EXCLUDE)
@@ -91,6 +94,11 @@ def main() -> int:
     shutil.copyfile(native / "third_party" / "pocketfft" / "LICENSE", dest / "third_party" / "pocketfft" / "LICENSE")
     for name in ("LICENSE", "LICENSE_exception", "LICENSE_ion"):
         shutil.copyfile(repo / name, dest / name)
+    subprocess.run(
+        ["git", "apply", "--ignore-space-change", str(script.with_name("data2g-apple-charconv.patch"))],
+        cwd=project,
+        check=True,
+    )
 
     zdest = dest / "third_party" / "zlib"
     zdest.mkdir(parents=True)
@@ -107,9 +115,12 @@ def main() -> int:
             version = line.split('"')[1]
     (dest / "UPSTREAM.md").write_text(
         "# Vendored Data2G (FM profile)\n\n"
-        "Unmodified copies of upstream files. Do not edit them here: change\n"
-        "upstream and re-run `python tools/vendor_data2g.py`. HTCommander's own\n"
-        "code (the C ABI shim) is `native/data2g_fm_ffi.cpp`.\n\n"
+        "Copies of upstream files plus `tools/data2g-apple-charconv.patch`,\n"
+        "applied by `python tools/vendor_data2g.py`. The patch keeps Data2G\n"
+        "buildable at the macOS 12 and iOS 15 deployment targets by using\n"
+        "locale-independent round-trip formatting for recorder JSON where\n"
+        "floating-point `std::to_chars` is unavailable. It does not affect the\n"
+        "modem protocol. HTCommander's C ABI shim is `native/data2g_fm_ffi.cpp`.\n\n"
         f"- Data2G: https://github.com/arodland/Data2G at `{rev}`\n"
         f"- Data2G version: `{version}`\n"
         "- Copied: `native/core/` without `rig/`, `monitor/` and the `audio/qt`,\n"
