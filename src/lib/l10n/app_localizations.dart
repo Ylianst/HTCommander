@@ -3952,7 +3952,7 @@ abstract class AppLocalizations {
   /// Explanatory text under the Home Assistant section heading
   ///
   /// In en, this message translates to:
-  /// **'Expose each connected radio to Home Assistant over MQTT for monitoring and control.'**
+  /// **'Expose connected radios to Home Assistant over MQTT. BSS packets and optional raw packet data are also published.'**
   String get settingsHomeAssistantDescription;
 
   /// Checkbox label to enable the Home Assistant MQTT bridge
@@ -3978,6 +3978,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Password'**
   String get settingsHomeAssistantPassword;
+
+  /// Opt-in checkbox to publish full raw radio packets to Home Assistant MQTT
+  ///
+  /// In en, this message translates to:
+  /// **'Publish all packet data, including callsigns and locations'**
+  String get settingsHomeAssistantPublishPackets;
+
+  /// Opt-in checkbox to create Home Assistant device trackers from BSS locations
+  ///
+  /// In en, this message translates to:
+  /// **'Create map trackers for BSS station locations'**
+  String get settingsHomeAssistantPublishTrackers;
 
   /// Message shown when the Home Assistant MQTT test connection succeeds
   ///

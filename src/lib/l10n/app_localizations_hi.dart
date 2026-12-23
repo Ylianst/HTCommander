@@ -2186,7 +2186,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantDescription =>
-      'निगरानी और नियंत्रण के लिए प्रत्येक कनेक्टेड रेडियो को MQTT के माध्यम से Home Assistant में उपलब्ध कराएं।';
+      'कनेक्टेड रेडियो को MQTT के माध्यम से Home Assistant में उपलब्ध कराएं। BSS पैकेट और वैकल्पिक रूप से कच्चे पैकेट भी प्रकाशित होते हैं।';
 
   @override
   String get settingsEnableHomeAssistant => 'Home Assistant सक्षम करें';
@@ -2199,6 +2199,14 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantPassword => 'पासवर्ड';
+
+  @override
+  String get settingsHomeAssistantPublishPackets =>
+      'कॉलसाइन और स्थानों सहित सभी पैकेट डेटा प्रकाशित करें';
+
+  @override
+  String get settingsHomeAssistantPublishTrackers =>
+      'BSS स्टेशन स्थानों के लिए मैप ट्रैकर बनाएं';
 
   @override
   String get settingsHomeAssistantTestSuccess =>

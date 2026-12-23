@@ -3041,6 +3041,7 @@ class CommsHandler {
       final callsign = bssPacket.callsign ?? '';
       final locationRequest = bssPacket.locationRequest ?? '';
       final callRequest = bssPacket.callRequest ?? '';
+      final location = BSSLocation.decode(bssPacket.location);
 
       // Don't create an entry if there is no message and no callsign.
       if (message.isEmpty && callsign.isEmpty) return;
@@ -3054,8 +3055,6 @@ class CommsHandler {
         message = '';
       }
 
-      // Note: the Flutter BSS decoder exposes the raw location bytes only, so
-      // latitude/longitude are not extracted here (left at 0).
       if (message.isNotEmpty || encoding == VoiceTextEncodingType.ident) {
         _addDataPacketEntry(
           deviceId: deviceId,
@@ -3065,6 +3064,8 @@ class CommsHandler {
           encoding: encoding,
           source: bssPacket.callsign,
           destination: bssPacket.destination,
+          latitude: location?.latitude ?? 0,
+          longitude: location?.longitude ?? 0,
         );
       }
       return;

@@ -219,6 +219,11 @@ The broker listens on TCP port **1883** by default.
    - **MQTT URL** — your broker, e.g. `mqtt://homeassistant.local:1883`
      (or the broker machine's IP, e.g. `mqtt://192.168.1.50:1883`).
    - **Username** and **Password** — the MQTT credentials from step 1.
+   - Optionally enable **Publish all packet data** to also send each live radio
+     frame, as hex, to MQTT. Packet contents can include callsigns and locations.
+   - Optionally enable **Create map trackers for BSS station locations** to
+     create Home Assistant GPS device trackers for callsigns that send BSS
+     locations.
 4. Click **Test** to confirm HTCommander can reach the broker and log in. A green
    message means you're good; a red one tells you what failed (bad address,
    refused connection, wrong credentials).
@@ -236,6 +241,41 @@ creates a device for it:
   automation.
 
 Connect a second radio and a second device appears alongside it.
+
+### BSS and raw packet topics
+
+HTCommander publishes decoded BSS packets to `htcommander/<radio-id>/bss` by
+default. The JSON includes the radio-frame timestamp, `direction` (`rx` or
+`tx`), channel, callsign, message, and location fields when present. Coordinates
+are decoded into decimal degrees; the original location bytes are included as
+`location_hex`. For example:
+
+```json
+{
+  "timestamp": "2026-12-23T09:30:00.000",
+  "direction": "rx",
+  "channel": "Crew",
+  "size": 26,
+  "callsign": "callsign1",
+  "location_hex": "144CADCF098809170003002F",
+  "latitude": 44.3449666667,
+  "longitude": -106.9608,
+  "altitude": 2327,
+  "speed": 3,
+  "heading": 47
+}
+```
+
+The optional **Publish all packet data** setting publishes live frames (sent
+and received) to `htcommander/<radio-id>/packet`, including timestamp,
+direction, channel, encoding, frame type, corrections, size, and raw hex. These
+event topics are not retained. Historical frames are not re-published.
+
+When **Create map trackers** is enabled, a BSS packet with a callsign and valid
+location creates a single Home Assistant GPS `device_tracker` for that
+callsign, even when multiple radios receive it. Its state is published to
+`htcommander/station/<callsign>/location`, and the last known coordinates are
+retained so the map can continue to show the station between updates.
 
 ---
 

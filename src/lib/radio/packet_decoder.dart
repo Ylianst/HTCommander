@@ -187,6 +187,18 @@ class PacketDecoder {
       bss.lines.add(
         MapEntry('Location HEX', RadioUtils.bytesToHex(packet.location!)),
       );
+      final location = BSSLocation.decode(packet.location);
+      if (location != null) {
+        bss.lines.add(
+          MapEntry('Latitude', location.latitude.toStringAsFixed(6)),
+        );
+        bss.lines.add(
+          MapEntry('Longitude', location.longitude.toStringAsFixed(6)),
+        );
+        bss.lines.add(MapEntry('Altitude', '${location.altitude} m'));
+        bss.lines.add(MapEntry('Speed', '${location.speed}'));
+        bss.lines.add(MapEntry('Heading', '${location.heading}°'));
+      }
     }
     if (packet.locationRequest != null && packet.locationRequest!.isNotEmpty) {
       bss.lines.add(MapEntry('Location Request', packet.locationRequest!));

@@ -23,6 +23,46 @@ class BSSFieldType {
   static const int callRequest = 0x28;
 }
 
+/// Decoded location values carried by a 12-byte BSS location field.
+class BSSLocation {
+  const BSSLocation({
+    required this.latitude,
+    required this.longitude,
+    required this.altitude,
+    required this.speed,
+    required this.heading,
+  });
+
+  final double latitude;
+  final double longitude;
+  final int altitude;
+  final int speed;
+  final int heading;
+
+  /// Decodes signed 24-bit coordinates in 1/30000-degree units followed by
+  /// big-endian altitude, speed, and heading values.
+  static BSSLocation? decode(Uint8List? data) {
+    if (data == null || data.length != 12) return null;
+
+    int readCoordinate(int offset) {
+      var value =
+          (data[offset] << 16) | (data[offset + 1] << 8) | data[offset + 2];
+      if ((value & 0x00800000) != 0) value -= 0x01000000;
+      return value;
+    }
+
+    int readWord(int offset) => (data[offset] << 8) | data[offset + 1];
+
+    return BSSLocation(
+      latitude: readCoordinate(0) / 30000.0,
+      longitude: readCoordinate(3) / 30000.0,
+      altitude: readWord(6),
+      speed: readWord(8),
+      heading: readWord(10),
+    );
+  }
+}
+
 /// Represents a BSS (Binary Short Serialization) packet used for compact data
 /// encoding. The packet format is:
 ///   0x01 [length][type][value...] [length][type][value...] ...

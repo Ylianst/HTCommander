@@ -2106,7 +2106,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantDescription =>
-      '通过 MQTT 将每个已连接的无线电公开到 Home Assistant 以进行监控和控制。';
+      '通过 MQTT 将已连接的无线电接入 Home Assistant。也会发布 BSS 数据包，并可选择发布原始数据包。';
 
   @override
   String get settingsEnableHomeAssistant => '启用 Home Assistant';
@@ -2119,6 +2119,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantPassword => '密码';
+
+  @override
+  String get settingsHomeAssistantPublishPackets => '发布所有数据包数据，包括呼号和位置';
+
+  @override
+  String get settingsHomeAssistantPublishTrackers => '为 BSS 电台位置创建地图追踪器';
 
   @override
   String get settingsHomeAssistantTestSuccess => '成功：已连接到代理。';

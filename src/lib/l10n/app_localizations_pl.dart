@@ -2202,7 +2202,7 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantDescription =>
-      'Udostępnij każdy połączony radiotelefon przez MQTT do monitorowania i sterowania w Home Assistant.';
+      'Udostępnij połączone radiotelefony w Home Assistant przez MQTT. Publikowane są też pakiety BSS i opcjonalnie pakiety surowe.';
 
   @override
   String get settingsEnableHomeAssistant => 'Włącz Home Assistant';
@@ -2215,6 +2215,14 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantPassword => 'Hasło';
+
+  @override
+  String get settingsHomeAssistantPublishPackets =>
+      'Publikuj wszystkie dane pakietów, w tym znaki wywoławcze i lokalizacje';
+
+  @override
+  String get settingsHomeAssistantPublishTrackers =>
+      'Utwórz lokalizatory mapy dla lokalizacji stacji BSS';
 
   @override
   String get settingsHomeAssistantTestSuccess =>

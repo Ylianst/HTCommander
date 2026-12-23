@@ -112,6 +112,8 @@ class AppSettings {
   String homeAssistantMqttUrl;
   String homeAssistantUsername;
   String homeAssistantPassword;
+  bool homeAssistantPublishPackets;
+  bool homeAssistantPublishTrackers;
 
   // Map/GPS tab
   String gpsSerialPort;
@@ -270,6 +272,8 @@ class AppSettings {
     this.homeAssistantMqttUrl = '',
     this.homeAssistantUsername = '',
     this.homeAssistantPassword = '',
+    this.homeAssistantPublishPackets = false,
+    this.homeAssistantPublishTrackers = false,
     this.gpsSerialPort = 'None',
     this.gpsBaudRate = 4800,
     this.shareSerialGpsLocation = false,
@@ -348,6 +352,8 @@ class AppSettings {
     String? homeAssistantMqttUrl,
     String? homeAssistantUsername,
     String? homeAssistantPassword,
+    bool? homeAssistantPublishPackets,
+    bool? homeAssistantPublishTrackers,
     String? gpsSerialPort,
     int? gpsBaudRate,
     bool? shareSerialGpsLocation,
@@ -431,6 +437,10 @@ class AppSettings {
           homeAssistantUsername ?? this.homeAssistantUsername,
       homeAssistantPassword:
           homeAssistantPassword ?? this.homeAssistantPassword,
+      homeAssistantPublishPackets:
+          homeAssistantPublishPackets ?? this.homeAssistantPublishPackets,
+      homeAssistantPublishTrackers:
+          homeAssistantPublishTrackers ?? this.homeAssistantPublishTrackers,
       gpsSerialPort: gpsSerialPort ?? this.gpsSerialPort,
       gpsBaudRate: gpsBaudRate ?? this.gpsBaudRate,
       shareSerialGpsLocation:
@@ -588,6 +598,14 @@ class AppSettings {
           DataBroker.getValue<String>(0, 'homeAssistantUsername', '') ?? '',
       homeAssistantPassword:
           DataBroker.getValue<String>(0, 'homeAssistantPassword', '') ?? '',
+      homeAssistantPublishPackets:
+          (DataBroker.getValue<int>(0, 'homeAssistantPublishPackets', 0) ??
+              0) ==
+          1,
+      homeAssistantPublishTrackers:
+          (DataBroker.getValue<int>(0, 'homeAssistantPublishTrackers', 0) ??
+              0) ==
+          1,
       gpsSerialPort:
           DataBroker.getValue<String>(0, 'GpsSerialPort', 'None') ?? 'None',
       gpsBaudRate: DataBroker.getValue<int>(0, 'GpsBaudRate', 4800) ?? 4800,
@@ -901,6 +919,16 @@ class AppSettings {
       deviceId: 0,
       name: 'homeAssistantPassword',
       data: homeAssistantPassword,
+    );
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'homeAssistantPublishPackets',
+      data: homeAssistantPublishPackets ? 1 : 0,
+    );
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'homeAssistantPublishTrackers',
+      data: homeAssistantPublishTrackers ? 1 : 0,
     );
     DataBroker.dispatch(
       deviceId: 0,

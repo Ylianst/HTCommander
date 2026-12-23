@@ -439,6 +439,76 @@ void main() {
     }
   });
 
+  testWidgets('Home Assistant packet options are opt-in and persist', (
+    tester,
+  ) async {
+    DataBroker.reset();
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    tester.view.physicalSize = const Size(1400, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    try {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) =>
+                      const SettingsDialog(initialTabName: 'Servers'),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      Future<void> open() async {
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+      }
+
+      Finder checkboxFor(String label) {
+        final row = find
+            .ancestor(of: find.text(label), matching: find.byType(Row))
+            .first;
+        return find.descendant(of: row, matching: find.byType(Checkbox));
+      }
+
+      const packetsLabel =
+          'Publish all packet data, including callsigns and locations';
+      const trackersLabel = 'Create map trackers for BSS station locations';
+      await open();
+      final packetsCheckbox = checkboxFor(packetsLabel);
+      final trackersCheckbox = checkboxFor(trackersLabel);
+      expect(tester.widget<Checkbox>(packetsCheckbox).value, isFalse);
+      expect(tester.widget<Checkbox>(trackersCheckbox).value, isFalse);
+
+      await tester.ensureVisible(find.text(packetsLabel));
+      await tester.tap(find.text(packetsLabel));
+      await tester.ensureVisible(find.text(trackersLabel));
+      await tester.tap(find.text(trackersLabel));
+      await tester.ensureVisible(find.text('OK'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(DataBroker.getValue<int>(0, 'homeAssistantPublishPackets'), 1);
+      expect(DataBroker.getValue<int>(0, 'homeAssistantPublishTrackers'), 1);
+
+      await open();
+      expect(tester.widget<Checkbox>(packetsCheckbox).value, isTrue);
+      expect(tester.widget<Checkbox>(trackersCheckbox).value, isTrue);
+      expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+      DataBroker.reset();
+    }
+  });
+
   for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
     testWidgets('named settings links select Application on $platform', (
       tester,

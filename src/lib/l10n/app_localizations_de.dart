@@ -2215,7 +2215,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantDescription =>
-      'Jedes verbundene Funkgerät über MQTT für Überwachung und Steuerung in Home Assistant verfügbar machen.';
+      'Verbundene Funkgeräte über MQTT in Home Assistant anzeigen. BSS-Pakete und optionale Rohpakete werden ebenfalls gesendet.';
 
   @override
   String get settingsEnableHomeAssistant => 'Home Assistant aktivieren';
@@ -2228,6 +2228,14 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantPassword => 'Passwort';
+
+  @override
+  String get settingsHomeAssistantPublishPackets =>
+      'Alle Paketdaten einschließlich Rufzeichen und Standorten veröffentlichen';
+
+  @override
+  String get settingsHomeAssistantPublishTrackers =>
+      'Karten-Tracker für BSS-Stationen mit Standort erstellen';
 
   @override
   String get settingsHomeAssistantTestSuccess =>

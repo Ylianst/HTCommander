@@ -14,9 +14,11 @@ DataBroker event bus and multi-radio model.
 For each connected radio it:
   * publishes retained discovery configs so Home Assistant auto-creates the
     entities (battery, firmware, GPS, volume, squelch, scan, dual-watch, VFO A/B,
-    region, and incoming APRS messages),
+    region, incoming APRS messages, and decoded BSS packets),
   * republishes radio state (from DataBroker events) to the matching MQTT state
     topics, and
+  * optionally publishes raw packets and BSS locations as Home Assistant map
+    trackers, and
   * turns inbound Home Assistant command topics back into the same DataBroker
     commands the app's own UI dispatches.
 
@@ -30,6 +32,9 @@ import 'dart:convert';
 import '../aprs/aprs_events.dart';
 import '../aprs/packet_data_type.dart';
 import '../radio/ax25_packet.dart';
+import '../radio/bss_packet.dart';
+import '../radio/tnc_data_fragment.dart';
+import '../radio/utils.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/mqtt/mqtt_client_facade.dart';
@@ -66,6 +71,9 @@ class _HaRadio {
 
 /// Bridges connected radios to Home Assistant over MQTT.
 class HomeAssistantHandler {
+  static const String _stationTrackerRegistrySetting =
+      'homeAssistantStationTrackerRegistry';
+
   HomeAssistantHandler() : _broker = DataBrokerClient();
 
   final DataBrokerClient _broker;
@@ -74,6 +82,8 @@ class HomeAssistantHandler {
   String _url = '';
   String _username = '';
   String _password = '';
+  bool _publishPackets = false;
+  bool _publishTrackers = false;
   bool _disposed = false;
   int _mqttGeneration = 0;
   int _mqttRetryAttempt = 0;
@@ -83,6 +93,8 @@ class HomeAssistantHandler {
 
   /// Connected radios by device id.
   final Map<int, _HaRadio> _radios = <int, _HaRadio>{};
+  final Map<String, String> _stationTrackers = <String, String>{};
+  final Set<String> _publishedStationTrackers = <String>{};
 
   // ---------------------------------------------------------------------------
   // Lifecycle
@@ -95,6 +107,11 @@ class HomeAssistantHandler {
     _url = _broker.getValue<String>(0, 'homeAssistantMqttUrl', '') ?? '';
     _username = _broker.getValue<String>(0, 'homeAssistantUsername', '') ?? '';
     _password = _broker.getValue<String>(0, 'homeAssistantPassword', '') ?? '';
+    _publishPackets =
+        (_broker.getValue<int>(0, 'homeAssistantPublishPackets', 0) ?? 0) == 1;
+    _publishTrackers =
+        (_broker.getValue<int>(0, 'homeAssistantPublishTrackers', 0) ?? 0) == 1;
+    _loadStationTrackerRegistry();
 
     _broker.subscribeMultiple(
       deviceId: 0,
@@ -103,6 +120,8 @@ class HomeAssistantHandler {
         'homeAssistantMqttUrl',
         'homeAssistantUsername',
         'homeAssistantPassword',
+        'homeAssistantPublishPackets',
+        'homeAssistantPublishTrackers',
       ],
       callback: _onSettingChanged,
     );
@@ -133,6 +152,11 @@ class HomeAssistantHandler {
 
     // Incoming APRS frames (device 1) become APRS message sensors.
     _broker.subscribe(deviceId: 1, name: 'AprsFrame', callback: _onAprsFrame);
+    _broker.subscribe(
+      deviceId: DataBroker.allDevices,
+      name: 'UniqueDataFrame',
+      callback: _onUniqueDataFrame,
+    );
 
     _refreshConnectedRadios();
 
@@ -164,6 +188,31 @@ class HomeAssistantHandler {
         if (pass == _password) return;
         _password = pass;
         break;
+      case 'homeAssistantPublishPackets':
+        final enabled = (data is int ? data : 0) == 1;
+        if (enabled == _publishPackets) return;
+        _publishPackets = enabled;
+        for (final radio in _radios.values) {
+          if (!radio.discovered) continue;
+          if (enabled) {
+            _publishPacketConfig(radio);
+          } else {
+            _removePacketConfig(radio);
+          }
+        }
+        return;
+      case 'homeAssistantPublishTrackers':
+        final enabled = (data is int ? data : 0) == 1;
+        if (enabled == _publishTrackers) return;
+        _publishTrackers = enabled;
+        if (enabled) {
+          for (final station in _stationTrackers.entries) {
+            _publishStationTrackerConfig(station.key, station.value);
+          }
+        } else {
+          _removeStationTrackers();
+        }
+        return;
       default:
         return;
     }
@@ -265,6 +314,7 @@ class HomeAssistantHandler {
     for (final radio in _radios.values) {
       _publishRadio(radio);
     }
+    if (!_publishTrackers) _removeStationTrackers();
   }
 
   // ---------------------------------------------------------------------------
@@ -377,6 +427,17 @@ class HomeAssistantHandler {
     _publishRegionConfig(radio);
     _publishVfoConfig(radio);
     _publishAprsConfig(radio);
+    _publishBssConfig(radio);
+    if (_publishPackets) {
+      _publishPacketConfig(radio);
+    } else {
+      _removePacketConfig(radio);
+    }
+    if (_publishTrackers) {
+      for (final station in _stationTrackers.entries) {
+        _publishStationTrackerConfig(station.key, station.value);
+      }
+    }
 
     radio.discovered = true;
     // Announce availability, then push the current cached state.
@@ -585,6 +646,36 @@ class HomeAssistantHandler {
       'value_template': '{{ value_json.message }}',
       'icon': 'mdi:message-outline',
     });
+  }
+
+  void _publishBssConfig(_HaRadio radio) {
+    _publishConfig(radio, 'sensor', 'bss', {
+      'name': 'Last BSS Packet',
+      'state_topic': '${radio.baseTopic}/bss',
+      'json_attributes_topic': '${radio.baseTopic}/bss',
+      'unique_id': '${radio.id}_bss',
+      'value_template': '{{ value_json.timestamp }}',
+      'icon': 'mdi:radio',
+    });
+  }
+
+  void _publishPacketConfig(_HaRadio radio) {
+    _publishConfig(radio, 'sensor', 'packet', {
+      'name': 'Last Packet',
+      'state_topic': '${radio.baseTopic}/packet',
+      'json_attributes_topic': '${radio.baseTopic}/packet',
+      'unique_id': '${radio.id}_packet',
+      'value_template': '{{ value_json.timestamp }}',
+      'icon': 'mdi:radio-tower',
+    });
+  }
+
+  void _removePacketConfig(_HaRadio radio) {
+    _mqtt?.publish(
+      _discoveryTopic(radio, 'sensor', 'packet'),
+      '',
+      retain: true,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -853,6 +944,201 @@ class HomeAssistantHandler {
       if (!radio.discovered) continue;
       mqtt.publish('${radio.baseTopic}/$topicSuffix', payload, retain: false);
     }
+  }
+
+  void _onUniqueDataFrame(int deviceId, String name, Object? data) {
+    if (_disposed || data is! TncDataFragment || data.historical) return;
+    final mqtt = _mqtt;
+    if (mqtt == null || !mqtt.isConnected) return;
+
+    var radio = _radios[deviceId];
+    if (radio == null && data.radioMac != null) {
+      for (final candidate in _radios.values) {
+        if (candidate.mac.toLowerCase() == data.radioMac!.toLowerCase()) {
+          radio = candidate;
+          break;
+        }
+      }
+    }
+    if (radio == null || !radio.discovered) return;
+
+    final timestamp = data.time.toIso8601String();
+    final direction = data.incoming ? 'rx' : 'tx';
+    final packet = BSSPacket.decode(data.data);
+    if (packet != null) {
+      final location = BSSLocation.decode(packet.location);
+      final payload = <String, Object?>{
+        'timestamp': timestamp,
+        'direction': direction,
+        'channel': data.channelName,
+        'size': data.data.length,
+        'callsign': packet.callsign,
+        'destination': packet.destination,
+        'message': packet.message,
+        'message_id': packet.messageId == 0 ? null : packet.messageId,
+        'location_hex': packet.location == null
+            ? null
+            : RadioUtils.bytesToHex(packet.location!),
+        'latitude': location?.latitude,
+        'longitude': location?.longitude,
+        'altitude': location?.altitude,
+        'speed': location?.speed,
+        'heading': location?.heading,
+        'location_request': packet.locationRequest,
+        'call_request': packet.callRequest,
+      };
+      mqtt.publish(
+        '${radio.baseTopic}/bss',
+        jsonEncode(payload),
+        retain: false,
+      );
+      _publishStationTracker(
+        packet,
+        location,
+        timestamp,
+        data.channelName,
+        direction,
+      );
+    }
+
+    if (_publishPackets) {
+      mqtt.publish(
+        '${radio.baseTopic}/packet',
+        jsonEncode({
+          'timestamp': timestamp,
+          'direction': direction,
+          'channel': data.channelName,
+          'size': data.data.length,
+          'encoding': data.encoding.name,
+          'frame_type': data.frameType.name,
+          'corrections': data.corrections,
+          'hex': RadioUtils.bytesToHex(data.data),
+        }),
+        retain: false,
+      );
+    }
+  }
+
+  void _publishStationTracker(
+    BSSPacket packet,
+    BSSLocation? location,
+    String timestamp,
+    String channel,
+    String direction,
+  ) {
+    if (!_publishTrackers || location == null) return;
+    final callsign = packet.callsign?.trim() ?? '';
+    if (callsign.isEmpty) return;
+    final trackerId = callsign.toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9_-]'),
+      '_',
+    );
+    if (trackerId.isEmpty) return;
+
+    final stateTopic = 'htcommander/station/$trackerId/location';
+    if (!_stationTrackers.containsKey(trackerId)) {
+      _stationTrackers[trackerId] = callsign;
+      _saveStationTrackerRegistry();
+    }
+    if (!_publishedStationTrackers.contains(trackerId)) {
+      _publishStationTrackerConfig(trackerId, callsign);
+    }
+    _mqtt?.publish(
+      stateTopic,
+      jsonEncode({
+        'state': 'home',
+        'callsign': callsign,
+        'timestamp': timestamp,
+        'channel': channel,
+        'direction': direction,
+        'latitude': location.latitude,
+        'longitude': location.longitude,
+        'altitude': location.altitude,
+        'speed': location.speed,
+        'heading': location.heading,
+      }),
+      retain: true,
+    );
+  }
+
+  void _publishStationTrackerConfig(String trackerId, String callsign) {
+    final stateTopic = 'htcommander/station/$trackerId/location';
+    _mqtt?.publish(
+      'homeassistant/device_tracker/htcommander_station_$trackerId/config',
+      jsonEncode({
+        'name': callsign,
+        'unique_id': 'htcommander_station_$trackerId',
+        'state_topic': stateTopic,
+        'json_attributes_topic': stateTopic,
+        'value_template': '{{ value_json.state }}',
+        'source_type': 'gps',
+        'device': {
+          'identifiers': <String>['htcommander_station_$trackerId'],
+          'name': callsign,
+          'manufacturer': 'HTCommander',
+          'model': 'BSS station',
+        },
+      }),
+      retain: true,
+    );
+    _publishedStationTrackers.add(trackerId);
+  }
+
+  void _removeStationTrackers() {
+    final mqtt = _mqtt;
+    if (mqtt == null || !mqtt.isConnected) return;
+    for (final trackerId in _stationTrackers.keys) {
+      mqtt.publish(
+        'homeassistant/device_tracker/htcommander_station_$trackerId/config',
+        '',
+        retain: true,
+      );
+      mqtt.publish('htcommander/station/$trackerId/location', '', retain: true);
+    }
+    _stationTrackers.clear();
+    _publishedStationTrackers.clear();
+    _saveStationTrackerRegistry();
+  }
+
+  void _loadStationTrackerRegistry() {
+    final encoded =
+        _broker.getValue<String>(0, _stationTrackerRegistrySetting, '') ?? '';
+    if (encoded.isEmpty) return;
+    try {
+      final decoded = jsonDecode(encoded);
+      if (decoded is! Map) {
+        _broker.logError(
+          '[HomeAssistant] Invalid station tracker registry format.',
+        );
+        return;
+      }
+      for (final entry in decoded.entries) {
+        final trackerId = entry.key;
+        final callsign = entry.value;
+        if (trackerId is! String ||
+            callsign is! String ||
+            callsign.isEmpty ||
+            !RegExp(r'^[a-z0-9_-]+$').hasMatch(trackerId)) {
+          _broker.logError(
+            '[HomeAssistant] Ignored invalid station tracker registry entry.',
+          );
+          continue;
+        }
+        _stationTrackers[trackerId] = callsign;
+      }
+    } on FormatException catch (error) {
+      _broker.logError(
+        '[HomeAssistant] Failed to decode station tracker registry: $error',
+      );
+    }
+  }
+
+  void _saveStationTrackerRegistry() {
+    _broker.dispatch(
+      deviceId: 0,
+      name: _stationTrackerRegistrySetting,
+      data: jsonEncode(_stationTrackers),
+    );
   }
 
   // ---------------------------------------------------------------------------

@@ -1181,7 +1181,7 @@
   "@settingsHomeAssistant": {
     "description": "Section title for the Home Assistant MQTT integration in Settings > Servers"
   },
-  "settingsHomeAssistantDescription": "Expose each connected radio to Home Assistant over MQTT for monitoring and control.",
+  "settingsHomeAssistantDescription": "Expose connected radios to Home Assistant over MQTT. BSS packets and optional raw packet data are also published.",
   "@settingsHomeAssistantDescription": {
     "description": "Explanatory text under the Home Assistant section heading"
   },
@@ -1200,6 +1200,14 @@
   "settingsHomeAssistantPassword": "Password",
   "@settingsHomeAssistantPassword": {
     "description": "Label for the MQTT password field"
+  },
+  "settingsHomeAssistantPublishPackets": "Publish all packet data, including callsigns and locations",
+  "@settingsHomeAssistantPublishPackets": {
+    "description": "Opt-in checkbox to publish full raw radio packets to Home Assistant MQTT"
+  },
+  "settingsHomeAssistantPublishTrackers": "Create map trackers for BSS station locations",
+  "@settingsHomeAssistantPublishTrackers": {
+    "description": "Opt-in checkbox to create Home Assistant device trackers from BSS locations"
   },
   "settingsHomeAssistantTestSuccess": "Success: connected to broker.",
   "@settingsHomeAssistantTestSuccess": {

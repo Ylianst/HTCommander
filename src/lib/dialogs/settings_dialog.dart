@@ -4679,6 +4679,19 @@ class _SettingsDialogState extends State<SettingsDialog>
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                _homeAssistantOption(
+                  value: _settings.homeAssistantPublishPackets,
+                  label: l10n.settingsHomeAssistantPublishPackets,
+                  onChanged: (value) =>
+                      _settings.homeAssistantPublishPackets = value,
+                ),
+                _homeAssistantOption(
+                  value: _settings.homeAssistantPublishTrackers,
+                  label: l10n.settingsHomeAssistantPublishTrackers,
+                  onChanged: (value) =>
+                      _settings.homeAssistantPublishTrackers = value,
+                ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -4712,6 +4725,29 @@ class _SettingsDialogState extends State<SettingsDialog>
           ),
         ],
       ),
+    );
+  }
+
+  Widget _homeAssistantOption({
+    required bool value,
+    required String label,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Row(
+      children: [
+        Checkbox(
+          value: value,
+          onChanged: (checked) {
+            setState(() => onChanged(checked ?? false));
+          },
+        ),
+        Expanded(
+          child: GestureDetector(
+            onTap: () => setState(() => onChanged(!value)),
+            child: Text(label),
+          ),
+        ),
+      ],
     );
   }
 

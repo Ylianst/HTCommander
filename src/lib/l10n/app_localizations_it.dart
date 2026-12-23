@@ -2208,7 +2208,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantDescription =>
-      'Esponi ogni radio connessa a Home Assistant tramite MQTT per il monitoraggio e il controllo.';
+      'Esponi le radio connesse a Home Assistant tramite MQTT. Vengono pubblicati anche i pacchetti BSS e, facoltativamente, i pacchetti grezzi.';
 
   @override
   String get settingsEnableHomeAssistant => 'Abilita Home Assistant';
@@ -2221,6 +2221,14 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantPassword => 'Password';
+
+  @override
+  String get settingsHomeAssistantPublishPackets =>
+      'Pubblica tutti i dati dei pacchetti, inclusi nominativi e posizioni';
+
+  @override
+  String get settingsHomeAssistantPublishTrackers =>
+      'Crea tracker sulla mappa per le posizioni delle stazioni BSS';
 
   @override
   String get settingsHomeAssistantTestSuccess =>

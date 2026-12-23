@@ -2138,7 +2138,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantDescription =>
-      '接続された各無線機を MQTT 経由で Home Assistant に公開し、監視と制御を行います。';
+      '接続された無線機を MQTT 経由で Home Assistant に公開します。BSS パケットと、任意で生パケットも送信されます。';
 
   @override
   String get settingsEnableHomeAssistant => 'Home Assistant を有効にする';
@@ -2151,6 +2151,13 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsHomeAssistantPassword => 'パスワード';
+
+  @override
+  String get settingsHomeAssistantPublishPackets =>
+      'コールサインや位置情報を含むすべてのパケットデータを公開する';
+
+  @override
+  String get settingsHomeAssistantPublishTrackers => 'BSS 局の位置情報用に地図トラッカーを作成する';
 
   @override
   String get settingsHomeAssistantTestSuccess => '成功: ブローカーに接続しました。';

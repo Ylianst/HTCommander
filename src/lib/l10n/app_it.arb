@@ -691,11 +691,13 @@
   "settingsBbsWebServerNote": "Fornisce un terminale web tramite il quale chiunque possa raggiungere questa porta può connettersi al BBS inserendo un nominativo valido. Non è richiesta alcuna password.",
 
   "settingsHomeAssistant": "Home Assistant",
-  "settingsHomeAssistantDescription": "Esponi ogni radio connessa a Home Assistant tramite MQTT per il monitoraggio e il controllo.",
+  "settingsHomeAssistantDescription": "Esponi le radio connesse a Home Assistant tramite MQTT. Vengono pubblicati anche i pacchetti BSS e, facoltativamente, i pacchetti grezzi.",
   "settingsEnableHomeAssistant": "Abilita Home Assistant",
   "settingsHomeAssistantMqttUrl": "URL MQTT",
   "settingsHomeAssistantUsername": "Nome utente",
   "settingsHomeAssistantPassword": "Password",
+  "settingsHomeAssistantPublishPackets": "Pubblica tutti i dati dei pacchetti, inclusi nominativi e posizioni",
+  "settingsHomeAssistantPublishTrackers": "Crea tracker sulla mappa per le posizioni delle stazioni BSS",
   "settingsHomeAssistantTestSuccess": "Successo: connesso al broker.",
 
   "settingsMapIntroGps": "Configura le origini dati per il GPS e il tracciamento aerei.",
