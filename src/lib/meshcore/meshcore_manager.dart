@@ -126,6 +126,8 @@ class MeshCoreManager {
   /// Set when the user asked to disconnect, which suppresses reconnection.
   bool _userDisconnected = true;
   int _generation = 0;
+  final _connectionDialogs = <String>{};
+  void Function()? _resumeAutoConnect;
   Timer? _retryTimer;
   Timer? _batteryTimer;
   Duration _retryDelay = _minRetry;
@@ -212,6 +214,7 @@ class MeshCoreManager {
       names: const [
         'MeshCoreConnect',
         'MeshCoreDisconnect',
+        'MeshCoreConnectionDialog',
         'MeshCoreScan',
         'MeshCoreForgetPairing',
         'MeshCoreSendDirect',
@@ -282,7 +285,7 @@ class MeshCoreManager {
     _userDisconnected = true;
     _generation++;
     _historyEpoch++;
-    _retryTimer?.cancel();
+    _clearReconnect();
     await _teardown();
     _broker.dispose();
   }
@@ -291,6 +294,10 @@ class MeshCoreManager {
     final last = _lastDevice();
     final auto = (_broker.getValue<int>(0, 'MeshCoreAutoConnect', 1) ?? 1) != 0;
     if (auto && last != null && _transportSupported(last.transport)) {
+      if (_connectionDialogs.isNotEmpty) {
+        _resumeAutoConnect = _autoConnect;
+        return;
+      }
       _userDisconnected = false;
       _retryDelay = _minRetry;
       unawaited(_connect(last.transport, last.id, last.name, ''));
@@ -312,7 +319,7 @@ class MeshCoreManager {
       _autoConnect();
     } else {
       _userDisconnected = true;
-      _retryTimer?.cancel();
+      _clearReconnect();
       final gen = ++_generation;
       unawaited(
         _teardown().then((_) {
@@ -1367,13 +1374,21 @@ class MeshCoreManager {
         );
       case 'MeshCoreDisconnect':
         _userDisconnected = true;
-        _retryTimer?.cancel();
+        _clearReconnect();
         final gen = ++_generation;
         unawaited(
           _teardown().then((_) {
             if (gen == _generation) _setState(MeshCoreState.disconnected);
           }),
         );
+      case 'MeshCoreConnectionDialog':
+        final id = map['id'];
+        final open = map['open'];
+        if (id is! String || id.isEmpty || open is! bool) {
+          _logError('Invalid MeshCore connection dialog state');
+          return;
+        }
+        _setConnectionDialogOpen(id, open);
       case 'MeshCoreScan':
         unawaited(_scan());
       case 'MeshCoreForgetPairing':
@@ -1435,6 +1450,29 @@ class MeshCoreManager {
   // ---------------------------------------------------------------------------
   // Connection
   // ---------------------------------------------------------------------------
+
+  void _setConnectionDialogOpen(String id, bool open) {
+    if (open) {
+      _connectionDialogs.add(id);
+      if (_retryTimer?.isActive ?? false) {
+        _retryTimer?.cancel();
+        _resumeAutoConnect = _scheduleReconnect;
+      }
+    } else if (_connectionDialogs.remove(id) && _connectionDialogs.isEmpty) {
+      // Starting a connection can publish widget updates; wait for disposal.
+      scheduleMicrotask(() {
+        if (_disposed || _connectionDialogs.isNotEmpty) return;
+        final resume = _resumeAutoConnect;
+        _resumeAutoConnect = null;
+        resume?.call();
+      });
+    }
+  }
+
+  void _clearReconnect() {
+    _retryTimer?.cancel();
+    _resumeAutoConnect = null;
+  }
 
   ({String transport, String id, String name})? _lastDevice() {
     final raw = _broker.getValueDynamic(0, 'MeshCoreLastDevice', null);
@@ -1508,7 +1546,7 @@ class MeshCoreManager {
     String name,
     String pin,
   ) async {
-    _retryTimer?.cancel();
+    _clearReconnect();
     final gen = ++_generation;
     _setState(MeshCoreState.connecting);
     await _teardown();
@@ -1657,16 +1695,20 @@ class MeshCoreManager {
 
   void _scheduleReconnect() {
     if (_userDisconnected || _deviceId == null) return;
+    if (_connectionDialogs.isNotEmpty) {
+      _resumeAutoConnect = _scheduleReconnect;
+      return;
+    }
     _retryTimer?.cancel();
     final delay = _retryDelay;
-    _retryDelay = Duration(
-      milliseconds: math.min(
-        _retryDelay.inMilliseconds * 2,
-        _maxRetry.inMilliseconds,
-      ),
-    );
     _retryTimer = Timer(delay, () {
       if (_userDisconnected || _deviceId == null) return;
+      _retryDelay = Duration(
+        milliseconds: math.min(
+          delay.inMilliseconds * 2,
+          _maxRetry.inMilliseconds,
+        ),
+      );
       unawaited(_connect(_transport, _deviceId!, _deviceName, ''));
     });
   }

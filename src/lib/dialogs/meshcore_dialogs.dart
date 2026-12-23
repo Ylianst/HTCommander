@@ -89,6 +89,8 @@ class _MeshCoreConnectionDialog extends StatefulWidget {
 
 class _MeshCoreConnectionDialogState extends State<_MeshCoreConnectionDialog> {
   final DataBrokerClient _broker = DataBrokerClient();
+  final String _dialogId =
+      '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(0xFFFFFFFF)}';
   final TextEditingController _pinController = TextEditingController();
   final TextEditingController _hostController = TextEditingController();
   final TextEditingController _portController = TextEditingController(
@@ -147,6 +149,7 @@ class _MeshCoreConnectionDialogState extends State<_MeshCoreConnectionDialog> {
   @override
   void initState() {
     super.initState();
+    _send('MeshCoreConnectionDialog', {'id': _dialogId, 'open': true});
     _state = _mapValue('MeshCoreState') ?? const {};
     _info = _mapValue('MeshCoreInfo');
     _scan = _mapValue('MeshCoreScanResults') ?? const {};
@@ -233,6 +236,7 @@ class _MeshCoreConnectionDialogState extends State<_MeshCoreConnectionDialog> {
 
   @override
   void dispose() {
+    _send('MeshCoreConnectionDialog', {'id': _dialogId, 'open': false});
     _broker.dispose();
     _pinController.dispose();
     _hostController.dispose();

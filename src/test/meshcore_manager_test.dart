@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/dialogs/meshcore_dialogs.dart';
+import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/meshcore/meshcore_client.dart';
 import 'package:htcommander/meshcore/meshcore_manager.dart';
 import 'package:htcommander/meshcore/meshcore_message.dart';
@@ -533,6 +536,77 @@ void main() {
             as Map)['conversations']
         as List,
   );
+
+  for (final retryAlreadyScheduled in [true, false]) {
+    testWidgets(
+      retryAlreadyScheduled
+          ? 'MeshCore connection dialog pauses a queued reconnect until dismissal'
+          : 'MeshCore connection dialog blocks retries after a drop but allows manual connect',
+      (tester) async {
+        const id = 'localhost:5000';
+        final radio = _Radio(100);
+        final replacement = _Radio(100);
+        final rig = _Rig({id: radio});
+        addTearDown(rig.dispose);
+        rig.connect(id);
+        await _flush(tester);
+
+        Object? state() =>
+            (DataBroker.getValueDynamic(meshCoreDeviceId, 'MeshCoreState')
+                as Map)['state'];
+        expect(state(), MeshCoreState.connected);
+        rig.radios[id] = replacement;
+        if (retryAlreadyScheduled) {
+          radio._disconnected.add(null);
+          await _flush(tester);
+          expect(state(), MeshCoreState.disconnected);
+        }
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showMeshCoreConnectionDialog(context),
+                  child: const Text('Connection settings'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Connection settings'));
+        await tester.pumpAndSettle();
+        if (!retryAlreadyScheduled) {
+          expect(state(), MeshCoreState.connected);
+          radio._disconnected.add(null);
+          await _flush(tester);
+        }
+        await tester.pump(const Duration(seconds: 30));
+        expect(state(), MeshCoreState.disconnected);
+        expect(replacement.sent, isEmpty);
+
+        if (retryAlreadyScheduled) {
+          await tester.tap(find.text('Close'));
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 5));
+        } else {
+          await tester.tap(find.widgetWithText(FilledButton, 'Connect'));
+        }
+        await _flush(tester);
+        expect(state(), MeshCoreState.connected);
+        expect(replacement.sent, isNotEmpty);
+        if (!retryAlreadyScheduled) {
+          await tester.tap(find.text('Close'));
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 30));
+          expect(state(), MeshCoreState.connected);
+        }
+        await tester.runAsync(rig.dispose);
+      },
+    );
+  }
 
   test(
     'blocking persists globally, suppresses incoming events and unread, and restores retained history',

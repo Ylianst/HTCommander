@@ -75,6 +75,10 @@ except the browser build. Both wired links use the same framing: a direction
 byte (`<` to the radio, `>` from it) and a 16-bit little-endian length. USB
 runs at 115200 baud; the Wi-Fi firmware listens on TCP port 5000 by default.
 
+While the MeshCore connection dialog is open, no new automatic connection
+attempts start. You can still connect manually, and pending retries resume
+after the dialog closes.
+
 MeshCore ships separate companion firmware for each interface, so a board
 flashed with the Bluetooth companion firmware does not answer over USB or
 Wi-Fi. Opening a USB port can reset an ESP32 board; HTCommander retries the
