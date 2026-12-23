@@ -6,9 +6,11 @@ HTCommander as **receive-only radios**. The first goal is modest: tune one
 handheld, and feed the audio to everything HTCommander already decodes. The
 longer-term goal is the reason to use an SDR at all: watch a couple of megahertz
 of the band at once, show it as a waterfall, and listen to several channels at
-the same time. This post covers the hardware, how to get IQ samples onto every
-platform, the DSP chain, how an SDR fits into the radio model, a licensing
-problem we have to plan around, and a phased roadmap.*
+the same time. SDR support is **desktop-only** (Windows, Linux, macOS), and the
+first version talks to the dongle only through **`rtl_tcp`**. This post covers
+the hardware, why we picked that scope, how to get IQ samples into the app, the
+DSP chain, how an SDR fits into the radio model, a licensing problem we have to
+plan around, and a phased roadmap.*
 
 ---
 
@@ -94,10 +96,28 @@ So "monitor a large part of the band" really means **monitor a chosen 2 MHz
 window**. With two dongles you can cover all of 2 m. Band plans differ by
 region, so the window should be a user setting, not a hard-coded value.
 
-## Getting IQ samples onto every platform
+## Scope: desktop only, `rtl_tcp` first
+
+An SDR moves a lot of data and does a lot of math before any audio comes out.
+The dongle delivers about 4 MB/s of IQ samples, and turning that into one FM
+channel takes tens of millions of multiply-adds per second (see
+[Where the DSP runs](#where-the-dsp-runs)). A waterfall and multi-channel
+monitoring add more on top. That is comfortable on a desktop CPU, but on a
+phone it means heat, battery drain, and a USB dongle hanging off the port.
+
+So SDR support is **desktop-only: Windows, Linux, and macOS**. The SDR options
+are hidden on Android, iOS, and the standalone web app, using the existing
+[`isDesktop`](../../src/lib/services/window_service.dart) check.
+
+The first version also supports **only `rtl_tcp`** ([Path A](#path-a-rtl_tcp-the-only-transport-for-now)).
+It needs no USB code, no driver packaging, and no GPL code in the app, and it
+works the same way on all three desktop systems. Direct USB is a possible later
+step, not part of the plan for now.
+
+## Getting IQ samples into the app
 
 This is the hardest part of the project. There are several possible paths, and
-they differ in platform reach, packaging effort, and licensing.
+they differ in packaging effort and licensing.
 
 ### The licensing problem
 
@@ -126,7 +146,7 @@ Three options remain:
    working only from datasheets and public register documentation (clean-room).
    This is the most work, and the R82xx tuners are poorly documented.
 
-### Path A: `rtl_tcp` (recommended first step)
+### Path A: `rtl_tcp` (the only transport for now)
 
 `rtl_tcp` ships with every RTL-SDR driver package, including the rtl-sdr-blog
 release that supports the V4. It opens the dongle and serves raw samples over
@@ -151,19 +171,19 @@ TCP (default port **1234**). The protocol is very small:
 | `0x0D` | Set gain by index | index into the tuner gain table |
 | `0x0E` | Bias tee | 0/1 |
 
-The client is a few hundred lines of Dart on top of `dart:io` sockets, and it
-works anywhere `dart:io` does:
+The client is a few hundred lines of Dart on top of `dart:io` sockets, and the
+same code runs on Windows, Linux, and macOS. Two setups are supported:
 
-- **Desktop (Windows, Linux, macOS):** the user runs `rtl_tcp -a 127.0.0.1`
-  locally and HTCommander connects to it.
-- **Android:** the free
-  [rtl_tcp_andro (SDR driver)](https://github.com/martinmarinov/rtl_tcp_andro-)
-  app owns the USB device and serves `rtl_tcp` on localhost. HTCommander
-  connects to it with no USB code of its own.
-- **iOS:** iOS apps can't access a USB dongle, but they can connect to an
-  `rtl_tcp` server running on a Raspberry Pi at the antenna. That is a useful
-  setup in its own right, because the dongle can sit at the mast with a short
-  coax run.
+- **Local dongle:** the user plugs the dongle into the PC, runs
+  `rtl_tcp -a 127.0.0.1`, and HTCommander connects to `127.0.0.1:1234`.
+  The user still has to install the dongle's driver for `rtl_tcp` itself
+  (WinUSB via [Zadig](https://zadig.akeo.ie/) on Windows, blacklisting
+  `dvb_usb_rtl28xxu` on Linux, nothing on macOS). V4 owners need the
+  [rtl-sdr-blog](https://github.com/rtlsdrblog/rtl-sdr-blog) build of
+  `rtl_tcp`. HTCommander's setup guide links to all of this.
+- **Remote dongle:** `rtl_tcp` runs on a Raspberry Pi at the antenna, and the
+  desktop connects to it over the LAN. That is a useful setup in its own right,
+  because the dongle can sit at the mast with a short coax run.
 
 The bandwidth is manageable: 2.048 MS/s × 2 bytes = **about 4 MB/s (32 Mbit/s)**.
 That is easy over loopback or wired Ethernet, possible on good Wi-Fi, and too
@@ -179,43 +199,33 @@ Two cautions:
   thread (see [Where the DSP runs](#where-the-dsp-runs)), and it should detect
   falling behind and drop whole blocks. Slowly drifting behind is worse.
 
-### Path B: direct USB (desktop and Android)
+### Path B: direct USB on desktop (deferred)
 
-Once the DSP and UX are proven over `rtl_tcp`, a native USB path removes the
-extra program. The platform details are well understood:
+A native USB path would remove the extra program, but it is **not planned for
+now**. The desktop platform details are well understood (WinUSB via Zadig on
+Windows, a kernel-module blacklist and udev rule on Linux, nothing on macOS),
+but Path B still needs the driver itself, which brings back the licensing
+options above (runtime-loaded `librtlsdr` vs. a clean-room driver). We will
+revisit it only if users find running `rtl_tcp` to be a real barrier.
 
-| Platform | What it takes |
-|---|---|
-| **Windows** | The dongle shows up as a DVB-T TV tuner. The user must replace the driver with **WinUSB** once, using [Zadig](https://zadig.akeo.ie/). After that, libusb can open it. |
-| **Linux** | Blacklist the `dvb_usb_rtl28xxu` kernel module, which otherwise claims the device, and install a udev rule so a non-root user can open it. |
-| **macOS** | Nothing to install; libusb opens it directly. |
-| **Android** | Use the USB Host API: `UsbManager` permission prompt, then `openDevice()` for a file descriptor. Pass the fd to libusb with `libusb_wrap_sys_device()`. This needs a USB-OTG capable phone, and the dongle draws noticeable power. |
-| **iOS** | Not possible. Use Path A against a remote `rtl_tcp`. |
-| **Web (standalone)** | **WebUSB** in Chromium browsers can drive the dongle from JavaScript. [Radio Receiver](https://github.com/jtarrio/radioreceiver) shows this works. It would be a later, separate transport. |
-
-Path B still needs the driver itself, which brings back the licensing options
-above (runtime-loaded `librtlsdr` vs. a clean-room driver). **We recommend
-deciding this only after Path A ships**, once we know how many users actually
-want a one-click USB experience instead of a running `rtl_tcp`.
-
-All of these paths should sit behind a single **`IqSource` interface**:
-start/stop, set frequency, sample rate, gain, PPM, and bias tee, plus a stream
-of IQ blocks. The DSP and the radio model then never know whether samples came
-from TCP, libusb, or WebUSB. It is the same idea as
-[`RadioTransport`](../../src/lib/radio/radio_transport.dart) for Bluetooth radios.
+Even with one transport, the code should sit behind a small **`IqSource`
+interface**: start/stop, set frequency, sample rate, gain, PPM, and bias tee,
+plus a stream of IQ blocks. The DSP and the radio model then never know where
+the samples came from. That keeps the door open for direct USB later, and it
+lets tests replay recorded IQ files through the same path. It is the same idea
+as [`RadioTransport`](../../src/lib/radio/radio_transport.dart) for Bluetooth
+radios.
 
 ```mermaid
 flowchart LR
   subgraph Sources["IqSource implementations"]
     TCP["RtlTcpSource<br/>(dart:io socket)"]
-    USB["RtlUsbSource<br/>(libusb via FFI, later)"]
-    WEB["WebUsbSource<br/>(browser, later)"]
+    FILE["IqFileSource<br/>(.cu8 replay, tests)"]
   end
-  DSP["SDR DSP<br/>(native C++ + Dart fallback)"]
+  DSP["SDR DSP<br/>(native C++ + Dart reference)"]
   RADIO["SdrRadio<br/>(virtual radio on the Data Broker)"]
   TCP --> DSP
-  USB --> DSP
-  WEB --> DSP
+  FILE --> DSP
   DSP --> RADIO
 ```
 
@@ -326,9 +336,10 @@ The plan follows the existing pattern:
   `ht_packet_modem`, and the telemetry front ends, with SSE2/NEON halfband and
   FIR kernels. It is Apache-2.0 code we write ourselves, so the licensing problem
   above doesn't apply.
-- A **bit-comparable Dart fallback** for web and iOS. It also serves as the
-  reference in tests, using the same `useNative: false` parity approach as the
-  radiosonde and SARSAT front ends.
+- A **bit-comparable Dart implementation**. Since SDR is desktop-only, it isn't
+  needed as a web or mobile fallback. It is the reference in tests, using the
+  same `useNative: false` parity approach as the radiosonde and SARSAT front
+  ends, and a fallback if the native library fails to load.
 - Everything runs **off the UI isolate**, next to the existing radio audio
   pipeline (see
   [Getting Audio Off the Main Thread](audio-isolate-threading.md)). Only 32 kHz
@@ -428,7 +439,7 @@ each time, so it doesn't scale. The usual answer is a **fast-convolution
 3. Demodulate and squelch each channel as above.
 
 Most of the cost is the shared FFT. Each extra channel only costs a small
-inverse FFT at 32 kS/s. Even a phone should handle a dozen channels.
+inverse FFT at 32 kS/s. A desktop CPU should handle dozens of channels.
 
 **An activity list.** The same FFT bins give per-channel power, so the SDR can
 show a live "who's active" list with last-heard times. A user could then
@@ -444,12 +455,12 @@ doesn't play three QSOs at once.
 | Phase | Deliverable | Notes |
 |---|---|---|
 | **0: Spike** | `RtlTcpSource` plus an IQ recorder. Capture `.cu8` test files on 2 m and 70 cm, including a known APRS burst. | Gives the DSP real test vectors before any UI exists. |
-| **1: One FM channel** | `SdrRadio` as a virtual device: channel list, NCO tuning, keypad VFO, NFM/WFM filters, noise squelch, volume, RSSI, receive-only refusal. Audio flows into the existing decoders. | Path A only. Desktop and Android (with the SDR driver app), and iOS against a remote `rtl_tcp`. |
+| **1: One FM channel** | `SdrRadio` as a virtual device: channel list, NCO tuning, keypad VFO, NFM/WFM filters, noise squelch, volume, RSSI, receive-only refusal. Audio flows into the existing decoders. | `rtl_tcp` only (local or remote). Windows, Linux, and macOS; hidden on mobile and web. |
 | **2: Native DSP** | `ht_sdr_dsp` with SIMD halfband/FIR kernels and Dart parity tests. | Can be done alongside Phase 1. Dart first, native once the numbers match. |
 | **3: Waterfall** | Complex FFT, waterfall widget, click to tune, ADC clipping meter. | Reuses the spectrogram renderer and colormap. |
 | **4: Multi-channel** | FFT channelizer, activity list, pinned channels, audio output policy. | This is where "monitor the band" happens. |
-| **5: Direct USB** | `RtlUsbSource` for desktop and Android, after a licensing decision (runtime-loaded `librtlsdr` vs. a clean-room driver). | V4 detection and R828D input switching are required. |
-| **Later** | CTCSS/DCS tone squelch, 9600-baud packet from the flat discriminator, satellite Doppler from the [satellite tracker](satellite-tracking.md), two-dongle full 2 m coverage, WebUSB. | Each is small once the core exists. |
+| **Later** | CTCSS/DCS tone squelch, 9600-baud packet from the flat discriminator, satellite Doppler from the [satellite tracker](satellite-tracking.md), two-dongle full 2 m coverage. | Each is small once the core exists. |
+| **Maybe** | Direct USB on desktop (`RtlUsbSource`), only if `rtl_tcp` proves to be a real barrier and after a licensing decision. | Would need V4 detection and R828D input switching. |
 
 ## Testing
 
@@ -475,22 +486,21 @@ while the agent checks that the SDR decoded them, all on real hardware.
 
 ## Open questions
 
-- **Licensing of Path B.** Is runtime-loading a user-installed `librtlsdr`
-  acceptable for an Apache-2.0 app, or do we commit to a clean-room driver?
+- **Licensing of Path B, if we ever do it.** Is runtime-loading a
+  user-installed `librtlsdr` acceptable for an Apache-2.0 app, or would we
+  write a clean-room driver?
 - **`ConnectedRadios` membership.** Option 1 for the first release. Do we ever
   need Option 2?
 - **Audio policy for multiple channels.** Priority vs. loudest vs. "only the
   selected channel plays; the others only decode."
-- **Mobile power and thermals.** A dongle at 2 MS/s plus DSP on a phone needs
-  real measurements before we promise all-day monitoring.
+- **Listening from mobile or the browser.** SDR processing stays on the
+  desktop, but the desktop could relay the SDR's 32 kHz audio and decoded
+  packets to remote clients, the way it already shares other radio state. Is
+  that worth doing, and with which controls?
 
 ## References
 
 - RTL-SDR Blog, V4 product and driver notes: <https://www.rtl-sdr.com/V4/>
 - RTL-SDR Blog driver fork (V4 support): <https://github.com/rtlsdrblog/rtl-sdr-blog>
 - Osmocom rtl-sdr project and `rtl_tcp`: <https://osmocom.org/projects/rtl-sdr/wiki>
-- rtl_tcp_andro (Android SDR driver): <https://github.com/martinmarinov/rtl_tcp_andro->
-- Radio Receiver (WebUSB RTL-SDR in the browser): <https://github.com/jtarrio/radioreceiver>
 - Zadig (WinUSB driver installer for Windows): <https://zadig.akeo.ie/>
-- libusb `libusb_wrap_sys_device` (opening an Android USB file descriptor):
-  <https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html>

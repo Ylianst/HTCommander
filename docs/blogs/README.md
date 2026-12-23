@@ -157,10 +157,10 @@ Receive-only SDR dongles as radios in HTCommander.
 
 1. **[A $40 Receiver for the Whole Band: Planning RTL-SDR Support in HTCommander](rtl-sdr-support.md)**
    A research and design plan for the RTL-SDR Blog V3 and V4 as receive-only
-   radios: tuner differences and why the V4 needs an updated driver, how
-   much of 2 m and 70 cm one dongle can cover, getting IQ samples onto every
-   platform (rtl_tcp first, then direct USB, WebUSB) and the GPL licensing
-   question around librtlsdr, a 2.048 MS/s → 32 kHz NBFM chain with noise
+   radios on desktop (Windows, Linux, macOS): tuner differences and why the V4
+   needs an updated driver, how much of 2 m and 70 cm one dongle can cover,
+   why the first version talks only to `rtl_tcp` (and the GPL licensing
+   question around librtlsdr), a 2.048 MS/s → 32 kHz NBFM chain with noise
    squelch, fitting an `SdrRadio` into the Data Broker so channels tune like
    a handheld, and a roadmap to a waterfall and multi-channel monitoring.
 
