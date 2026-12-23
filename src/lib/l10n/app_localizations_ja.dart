@@ -1750,6 +1750,23 @@ class AppLocalizationsJa extends AppLocalizations {
       '各行に重複しない空欄でない語句を入力し、=> に続けて置換後の語句を入力してください。';
 
   @override
+  String get settingsSpeechAlerts => '音声アラート';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'HTCommander がバックグラウンドのとき、確定した文字起こしに自局のコールサインまたは監視語句が含まれると通知します。';
+
+  @override
+  String get settingsSpeechAlertTerms => '監視するコールサインとキーワード';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'コールサインまたはキーワードを1行に1つ入力します。設定済みの自局コールサインは常に対象です。';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid => '語句は最大64件、各80文字以内で入力してください。';
+
+  @override
   String get settingsModel => 'モデル';
 
   @override

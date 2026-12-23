@@ -383,6 +383,7 @@ class CommsHandler {
   final Map<int, _SpeechSegment> _sttSegments = {};
   final _recentAprsSpeechCallsigns = <String, DateTime>{};
   SpeechReplacements _speechReplacements = SpeechReplacements.parse('');
+  SpeechAlertMatcher _speechAlertMatcher = SpeechAlertMatcher.parse('');
   int _sttQueuedAudioMs = 0;
   int _sttDecodeMs = 0;
   bool _sttOverloaded = false;
@@ -653,6 +654,14 @@ class CommsHandler {
         deviceId: 0,
         name: 'SpeechReplacements',
         callback: (_, _, data) => _loadSpeechReplacements(data),
+      );
+      _loadSpeechAlertTerms(
+        _broker.getValue<String>(0, 'SpeechAlertTerms', ''),
+      );
+      _broker.subscribe(
+        deviceId: 0,
+        name: 'SpeechAlertTerms',
+        callback: (_, _, data) => _loadSpeechAlertTerms(data),
       );
       _broker.subscribe(
         deviceId: 1,
@@ -993,16 +1002,21 @@ class CommsHandler {
           : const <String>[];
       entry.text = _speechReplacements.apply(
         text,
-        normalize: (phrase) => RadioSpeechVocabulary.normalizeCallsigns(
-          phrase,
-          knownCallsigns: knownCallsigns,
+        normalize: (phrase) => RadioSpeechNumbers.normalize(
+          RadioSpeechVocabulary.normalizeCallsigns(
+            phrase,
+            knownCallsigns: knownCallsigns,
+          ),
         ),
       );
       entry.speechPending = !result.isFinal;
     }
     if (result.isFinal) segment.ended = true;
     _publishSpeechEntry(segment);
-    if (result.isFinal) _finishSpeechSegment(segment);
+    if (result.isFinal) {
+      _notifySpeechAlert(segment);
+      _finishSpeechSegment(segment);
+    }
   }
 
   void _loadSpeechReplacements(Object? data) {
@@ -1015,6 +1029,43 @@ class CommsHandler {
     } on FormatException catch (e) {
       _broker.logError('[CommsHandler] ${e.message}');
     }
+  }
+
+  void _loadSpeechAlertTerms(Object? data) {
+    if (data is! String) {
+      _broker.logError('[CommsHandler] Speech alert terms must be text.');
+      return;
+    }
+    try {
+      _speechAlertMatcher = SpeechAlertMatcher.parse(data);
+    } on FormatException catch (e) {
+      _broker.logError('[CommsHandler] ${e.message}');
+    }
+  }
+
+  void _notifySpeechAlert(_SpeechSegment segment) {
+    if (_broker.getValue<bool>(0, 'SpeechAlertsEnabled', false) != true) {
+      return;
+    }
+    final text = segment.entry?.text;
+    if (text == null || text.isEmpty) return;
+    final matches = _speechAlertMatcher.matchingTerms(
+      text,
+      ownCallsign: _broker.getValue<String>(0, 'CallSign'),
+    );
+    if (matches.isEmpty) return;
+    final term = matches.first;
+    final title = segment.channel.isEmpty
+        ? 'Heard $term'
+        : 'Heard $term on ${segment.channel}';
+    final body = text.length <= 240 ? text : '${text.substring(0, 237)}...';
+    unawaited(
+      NotificationService.instance.showMessage(
+        title: title,
+        body: body,
+        payload: 'speech',
+      ),
+    );
   }
 
   void _onSpeechAprsFrame(int deviceId, String name, Object? data) {

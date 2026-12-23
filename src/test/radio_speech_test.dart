@@ -80,6 +80,54 @@ void main() {
     },
   );
 
+  test('normalizes spoken radio numbers, times, and Maidenhead locators', () {
+    expect(
+      RadioSpeechNumbers.normalize(
+        'frequency one four six point five two, report five nine',
+      ),
+      'frequency 146.520, report 59',
+    );
+    expect(
+      RadioSpeechNumbers.normalize(
+        'time zero nine three zero; grid square is foxtrot november three one',
+      ),
+      'time 09:30; grid square is FN31',
+    );
+    expect(
+      RadioSpeechNumbers.normalize(
+        'one more, eight stations, time twenty six sixty',
+      ),
+      'one more, eight stations, time twenty six sixty',
+    );
+    expect(
+      RadioSpeechNumbers.normalize(
+        'locator foxtrot november three one papa romeo',
+      ),
+      'locator FN31PR',
+    );
+  });
+
+  test('speech alert terms match complete callsigns and phrases only', () {
+    final alerts = SpeechAlertMatcher.parse('W1AW\nnet control\nW1AW\n');
+    expect(
+      alerts.matchingTerms(
+        'W1AW is net control; W1AWX is not W1AW.',
+        ownCallsign: 'K6ABC',
+      ),
+      ['W1AW', 'net control'],
+    );
+    expect(alerts.matchingTerms('K6ABCX is not K6ABC', ownCallsign: 'K6ABC'), [
+      'K6ABC',
+    ]);
+    expect(
+      () => SpeechAlertMatcher.parse(
+        List.generate(65, (index) => 'term$index').join('\n'),
+      ),
+      throwsFormatException,
+    );
+    expect(() => SpeechAlertMatcher.parse('x' * 81), throwsFormatException);
+  });
+
   test('callsign hints are phonetic and reject malformed context', () {
     expect(
       RadioSpeechVocabulary.hotwords('K6ABC'),

@@ -92,6 +92,8 @@ class _SettingsDialogState extends State<SettingsDialog>
   late TextEditingController _callSignController;
   late TextEditingController _speechReplacementsController;
   bool _speechReplacementsInvalid = false;
+  late TextEditingController _speechAlertTermsController;
+  bool _speechAlertTermsInvalid = false;
   late TextEditingController _winlinkPasswordController;
   late TextEditingController _echoLinkPasswordController;
   late TextEditingController _echoLinkLocationController;
@@ -305,6 +307,9 @@ class _SettingsDialogState extends State<SettingsDialog>
     _speechReplacementsController = TextEditingController(
       text: _settings.speechReplacements,
     );
+    _speechAlertTermsController = TextEditingController(
+      text: _settings.speechAlertTerms,
+    );
     _winlinkPasswordController = TextEditingController(
       text: _settings.winlinkPassword,
     );
@@ -457,6 +462,7 @@ class _SettingsDialogState extends State<SettingsDialog>
     _tabController.dispose();
     _callSignController.dispose();
     _speechReplacementsController.dispose();
+    _speechAlertTermsController.dispose();
     _winlinkPasswordController.dispose();
     _echoLinkPasswordController.dispose();
     _echoLinkLocationController.dispose();
@@ -1001,7 +1007,16 @@ class _SettingsDialogState extends State<SettingsDialog>
         _tabController.animateTo(_visibleTabs.indexOf('Comms'));
         return;
       }
+      final alertTerms = _speechAlertTermsController.text.trim();
+      try {
+        SpeechAlertMatcher.parse(alertTerms);
+      } on FormatException {
+        setState(() => _speechAlertTermsInvalid = true);
+        _tabController.animateTo(_visibleTabs.indexOf('Comms'));
+        return;
+      }
       _settings.speechReplacements = replacements;
+      _settings.speechAlertTerms = alertTerms;
     }
     final smtpPort = int.tryParse(_smtpPortController.text.trim());
     final pop3Port = int.tryParse(_pop3PortController.text.trim());
@@ -2945,6 +2960,38 @@ class _SettingsDialogState extends State<SettingsDialog>
       ),
       const SizedBox(height: 6),
       Text(l10n.settingsSpeechReplacementsHelp, style: _secondaryStyle()),
+      const SizedBox(height: 8),
+      Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.settingsSpeechAlerts),
+          subtitle: Text(l10n.settingsSpeechAlertsHelp),
+          value: _settings.speechAlertsEnabled,
+          onChanged: (value) =>
+              setState(() => _settings.speechAlertsEnabled = value),
+        ),
+      ),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _speechAlertTermsController,
+        minLines: 2,
+        maxLines: 5,
+        decoration: _inputDecoration(labelText: l10n.settingsSpeechAlertTerms)
+            .copyWith(
+              errorText: _speechAlertTermsInvalid
+                  ? l10n.settingsSpeechAlertTermsInvalid
+                  : null,
+              errorMaxLines: 2,
+            ),
+        onChanged: (_) {
+          if (_speechAlertTermsInvalid) {
+            setState(() => _speechAlertTermsInvalid = false);
+          }
+        },
+      ),
+      const SizedBox(height: 6),
+      Text(l10n.settingsSpeechAlertTermsHelp, style: _secondaryStyle()),
     ];
   }
 

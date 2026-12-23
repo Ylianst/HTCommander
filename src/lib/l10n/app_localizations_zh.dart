@@ -1727,6 +1727,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSpeechReplacementsInvalid => '每行使用不同的非空词语，后接 => 和替换词语。';
 
   @override
+  String get settingsSpeechAlerts => '语音提醒';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'HTCommander 在后台运行时，如果最终转录中出现您的呼号或监视词语，则发送通知。';
+
+  @override
+  String get settingsSpeechAlertTerms => '监视的呼号和关键词';
+
+  @override
+  String get settingsSpeechAlertTermsHelp => '每行输入一个呼号或关键词。始终包含您已配置的呼号。';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid => '最多输入 64 个词语，每个词语不超过 80 个字符。';
+
+  @override
   String get settingsModel => '模型';
 
   @override

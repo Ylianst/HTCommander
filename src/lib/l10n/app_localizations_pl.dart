@@ -1789,6 +1789,25 @@ class AppLocalizationsPl extends AppLocalizations {
       'W każdym wierszu wpisz inną, niepustą frazę, następnie => i tekst zastępczy.';
 
   @override
+  String get settingsSpeechAlerts => 'Alerty głosowe';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'Powiadom, gdy Twój znak wywoławczy lub obserwowane hasło pojawi się w końcowej transkrypcji, gdy HTCommander działa w tle.';
+
+  @override
+  String get settingsSpeechAlertTerms =>
+      'Obserwowane znaki wywoławcze i słowa kluczowe';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'Wpisz jeden znak wywoławczy lub słowo kluczowe w każdym wierszu. Skonfigurowany znak wywoławczy jest zawsze uwzględniany.';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid =>
+      'Wpisz maksymalnie 64 hasła, każde o długości do 80 znaków.';
+
+  @override
   String get settingsModel => 'Model';
 
   @override

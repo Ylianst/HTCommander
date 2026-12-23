@@ -263,6 +263,23 @@ void main() {
   );
 
   test(
+    'normalizes spoken radio values and retains the recognizer original',
+    () async {
+      start(2, 'Local');
+      final id = engine.started.last;
+      const raw =
+          'frequency one four six point five two, time zero nine three zero, '
+          'grid square foxtrot november three one';
+      await result(id, raw, true);
+      expect(
+        history().single['text'],
+        'frequency 146.520, time 09:30, grid square FN31',
+      );
+      expect(history().single['originalText'], raw);
+    },
+  );
+
+  test(
     'local BBS and RF APRS callsigns participate, but APRS-IS does not',
     () async {
       DataBroker.dispatch(

@@ -1799,6 +1799,24 @@ class AppLocalizationsFr extends AppLocalizations {
       'Utilisez une expression différente et non vide par ligne, suivie de => et de son remplacement.';
 
   @override
+  String get settingsSpeechAlerts => 'Alertes vocales';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'Alerter lorsque votre indicatif ou un terme surveillé apparaît dans une transcription finale alors que HTCommander est en arrière-plan.';
+
+  @override
+  String get settingsSpeechAlertTerms => 'Indicatifs et mots-clés surveillés';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'Saisissez un indicatif ou un mot-clé par ligne. Votre indicatif configuré est toujours inclus.';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid =>
+      'Utilisez au maximum 64 termes de 80 caractères chacun.';
+
+  @override
   String get settingsModel => 'Modèle';
 
   @override

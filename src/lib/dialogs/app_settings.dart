@@ -57,6 +57,8 @@ class AppSettings {
   int speechCpuThreads;
   bool speechFuzzyCallsigns;
   String speechReplacements;
+  bool speechAlertsEnabled;
+  String speechAlertTerms;
   String voice;
   double voiceSpeechRate;
   double voicePitch;
@@ -233,6 +235,8 @@ class AppSettings {
     this.speechCpuThreads = 2,
     this.speechFuzzyCallsigns = false,
     this.speechReplacements = '',
+    this.speechAlertsEnabled = false,
+    this.speechAlertTerms = '',
     this.voice = '',
     this.voiceSpeechRate = 0.5,
     this.voicePitch = 1.0,
@@ -309,6 +313,8 @@ class AppSettings {
     int? speechCpuThreads,
     bool? speechFuzzyCallsigns,
     String? speechReplacements,
+    bool? speechAlertsEnabled,
+    String? speechAlertTerms,
     String? voice,
     double? voiceSpeechRate,
     double? voicePitch,
@@ -385,6 +391,8 @@ class AppSettings {
       speechCpuThreads: speechCpuThreads ?? this.speechCpuThreads,
       speechFuzzyCallsigns: speechFuzzyCallsigns ?? this.speechFuzzyCallsigns,
       speechReplacements: speechReplacements ?? this.speechReplacements,
+      speechAlertsEnabled: speechAlertsEnabled ?? this.speechAlertsEnabled,
+      speechAlertTerms: speechAlertTerms ?? this.speechAlertTerms,
       voice: voice ?? this.voice,
       voiceSpeechRate: voiceSpeechRate ?? this.voiceSpeechRate,
       voicePitch: voicePitch ?? this.voicePitch,
@@ -510,6 +518,10 @@ class AppSettings {
           DataBroker.getValue<bool>(0, 'SpeechFuzzyCallsigns', false) ?? false,
       speechReplacements:
           DataBroker.getValue<String>(0, 'SpeechReplacements', '') ?? '',
+      speechAlertsEnabled:
+          DataBroker.getValue<bool>(0, 'SpeechAlertsEnabled', false) ?? false,
+      speechAlertTerms:
+          DataBroker.getValue<String>(0, 'SpeechAlertTerms', '') ?? '',
       voice: DataBroker.getValue<String>(0, 'Voice', '') ?? '',
       voiceSpeechRate:
           DataBroker.getValue<double>(0, 'VoiceSpeechRate', 0.5) ?? 0.5,
@@ -695,6 +707,16 @@ class AppSettings {
       deviceId: 0,
       name: 'SpeechReplacements',
       data: speechReplacements,
+    );
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'SpeechAlertsEnabled',
+      data: speechAlertsEnabled,
+    );
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'SpeechAlertTerms',
+      data: speechAlertTerms,
     );
     DataBroker.dispatch(deviceId: 0, name: 'Voice', data: voice);
     DataBroker.dispatch(

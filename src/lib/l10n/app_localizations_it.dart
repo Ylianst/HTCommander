@@ -1796,6 +1796,25 @@ class AppLocalizationsIt extends AppLocalizations {
       'Usa una frase diversa e non vuota per riga, seguita da => e dalla sostituzione.';
 
   @override
+  String get settingsSpeechAlerts => 'Avvisi vocali';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'Avvisa quando il tuo nominativo o un termine monitorato appare in una trascrizione finale mentre HTCommander è in background.';
+
+  @override
+  String get settingsSpeechAlertTerms =>
+      'Nominativi e parole chiave monitorati';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'Inserisci un nominativo o una parola chiave per riga. Il nominativo configurato è sempre incluso.';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid =>
+      'Inserisci al massimo 64 termini, ognuno lungo non più di 80 caratteri.';
+
+  @override
   String get settingsModel => 'Modello';
 
   @override

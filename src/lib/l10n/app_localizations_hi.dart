@@ -1779,6 +1779,24 @@ class AppLocalizationsHi extends AppLocalizations {
       'हर पंक्ति में अलग, गैर-खाली वाक्यांश लिखें, फिर => और उसका विकल्प दें।';
 
   @override
+  String get settingsSpeechAlerts => 'वाक् अलर्ट';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'HTCommander बैकग्राउंड में होने पर अंतिम ट्रांसक्रिप्ट में आपका कॉलसाइन या देखा गया शब्द मिलने पर सूचना दें।';
+
+  @override
+  String get settingsSpeechAlertTerms => 'देखे जाने वाले कॉलसाइन और कीवर्ड';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'हर पंक्ति में एक कॉलसाइन या कीवर्ड लिखें। आपका कॉन्फ़िगर किया गया कॉलसाइन हमेशा शामिल होगा।';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid =>
+      'अधिकतम 64 शब्द दर्ज करें; हर शब्द 80 अक्षरों से अधिक न हो।';
+
+  @override
   String get settingsModel => 'मॉडल';
 
   @override

@@ -1795,6 +1795,25 @@ class AppLocalizationsEs extends AppLocalizations {
       'Usa una frase distinta y no vacía en cada línea, seguida de => y la sustitución.';
 
   @override
+  String get settingsSpeechAlerts => 'Alertas de voz';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'Avisar cuando tu indicativo o un término vigilado aparezca en una transcripción final mientras HTCommander esté en segundo plano.';
+
+  @override
+  String get settingsSpeechAlertTerms =>
+      'Indicativos y palabras clave vigilados';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'Introduce un indicativo o palabra clave por línea. Tu indicativo configurado siempre se incluye.';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid =>
+      'Usa como máximo 64 términos, con un máximo de 80 caracteres cada uno.';
+
+  @override
   String get settingsModel => 'Modelo';
 
   @override

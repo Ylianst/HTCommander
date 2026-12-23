@@ -3283,6 +3283,36 @@ abstract class AppLocalizations {
   /// **'Use a different nonempty phrase on each line, followed by => and the replacement.'**
   String get settingsSpeechReplacementsInvalid;
 
+  /// No description provided for @settingsSpeechAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech alerts'**
+  String get settingsSpeechAlerts;
+
+  /// No description provided for @settingsSpeechAlertsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when your callsign or a watched term appears in a final transcript while HTCommander is in the background.'**
+  String get settingsSpeechAlertsHelp;
+
+  /// No description provided for @settingsSpeechAlertTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Watched callsigns and keywords'**
+  String get settingsSpeechAlertTerms;
+
+  /// No description provided for @settingsSpeechAlertTermsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter one callsign or keyword per line. Your configured callsign is always included.'**
+  String get settingsSpeechAlertTermsHelp;
+
+  /// No description provided for @settingsSpeechAlertTermsInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at most 64 terms, each no longer than 80 characters.'**
+  String get settingsSpeechAlertTermsInvalid;
+
   /// No description provided for @settingsModel.
   ///
   /// In en, this message translates to:

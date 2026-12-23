@@ -100,12 +100,29 @@ stations heard directly over APRS radio in the past day during this session.
 Ambiguous matches and different valid callsigns are left alone. No online
 callsign lookup is performed.
 
+Spoken digit runs are normalized in displayed transcripts: for example,
+"frequency one four six point five two" becomes `146.520` and "five nine"
+becomes `59`.
+Times introduced by "time" or "at" become `HH:MM` when the spoken digits form a
+valid 24-hour time. A spoken Maidenhead locator after "grid square", "locator"
+or "Maidenhead locator" is written as its compact grid code. Isolated number
+words are left alone, and the recognizer's original text remains available in
+message details.
+
 Use **Transcript replacements** to correct recurring phrases regardless of the
 selected recognizer or the known-callsign switch. Enter one `phrase =>
 replacement` rule per line (for example, `cue ess ell => QSL`). Matching ignores
 case and extra spaces, and works only on whole phrases. A user rule takes
 precedence over automatic correction of that phrase. The original recognizer
 text is retained and shown in message details when it differs from the display.
+
+Enable **Speech alerts** to receive an operating-system notification when your
+configured callsign or a watched callsign/keyword appears in a final transcript
+while the app is in the background. Add one watched term per line. Alerts are
+off by default, contain the matching transcript text, and also obey the global
+**Message Notifications** setting. SenseVoice can be locked to a supported
+language in its model settings; Parakeet currently only supports automatic
+language detection through the sherpa-onnx configuration used here.
 
 Hover the Comms status indicator for queued audio duration and the last decode
 time. An orange indicator and a logged error report overload or recognition

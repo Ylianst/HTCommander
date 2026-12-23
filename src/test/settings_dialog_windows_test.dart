@@ -48,6 +48,11 @@ void main() {
       'Suggest known callsigns in final transcripts',
     );
     final rules = find.widgetWithText(TextField, 'Transcript replacements');
+    final alerts = find.widgetWithText(SwitchListTile, 'Speech alerts');
+    final alertTerms = find.widgetWithText(
+      TextField,
+      'Watched callsigns and keywords',
+    );
     final save = find.text('OK');
     Future<void> renderDialog() async {
       await tester.pump();
@@ -57,6 +62,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await renderDialog();
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(tester.widget<SwitchListTile>(alerts).value, isFalse);
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.ensureVisible(rules);
@@ -66,15 +72,37 @@ void main() {
     expect(find.textContaining('Use a different nonempty phrase'), findsOneWidget);
     expect(DataBroker.hasValue(0, 'SpeechFuzzyCallsigns'), isFalse);
     await tester.enterText(rules, 'cue ess ell => QSL');
+    await tester.ensureVisible(alertTerms);
+    await tester.enterText(
+      alertTerms,
+      List.generate(65, (index) => 'term$index').join('\n'),
+    );
+    await tester.tap(save);
+    await renderDialog();
+    expect(find.textContaining('Use at most 64 terms'), findsOneWidget);
+    expect(DataBroker.hasValue(0, 'SpeechAlertTerms'), isFalse);
+    await tester.enterText(alertTerms, 'K6ABC\nnet control');
+    await tester.ensureVisible(alerts);
+    await tester.tap(alerts);
     await tester.tap(save);
     await renderDialog();
     expect(find.byType(SettingsDialog), findsNothing);
+    expect(DataBroker.getValue<bool>(0, 'SpeechAlertsEnabled', false), isTrue);
+    expect(
+      DataBroker.getValue<String>(0, 'SpeechAlertTerms', ''),
+      'K6ABC\nnet control',
+    );
     await tester.tap(find.text('Open'));
     await renderDialog();
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(tester.widget<SwitchListTile>(alerts).value, isTrue);
     expect(
       tester.widget<TextField>(rules).controller!.text,
       'cue ess ell => QSL',
+    );
+    expect(
+      tester.widget<TextField>(alertTerms).controller!.text,
+      'K6ABC\nnet control',
     );
   });
 
@@ -98,6 +126,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
     }
+
     await open();
     final label = find.text('Receive bulletins and announcements');
     final row = find.ancestor(of: label, matching: find.byType(Row)).first;

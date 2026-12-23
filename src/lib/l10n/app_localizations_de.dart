@@ -1801,6 +1801,25 @@ class AppLocalizationsDe extends AppLocalizations {
       'Verwenden Sie in jeder Zeile einen anderen, nicht leeren Ausdruck, gefolgt von => und der Ersetzung.';
 
   @override
+  String get settingsSpeechAlerts => 'Sprachbenachrichtigungen';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'Benachrichtigen, wenn Ihr Rufzeichen oder ein beobachteter Begriff in einem fertigen Transkript erscheint, während HTCommander im Hintergrund läuft.';
+
+  @override
+  String get settingsSpeechAlertTerms =>
+      'Beobachtete Rufzeichen und Schlüsselwörter';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'Geben Sie pro Zeile ein Rufzeichen oder Schlüsselwort ein. Ihr konfiguriertes Rufzeichen wird immer berücksichtigt.';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid =>
+      'Verwenden Sie höchstens 64 Begriffe mit jeweils maximal 80 Zeichen.';
+
+  @override
   String get settingsModel => 'Modell';
 
   @override

@@ -322,6 +322,135 @@ class RadioSpeechVocabulary {
   }
 }
 
+/// Normalizes spoken digit sequences without rewriting isolated number words.
+class RadioSpeechNumbers {
+  static const _digitWords = <String, String>{
+    'zero': '0',
+    'oh': '0',
+    'one': '1',
+    'two': '2',
+    'three': '3',
+    'four': '4',
+    'five': '5',
+    'six': '6',
+    'seven': '7',
+    'eight': '8',
+    'nine': '9',
+    'niner': '9',
+  };
+  static const _wordBoundary = r'[\p{L}\p{M}\p{N}_]';
+  static final _digitPattern = '(?:${_digitWords.keys.join('|')}|[0-9])';
+  static final _number = RegExp(
+    '(?<!$_wordBoundary)'
+    '$_digitPattern(?:[\\s-]+$_digitPattern)*'
+    '(?:\\s+(?:point|decimal|dot)\\s+'
+    '$_digitPattern(?:[\\s-]+$_digitPattern)*)?'
+    '(?!$_wordBoundary)',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final _time = RegExp(
+    '(?<prefix>(?<!$_wordBoundary)(?:time(?:\\s+is)?|at)\\s+)'
+    '(?<h1>$_digitPattern)(?:\\s+|-)'
+    '(?<h2>$_digitPattern)(?:\\s+|-)'
+    '(?<m1>$_digitPattern)(?:\\s+|-)'
+    '(?<m2>$_digitPattern)(?!$_wordBoundary)',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final _gridSquare = RegExp(
+    '(?<prefix>(?<!$_wordBoundary)'
+    '(?:grid\\s+square|maidenhead(?:\\s+locator)?|locator)'
+    '\\s+(?:is\\s+)?)'
+    '(?<a>[\\p{L}]+)\\s+(?<b>[\\p{L}]+)\\s+'
+    '(?<c>$_digitPattern)\\s+(?<d>$_digitPattern)'
+    '(?:\\s+(?<e>[\\p{L}]+)\\s+(?<f>[\\p{L}]+))?'
+    '(?!$_wordBoundary)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static String normalize(String text) {
+    final gridNormalized = text.replaceAllMapped(_gridSquare, (match) {
+      final a =
+          RadioSpeechVocabulary.phonetics[_group(match, 'a')!.toLowerCase()];
+      final b =
+          RadioSpeechVocabulary.phonetics[_group(match, 'b')!.toLowerCase()];
+      final c = _digit(_group(match, 'c')!);
+      final d = _digit(_group(match, 'd')!);
+      final eWord = _group(match, 'e');
+      final fWord = _group(match, 'f');
+      final e = eWord == null
+          ? ''
+          : RadioSpeechVocabulary.phonetics[eWord.toLowerCase()];
+      final f = fWord == null
+          ? ''
+          : RadioSpeechVocabulary.phonetics[fWord.toLowerCase()];
+      final square = '$a$b';
+      final subsquare = '$e$f';
+      if (a == null ||
+          b == null ||
+          c == null ||
+          d == null ||
+          !RegExp(r'^[A-R]{2}$').hasMatch(square) ||
+          (eWord != null &&
+              (e == null ||
+                  f == null ||
+                  !RegExp(r'^[A-X]{2}$').hasMatch(subsquare)))) {
+        return match[0]!;
+      }
+      return '${_group(match, 'prefix')}$a$b$c$d$e$f';
+    });
+
+    final timeNormalized = gridNormalized.replaceAllMapped(_time, (match) {
+      final hour = int.parse(
+        '${_digit(_group(match, 'h1')!)}${_digit(_group(match, 'h2')!)}',
+      );
+      final minute = int.parse(
+        '${_digit(_group(match, 'm1')!)}${_digit(_group(match, 'm2')!)}',
+      );
+      if (hour > 23 || minute > 59) return match[0]!;
+      return '${_group(match, 'prefix')}${hour.toString().padLeft(2, '0')}:'
+          '${minute.toString().padLeft(2, '0')}';
+    });
+
+    return timeNormalized.replaceAllMapped(_number, (match) {
+      final tokens = match[0]!.split(RegExp(r'[\s-]+'));
+      final decimalIndex = tokens.indexWhere(
+        (token) => const {'point', 'decimal', 'dot'}.contains(token),
+      );
+      final digits = tokens
+          .where((token) => !const {'point', 'decimal', 'dot'}.contains(token))
+          .map(_digit)
+          .whereType<String>()
+          .toList();
+      if (digits.length < 2) return match[0]!;
+      if (decimalIndex < 0) return digits.join();
+      final before = tokens.take(decimalIndex).map(_digit).join();
+      var after = tokens.skip(decimalIndex + 1).map(_digit).join();
+      if (before.isEmpty || after.isEmpty) return match[0]!;
+      final frequencyCue =
+          RegExp(
+            r'\bfrequency\s*$',
+            caseSensitive: false,
+          ).hasMatch(text.substring(0, match.start)) ||
+          RegExp(
+            r'^\s*(?:mhz|megahertz|khz|kilohertz)\b',
+            caseSensitive: false,
+          ).hasMatch(text.substring(match.end));
+      if (frequencyCue && after.length < 3) after = after.padRight(3, '0');
+      return '$before.$after';
+    });
+  }
+
+  static String? _digit(String word) =>
+      _digitWords[word.toLowerCase()] ??
+      (RegExp(r'^[0-9]$').hasMatch(word) ? word : null);
+
+  static String? _group(Match match, String name) =>
+      (match as RegExpMatch).namedGroup(name);
+}
+
 /// User-entered, literal phrase replacements. Applies each rule at most once
 /// per matching span, without feeding replacement text back into the rules.
 class SpeechReplacements {
@@ -387,5 +516,58 @@ class SpeechReplacements {
     }
     output.write(normalize(text.substring(copied)));
     return output.toString();
+  }
+}
+
+/// Literal callsigns/keywords that should trigger a background speech alert.
+class SpeechAlertMatcher {
+  SpeechAlertMatcher._(this._terms);
+
+  static const maxTerms = 64;
+  static const maxTermLength = 80;
+
+  factory SpeechAlertMatcher.parse(String text) {
+    final terms = <String>[];
+    final seen = <String>{};
+    for (final line in text.split('\n')) {
+      final term = line.trim();
+      if (term.isEmpty) continue;
+      if (term.length > maxTermLength) {
+        throw const FormatException('Speech alert terms are too long');
+      }
+      if (seen.add(term.toLowerCase())) terms.add(term);
+    }
+    if (terms.length > maxTerms) {
+      throw const FormatException('Too many speech alert terms');
+    }
+    return SpeechAlertMatcher._(terms);
+  }
+
+  final List<String> _terms;
+
+  List<String> matchingTerms(String text, {String? ownCallsign}) {
+    final own = ownCallsign?.trim();
+    final baseCall = own == null
+        ? null
+        : RadioSpeechVocabulary.baseCallsign(own);
+    final terms = <String>[
+      ?baseCall,
+      if (own != null && own.isNotEmpty) own,
+      ..._terms,
+    ];
+    final matches = <String>[];
+    final seen = <String>{};
+    for (final term in terms) {
+      if (!seen.add(term.toLowerCase())) continue;
+      final pattern = RegExp(
+        '(?<!${RadioSpeechNumbers._wordBoundary})'
+        '${RegExp.escape(term)}'
+        '(?!${RadioSpeechNumbers._wordBoundary})',
+        caseSensitive: false,
+        unicode: true,
+      );
+      if (pattern.hasMatch(text)) matches.add(term);
+    }
+    return matches;
   }
 }

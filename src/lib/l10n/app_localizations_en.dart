@@ -1776,6 +1776,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use a different nonempty phrase on each line, followed by => and the replacement.';
 
   @override
+  String get settingsSpeechAlerts => 'Speech alerts';
+
+  @override
+  String get settingsSpeechAlertsHelp =>
+      'Notify when your callsign or a watched term appears in a final transcript while HTCommander is in the background.';
+
+  @override
+  String get settingsSpeechAlertTerms => 'Watched callsigns and keywords';
+
+  @override
+  String get settingsSpeechAlertTermsHelp =>
+      'Enter one callsign or keyword per line. Your configured callsign is always included.';
+
+  @override
+  String get settingsSpeechAlertTermsInvalid =>
+      'Use at most 64 terms, each no longer than 80 characters.';
+
+  @override
   String get settingsModel => 'Model';
 
   @override
