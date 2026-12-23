@@ -8,12 +8,12 @@
   "md5": "c9e83f54fcd7e29e62551afe3368f68f",
   "recordCount": 91925,
   "overlay": {
-    "version": "2026.12.16",
-    "sourceDate": 20261216,
-    "url": "https://github.com/Ylianst/HTCommander/releases/download/callsign-db-ca/ised_amateur_overlay-b1044575b84dd5a02f1b626c49cd7e9e.cdb.xz",
+    "version": "2026.12.23",
+    "sourceDate": 20261223,
+    "url": "https://github.com/Ylianst/HTCommander/releases/download/callsign-db-ca/ised_amateur_overlay-973865850657be6e656d0877ca5db76f.cdb.xz",
     "compressed": true,
-    "sizeBytes": 17380,
-    "md5": "b1044575b84dd5a02f1b626c49cd7e9e",
-    "recordCount": 1029
+    "sizeBytes": 18212,
+    "md5": "973865850657be6e656d0877ca5db76f",
+    "recordCount": 1103
   }
 }
