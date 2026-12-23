@@ -20,7 +20,8 @@ permissions:
 jobs:
   analyze:
     name: Analyze & validate localizations
-    runs-on: ubuntu-22.04
+    # 24.04 ships Clang 18; Data2G's C++20 native code needs Clang >= 16.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 

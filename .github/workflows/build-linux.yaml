@@ -60,6 +60,15 @@ jobs:
           # Naming it as a top-level target lets apt install it and its matching
           # libunwind8. See runner-images libunwind-on-arm regressions.
           sudo apt-get install -y ninja-build libgtk-3-dev liblzma-dev libstdc++-12-dev pkg-config cmake clang libunwind-dev libserialport-dev libbluetooth-dev libpulse-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libsecret-1-dev libjsoncpp-dev
+          # Data2G (C++20) needs Clang >= 16, but 22.04 only ships up to Clang 15.
+          # Install Clang 18 from apt.llvm.org and put it first on PATH so both
+          # the native-asset hooks and the CMake build use it. It still links
+          # against 22.04's glibc/libstdc++, keeping the Raspberry Pi compatibility.
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" | sudo tee /etc/apt/sources.list.d/llvm-18.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y clang-18
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
 
       - name: Install dependencies
         working-directory: src
