@@ -14,6 +14,70 @@ import 'package:htcommander/services/data_broker.dart';
 /// Regression coverage for issue #59: opening the settings dialog on desktop
 /// (Windows) must build and lay out every tab without throwing or overflowing.
 void main() {
+  testWidgets('speech corrections validate and reload from settings', (
+    tester,
+  ) async {
+    DataBroker.reset();
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      DataBroker.reset();
+    });
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const SettingsDialog(initialTabName: 'Comms'),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final toggle = find.widgetWithText(
+      SwitchListTile,
+      'Suggest known callsigns in final transcripts',
+    );
+    final rules = find.widgetWithText(TextField, 'Transcript replacements');
+    final save = find.text('OK');
+    Future<void> renderDialog() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await tester.tap(find.text('Open'));
+    await renderDialog();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.ensureVisible(rules);
+    await tester.enterText(rules, 'missing replacement');
+    await tester.tap(save);
+    await renderDialog();
+    expect(find.textContaining('Use a different nonempty phrase'), findsOneWidget);
+    expect(DataBroker.hasValue(0, 'SpeechFuzzyCallsigns'), isFalse);
+    await tester.enterText(rules, 'cue ess ell => QSL');
+    await tester.tap(save);
+    await renderDialog();
+    expect(find.byType(SettingsDialog), findsNothing);
+    await tester.tap(find.text('Open'));
+    await renderDialog();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(
+      tester.widget<TextField>(rules).controller!.text,
+      'cue ess ell => QSL',
+    );
+  });
+
   testWidgets('APRS-IS bulletin subscription saves and reopens', (tester) async {
     DataBroker.reset();
     addTearDown(DataBroker.reset);

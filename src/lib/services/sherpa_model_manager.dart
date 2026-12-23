@@ -102,6 +102,13 @@ class SttModelStatus {
 class SherpaModelManager {
   SherpaModelManager._();
 
+  static const threadSetting = 'SpeechCpuThreads';
+  static const maxThreadCount = 8;
+
+  static int threadCount() =>
+      (DataBroker.getValue<int>(0, threadSetting, 2) ?? 2)
+          .clamp(1, maxThreadCount);
+
   // The largest catalog entry is about 1 GB. Leave room for future models,
   // while preventing an unexpected response from consuming unbounded disk.
   static const int _maxModelArchiveBytes = 2 * 1024 * 1024 * 1024;

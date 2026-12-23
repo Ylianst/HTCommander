@@ -1773,6 +1773,29 @@ class AppLocalizationsIt extends AppLocalizations {
       'Trascrive in testo l\'audio radio ricevuto. Funziona completamente offline su questo dispositivo; l\'audio non viene mai scritto su disco.';
 
   @override
+  String get settingsSpeechFuzzyCallsigns =>
+      'Suggerisci nominativi noti nelle trascrizioni finali';
+
+  @override
+  String get settingsSpeechCpuThreads =>
+      'Thread CPU per il riconoscimento vocale';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      'Corregge i probabili errori solo quando corrisponde una sola stazione nota. I nominativi validi non vengono modificati.';
+
+  @override
+  String get settingsSpeechReplacements => 'Sostituzioni nella trascrizione';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      'Inserisci una frase e la relativa sostituzione per riga, ad esempio: cue ess ell => QSL.';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      'Usa una frase diversa e non vuota per riga, seguita da => e dalla sostituzione.';
+
+  @override
   String get settingsModel => 'Modello';
 
   @override

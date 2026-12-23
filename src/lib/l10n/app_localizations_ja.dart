@@ -1729,6 +1729,27 @@ class AppLocalizationsJa extends AppLocalizations {
       '受信した無線オーディオをテキストに変換します。このデバイス上で完全にオフラインで動作し、オーディオがディスクに保存されることはありません。';
 
   @override
+  String get settingsSpeechFuzzyCallsigns => '確定した文字起こしで既知のコールサインを提案';
+
+  @override
+  String get settingsSpeechCpuThreads => '音声認識の CPU スレッド数';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      '一致する既知の局が1つだけの場合に聞き間違いを補正します。有効なコールサインは変更しません。';
+
+  @override
+  String get settingsSpeechReplacements => '文字起こしの置換';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      '1行に1組ずつ、置換前と置換後の語句を入力します。例: cue ess ell => QSL';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      '各行に重複しない空欄でない語句を入力し、=> に続けて置換後の語句を入力してください。';
+
+  @override
   String get settingsModel => 'モデル';
 
   @override

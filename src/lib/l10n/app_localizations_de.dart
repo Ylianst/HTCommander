@@ -1779,6 +1779,28 @@ class AppLocalizationsDe extends AppLocalizations {
       'Transkribiert empfangenes Funk-Audio in Text. Funktioniert vollständig offline auf diesem Gerät; Audio wird niemals auf der Festplatte gespeichert.';
 
   @override
+  String get settingsSpeechFuzzyCallsigns =>
+      'Bekannte Rufzeichen in endgültigen Transkripten vorschlagen';
+
+  @override
+  String get settingsSpeechCpuThreads => 'CPU-Threads für die Spracherkennung';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      'Korrigiert wahrscheinliche Hörfehler nur, wenn genau eine bekannte Station passt. Gültige Rufzeichen bleiben unverändert.';
+
+  @override
+  String get settingsSpeechReplacements => 'Ersetzungen im Transkript';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      'Geben Sie pro Zeile einen Ausdruck und seine Ersetzung ein, z. B. cue ess ell => QSL.';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      'Verwenden Sie in jeder Zeile einen anderen, nicht leeren Ausdruck, gefolgt von => und der Ersetzung.';
+
+  @override
   String get settingsModel => 'Modell';
 
   @override

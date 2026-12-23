@@ -1772,6 +1772,29 @@ class AppLocalizationsEs extends AppLocalizations {
       'Transcribe a texto el audio de radio recibido. Funciona completamente sin conexión en este dispositivo; el audio nunca se guarda en el disco.';
 
   @override
+  String get settingsSpeechFuzzyCallsigns =>
+      'Sugerir indicativos conocidos en las transcripciones finales';
+
+  @override
+  String get settingsSpeechCpuThreads =>
+      'Hilos de CPU para el reconocimiento de voz';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      'Corrige posibles errores solo si coincide una única estación conocida. Los indicativos válidos no se modifican.';
+
+  @override
+  String get settingsSpeechReplacements => 'Sustituciones en la transcripción';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      'Introduce una frase y su sustitución por línea, por ejemplo: cue ess ell => QSL.';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      'Usa una frase distinta y no vacía en cada línea, seguida de => y la sustitución.';
+
+  @override
   String get settingsModel => 'Modelo';
 
   @override

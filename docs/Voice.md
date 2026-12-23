@@ -7,12 +7,20 @@ and supported Android devices. **Web and iOS do not support radio audio streams
 and have no local speech-to-text engine or model controls.** Hosted web clients
 can still display transcripts produced by the desktop host.
 
-Desktop recognition uses sherpa-onnx 2.x in a background isolate. In **Settings >
+Desktop recognition and audio preprocessing run in a background isolate. In **Settings >
 Voice**, choose and download SenseVoice (English, Chinese, Japanese, Korean and
 Cantonese), Parakeet TDT 0.6B v3, Moonshine Tiny/Base English, or streaming Zipformer
 English. Zipformer shows live partial text; batch models update after speech
 pauses. Audio is processed in memory, independently of the optional WAV
 recording feature.
+
+**Speech recognition CPU threads** sets the desktop recognizer's thread count
+(1–8, default 2). Higher values may help large models but compete with other
+radio processing. HTCommander releases the native recognizer and VAD after
+five idle minutes between transmissions, then reloads them on the next
+received audio. The first
+transmission after a reload may take longer to transcribe. The setting does
+not affect Android's on-device recognizer.
 
 [Moonshine Tiny and Base](https://k2-fsa.github.io/sherpa/onnx/moonshine/models.html)
 are English-only and process the actual length of each speech chunk without
@@ -81,10 +89,23 @@ Android receives the same phrases as optional OS biasing strings. HTCommander
 does not pass hotwords to the batch models (SenseVoice, Moonshine or Parakeet).
 
 Complete NATO-phonetic runs shaped like callsigns are normalized, for example
-"kilo six alpha bravo charlie" becomes `K6ABC`. Ordinary names, frequencies and
-ambiguous homophones are not guessed or replaced using a station directory.
-The original recognizer text is retained in the database and shown in message
-details when it differs from the displayed text.
+"kilo six alpha bravo charlie" becomes `K6ABC`.
+
+In **Settings > Comms > Speech-to-Text**, turn on **Suggest known callsigns in
+final transcripts** to correct split callsigns and certain phonetic mishearings
+when there is a unique match. For example, `K6 ABC` can become `K6ABC` if it is
+known. It's off by default and applies only to final transcripts. The app uses
+your configured callsign, saved contacts, BBS station history, and up to 128
+stations heard directly over APRS radio in the past day during this session.
+Ambiguous matches and different valid callsigns are left alone. No online
+callsign lookup is performed.
+
+Use **Transcript replacements** to correct recurring phrases regardless of the
+selected recognizer or the known-callsign switch. Enter one `phrase =>
+replacement` rule per line (for example, `cue ess ell => QSL`). Matching ignores
+case and extra spaces, and works only on whole phrases. A user rule takes
+precedence over automatic correction of that phrase. The original recognizer
+text is retained and shown in message details when it differs from the display.
 
 Hover the Comms status indicator for queued audio duration and the last decode
 time. An orange indicator and a logged error report overload or recognition

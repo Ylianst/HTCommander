@@ -584,6 +584,12 @@
 
   "settingsCommsIntro": "वाक् पहचान और वाक् संश्लेषण सेटिंग्स कॉन्फ़िगर करें।",
   "settingsSpeechToText": "वाक् पहचान",
+  "settingsSpeechFuzzyCallsigns": "अंतिम ट्रांसक्रिप्ट में ज्ञात कॉलसाइन सुझाएँ",
+  "settingsSpeechCpuThreads": "वाक् पहचान के लिए CPU थ्रेड",
+  "settingsSpeechFuzzyCallsignsHelp": "संभावित सुनने की गलती तभी सुधारें जब सिर्फ़ एक ज्ञात स्टेशन मेल खाए। मान्य कॉलसाइन नहीं बदलते।",
+  "settingsSpeechReplacements": "ट्रांसक्रिप्ट में बदलाव",
+  "settingsSpeechReplacementsHelp": "हर पंक्ति में एक वाक्यांश और उसका विकल्प लिखें, जैसे: cue ess ell => QSL।",
+  "settingsSpeechReplacementsInvalid": "हर पंक्ति में अलग, गैर-खाली वाक्यांश लिखें, फिर => और उसका विकल्प दें।",
   "settingsSpeechToTextInfo": "प्राप्त रेडियो ऑडियो को टेक्स्ट में लिखता है। इस डिवाइस पर पूरी तरह ऑफ़लाइन काम करता है; ऑडियो कभी डिस्क पर सहेजा नहीं जाता।",
   "settingsModel": "मॉडल",
   "settingsRecognitionLanguage": "पहचान भाषा",

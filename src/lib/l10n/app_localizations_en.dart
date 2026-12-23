@@ -1754,6 +1754,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'Transcribes received radio audio to text. Runs fully offline on this device; audio is never written to disk.';
 
   @override
+  String get settingsSpeechFuzzyCallsigns =>
+      'Suggest known callsigns in final transcripts';
+
+  @override
+  String get settingsSpeechCpuThreads => 'Speech recognition CPU threads';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      'Correct likely mishearings only when one known station matches. Valid callsigns are left unchanged.';
+
+  @override
+  String get settingsSpeechReplacements => 'Transcript replacements';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      'Enter one phrase => replacement per line, for example: cue ess ell => QSL.';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      'Use a different nonempty phrase on each line, followed by => and the replacement.';
+
+  @override
   String get settingsModel => 'Model';
 
   @override

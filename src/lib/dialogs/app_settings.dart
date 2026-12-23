@@ -1,5 +1,6 @@
 import '../services/data_broker.dart';
 import '../services/locale_controller.dart';
+import '../services/sherpa_model_manager.dart';
 import '../services/theme_controller.dart';
 import '../utils/map_tile_source.dart';
 import '../winlink/winlink_proposal.dart';
@@ -53,6 +54,9 @@ class AppSettings {
   // Voice tab
   String voiceLanguage;
   String voiceModel;
+  int speechCpuThreads;
+  bool speechFuzzyCallsigns;
+  String speechReplacements;
   String voice;
   double voiceSpeechRate;
   double voicePitch;
@@ -226,6 +230,9 @@ class AppSettings {
     this.repeaterBookToken = '',
     this.voiceLanguage = 'auto',
     this.voiceModel = 'sense-voice',
+    this.speechCpuThreads = 2,
+    this.speechFuzzyCallsigns = false,
+    this.speechReplacements = '',
     this.voice = '',
     this.voiceSpeechRate = 0.5,
     this.voicePitch = 1.0,
@@ -299,6 +306,9 @@ class AppSettings {
     String? repeaterBookToken,
     String? voiceLanguage,
     String? voiceModel,
+    int? speechCpuThreads,
+    bool? speechFuzzyCallsigns,
+    String? speechReplacements,
     String? voice,
     double? voiceSpeechRate,
     double? voicePitch,
@@ -372,6 +382,9 @@ class AppSettings {
       repeaterBookToken: repeaterBookToken ?? this.repeaterBookToken,
       voiceLanguage: voiceLanguage ?? this.voiceLanguage,
       voiceModel: voiceModel ?? this.voiceModel,
+      speechCpuThreads: speechCpuThreads ?? this.speechCpuThreads,
+      speechFuzzyCallsigns: speechFuzzyCallsigns ?? this.speechFuzzyCallsigns,
+      speechReplacements: speechReplacements ?? this.speechReplacements,
       voice: voice ?? this.voice,
       voiceSpeechRate: voiceSpeechRate ?? this.voiceSpeechRate,
       voicePitch: voicePitch ?? this.voicePitch,
@@ -492,6 +505,11 @@ class AppSettings {
       voiceModel:
           DataBroker.getValue<String>(0, 'VoiceModel', 'sense-voice') ??
           'sense-voice',
+      speechCpuThreads: SherpaModelManager.threadCount(),
+      speechFuzzyCallsigns:
+          DataBroker.getValue<bool>(0, 'SpeechFuzzyCallsigns', false) ?? false,
+      speechReplacements:
+          DataBroker.getValue<String>(0, 'SpeechReplacements', '') ?? '',
       voice: DataBroker.getValue<String>(0, 'Voice', '') ?? '',
       voiceSpeechRate:
           DataBroker.getValue<double>(0, 'VoiceSpeechRate', 0.5) ?? 0.5,
@@ -655,12 +673,29 @@ class AppSettings {
       name: 'RepeaterBookToken',
       data: repeaterBookToken,
     );
+    if (speechCpuThreads != SherpaModelManager.threadCount()) {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: SherpaModelManager.threadSetting,
+        data: speechCpuThreads,
+      );
+    }
     DataBroker.dispatch(
       deviceId: 0,
       name: 'VoiceLanguage',
       data: voiceLanguage,
     );
     DataBroker.dispatch(deviceId: 0, name: 'VoiceModel', data: voiceModel);
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'SpeechFuzzyCallsigns',
+      data: speechFuzzyCallsigns,
+    );
+    DataBroker.dispatch(
+      deviceId: 0,
+      name: 'SpeechReplacements',
+      data: speechReplacements,
+    );
     DataBroker.dispatch(deviceId: 0, name: 'Voice', data: voice);
     DataBroker.dispatch(
       deviceId: 0,

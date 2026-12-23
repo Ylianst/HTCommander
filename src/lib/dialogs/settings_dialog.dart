@@ -23,6 +23,7 @@ import '../aprsis/aprsfi_client.dart';
 import '../echolink/echolink_credential_test.dart';
 import '../handlers/agent_api.dart';
 import '../handlers/location_handler.dart';
+import '../handlers/radio_speech.dart';
 import '../handlers/speech_to_text_engine.dart';
 import '../radio/repeaterbook_client.dart';
 import '../services/serial/serial_port.dart';
@@ -89,6 +90,8 @@ class _SettingsDialogState extends State<SettingsDialog>
 
   // Controllers
   late TextEditingController _callSignController;
+  late TextEditingController _speechReplacementsController;
+  bool _speechReplacementsInvalid = false;
   late TextEditingController _winlinkPasswordController;
   late TextEditingController _echoLinkPasswordController;
   late TextEditingController _echoLinkLocationController;
@@ -299,6 +302,9 @@ class _SettingsDialogState extends State<SettingsDialog>
     _availablePorts = _listSerialPorts();
 
     _callSignController = TextEditingController(text: _settings.callSign);
+    _speechReplacementsController = TextEditingController(
+      text: _settings.speechReplacements,
+    );
     _winlinkPasswordController = TextEditingController(
       text: _settings.winlinkPassword,
     );
@@ -450,6 +456,7 @@ class _SettingsDialogState extends State<SettingsDialog>
     TtsService.instance.stopPreview();
     _tabController.dispose();
     _callSignController.dispose();
+    _speechReplacementsController.dispose();
     _winlinkPasswordController.dispose();
     _echoLinkPasswordController.dispose();
     _echoLinkLocationController.dispose();
@@ -985,6 +992,17 @@ class _SettingsDialogState extends State<SettingsDialog>
 
   void _onSave() async {
     final l10n = AppLocalizations.of(context);
+    if (isRadioSpeechSupported && _visibleTabs.contains('Comms')) {
+      final replacements = _speechReplacementsController.text.trim();
+      try {
+        SpeechReplacements.parse(replacements);
+      } on FormatException {
+        setState(() => _speechReplacementsInvalid = true);
+        _tabController.animateTo(_visibleTabs.indexOf('Comms'));
+        return;
+      }
+      _settings.speechReplacements = replacements;
+    }
     final smtpPort = int.tryParse(_smtpPortController.text.trim());
     final pop3Port = int.tryParse(_pop3PortController.text.trim());
     final password = _mailServerPasswordController.text;
@@ -2663,6 +2681,7 @@ class _SettingsDialogState extends State<SettingsDialog>
             Text(l10n.settingsSpeechToText, style: _sectionTitleStyle()),
             const SizedBox(height: 8),
             Text(l10n.settingsSpeechToTextInfo, style: DialogStyles.bodyStyle),
+            ..._speechCorrectionFields(),
           ],
         ),
       );
@@ -2681,6 +2700,7 @@ class _SettingsDialogState extends State<SettingsDialog>
           Text(l10n.settingsSpeechToText, style: _sectionTitleStyle()),
           const SizedBox(height: 8),
           Text(l10n.settingsSpeechToTextInfo, style: DialogStyles.bodyStyle),
+          ..._speechCorrectionFields(),
           const SizedBox(height: 16),
           Text(l10n.settingsModel, style: DialogStyles.labelStyle),
           const SizedBox(height: 4),
@@ -2735,6 +2755,20 @@ class _SettingsDialogState extends State<SettingsDialog>
             ),
             const SizedBox(height: 16),
           ],
+          DropdownButtonFormField<int>(
+            initialValue: _settings.speechCpuThreads,
+            decoration: _inputDecoration(labelText: l10n.settingsSpeechCpuThreads),
+            items: [
+              for (var n = 1; n <= SherpaModelManager.maxThreadCount; n++)
+                DropdownMenuItem(value: n, child: Text('$n')),
+            ],
+            onChanged: (value) {
+              if (value != null) {
+                setState(() => _settings.speechCpuThreads = value);
+              }
+            },
+          ),
+          const SizedBox(height: 16),
           Text(l10n.settingsStatus, style: DialogStyles.labelStyle),
           const SizedBox(height: 4),
           ValueListenableBuilder<SttModelStatus>(
@@ -2874,6 +2908,44 @@ class _SettingsDialogState extends State<SettingsDialog>
         ),
       ],
     );
+  }
+
+  List<Widget> _speechCorrectionFields() {
+    final l10n = AppLocalizations.of(context);
+    return [
+      const SizedBox(height: 8),
+      Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.settingsSpeechFuzzyCallsigns),
+          subtitle: Text(l10n.settingsSpeechFuzzyCallsignsHelp),
+          value: _settings.speechFuzzyCallsigns,
+          onChanged: (value) =>
+              setState(() => _settings.speechFuzzyCallsigns = value),
+        ),
+      ),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _speechReplacementsController,
+        minLines: 2,
+        maxLines: 5,
+        decoration: _inputDecoration(labelText: l10n.settingsSpeechReplacements)
+            .copyWith(
+              errorText: _speechReplacementsInvalid
+                  ? l10n.settingsSpeechReplacementsInvalid
+                  : null,
+              errorMaxLines: 3,
+            ),
+        onChanged: (_) {
+          if (_speechReplacementsInvalid) {
+            setState(() => _speechReplacementsInvalid = false);
+          }
+        },
+      ),
+      const SizedBox(height: 6),
+      Text(l10n.settingsSpeechReplacementsHelp, style: _secondaryStyle()),
+    ];
   }
 
   /// Confirms then deletes the cached files for [model] from disk.

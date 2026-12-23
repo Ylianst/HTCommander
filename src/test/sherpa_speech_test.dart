@@ -87,7 +87,9 @@ void main() {
         name: 'VoiceModel',
         data: 'streaming-zipformer-en',
       );
-      final engine = SherpaSpeechToTextEngine();
+      final engine = SherpaSpeechToTextEngine(
+        idleTimeout: const Duration(milliseconds: 100),
+      );
       final errors = <String>[];
       final subscription = engine.diagnostics.listen((d) {
         if (d.error != null) errors.add(d.error!);
@@ -121,6 +123,13 @@ void main() {
           (await silence.timeout(const Duration(seconds: 30))).text,
           isEmpty,
         );
+        final idleWait = Stopwatch()..start();
+        while (engine.isModelLoaded &&
+            idleWait.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(engine.isModelLoaded, isFalse);
+        expect(engine.isReady, isTrue);
 
         sherpa.initBindings();
         final wave = sherpa.readWave('$model/test_wavs/0.wav');

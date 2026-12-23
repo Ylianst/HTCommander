@@ -12,6 +12,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../services/sherpa_model_manager.dart';
@@ -20,17 +21,22 @@ import 'speech_audio_preprocessor.dart';
 import 'speech_to_text_engine.dart';
 
 class SherpaSpeechToTextEngine implements SpeechToTextEngine {
+  SherpaSpeechToTextEngine({
+    @visibleForTesting this.idleTimeout = const Duration(minutes: 5),
+  });
+
+  final Duration idleTimeout;
   final _results = StreamController<SpeechResult>.broadcast();
   final _processing = StreamController<bool>.broadcast();
   final _diagnostics = StreamController<SpeechDiagnostics>.broadcast();
   final _backlog = SpeechAudioBacklog();
-  final _audioPreprocessor = SpeechAudioPreprocessor();
   Isolate? _isolate;
   SendPort? _workerSend;
   ReceivePort? _receivePort;
   Completer<bool>? _readyCompleter;
   Map<String, Object?>? _pendingInit;
   bool _ready = false;
+  bool _modelLoaded = false;
   bool _disposed = false;
   int _segmentId = 0;
   int _lastDiagnosticMs = 0;
@@ -41,6 +47,8 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
   bool get isSupported => !Platform.isIOS && !Platform.isAndroid;
   @override
   bool get isReady => _ready;
+  @visibleForTesting
+  bool get isModelLoaded => _modelLoaded;
   @override
   Stream<SpeechResult> get results => _results.stream;
   @override
@@ -74,6 +82,8 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
         'family': paths.family.name,
         'files': paths.files,
         'language': _languageFromLocale(localeId),
+        'threads': SherpaModelManager.threadCount(),
+        'idleTimeout': idleTimeout,
       };
       _receivePort!.listen(_onWorkerMessage);
       _isolate = await Isolate.spawn(
@@ -124,6 +134,7 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
     }
     if (message is! Map) {
       _ready = false;
+      _modelLoaded = false;
       if (!(_readyCompleter?.isCompleted ?? true)) {
         _readyCompleter!.complete(false);
       }
@@ -140,6 +151,9 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
         if (!(_readyCompleter?.isCompleted ?? true)) {
           _readyCompleter!.complete(message['ok'] == true);
         }
+        break;
+      case 'model':
+        _modelLoaded = message['loaded'] == true;
         break;
       case 'result':
         _results.add(
@@ -185,7 +199,6 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
   }) async {
     if (!_ready || _disposed) return;
     _segmentId = segmentId;
-    _audioPreprocessor.reset();
     _workerSend!.send({
       'cmd': 'start',
       'segmentId': segmentId,
@@ -201,14 +214,14 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
     int sampleRate,
   ) async {
     if (!_ready || _disposed || length <= 0) return;
-    final samples = _audioPreprocessor.process(
-      data,
-      offset,
-      length,
-      sampleRate,
-    );
-    if (samples.isEmpty) return;
-    if (!_backlog.enqueue(samples.length)) {
+    if (sampleRate <= 0 || offset < 0 || offset + length > data.length) {
+      _emitDiagnostics(error: 'Invalid speech PCM range or sample rate.');
+      return;
+    }
+    final count = length ~/ 2;
+    if (count == 0) return;
+    final queuedSamples = (count * 16000 + sampleRate - 1) ~/ sampleRate;
+    if (!_backlog.enqueue(queuedSamples)) {
       _emitDiagnostics(
         error:
             'Speech recognition fell more than 10 seconds behind; this transmission was interrupted.',
@@ -219,7 +232,11 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
     _workerSend!.send({
       'cmd': 'audio',
       'segmentId': _segmentId,
-      'samples': samples,
+      'pcm': TransferableTypedData.fromList([
+        Uint8List.sublistView(data, offset, offset + count * 2),
+      ]),
+      'sampleRate': sampleRate,
+      'queuedSamples': queuedSamples,
     });
     _emitDiagnostics();
   }
@@ -229,7 +246,6 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
     if (_ready && !_disposed) {
       _workerSend!.send({'cmd': 'complete', 'segmentId': _segmentId});
     }
-    _audioPreprocessor.reset();
   }
 
   @override
@@ -241,7 +257,6 @@ class SherpaSpeechToTextEngine implements SpeechToTextEngine {
 
   @override
   Future<void> resetSegment() async {
-    _audioPreprocessor.reset();
     if (_ready && !_disposed) {
       _workerSend!.send({'cmd': 'reset', 'segmentId': _segmentId});
     }
@@ -283,6 +298,14 @@ void _sherpaWorkerEntry(SendPort main) {
   sherpa.OnlineStream? stream;
   sherpa.VoiceActivityDetector? vad;
   final gate = SpeechAudioGate();
+  final preprocessor = SpeechAudioPreprocessor();
+  late Map<String, String> files;
+  late SttModelFamily family;
+  late String language;
+  late int threads;
+  late Duration idleTimeout;
+  Timer? idleTimer;
+  var wakeFailed = false;
   final audio = <Float32List>[];
   var pending = Float32List(0);
   var audioSamples = 0;
@@ -407,6 +430,7 @@ void _sherpaWorkerEntry(SendPort main) {
   }
 
   void reset() {
+    preprocessor.reset();
     stream?.free();
     stream = null;
     audio.clear();
@@ -420,122 +444,169 @@ void _sherpaWorkerEntry(SendPort main) {
     overlap = false;
   }
 
-  commands.listen((dynamic message) {
-    if (message is! Map) return;
-    final cmd = message['cmd'];
-    final timer = Stopwatch()..start();
+  void releaseModels() {
+    reset();
+    vad?.free();
+    vad = null;
+    online?.free();
+    online = null;
+    offline?.free();
+    offline = null;
+    main.send({'event': 'model', 'loaded': false});
+  }
+
+  void armIdleTimer() {
+    idleTimer?.cancel();
+    if (vad != null) idleTimer = Timer(idleTimeout, releaseModels);
+  }
+
+  void loadModels() {
     try {
-      if (cmd == 'init') {
-        sherpa.initBindings();
-        final files = (message['files'] as Map).cast<String, String>();
-        final tokens = files['tokens.txt']!;
-        final family = SttModelFamily.values.byName(
-          message['family'] as String,
-        );
-        final minSilenceDuration = switch (family) {
-          SttModelFamily.moonshine => 0.4,
-          SttModelFamily.streamingZipformer => 0.5,
-          SttModelFamily.senseVoice => 0.55,
-          SttModelFamily.parakeet => 0.7,
-        };
-        vad = sherpa.VoiceActivityDetector(
-          config: sherpa.VadModelConfig(
-            sileroVad: sherpa.SileroVadModelConfig(
-              model: files['silero_vad.onnx']!,
-              threshold: 0.35,
-              minSpeechDuration: 0.064,
-              minSilenceDuration: minSilenceDuration,
-              maxSpeechDuration: 27,
-            ),
-            debug: false,
+      // The settings dialog can remove a model while the worker is idle.
+      for (final path in files.values) {
+        if (!File(path).existsSync()) {
+          throw StateError('Speech model file missing: $path');
+        }
+      }
+      final tokens = files['tokens.txt']!;
+      final minSilenceDuration = switch (family) {
+        SttModelFamily.moonshine => 0.4,
+        SttModelFamily.streamingZipformer => 0.5,
+        SttModelFamily.senseVoice => 0.55,
+        SttModelFamily.parakeet => 0.7,
+      };
+      vad = sherpa.VoiceActivityDetector(
+        config: sherpa.VadModelConfig(
+          sileroVad: sherpa.SileroVadModelConfig(
+            model: files['silero_vad.onnx']!,
+            threshold: 0.35,
+            minSpeechDuration: 0.064,
+            minSilenceDuration: minSilenceDuration,
+            maxSpeechDuration: 27,
           ),
-          bufferSizeInSeconds: 30,
-        );
-        if (family == SttModelFamily.streamingZipformer) {
-          online = sherpa.OnlineRecognizer(
-            sherpa.OnlineRecognizerConfig(
-              model: sherpa.OnlineModelConfig(
-                transducer: sherpa.OnlineTransducerModelConfig(
-                  encoder: files['encoder.int8.onnx']!,
-                  decoder: files['decoder.onnx']!,
-                  joiner: files['joiner.int8.onnx']!,
-                ),
-                tokens: tokens,
-                modelingUnit: 'bpe',
-                bpeVocab: files['bpe.vocab']!,
-                numThreads: 2,
-                debug: false,
-              ),
-              decodingMethod: 'modified_beam_search',
-              maxActivePaths: 4,
-              hotwordsScore: 0.5,
-              enableEndpoint: false,
-            ),
-          );
-        } else {
-          final lang = message['language'] as String;
-          final model = switch (family) {
-            SttModelFamily.moonshine => sherpa.OfflineModelConfig(
-              moonshine: sherpa.OfflineMoonshineModelConfig(
-                preprocessor: files['preprocess.onnx']!,
-                encoder: files['encode.int8.onnx']!,
-                uncachedDecoder: files['uncached_decode.int8.onnx']!,
-                cachedDecoder: files['cached_decode.int8.onnx']!,
-              ),
-              tokens: tokens,
-              numThreads: 2,
-              debug: false,
-            ),
-            SttModelFamily.senseVoice => sherpa.OfflineModelConfig(
-              senseVoice: sherpa.OfflineSenseVoiceModelConfig(
-                model: files['model.int8.onnx']!,
-                language: lang,
-                useInverseTextNormalization: true,
-              ),
-              tokens: tokens,
-              numThreads: 2,
-              debug: false,
-            ),
-            SttModelFamily.parakeet => sherpa.OfflineModelConfig(
-              transducer: sherpa.OfflineTransducerModelConfig(
+          debug: false,
+        ),
+        bufferSizeInSeconds: 30,
+      );
+      if (family == SttModelFamily.streamingZipformer) {
+        online = sherpa.OnlineRecognizer(
+          sherpa.OnlineRecognizerConfig(
+            model: sherpa.OnlineModelConfig(
+              transducer: sherpa.OnlineTransducerModelConfig(
                 encoder: files['encoder.int8.onnx']!,
-                decoder: files['decoder.int8.onnx']!,
+                decoder: files['decoder.onnx']!,
                 joiner: files['joiner.int8.onnx']!,
               ),
               tokens: tokens,
-              modelType: 'nemo_transducer',
-              numThreads: 2,
+              modelingUnit: 'bpe',
+              bpeVocab: files['bpe.vocab']!,
+              numThreads: threads,
               debug: false,
             ),
-            SttModelFamily.streamingZipformer => throw StateError(
-              'Streaming Zipformer requires an online recognizer',
+            decodingMethod: 'modified_beam_search',
+            maxActivePaths: 4,
+            hotwordsScore: 0.5,
+            enableEndpoint: false,
+          ),
+        );
+      } else {
+        final model = switch (family) {
+          SttModelFamily.moonshine => sherpa.OfflineModelConfig(
+            moonshine: sherpa.OfflineMoonshineModelConfig(
+              preprocessor: files['preprocess.onnx']!,
+              encoder: files['encode.int8.onnx']!,
+              uncachedDecoder: files['uncached_decode.int8.onnx']!,
+              cachedDecoder: files['cached_decode.int8.onnx']!,
             ),
-          };
-          offline = sherpa.OfflineRecognizer(
-            sherpa.OfflineRecognizerConfig(model: model),
-          );
-        }
+            tokens: tokens,
+            numThreads: threads,
+            debug: false,
+          ),
+          SttModelFamily.senseVoice => sherpa.OfflineModelConfig(
+            senseVoice: sherpa.OfflineSenseVoiceModelConfig(
+              model: files['model.int8.onnx']!,
+              language: language,
+              useInverseTextNormalization: true,
+            ),
+            tokens: tokens,
+            numThreads: threads,
+            debug: false,
+          ),
+          SttModelFamily.parakeet => sherpa.OfflineModelConfig(
+            transducer: sherpa.OfflineTransducerModelConfig(
+              encoder: files['encoder.int8.onnx']!,
+              decoder: files['decoder.int8.onnx']!,
+              joiner: files['joiner.int8.onnx']!,
+            ),
+            tokens: tokens,
+            modelType: 'nemo_transducer',
+            numThreads: threads,
+            debug: false,
+          ),
+          SttModelFamily.streamingZipformer => throw StateError(
+            'Streaming Zipformer requires an online recognizer',
+          ),
+        };
+        offline = sherpa.OfflineRecognizer(
+          sherpa.OfflineRecognizerConfig(model: model),
+        );
+      }
+      main.send({'event': 'model', 'loaded': true});
+    } catch (_) {
+      releaseModels();
+      rethrow;
+    }
+  }
+
+  commands.listen((dynamic message) {
+    if (message is! Map) return;
+    final cmd = message['cmd'];
+    try {
+      if (cmd == 'init') {
+        sherpa.initBindings();
+        files = (message['files'] as Map).cast<String, String>();
+        family = SttModelFamily.values.byName(message['family'] as String);
+        language = message['language'] as String;
+        threads = message['threads'] as int;
+        idleTimeout = message['idleTimeout'] as Duration;
+        loadModels();
+        armIdleTimer();
         main.send({'event': 'ready', 'ok': true});
       } else if (cmd == 'start') {
         reset();
+        armIdleTimer();
+        wakeFailed = false;
         segmentId = message['segmentId'] as int;
-        hotwords = online == null
+        hotwords = family != SttModelFamily.streamingZipformer
             ? ''
             : (message['hotwords'] as List)
                   .cast<String>()
                   .map((phrase) => phrase.toUpperCase())
                   .join('/');
       } else if (cmd == 'dispose') {
-        reset();
-        vad?.free();
-        online?.free();
-        offline?.free();
+        idleTimer?.cancel();
+        releaseModels();
         commands.close();
         Isolate.exit();
       } else if (message['segmentId'] == segmentId) {
         switch (cmd) {
           case 'audio':
-            final samples = message['samples'] as Float32List;
+            idleTimer?.cancel();
+            if (wakeFailed) break;
+            if (vad == null) {
+              wakeFailed = true;
+              loadModels();
+              wakeFailed = false;
+            }
+            final pcm = (message['pcm'] as TransferableTypedData)
+                .materialize()
+                .asUint8List();
+            final samples = preprocessor.process(
+              pcm,
+              0,
+              pcm.length,
+              message['sampleRate'] as int,
+            );
             final joined = Float32List(pending.length + samples.length)
               ..setAll(0, pending)
               ..setAll(pending.length, samples);
@@ -552,16 +623,18 @@ void _sherpaWorkerEntry(SendPort main) {
             if (pending.isNotEmpty) {
               acceptWindow(Float32List(window)..setAll(0, pending));
             }
-            vad!.flush();
+            vad?.flush();
             finishUtterance();
             emitResult(true);
             reset();
+            armIdleTimer();
             break;
           case 'split':
             finishUtterance(keepOverlap: true);
             break;
           case 'reset':
             reset();
+            armIdleTimer();
             main.send({'event': 'processing', 'active': false});
             break;
         }
@@ -576,11 +649,7 @@ void _sherpaWorkerEntry(SendPort main) {
       main.send({'event': 'processing', 'active': false});
     } finally {
       if (cmd == 'audio') {
-        main.send({
-          'event': 'ack',
-          'samples': (message['samples'] as Float32List).length,
-          'decodeMs': timer.elapsedMilliseconds,
-        });
+        main.send({'event': 'ack', 'samples': message['queuedSamples']});
       }
     }
   });

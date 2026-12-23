@@ -7,6 +7,8 @@ http://www.apache.org/licenses/LICENSE-2.0
 import 'dart:collection';
 import 'dart:typed_data';
 
+import '../aprs/callsign.dart';
+
 /// Releases pre-roll when the neural detector opens, and ends on its
 /// hysteretic silence decision. Input frames are 512 samples at 16 kHz.
 class SpeechAudioGate {
@@ -141,10 +143,43 @@ class RadioSpeechVocabulary {
   static final _call = RegExp(
     r'^(?:[A-Z]{1,2}|[0-9][A-Z]|[A-Z][0-9])[0-9][A-Z]{1,4}$',
   );
-  static final _words = RegExp(
-    r'x[\s-]?ray|[A-Za-z]+|[0-9]+',
-    caseSensitive: false,
+  static const _prefix = r'(?:[A-Z]{1,2}|[0-9][A-Z]|[A-Z][0-9])[0-9]';
+  static final _malformedCall = RegExp('^($_prefix)([A-Z0-9]{1,4})\$');
+  static final _writtenCall = RegExp(
+    r'(?<![\p{L}\p{M}\p{N}_@/.-])'
+    '($_prefix)'
+    r'[ \t]*([A-Z0-9]{1,4})(?![\p{L}\p{M}\p{N}_@/-]|\.[\p{L}\p{N}])',
+    unicode: true,
   );
+  static final _words = RegExp(
+    r'x[\s-]?ray(?![\p{L}\p{M}])|[\p{L}\p{M}]+|[0-9]+',
+    caseSensitive: false,
+    unicode: true,
+  );
+  static final _phoneticSeparator = RegExp(r'^[\s,-]*$');
+  static final _singleDigit = RegExp(r'^[0-9]$');
+  static final _ssid = RegExp(r'^[0-9]{1,2}$');
+  static final _digit = RegExp('[0-9]');
+  static final _shortPrefix = RegExp(r'^[A-Z]{1,2}$');
+  static final _phoneticSpellingSeparator = RegExp(r'[\s-]');
+  static const _digitHomophones = {
+    'won': '1',
+    'to': '2',
+    'too': '2',
+    'for': '4',
+    'ate': '8',
+  };
+
+  static String? baseCallsign(String text) {
+    final call = Callsign.parseCallsign(text);
+    final base = call.baseCallsign;
+    if (call.stationCallsign != base &&
+        (!_ssid.hasMatch(call.stationCallsign.substring(base.length + 1)) ||
+            call.ssid > 15)) {
+      return null;
+    }
+    return _call.hasMatch(base) ? base : null;
+  }
 
   static List<String> hotwords(String callSign) {
     final result = <String>[
@@ -182,9 +217,17 @@ class RadioSpeechVocabulary {
     return result;
   }
 
-  /// Normalize only complete phonetic runs shaped like a callsign. Ordinary
-  /// names, frequencies and ambiguous homophones ("for", "to") stay unchanged.
-  static String normalizeCallsigns(String text) {
+  /// Complete phonetic callsigns normalize without a station list. A known
+  /// station can also resolve a split callsign or one malformed symbol, but
+  /// must not override a different, valid callsign.
+  static String normalizeCallsigns(
+    String text, {
+    Iterable<String> knownCallsigns = const [],
+  }) {
+    if (text.isEmpty) return text;
+    final known = <String>{
+      for (final call in knownCallsigns) ?baseCallsign(call),
+    };
     final words = _words.allMatches(text).toList();
     final output = StringBuffer();
     var copied = 0;
@@ -192,36 +235,157 @@ class RadioSpeechVocabulary {
     while (i < words.length) {
       final start = i;
       final symbols = StringBuffer();
-      var hasPhonetic = false;
+      var phoneticCount = 0;
+      int? homophoneIndex;
       while (i < words.length) {
-        if (i > start &&
-            !RegExp(
-              r'^[\s,-]*$',
-            ).hasMatch(text.substring(words[i - 1].end, words[i].start))) {
-          break;
+        if (i > start) {
+          final separator = text.substring(words[i - 1].end, words[i].start);
+          if (!_phoneticSeparator.hasMatch(separator)) break;
+          if (known.isNotEmpty &&
+              separator.contains('-') &&
+              _ssid.hasMatch(words[i][0]!) &&
+              _call.hasMatch(symbols.toString())) {
+            break;
+          }
         }
         final word = words[i]
             .group(0)!
             .toLowerCase()
-            .replaceAll(RegExp(r'[\s-]'), '');
+            .replaceAll(_phoneticSpellingSeparator, '');
         final letter = phonetics[word];
-        final symbol =
+        var symbol =
             letter ??
             _digits[word] ??
-            (RegExp(r'^[0-9]$').hasMatch(word) ? word : null);
+            (_singleDigit.hasMatch(word) ? word : null);
+        if (symbol == null &&
+            known.isNotEmpty &&
+            phoneticCount > 0 &&
+            _shortPrefix.hasMatch(symbols.toString())) {
+          symbol = _digitHomophones[word];
+          if (symbol != null) homophoneIndex = i;
+        }
         if (symbol == null) break;
-        hasPhonetic |= letter != null;
+        if (letter != null) phoneticCount++;
         symbols.write(symbol);
         i++;
       }
-      if (i > start && hasPhonetic && _call.hasMatch(symbols.toString())) {
+      final candidate = symbols.toString();
+      final replacement = homophoneIndex != null
+          ? (phoneticCount >= 2 && known.contains(candidate) ? candidate : null)
+          : phoneticCount > 0 && _call.hasMatch(candidate)
+          ? candidate
+          : phoneticCount >= 2
+          ? _repairMalformedCall(candidate, known)
+          : null;
+      if (replacement != null) {
         output.write(text.substring(copied, words[start].start));
-        output.write(symbols);
+        output.write(replacement);
         copied = words[i - 1].end;
+      } else if (homophoneIndex != null) {
+        i = homophoneIndex;
       }
       if (i == start) i++;
     }
     output.write(text.substring(copied));
+    final normalized = output.toString();
+    if (known.isEmpty) return normalized;
+    return normalized.replaceAllMapped(_writtenCall, (match) {
+      final candidate = '${match[1]}${match[2]}';
+      if (known.contains(candidate)) return candidate;
+      return _repairMalformedCall(candidate, known) ?? match[0]!;
+    });
+  }
+
+  static String? _repairMalformedCall(String candidate, Set<String> known) {
+    if (known.isEmpty || _call.hasMatch(candidate)) return null;
+    final match = _malformedCall.firstMatch(candidate);
+    if (match == null) return null;
+    final prefix = match[1]!;
+    final suffix = match[2]!;
+    // Only repair a single digit in the letter suffix; never guess the prefix
+    // or call district. A second possible station makes the result ambiguous.
+    final position = suffix.indexOf(_digit);
+    if (suffix.length < 2 ||
+        position < 0 ||
+        suffix.indexOf(_digit, position + 1) >= 0) {
+      return null;
+    }
+    String? found;
+    for (var code = 65; code <= 90; code++) {
+      final call =
+          '$prefix${suffix.replaceRange(position, position + 1, String.fromCharCode(code))}';
+      if (!known.contains(call)) continue;
+      if (found != null) return null;
+      found = call;
+    }
+    return found;
+  }
+}
+
+/// User-entered, literal phrase replacements. Applies each rule at most once
+/// per matching span, without feeding replacement text back into the rules.
+class SpeechReplacements {
+  const SpeechReplacements._(this._pattern, this._replacements);
+
+  factory SpeechReplacements.parse(String text) {
+    final rules = <String, String>{};
+    var lineNumber = 0;
+    for (final line in text.split('\n')) {
+      lineNumber++;
+      if (line.trim().isEmpty) continue;
+      final parts = line.split('=>');
+      final phrase = parts.first.trim().replaceAll(_spaces, ' ');
+      if (parts.length != 2 || phrase.isEmpty || parts.last.trim().isEmpty) {
+        throw FormatException('Invalid speech replacement on line $lineNumber');
+      }
+      if (rules.containsKey(phrase.toLowerCase())) {
+        throw FormatException(
+          'Duplicate speech replacement on line $lineNumber',
+        );
+      }
+      rules[phrase.toLowerCase()] = parts.last.trim();
+    }
+    if (rules.isEmpty) return const SpeechReplacements._(null, []);
+
+    final phrases = rules.keys.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    final alternatives = phrases
+        .map((phrase) {
+          final words = phrase.split(' ').map(RegExp.escape).join(r'\s+');
+          return '($words)';
+        })
+        .join('|');
+    final pattern = RegExp(
+      '(?<!$_wordChar)(?:$alternatives)(?!$_wordChar)',
+      caseSensitive: false,
+      unicode: true,
+    );
+    return SpeechReplacements._(
+      pattern,
+      phrases.map((phrase) => rules[phrase]!).toList(),
+    );
+  }
+
+  static final _spaces = RegExp(r'\s+');
+  static const _wordChar = r'[\p{L}\p{M}\p{N}_]';
+  final RegExp? _pattern;
+  final List<String> _replacements;
+
+  String apply(String text, {required String Function(String) normalize}) {
+    final pattern = _pattern;
+    if (pattern == null) return normalize(text);
+    final output = StringBuffer();
+    var copied = 0;
+    for (final match in pattern.allMatches(text)) {
+      output.write(normalize(text.substring(copied, match.start)));
+      for (var i = 1; i <= match.groupCount; i++) {
+        if (match[i] == null) continue;
+        output.write(_replacements[i - 1]);
+        break;
+      }
+      copied = match.end;
+    }
+    output.write(normalize(text.substring(copied)));
     return output.toString();
   }
 }

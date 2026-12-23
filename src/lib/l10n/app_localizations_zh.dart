@@ -1707,6 +1707,26 @@ class AppLocalizationsZh extends AppLocalizations {
       '将接收到的电台音频转录为文本。完全在本设备上离线运行；音频绝不会保存到磁盘。';
 
   @override
+  String get settingsSpeechFuzzyCallsigns => '在最终转录中建议已知呼号';
+
+  @override
+  String get settingsSpeechCpuThreads => '语音识别 CPU 线程数';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      '只有唯一一个已知电台匹配时才纠正可能的识别错误。有效呼号保持不变。';
+
+  @override
+  String get settingsSpeechReplacements => '转录词语替换';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      '每行输入一组原词语和替换词语，例如：cue ess ell => QSL。';
+
+  @override
+  String get settingsSpeechReplacementsInvalid => '每行使用不同的非空词语，后接 => 和替换词语。';
+
+  @override
   String get settingsModel => '模型';
 
   @override

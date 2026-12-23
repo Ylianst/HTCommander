@@ -1767,6 +1767,28 @@ class AppLocalizationsPl extends AppLocalizations {
       'Transkrybuje odebrany dźwięk radiowy na tekst. Działa całkowicie offline na tym urządzeniu; dźwięk nigdy nie jest zapisywany na dysku.';
 
   @override
+  String get settingsSpeechFuzzyCallsigns =>
+      'Sugeruj znane znaki wywoławcze w końcowych transkrypcjach';
+
+  @override
+  String get settingsSpeechCpuThreads => 'Wątki CPU rozpoznawania mowy';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      'Poprawia prawdopodobne błędy tylko wtedy, gdy pasuje jedna znana stacja. Poprawne znaki wywoławcze pozostają bez zmian.';
+
+  @override
+  String get settingsSpeechReplacements => 'Zamiany w transkrypcji';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      'W każdym wierszu wpisz frazę i tekst zastępczy, np. cue ess ell => QSL.';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      'W każdym wierszu wpisz inną, niepustą frazę, następnie => i tekst zastępczy.';
+
+  @override
   String get settingsModel => 'Model';
 
   @override

@@ -2,8 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/aprs/aprs_events.dart';
+import 'package:htcommander/aprs/aprs_packet.dart';
+import 'package:htcommander/handlers/bbs_handler.dart';
 import 'package:htcommander/handlers/comms_handler.dart';
 import 'package:htcommander/handlers/speech_to_text_engine.dart';
+import 'package:htcommander/models/station_info.dart';
+import 'package:htcommander/radio/ax25_address.dart';
+import 'package:htcommander/radio/ax25_packet.dart';
+import 'package:htcommander/radio/tnc_data_fragment.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/db/app_database_io.dart';
@@ -178,6 +185,15 @@ void main() {
     },
   );
 
+  test('changing speech CPU threads reconfigures the recognizer', () async {
+    final previous = engine;
+    engine = _SpeechEngine();
+    DataBroker.dispatch(deviceId: 0, name: 'SpeechCpuThreads', data: 4);
+    await settle();
+    expect(previous.output.isClosed, isTrue);
+    expect(engine.ready, isTrue);
+  });
+
   test(
     'late finals correct their own history entry without clearing newer speech',
     () async {
@@ -208,6 +224,94 @@ void main() {
       expect(stored.first.originalText, 'Calling kilo six alpha bravo charlie');
       expect(stored.first.text, 'Calling K6ABC');
       expect(stored.last.channel, 'Satellite');
+    },
+  );
+
+  test(
+    'fuzzy correction is opt-in and final-only; rules apply immediately',
+    () async {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'Stations',
+        data: [StationInfo(callsign: 'K6ABC-7').toJson()],
+      );
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'SpeechReplacements',
+        data: 'cue ess ell => QSL',
+      );
+      const raw = 'K6 ABC, cue ess ell';
+      start(2, 'Local');
+      await result(engine.started.last, raw, true);
+      expect(history().single['text'], 'K6 ABC, QSL');
+
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'SpeechFuzzyCallsigns',
+        data: true,
+      );
+      start(2, 'Local');
+      final id = engine.started.last;
+      await result(id, raw, false);
+      expect(events.last.data['text'], 'K6 ABC, QSL');
+      await result(id, '', true);
+      await handler.flush();
+      final stored = await db.comms.recent(10);
+      expect(stored.last.text, 'K6ABC, QSL');
+      expect(stored.last.originalText, raw);
+    },
+  );
+
+  test(
+    'local BBS and RF APRS callsigns participate, but APRS-IS does not',
+    () async {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'SpeechFuzzyCallsigns',
+        data: true,
+      );
+      DataBroker.dispatch(deviceId: 0, name: 'CallSign', data: 'W1AW');
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'BbsMergedStats',
+        data: [MergedStationStats()..callsign = 'K7BBS'],
+      );
+      void aprs(String call, {required bool fromInternet}) {
+        final packet = AX25Packet.ui([
+          AX25Address.getAddress('APRS')!,
+          AX25Address.getAddress(call)!,
+        ], '>On air');
+        final aprs = AprsPacket.parse(packet)!..fromAprsIs = fromInternet;
+        final frame = TncDataFragment(
+          finalFragment: true,
+          fragmentId: 0,
+          data: Uint8List(0),
+          channelId: 0,
+          regionId: 0,
+          incoming: true,
+        );
+        DataBroker.dispatch(
+          deviceId: 1,
+          name: 'AprsFrame',
+          data: AprsFrameEventArgs(aprs, packet, frame),
+          store: false,
+        );
+      }
+
+      aprs('K6ABC', fromInternet: false);
+      aprs('K6XYZ', fromInternet: true);
+      start(2, 'Local');
+      await result(engine.started.last, 'W1 AW, K7 BBS, K6 ABC, K6 XYZ', true);
+      expect(history().single['text'], 'W1AW, K7BBS, K6ABC, K6 XYZ');
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'AprsPacketsCleared',
+        data: null,
+        store: false,
+      );
+      start(2, 'Local');
+      await result(engine.started.last, 'K6 ABC', true);
+      expect(history().last['text'], 'K6 ABC');
     },
   );
 

@@ -584,6 +584,12 @@
 
   "settingsCommsIntro": "Konfigurieren Sie die Einstellungen für Spracherkennung und Sprachsynthese.",
   "settingsSpeechToText": "Spracherkennung",
+  "settingsSpeechFuzzyCallsigns": "Bekannte Rufzeichen in endgültigen Transkripten vorschlagen",
+  "settingsSpeechCpuThreads": "CPU-Threads für die Spracherkennung",
+  "settingsSpeechFuzzyCallsignsHelp": "Korrigiert wahrscheinliche Hörfehler nur, wenn genau eine bekannte Station passt. Gültige Rufzeichen bleiben unverändert.",
+  "settingsSpeechReplacements": "Ersetzungen im Transkript",
+  "settingsSpeechReplacementsHelp": "Geben Sie pro Zeile einen Ausdruck und seine Ersetzung ein, z. B. cue ess ell => QSL.",
+  "settingsSpeechReplacementsInvalid": "Verwenden Sie in jeder Zeile einen anderen, nicht leeren Ausdruck, gefolgt von => und der Ersetzung.",
   "settingsSpeechToTextInfo": "Transkribiert empfangenes Funk-Audio in Text. Funktioniert vollständig offline auf diesem Gerät; Audio wird niemals auf der Festplatte gespeichert.",
   "settingsModel": "Modell",
   "settingsRecognitionLanguage": "Erkennungssprache",

@@ -1775,6 +1775,30 @@ class AppLocalizationsFr extends AppLocalizations {
       'Transcrit en texte l\'audio radio reçu. Fonctionne entièrement hors ligne sur cet appareil ; l\'audio n\'est jamais enregistré sur le disque.';
 
   @override
+  String get settingsSpeechFuzzyCallsigns =>
+      'Suggérer des indicatifs connus dans les transcriptions finales';
+
+  @override
+  String get settingsSpeechCpuThreads =>
+      'Threads CPU pour la reconnaissance vocale';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      'Corrige les erreurs probables uniquement si une seule station connue correspond. Les indicatifs valides restent inchangés.';
+
+  @override
+  String get settingsSpeechReplacements =>
+      'Remplacements dans la transcription';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      'Saisissez une expression et son remplacement par ligne, par exemple : cue ess ell => QSL.';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      'Utilisez une expression différente et non vide par ligne, suivie de => et de son remplacement.';
+
+  @override
   String get settingsModel => 'Modèle';
 
   @override

@@ -90,4 +90,62 @@ void main() {
       RadioSpeechVocabulary.hotwords(''),
     );
   });
+
+  test(
+    'known callsigns repair split text and a bounded phonetic mishearing',
+    () {
+      String normalize(String text) => RadioSpeechVocabulary.normalizeCallsigns(
+        text,
+        knownCallsigns: ['k6abc-7', 'K6ABC', 'W4AW'],
+      );
+      expect(
+        normalize('K6 ABC, calling kilo six alpha bravo three.'),
+        'K6ABC, calling K6ABC.',
+      );
+      expect(normalize('whiskey for alpha whiskey'), 'W4AW');
+      expect(normalize('kilo six alpha bravo delta'), 'K6ABD');
+      expect(
+        normalize('whiskey for kilo six alpha bravo charlie'),
+        'whiskey for K6ABC',
+      );
+      expect(normalize('K6AB3'), 'K6ABC');
+      expect(normalize('kilo six alpha bravo-3'), 'K6AB-3');
+      for (final text in [
+        'K6 XYZ',
+        'K6 ABC-7',
+        'K6 ABC.NET',
+        'kilo six three',
+      ]) {
+        expect(normalize(text), text);
+      }
+      expect(
+        RadioSpeechVocabulary.normalizeCallsigns(
+          'kilo six alpha bravo three',
+          knownCallsigns: ['K6ABC', 'K6ABD'],
+        ),
+        'kilo six alpha bravo three',
+      );
+    },
+  );
+
+  test('literal phrase rules take precedence and never cascade', () {
+    final rules = SpeechReplacements.parse(
+      'ess ell => letters\ncue ess ell => QSL\nQSL => acknowledged\n'
+      'kilo six alpha bravo charlie => Net control\nV.H.F. => VHF',
+    );
+    expect(
+      rules.apply(
+        'CUE  ess ell, kilo six alpha bravo charlie, V.H.F.; IQSL QSL QSLé.',
+        normalize: RadioSpeechVocabulary.normalizeCallsigns,
+      ),
+      'QSL, Net control, VHF; IQSL acknowledged QSLé.',
+    );
+    for (final input in [
+      'missing delimiter',
+      'phrase => ',
+      'cue ess => A\nCUE   ess => B',
+    ]) {
+      expect(() => SpeechReplacements.parse(input), throwsFormatException);
+    }
+  });
 }

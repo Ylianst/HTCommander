@@ -44,9 +44,11 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
 import '../aprs/aprs_conversation.dart';
+import '../aprs/aprs_events.dart';
 import '../aprs/aprs_packet.dart';
 import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../allstar/allstar_client.dart' show allStarDeviceId;
+import '../models/station_info.dart';
 import '../radio/ax25_packet.dart';
 import '../radio/bss_packet.dart';
 import '../radio/cw_monitor.dart';
@@ -72,6 +74,7 @@ import '../sstv/sstv_monitor.dart';
 import '../sstv/signal_report.dart';
 import '../sstv/sstv_worker.dart';
 import '../utils/num_parsing.dart';
+import 'bbs_handler.dart' show MergedStationStats;
 import 'speech_to_text_engine.dart';
 import 'radio_speech.dart';
 
@@ -378,6 +381,8 @@ class CommsHandler {
   int _sttNextSegmentId = 0;
   int? _sttSegmentId;
   final Map<int, _SpeechSegment> _sttSegments = {};
+  final _recentAprsSpeechCallsigns = <String, DateTime>{};
+  SpeechReplacements _speechReplacements = SpeechReplacements.parse('');
   int _sttQueuedAudioMs = 0;
   int _sttDecodeMs = 0;
   bool _sttOverloaded = false;
@@ -628,11 +633,36 @@ class CommsHandler {
     _speechToTextEnabled =
         isRadioSpeechSupported &&
         (_broker.getValue<bool>(0, 'SpeechToTextEnabled', true) ?? true);
-    for (final name in ['VoiceModel', 'VoiceLanguage', 'SpeechModelReady']) {
+    for (final name in [
+      'VoiceModel',
+      'VoiceLanguage',
+      'SpeechModelReady',
+      SherpaModelManager.threadSetting,
+    ]) {
       _broker.subscribe(
         deviceId: 0,
         name: name,
         callback: _onSpeechConfigurationChanged,
+      );
+    }
+    if (isRadioSpeechSupported) {
+      _loadSpeechReplacements(
+        _broker.getValue<String>(0, 'SpeechReplacements', ''),
+      );
+      _broker.subscribe(
+        deviceId: 0,
+        name: 'SpeechReplacements',
+        callback: (_, _, data) => _loadSpeechReplacements(data),
+      );
+      _broker.subscribe(
+        deviceId: 1,
+        name: 'AprsFrame',
+        callback: _onSpeechAprsFrame,
+      );
+      _broker.subscribe(
+        deviceId: 1,
+        name: 'AprsPacketsCleared',
+        callback: (_, _, _) => _recentAprsSpeechCallsigns.clear(),
       );
     }
 
@@ -806,14 +836,17 @@ class CommsHandler {
   int _sttConfigurationVersion = 0;
   String? _sttConfiguredModel;
   String? _sttConfiguredLanguage;
+  int? _sttConfiguredThreads;
   void _onSpeechConfigurationChanged(int deviceId, String name, Object? data) {
     if (!_speechToTextEnabled || !isRadioSpeechSupported) return;
     final model = SherpaModelManager.selectedModelId();
     final language = _broker.getValue<String>(0, 'VoiceLanguage', 'auto');
+    final threads = SherpaModelManager.threadCount();
     if (name == 'SpeechModelReady' && data != model) return;
     if (_sttReady &&
         model == _sttConfiguredModel &&
-        language == _sttConfiguredLanguage) {
+        language == _sttConfiguredLanguage &&
+        threads == _sttConfiguredThreads) {
       return;
     }
     _sttConfigurationVersion++;
@@ -852,6 +885,7 @@ class CommsHandler {
           _broker.getValue<String>(0, 'VoiceLanguage', 'auto') ?? 'auto';
       _sttConfiguredLanguage = localeId;
       _sttConfiguredModel = SherpaModelManager.selectedModelId();
+      _sttConfiguredThreads = SherpaModelManager.threadCount();
       final ready = await engine.initialize(localeId: localeId);
       // The engine may have been disposed while we awaited initialization.
       if (_disposed || _sttEngine != engine) return;
@@ -940,8 +974,11 @@ class CommsHandler {
   void _onSpeechResult(SpeechResult result) {
     final segment = _sttSegments[result.segmentId];
     if (segment == null) return;
-    final text = result.text.trim();
-    if (_sttHasContent(text)) {
+    final recognized = result.text.trim();
+    final text = _sttHasContent(recognized)
+        ? recognized
+        : (result.isFinal ? segment.entry?.originalText : null);
+    if (text != null) {
       final entry = segment.entry ??= DecodedTextEntry(
         channel: segment.channel,
         time: segment.started,
@@ -949,12 +986,76 @@ class CommsHandler {
             'stt_${segment.started.microsecondsSinceEpoch}_${segment.id}',
       );
       entry.originalText = text;
-      entry.text = RadioSpeechVocabulary.normalizeCallsigns(text);
+      final knownCallsigns =
+          result.isFinal &&
+              _broker.getValue<bool>(0, 'SpeechFuzzyCallsigns', false) == true
+          ? _speechCallsigns()
+          : const <String>[];
+      entry.text = _speechReplacements.apply(
+        text,
+        normalize: (phrase) => RadioSpeechVocabulary.normalizeCallsigns(
+          phrase,
+          knownCallsigns: knownCallsigns,
+        ),
+      );
       entry.speechPending = !result.isFinal;
     }
     if (result.isFinal) segment.ended = true;
     _publishSpeechEntry(segment);
     if (result.isFinal) _finishSpeechSegment(segment);
+  }
+
+  void _loadSpeechReplacements(Object? data) {
+    if (data is! String) {
+      _broker.logError('[CommsHandler] Speech replacements must be text.');
+      return;
+    }
+    try {
+      _speechReplacements = SpeechReplacements.parse(data);
+    } on FormatException catch (e) {
+      _broker.logError('[CommsHandler] ${e.message}');
+    }
+  }
+
+  void _onSpeechAprsFrame(int deviceId, String name, Object? data) {
+    if (data is! AprsFrameEventArgs || data.historical) return;
+    final fragment = data.fragment;
+    final packet = data.aprsPacket;
+    if (fragment == null ||
+        !fragment.incoming ||
+        fragment.historical ||
+        packet.fromAprsIs ||
+        packet.hasInternetPath ||
+        packet.thirdPartyHeader != null) {
+      return;
+    }
+    final call = RadioSpeechVocabulary.baseCallsign(
+      packet.sourceCallsignWithId,
+    );
+    if (call == null) return;
+    _recentAprsSpeechCallsigns.remove(call);
+    _recentAprsSpeechCallsigns[call] = fragment.time;
+    if (_recentAprsSpeechCallsigns.length > 128) {
+      _recentAprsSpeechCallsigns.remove(_recentAprsSpeechCallsigns.keys.first);
+    }
+  }
+
+  List<String> _speechCallsigns() {
+    final contacts = _broker.getValueDynamic(0, 'Stations');
+    final bbsStations = _broker.getValueDynamic(1, 'BbsMergedStats');
+    final cutoff = DateTime.now().subtract(const Duration(days: 1));
+    _recentAprsSpeechCallsigns.removeWhere((_, time) => time.isBefore(cutoff));
+    return [
+      ?_broker.getValue<String>(0, 'CallSign'),
+      if (contacts is List)
+        for (final contact in contacts)
+          if (contact is Map<String, dynamic>)
+            StationInfo.fromJson(contact).callsign,
+      if (bbsStations is List)
+        for (final station in bbsStations.whereType<MergedStationStats>())
+          station.callsign,
+      ..._recentAprsSpeechCallsigns.keys,
+    ];
   }
 
   void _finishSpeechSegment(_SpeechSegment segment) {

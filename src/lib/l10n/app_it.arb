@@ -575,6 +575,12 @@
 
   "settingsCommsIntro": "Configura le impostazioni di riconoscimento vocale e sintesi vocale.",
   "settingsSpeechToText": "Da voce a testo",
+  "settingsSpeechFuzzyCallsigns": "Suggerisci nominativi noti nelle trascrizioni finali",
+  "settingsSpeechCpuThreads": "Thread CPU per il riconoscimento vocale",
+  "settingsSpeechFuzzyCallsignsHelp": "Corregge i probabili errori solo quando corrisponde una sola stazione nota. I nominativi validi non vengono modificati.",
+  "settingsSpeechReplacements": "Sostituzioni nella trascrizione",
+  "settingsSpeechReplacementsHelp": "Inserisci una frase e la relativa sostituzione per riga, ad esempio: cue ess ell => QSL.",
+  "settingsSpeechReplacementsInvalid": "Usa una frase diversa e non vuota per riga, seguita da => e dalla sostituzione.",
   "settingsSpeechToTextInfo": "Trascrive in testo l'audio radio ricevuto. Funziona completamente offline su questo dispositivo; l'audio non viene mai scritto su disco.",
   "settingsModel": "Modello",
   "settingsRecognitionLanguage": "Lingua di riconoscimento",

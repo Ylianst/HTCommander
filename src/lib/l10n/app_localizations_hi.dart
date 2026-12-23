@@ -1757,6 +1757,28 @@ class AppLocalizationsHi extends AppLocalizations {
       'प्राप्त रेडियो ऑडियो को टेक्स्ट में लिखता है। इस डिवाइस पर पूरी तरह ऑफ़लाइन काम करता है; ऑडियो कभी डिस्क पर सहेजा नहीं जाता।';
 
   @override
+  String get settingsSpeechFuzzyCallsigns =>
+      'अंतिम ट्रांसक्रिप्ट में ज्ञात कॉलसाइन सुझाएँ';
+
+  @override
+  String get settingsSpeechCpuThreads => 'वाक् पहचान के लिए CPU थ्रेड';
+
+  @override
+  String get settingsSpeechFuzzyCallsignsHelp =>
+      'संभावित सुनने की गलती तभी सुधारें जब सिर्फ़ एक ज्ञात स्टेशन मेल खाए। मान्य कॉलसाइन नहीं बदलते।';
+
+  @override
+  String get settingsSpeechReplacements => 'ट्रांसक्रिप्ट में बदलाव';
+
+  @override
+  String get settingsSpeechReplacementsHelp =>
+      'हर पंक्ति में एक वाक्यांश और उसका विकल्प लिखें, जैसे: cue ess ell => QSL।';
+
+  @override
+  String get settingsSpeechReplacementsInvalid =>
+      'हर पंक्ति में अलग, गैर-खाली वाक्यांश लिखें, फिर => और उसका विकल्प दें।';
+
+  @override
   String get settingsModel => 'मॉडल';
 
   @override

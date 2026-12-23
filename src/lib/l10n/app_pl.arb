@@ -584,6 +584,12 @@
 
   "settingsCommsIntro": "Skonfiguruj ustawienia rozpoznawania i syntezy mowy.",
   "settingsSpeechToText": "Rozpoznawanie mowy",
+  "settingsSpeechFuzzyCallsigns": "Sugeruj znane znaki wywoławcze w końcowych transkrypcjach",
+  "settingsSpeechCpuThreads": "Wątki CPU rozpoznawania mowy",
+  "settingsSpeechFuzzyCallsignsHelp": "Poprawia prawdopodobne błędy tylko wtedy, gdy pasuje jedna znana stacja. Poprawne znaki wywoławcze pozostają bez zmian.",
+  "settingsSpeechReplacements": "Zamiany w transkrypcji",
+  "settingsSpeechReplacementsHelp": "W każdym wierszu wpisz frazę i tekst zastępczy, np. cue ess ell => QSL.",
+  "settingsSpeechReplacementsInvalid": "W każdym wierszu wpisz inną, niepustą frazę, następnie => i tekst zastępczy.",
   "settingsSpeechToTextInfo": "Transkrybuje odebrany dźwięk radiowy na tekst. Działa całkowicie offline na tym urządzeniu; dźwięk nigdy nie jest zapisywany na dysku.",
   "settingsModel": "Model",
   "settingsRecognitionLanguage": "Język rozpoznawania",

@@ -584,6 +584,12 @@
 
   "settingsCommsIntro": "音声認識と音声合成の設定を行います。",
   "settingsSpeechToText": "音声認識",
+  "settingsSpeechFuzzyCallsigns": "確定した文字起こしで既知のコールサインを提案",
+  "settingsSpeechCpuThreads": "音声認識の CPU スレッド数",
+  "settingsSpeechFuzzyCallsignsHelp": "一致する既知の局が1つだけの場合に聞き間違いを補正します。有効なコールサインは変更しません。",
+  "settingsSpeechReplacements": "文字起こしの置換",
+  "settingsSpeechReplacementsHelp": "1行に1組ずつ、置換前と置換後の語句を入力します。例: cue ess ell => QSL",
+  "settingsSpeechReplacementsInvalid": "各行に重複しない空欄でない語句を入力し、=> に続けて置換後の語句を入力してください。",
   "settingsSpeechToTextInfo": "受信した無線オーディオをテキストに変換します。このデバイス上で完全にオフラインで動作し、オーディオがディスクに保存されることはありません。",
   "settingsModel": "モデル",
   "settingsRecognitionLanguage": "認識言語",

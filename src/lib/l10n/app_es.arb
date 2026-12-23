@@ -584,6 +584,12 @@
 
   "settingsCommsIntro": "Configure los ajustes de reconocimiento y síntesis de voz.",
   "settingsSpeechToText": "Reconocimiento de voz",
+  "settingsSpeechFuzzyCallsigns": "Sugerir indicativos conocidos en las transcripciones finales",
+  "settingsSpeechCpuThreads": "Hilos de CPU para el reconocimiento de voz",
+  "settingsSpeechFuzzyCallsignsHelp": "Corrige posibles errores solo si coincide una única estación conocida. Los indicativos válidos no se modifican.",
+  "settingsSpeechReplacements": "Sustituciones en la transcripción",
+  "settingsSpeechReplacementsHelp": "Introduce una frase y su sustitución por línea, por ejemplo: cue ess ell => QSL.",
+  "settingsSpeechReplacementsInvalid": "Usa una frase distinta y no vacía en cada línea, seguida de => y la sustitución.",
   "settingsSpeechToTextInfo": "Transcribe a texto el audio de radio recibido. Funciona completamente sin conexión en este dispositivo; el audio nunca se guarda en el disco.",
   "settingsModel": "Modelo",
   "settingsRecognitionLanguage": "Idioma de reconocimiento",

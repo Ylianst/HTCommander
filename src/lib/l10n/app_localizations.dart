@@ -3247,6 +3247,42 @@ abstract class AppLocalizations {
   /// **'Transcribes received radio audio to text. Runs fully offline on this device; audio is never written to disk.'**
   String get settingsSpeechToTextInfo;
 
+  /// No description provided for @settingsSpeechFuzzyCallsigns.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest known callsigns in final transcripts'**
+  String get settingsSpeechFuzzyCallsigns;
+
+  /// No description provided for @settingsSpeechCpuThreads.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition CPU threads'**
+  String get settingsSpeechCpuThreads;
+
+  /// No description provided for @settingsSpeechFuzzyCallsignsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct likely mishearings only when one known station matches. Valid callsigns are left unchanged.'**
+  String get settingsSpeechFuzzyCallsignsHelp;
+
+  /// No description provided for @settingsSpeechReplacements.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript replacements'**
+  String get settingsSpeechReplacements;
+
+  /// No description provided for @settingsSpeechReplacementsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter one phrase => replacement per line, for example: cue ess ell => QSL.'**
+  String get settingsSpeechReplacementsHelp;
+
+  /// No description provided for @settingsSpeechReplacementsInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a different nonempty phrase on each line, followed by => and the replacement.'**
+  String get settingsSpeechReplacementsInvalid;
+
   /// No description provided for @settingsModel.
   ///
   /// In en, this message translates to:
