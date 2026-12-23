@@ -2036,8 +2036,9 @@ class MeshCoreManager {
       }
     }
     if (target == null) return false;
-    if (!target.addReaction(pending.reaction.emoji, pending.sender))
+    if (!target.addReaction(pending.reaction.emoji, pending.sender)) {
       return true;
+    }
 
     final dao = AppDatabase.instance?.meshcore;
     if (dao != null && target.id > 0) {
