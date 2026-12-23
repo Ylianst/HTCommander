@@ -1753,15 +1753,15 @@ class AppLocalizationsHi extends AppLocalizations {
   String get settingsSpeechToText => 'वाक् पहचान';
 
   @override
+  String get settingsSpeechAdvanced => 'उन्नत';
+
+  @override
   String get settingsSpeechToTextInfo =>
-      'प्राप्त रेडियो ऑडियो को टेक्स्ट में लिखता है। इस डिवाइस पर पूरी तरह ऑफ़लाइन काम करता है; ऑडियो कभी डिस्क पर सहेजा नहीं जाता।';
+      'प्राप्त रेडियो ऑडियो को टेक्स्ट में लिखता है। इस डिवाइस पर पूरी तरह ऑफ़लाइन काम करता है।';
 
   @override
   String get settingsSpeechFuzzyCallsigns =>
       'अंतिम ट्रांसक्रिप्ट में ज्ञात कॉलसाइन सुझाएँ';
-
-  @override
-  String get settingsSpeechCpuThreads => 'वाक् पहचान के लिए CPU थ्रेड';
 
   @override
   String get settingsSpeechFuzzyCallsignsHelp =>
@@ -2315,6 +2315,18 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsLimitCommEvents => 'संचार घटनाएँ';
+
+  @override
+  String get settingsLimitAudioRecordings => 'ऑडियो रिकॉर्डिंग';
+
+  @override
+  String settingsRecordingStorageUsed(String size) {
+    return 'इस्तेमाल किया गया डिस्क स्थान: $size';
+  }
+
+  @override
+  String get settingsRecordingLimitWarning =>
+      'सबसे पुरानी रिकॉर्डिंग हटा दी जाएँगी';
 
   @override
   String settingsLimitCurrent(int count) {

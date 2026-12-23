@@ -42,6 +42,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart' show DatabaseException;
 
 import '../aprs/aprs_conversation.dart';
 import '../aprs/aprs_events.dart';
@@ -67,6 +68,7 @@ import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/db/app_database.dart';
 import '../services/notification_service.dart';
+import '../services/recording_storage.dart';
 import '../services/sherpa_model_manager.dart';
 import '../services/tts_service.dart';
 import '../services/wav_recording_writer.dart';
@@ -327,9 +329,10 @@ class CommsHandler {
 
   // Recording state.
   bool _recordingEnabled = false;
-  static const String _recordingsFolderName = 'recordings';
   static const int _recordingSampleRate = 32000;
   Directory? _recordingsDir;
+  int _recordingSequence = 0;
+  Future<void> _recordingMaintenance = Future.value();
 
   // Active recording context (set while an audio run is being captured).
   final WavRecordingWriter _recordingWriter = WavRecordingWriter(
@@ -638,7 +641,6 @@ class CommsHandler {
       'VoiceModel',
       'VoiceLanguage',
       'SpeechModelReady',
-      SherpaModelManager.threadSetting,
     ]) {
       _broker.subscribe(
         deviceId: 0,
@@ -719,8 +721,16 @@ class CommsHandler {
     // Dispatch initial handler state.
     _dispatchCommsHandlerState();
 
-    // Load the persisted text history asynchronously.
-    unawaited(_loadVoiceTextHistory());
+    // Load history before the first prune so deleted clips cannot reappear.
+    _recordingMaintenance = _loadVoiceTextHistory();
+    if (!kIsWeb) {
+      _broker.subscribe(
+        deviceId: 0,
+        name: RecordingStorage.limitSetting,
+        callback: (_, _, _) => _requestRecordingPrune(),
+      );
+      _requestRecordingPrune();
+    }
 
     _broker.logInfo('[CommsHandler] Initialized');
   }
@@ -845,17 +855,14 @@ class CommsHandler {
   int _sttConfigurationVersion = 0;
   String? _sttConfiguredModel;
   String? _sttConfiguredLanguage;
-  int? _sttConfiguredThreads;
   void _onSpeechConfigurationChanged(int deviceId, String name, Object? data) {
     if (!_speechToTextEnabled || !isRadioSpeechSupported) return;
     final model = SherpaModelManager.selectedModelId();
     final language = _broker.getValue<String>(0, 'VoiceLanguage', 'auto');
-    final threads = SherpaModelManager.threadCount();
     if (name == 'SpeechModelReady' && data != model) return;
     if (_sttReady &&
         model == _sttConfiguredModel &&
-        language == _sttConfiguredLanguage &&
-        threads == _sttConfiguredThreads) {
+        language == _sttConfiguredLanguage) {
       return;
     }
     _sttConfigurationVersion++;
@@ -894,7 +901,6 @@ class CommsHandler {
           _broker.getValue<String>(0, 'VoiceLanguage', 'auto') ?? 'auto';
       _sttConfiguredLanguage = localeId;
       _sttConfiguredModel = SherpaModelManager.selectedModelId();
-      _sttConfiguredThreads = SherpaModelManager.threadCount();
       final ready = await engine.initialize(localeId: localeId);
       // The engine may have been disposed while we awaited initialization.
       if (_disposed || _sttEngine != engine) return;
@@ -1711,10 +1717,7 @@ class CommsHandler {
     // path_provider, so audio recordings are not supported there.
     if (kIsWeb) return null;
     try {
-      final base = await getApplicationSupportDirectory();
-      final dir = Directory(
-        '${base.path}${Platform.pathSeparator}$_recordingsFolderName',
-      );
+      final dir = await RecordingStorage.directory();
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
@@ -1835,7 +1838,10 @@ class CommsHandler {
 
     final filename = _recordingName(startTime, channel, frequencyHz);
     final fullPath = '${dir.path}${Platform.pathSeparator}$filename';
-    final recorder = _recordingWriter.open(fullPath, _recordingSampleRate);
+    final recorder = _recordingWriter.open(
+      '$fullPath.${_recordingSequence++}.part',
+      _recordingSampleRate,
+    );
 
     _recorder = recorder;
     _recordingDeviceId = deviceId;
@@ -1858,7 +1864,6 @@ class CommsHandler {
     final startTime = _recordingStartTime;
     final isReceived = !_recordingIsTransmit;
     final deviceId = _recordingDeviceId;
-    final dir = _recordingsDir;
 
     _recordingDeviceId = -1;
     _recordingFilename = '';
@@ -1874,7 +1879,6 @@ class CommsHandler {
       startTime,
       isReceived,
       deviceId,
-      dir,
     ).whenComplete(() => _pendingRecordings.remove(completion));
     _pendingRecordings.add(completion);
     unawaited(completion);
@@ -1888,20 +1892,21 @@ class CommsHandler {
     DateTime startTime,
     bool isReceived,
     int deviceId,
-    Directory? dir,
   ) async {
     // 32000 Hz * 2 bytes/sample (16-bit mono) = 64000 bytes per second.
     final durationSeconds = recorder.dataBytes / 64000.0;
+    final stagedPath = await recorder.close(discard: durationSeconds < 0.5);
+    if (durationSeconds < 0.5) {
+      _broker.logInfo('[CommsHandler] Discarded short recording: $filename');
+      return;
+    }
+    if (stagedPath == null) return; // Failed clips must not enter history.
+
     final desired = _recordingName(startTime, channel, frequencyHz);
-    final savedPath = await recorder.close(
-      discard: durationSeconds < 0.5,
-      renameTo: dir == null
-          ? null
-          : '${dir.path}${Platform.pathSeparator}$desired',
-    );
-    if (durationSeconds >= 0.5) {
-      if (savedPath == null) return; // Failed clips must not enter history.
-      filename = savedPath.split(Platform.pathSeparator).last;
+    await _queueRecordingMaintenance(() async {
+      final staged = File(stagedPath);
+      final savedName = await _publishRecording(staged, desired, filename);
+      if (savedName == null) return;
       final durationInt = durationSeconds.round();
       final entry = DecodedTextEntry(
         text: null,
@@ -1909,7 +1914,7 @@ class CommsHandler {
         time: startTime,
         isReceived: isReceived,
         encoding: VoiceTextEncodingType.recording,
-        filename: filename,
+        filename: savedName,
         duration: durationInt,
       );
       _decodedTextHistory.add(entry);
@@ -1921,14 +1926,73 @@ class CommsHandler {
         channel,
         startTime,
         isReceived,
-        filename,
+        savedName,
         durationInt,
       );
       _broker.logInfo(
-        '[CommsHandler] Completed recording: $filename (${durationSeconds.toStringAsFixed(1)} sec)',
+        '[CommsHandler] Completed recording: $savedName (${durationSeconds.toStringAsFixed(1)} sec)',
       );
-    } else {
-      _broker.logInfo('[CommsHandler] Discarded short recording: $filename');
+      await _pruneRecordings();
+    });
+  }
+
+  Future<String?> _publishRecording(
+    File staged,
+    String desired,
+    String original,
+  ) async {
+    for (final name in [desired, if (original != desired) original]) {
+      try {
+        await staged.rename('${staged.parent.path}${Platform.pathSeparator}$name');
+        return name;
+      } on FileSystemException catch (error) {
+        _broker.logError('[Recording] Failed to save $name: $error');
+      }
+    }
+    await staged.delete();
+    return null;
+  }
+
+  // Publishing a file and pruning its history use the same queue, so no
+  // retention pass can see a WAV before its history entry has been added.
+  Future<void> _queueRecordingMaintenance(Future<void> Function() work) {
+    return _recordingMaintenance = _recordingMaintenance
+        .then((_) => work())
+        .onError<FileSystemException>((error, _) {
+          _broker.logError('[Recording] Storage maintenance failed: $error');
+        });
+  }
+
+  void _requestRecordingPrune() {
+    if (RecordingStorage.limitMiB > 0) {
+      unawaited(_queueRecordingMaintenance(_pruneRecordings));
+    }
+  }
+
+  Future<void> _pruneRecordings() async {
+    if (RecordingStorage.limitMiB <= 0) return;
+    final dir = await _ensureRecordingsDir();
+    if (dir == null) return;
+    final removed = await RecordingStorage.prune(dir);
+    if (removed.isEmpty) return;
+
+    _decodedTextHistory.removeWhere(
+      (entry) =>
+          entry.encoding == VoiceTextEncodingType.recording &&
+          removed.contains(entry.filename),
+    );
+    try {
+      await AppDatabase.instance?.comms.deleteRecordings(removed);
+    } on DatabaseException catch (error) {
+      _broker.logError('[Recording] Failed to remove pruned history: $error');
+    } finally {
+      _dispatchDecodedTextHistory();
+      _broker.dispatch(
+        deviceId: 1,
+        name: RecordingStorage.prunedEvent,
+        data: removed.toList(growable: false),
+        store: false,
+      );
     }
   }
 
@@ -3668,6 +3732,7 @@ class CommsHandler {
     while (_pendingRecordings.isNotEmpty) {
       await Future.wait(_pendingRecordings.toList());
     }
+    await _recordingMaintenance;
     _saveHistoryTimer?.cancel();
     _saveHistoryTimer = null;
     if (_historyDirty) await _writeVoiceTextHistory();

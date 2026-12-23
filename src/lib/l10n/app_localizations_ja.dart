@@ -1725,14 +1725,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsSpeechToText => '音声認識';
 
   @override
+  String get settingsSpeechAdvanced => '詳細設定';
+
+  @override
   String get settingsSpeechToTextInfo =>
-      '受信した無線オーディオをテキストに変換します。このデバイス上で完全にオフラインで動作し、オーディオがディスクに保存されることはありません。';
+      '受信した無線オーディオをテキストに変換します。このデバイス上で完全にオフラインで動作します。';
 
   @override
   String get settingsSpeechFuzzyCallsigns => '確定した文字起こしで既知のコールサインを提案';
-
-  @override
-  String get settingsSpeechCpuThreads => '音声認識の CPU スレッド数';
 
   @override
   String get settingsSpeechFuzzyCallsignsHelp =>
@@ -2263,6 +2263,17 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsLimitCommEvents => '通信イベント';
+
+  @override
+  String get settingsLimitAudioRecordings => '音声録音';
+
+  @override
+  String settingsRecordingStorageUsed(String size) {
+    return '使用中のディスク容量: $size';
+  }
+
+  @override
+  String get settingsRecordingLimitWarning => '最も古い録音から削除されます';
 
   @override
   String settingsLimitCurrent(int count) {

@@ -1775,15 +1775,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settingsSpeechToText => 'Spracherkennung';
 
   @override
+  String get settingsSpeechAdvanced => 'Erweitert';
+
+  @override
   String get settingsSpeechToTextInfo =>
-      'Transkribiert empfangenes Funk-Audio in Text. Funktioniert vollständig offline auf diesem Gerät; Audio wird niemals auf der Festplatte gespeichert.';
+      'Transkribiert empfangenes Funk-Audio in Text. Funktioniert vollständig offline auf diesem Gerät.';
 
   @override
   String get settingsSpeechFuzzyCallsigns =>
       'Bekannte Rufzeichen in endgültigen Transkripten vorschlagen';
-
-  @override
-  String get settingsSpeechCpuThreads => 'CPU-Threads für die Spracherkennung';
 
   @override
   String get settingsSpeechFuzzyCallsignsHelp =>
@@ -2348,6 +2348,18 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get settingsLimitCommEvents => 'Kommunikationsereignisse';
+
+  @override
+  String get settingsLimitAudioRecordings => 'Audioaufnahmen';
+
+  @override
+  String settingsRecordingStorageUsed(String size) {
+    return 'Belegter Speicherplatz: $size';
+  }
+
+  @override
+  String get settingsRecordingLimitWarning =>
+      'Die ältesten Aufnahmen werden gelöscht';
 
   @override
   String settingsLimitCurrent(int count) {

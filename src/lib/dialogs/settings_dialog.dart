@@ -32,6 +32,7 @@ import '../services/bounded_http.dart';
 import '../services/history_limiter.dart';
 import '../services/locale_controller.dart';
 import '../services/mqtt/mqtt_client_facade.dart';
+import '../services/recording_storage.dart';
 import '../services/theme_controller.dart';
 import '../services/tts_service.dart';
 import '../services/winlink_gateway_service.dart';
@@ -180,6 +181,8 @@ class _SettingsDialogState extends State<SettingsDialog>
 
   // Current history item counts (loaded asynchronously for the Limits tab).
   HistoryCounts? _historyCounts;
+  int? _recordingUsageBytes;
+  bool _checkingRecordingUsage = false;
 
   // GPS baud rates
   static const List<int> _baudRates = [4800, 9600, 19200, 38400, 57600, 115200];
@@ -418,6 +421,7 @@ class _SettingsDialogState extends State<SettingsDialog>
 
     // Load current history counts for the Limits tab.
     _loadHistoryCounts();
+    if (!kIsWeb) unawaited(_loadRecordingUsage());
 
     // Sync the speech-to-text model status shown in the Voice tab.
     if (isRadioSpeechSupported &&
@@ -454,6 +458,11 @@ class _SettingsDialogState extends State<SettingsDialog>
     final counts = await HistoryLimiter.getCounts();
     if (!mounted) return;
     setState(() => _historyCounts = counts);
+  }
+
+  Future<void> _loadRecordingUsage() async {
+    final bytes = await RecordingStorage.usageBytes();
+    if (mounted) setState(() => _recordingUsageBytes = bytes);
   }
 
   @override
@@ -996,27 +1005,33 @@ class _SettingsDialogState extends State<SettingsDialog>
     );
   }
 
+  void _validateSpeechSettings() {
+    _speechReplacementsInvalid = false;
+    _speechAlertTermsInvalid = false;
+    try {
+      SpeechReplacements.parse(_speechReplacementsController.text.trim());
+    } on FormatException {
+      _speechReplacementsInvalid = true;
+    }
+    try {
+      SpeechAlertMatcher.parse(_speechAlertTermsController.text.trim());
+    } on FormatException {
+      _speechAlertTermsInvalid = true;
+    }
+  }
+
   void _onSave() async {
+    if (_checkingRecordingUsage) return;
     final l10n = AppLocalizations.of(context);
     if (isRadioSpeechSupported && _visibleTabs.contains('Comms')) {
-      final replacements = _speechReplacementsController.text.trim();
-      try {
-        SpeechReplacements.parse(replacements);
-      } on FormatException {
-        setState(() => _speechReplacementsInvalid = true);
+      _validateSpeechSettings();
+      if (_speechReplacementsInvalid || _speechAlertTermsInvalid) {
         _tabController.animateTo(_visibleTabs.indexOf('Comms'));
+        _showAdvancedSpeechSettings();
         return;
       }
-      final alertTerms = _speechAlertTermsController.text.trim();
-      try {
-        SpeechAlertMatcher.parse(alertTerms);
-      } on FormatException {
-        setState(() => _speechAlertTermsInvalid = true);
-        _tabController.animateTo(_visibleTabs.indexOf('Comms'));
-        return;
-      }
-      _settings.speechReplacements = replacements;
-      _settings.speechAlertTerms = alertTerms;
+      _settings.speechReplacements = _speechReplacementsController.text.trim();
+      _settings.speechAlertTerms = _speechAlertTermsController.text.trim();
     }
     final smtpPort = int.tryParse(_smtpPortController.text.trim());
     final pop3Port = int.tryParse(_pop3PortController.text.trim());
@@ -1101,8 +1116,8 @@ class _SettingsDialogState extends State<SettingsDialog>
 
     // Check if any limit would cause items to be deleted.
     final counts = _historyCounts;
+    final deletions = <String>[];
     if (counts != null) {
-      final deletions = <String>[];
       if (_settings.maxAprsMessages > 0 &&
           counts.aprsMessages > _settings.maxAprsMessages) {
         deletions.add(
@@ -1132,31 +1147,47 @@ class _SettingsDialogState extends State<SettingsDialog>
           ),
         );
       }
-
-      if (deletions.isNotEmpty) {
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(l10n.settingsDeleteHistoryTitle),
-            content: Text(
-              l10n.settingsDeleteHistoryBody(
-                deletions.map((d) => '\u2022 $d').join('\n'),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(l10n.commonCancel),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(l10n.commonOk),
-              ),
-            ],
-          ),
-        );
-        if (confirmed != true) return;
+    }
+    if (!kIsWeb &&
+        _settings.maxRecordingMiB > 0 &&
+        _settings.maxRecordingMiB != RecordingStorage.limitMiB) {
+      setState(() => _checkingRecordingUsage = true);
+      final int? bytes;
+      try {
+        bytes = await RecordingStorage.usageBytes();
+      } finally {
+        if (mounted) setState(() => _checkingRecordingUsage = false);
       }
+      if (!mounted) return;
+      setState(() => _recordingUsageBytes = bytes);
+      if (bytes == null ||
+          bytes > _settings.maxRecordingMiB * RecordingStorage.bytesPerMiB) {
+        deletions.add(l10n.settingsLimitAudioRecordings);
+      }
+    }
+    if (deletions.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l10n.settingsDeleteHistoryTitle),
+          content: Text(
+            l10n.settingsDeleteHistoryBody(
+              deletions.map((d) => '\u2022 $d').join('\n'),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.commonOk),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
     }
 
     // Save all settings to DataBroker (persisted to SharedPreferences)
@@ -1303,7 +1334,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                   ),
                   const SizedBox(width: 8),
                   ElevatedButton(
-                    onPressed: _onSave,
+                    onPressed: _checkingRecordingUsage ? null : _onSave,
                     style: DialogStyles.primaryButtonStyle(context),
                     child: Text(AppLocalizations.of(context).commonOk),
                   ),
@@ -1452,7 +1483,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                           () => _settings.satelliteSupport =
                               !_settings.satelliteSupport,
                         ),
-                        child: const Text('Satellite Support'),
+                        child: const Text('Satellite'),
                       ),
                     ),
                   ],
@@ -1494,7 +1525,7 @@ class _SettingsDialogState extends State<SettingsDialog>
                           () => _settings.messageNotifications =
                               !_settings.messageNotifications,
                         ),
-                        child: const Text('Message Notifications'),
+                        child: const Text('Notifications'),
                       ),
                     ),
                   ],
@@ -2684,6 +2715,17 @@ class _SettingsDialogState extends State<SettingsDialog>
   Widget _buildSpeechRecognitionSection() {
     if (!isRadioSpeechSupported) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
+    final heading = Row(
+      children: [
+        Expanded(
+          child: Text(l10n.settingsSpeechToText, style: _sectionTitleStyle()),
+        ),
+        TextButton(
+          onPressed: _showAdvancedSpeechSettings,
+          child: Text(l10n.settingsSpeechAdvanced),
+        ),
+      ],
+    );
     // Android transcribes via the OS on-device recognizer, which downloads no
     // model into the app, so the sherpa model picker/status is not shown.
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -2693,10 +2735,9 @@ class _SettingsDialogState extends State<SettingsDialog>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.settingsSpeechToText, style: _sectionTitleStyle()),
+            heading,
             const SizedBox(height: 8),
             Text(l10n.settingsSpeechToTextInfo, style: DialogStyles.bodyStyle),
-            ..._speechCorrectionFields(),
           ],
         ),
       );
@@ -2712,10 +2753,9 @@ class _SettingsDialogState extends State<SettingsDialog>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.settingsSpeechToText, style: _sectionTitleStyle()),
+          heading,
           const SizedBox(height: 8),
           Text(l10n.settingsSpeechToTextInfo, style: DialogStyles.bodyStyle),
-          ..._speechCorrectionFields(),
           const SizedBox(height: 16),
           Text(l10n.settingsModel, style: DialogStyles.labelStyle),
           const SizedBox(height: 4),
@@ -2770,19 +2810,6 @@ class _SettingsDialogState extends State<SettingsDialog>
             ),
             const SizedBox(height: 16),
           ],
-          DropdownButtonFormField<int>(
-            initialValue: _settings.speechCpuThreads,
-            decoration: _inputDecoration(labelText: l10n.settingsSpeechCpuThreads),
-            items: [
-              for (var n = 1; n <= SherpaModelManager.maxThreadCount; n++)
-                DropdownMenuItem(value: n, child: Text('$n')),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => _settings.speechCpuThreads = value);
-              }
-            },
-          ),
           const SizedBox(height: 16),
           Text(l10n.settingsStatus, style: DialogStyles.labelStyle),
           const SizedBox(height: 4),
@@ -2925,10 +2952,43 @@ class _SettingsDialogState extends State<SettingsDialog>
     );
   }
 
-  List<Widget> _speechCorrectionFields() {
+  void _showAdvancedSpeechSettings() {
+    showDialog<void>(
+      context: context,
+      builder: (context) {
+        final l10n = AppLocalizations.of(context);
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(l10n.settingsSpeechToText),
+            scrollable: true,
+            content: SizedBox(
+              width: 440,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: _speechCorrectionFields(setDialogState),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  setDialogState(_validateSpeechSettings);
+                  if (!_speechReplacementsInvalid && !_speechAlertTermsInvalid) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: Text(l10n.commonClose),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _speechCorrectionFields(StateSetter setDialogState) {
     final l10n = AppLocalizations.of(context);
     return [
-      const SizedBox(height: 8),
       Material(
         type: MaterialType.transparency,
         child: SwitchListTile(
@@ -2937,7 +2997,7 @@ class _SettingsDialogState extends State<SettingsDialog>
           subtitle: Text(l10n.settingsSpeechFuzzyCallsignsHelp),
           value: _settings.speechFuzzyCallsigns,
           onChanged: (value) =>
-              setState(() => _settings.speechFuzzyCallsigns = value),
+              setDialogState(() => _settings.speechFuzzyCallsigns = value),
         ),
       ),
       const SizedBox(height: 8),
@@ -2954,7 +3014,7 @@ class _SettingsDialogState extends State<SettingsDialog>
             ),
         onChanged: (_) {
           if (_speechReplacementsInvalid) {
-            setState(() => _speechReplacementsInvalid = false);
+            setDialogState(() => _speechReplacementsInvalid = false);
           }
         },
       ),
@@ -2969,7 +3029,7 @@ class _SettingsDialogState extends State<SettingsDialog>
           subtitle: Text(l10n.settingsSpeechAlertsHelp),
           value: _settings.speechAlertsEnabled,
           onChanged: (value) =>
-              setState(() => _settings.speechAlertsEnabled = value),
+              setDialogState(() => _settings.speechAlertsEnabled = value),
         ),
       ),
       const SizedBox(height: 8),
@@ -2986,7 +3046,7 @@ class _SettingsDialogState extends State<SettingsDialog>
             ),
         onChanged: (_) {
           if (_speechAlertTermsInvalid) {
-            setState(() => _speechAlertTermsInvalid = false);
+            setDialogState(() => _speechAlertTermsInvalid = false);
           }
         },
       ),
@@ -4951,28 +5011,29 @@ class _SettingsDialogState extends State<SettingsDialog>
     );
   }
 
-  /// Formats a limit value for display: 0 means "Unlimited".
-  String _limitLabel(int value) {
-    return value == 0
-        ? AppLocalizations.of(context).settingsUnlimited
-        : value.toString();
-  }
-
   /// Builds a single limit slider row.
   Widget _buildLimitSlider({
     required String label,
     required int value,
     required ValueChanged<int> onChanged,
     int? currentCount,
+    List<int> steps = const [0, 50, 100, 200, 500, 1000, 2000, 5000, 10000],
+    String Function(int)? formatValue,
+    String? currentUsage,
+    String? deletionWarning,
   }) {
     final l10n = AppLocalizations.of(context);
-    // Slider positions: 0=Unlimited, then log-ish steps.
-    const List<int> steps = [0, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+    String limitLabel(int value) => value == 0
+        ? l10n.settingsUnlimited
+        : (formatValue?.call(value) ?? value.toString());
     final int idx = steps.indexOf(value);
     final int sliderIndex = idx >= 0 ? idx : 0;
-
-    final bool willDelete =
-        currentCount != null && value > 0 && currentCount > value;
+    final usage = currentUsage ??
+        (currentCount == null ? null : l10n.settingsLimitCurrent(currentCount));
+    final warning = deletionWarning ??
+        (currentCount != null && value > 0 && currentCount > value
+            ? l10n.settingsLimitItemsDeleted(currentCount - value)
+            : null);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -4984,35 +5045,31 @@ class _SettingsDialogState extends State<SettingsDialog>
             Expanded(child: Text(label, style: DialogStyles.labelStyle)),
             const SizedBox(width: 8),
             Text(
-              _limitLabel(value),
+              limitLabel(value),
               style: TextStyle(
                 fontWeight: FontWeight.w500,
-                color: willDelete ? Colors.red.shade700 : null,
+                color: warning != null ? Colors.red.shade700 : null,
               ),
             ),
           ],
         ),
-        if (currentCount != null)
-          Text(
-            l10n.settingsLimitCurrent(currentCount),
-            style: _secondaryStyle(),
-          ),
+        if (usage != null) Text(usage, style: _secondaryStyle()),
         Slider(
           padding: const EdgeInsets.symmetric(vertical: 8),
           value: sliderIndex.toDouble(),
           min: 0,
           max: (steps.length - 1).toDouble(),
           divisions: steps.length - 1,
-          label: _limitLabel(steps[sliderIndex.clamp(0, steps.length - 1)]),
+          label: limitLabel(steps[sliderIndex]),
           onChanged: (v) {
             onChanged(steps[v.round().clamp(0, steps.length - 1)]);
           },
         ),
-        if (willDelete)
+        if (warning != null)
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 4),
             child: Text(
-              l10n.settingsLimitItemsDeleted(currentCount - value),
+              warning,
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.red.shade700,
@@ -5021,6 +5078,32 @@ class _SettingsDialogState extends State<SettingsDialog>
             ),
           ),
       ],
+    );
+  }
+
+  Widget _buildRecordingLimit(AppLocalizations l10n) {
+    final usage = _recordingUsageBytes;
+    final limit = _settings.maxRecordingMiB;
+    final usageFormat = NumberFormat.decimalPatternDigits(
+      locale: l10n.localeName,
+      decimalDigits: 1,
+    );
+    return _buildLimitSlider(
+      label: l10n.settingsLimitAudioRecordings,
+      value: limit,
+      steps: const [0, 50, 100, 250, 500, 1000, 2000, 5000, 10000],
+      formatValue: (mib) => '$mib MiB',
+      currentUsage: usage == null
+          ? null
+          : l10n.settingsRecordingStorageUsed(
+              '${usageFormat.format(usage / RecordingStorage.bytesPerMiB)} MiB',
+            ),
+      deletionWarning: usage != null &&
+              limit > 0 &&
+              usage > limit * RecordingStorage.bytesPerMiB
+          ? l10n.settingsRecordingLimitWarning
+          : null,
+      onChanged: (value) => setState(() => _settings.maxRecordingMiB = value),
     );
   }
 
@@ -5070,6 +5153,10 @@ class _SettingsDialogState extends State<SettingsDialog>
                   currentCount: counts?.commEvents,
                   onChanged: (v) => setState(() => _settings.maxCommEvents = v),
                 ),
+                if (!kIsWeb) ...[
+                  const SizedBox(height: 8),
+                  _buildRecordingLimit(l10n),
+                ],
               ],
             ),
           ),

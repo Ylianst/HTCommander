@@ -1763,15 +1763,15 @@ class AppLocalizationsPl extends AppLocalizations {
   String get settingsSpeechToText => 'Rozpoznawanie mowy';
 
   @override
+  String get settingsSpeechAdvanced => 'Zaawansowane';
+
+  @override
   String get settingsSpeechToTextInfo =>
-      'Transkrybuje odebrany dźwięk radiowy na tekst. Działa całkowicie offline na tym urządzeniu; dźwięk nigdy nie jest zapisywany na dysku.';
+      'Transkrybuje odebrany dźwięk radiowy na tekst. Działa całkowicie offline na tym urządzeniu.';
 
   @override
   String get settingsSpeechFuzzyCallsigns =>
       'Sugeruj znane znaki wywoławcze w końcowych transkrypcjach';
-
-  @override
-  String get settingsSpeechCpuThreads => 'Wątki CPU rozpoznawania mowy';
 
   @override
   String get settingsSpeechFuzzyCallsignsHelp =>
@@ -2336,6 +2336,18 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get settingsLimitCommEvents => 'Zdarzenia komunikacji';
+
+  @override
+  String get settingsLimitAudioRecordings => 'Nagrania dźwiękowe';
+
+  @override
+  String settingsRecordingStorageUsed(String size) {
+    return 'Zajęte miejsce na dysku: $size';
+  }
+
+  @override
+  String get settingsRecordingLimitWarning =>
+      'Najstarsze nagrania zostaną usunięte';
 
   @override
   String settingsLimitCurrent(int count) {

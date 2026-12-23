@@ -3241,10 +3241,16 @@ abstract class AppLocalizations {
   /// **'Speech-to-Text'**
   String get settingsSpeechToText;
 
+  /// No description provided for @settingsSpeechAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced'**
+  String get settingsSpeechAdvanced;
+
   /// No description provided for @settingsSpeechToTextInfo.
   ///
   /// In en, this message translates to:
-  /// **'Transcribes received radio audio to text. Runs fully offline on this device; audio is never written to disk.'**
+  /// **'Transcribes received radio audio to text. Runs fully offline on this device.'**
   String get settingsSpeechToTextInfo;
 
   /// No description provided for @settingsSpeechFuzzyCallsigns.
@@ -3252,12 +3258,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Suggest known callsigns in final transcripts'**
   String get settingsSpeechFuzzyCallsigns;
-
-  /// No description provided for @settingsSpeechCpuThreads.
-  ///
-  /// In en, this message translates to:
-  /// **'Speech recognition CPU threads'**
-  String get settingsSpeechCpuThreads;
 
   /// No description provided for @settingsSpeechFuzzyCallsignsHelp.
   ///
@@ -4182,6 +4182,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Communication Events'**
   String get settingsLimitCommEvents;
+
+  /// No description provided for @settingsLimitAudioRecordings.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio recordings'**
+  String get settingsLimitAudioRecordings;
+
+  /// No description provided for @settingsRecordingStorageUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk space used: {size}'**
+  String settingsRecordingStorageUsed(String size);
+
+  /// No description provided for @settingsRecordingLimitWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The oldest recordings will be deleted'**
+  String get settingsRecordingLimitWarning;
 
   /// No description provided for @settingsLimitCurrent.
   ///

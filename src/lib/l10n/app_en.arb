@@ -970,9 +970,9 @@
 
   "settingsCommsIntro": "Configure speech recognition and text-to-speech settings.",
   "settingsSpeechToText": "Speech-to-Text",
-  "settingsSpeechToTextInfo": "Transcribes received radio audio to text. Runs fully offline on this device; audio is never written to disk.",
+  "settingsSpeechAdvanced": "Advanced",
+  "settingsSpeechToTextInfo": "Transcribes received radio audio to text. Runs fully offline on this device.",
   "settingsSpeechFuzzyCallsigns": "Suggest known callsigns in final transcripts",
-  "settingsSpeechCpuThreads": "Speech recognition CPU threads",
   "settingsSpeechFuzzyCallsignsHelp": "Correct likely mishearings only when one known station matches. Valid callsigns are left unchanged.",
   "settingsSpeechReplacements": "Transcript replacements",
   "settingsSpeechReplacementsHelp": "Enter one phrase => replacement per line, for example: cue ess ell => QSL.",
@@ -1258,6 +1258,14 @@
   "settingsLimitPackets": "Packets",
   "settingsLimitSstvImages": "SSTV Images",
   "settingsLimitCommEvents": "Communication Events",
+  "settingsLimitAudioRecordings": "Audio recordings",
+  "settingsRecordingStorageUsed": "Disk space used: {size}",
+  "@settingsRecordingStorageUsed": {
+    "placeholders": {
+      "size": { "type": "String", "example": "52.4 MiB" }
+    }
+  },
+  "settingsRecordingLimitWarning": "The oldest recordings will be deleted",
   "settingsLimitCurrent": "Current: {count}",
   "@settingsLimitCurrent": {
     "placeholders": {

@@ -15,6 +15,7 @@ import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/db/app_database_io.dart';
 import 'package:htcommander/services/db/comms_dao.dart';
+import 'package:htcommander/services/sherpa_model_manager.dart';
 
 class _SpeechEngine implements SpeechToTextEngine {
   final output = StreamController<SpeechResult>.broadcast();
@@ -185,13 +186,12 @@ void main() {
     },
   );
 
-  test('changing speech CPU threads reconfigures the recognizer', () async {
-    final previous = engine;
-    engine = _SpeechEngine();
-    DataBroker.dispatch(deviceId: 0, name: 'SpeechCpuThreads', data: 4);
-    await settle();
-    expect(previous.output.isClosed, isTrue);
-    expect(engine.ready, isTrue);
+  test('automatic speech CPU threads follow physical cores', () {
+    expect(SherpaModelManager.automaticThreadCount(1), 1);
+    expect(SherpaModelManager.automaticThreadCount(2), 1);
+    expect(SherpaModelManager.automaticThreadCount(4), 2);
+    expect(SherpaModelManager.automaticThreadCount(8), 4);
+    expect(SherpaModelManager.automaticThreadCount(32), 4);
   });
 
   test(

@@ -39,6 +39,7 @@ import '../services/window_service.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/microphone_capture.dart';
+import '../services/recording_storage.dart';
 import '../services/shared_microphone.dart';
 import '../services/sherpa_model_manager.dart';
 import '../handlers/android_speech_to_text_engine.dart';
@@ -284,6 +285,11 @@ class _CommsTabState extends State<CommsTab>
       deviceId: 1,
       name: 'StoredChatHistoryPage',
       callback: _onStoredHistoryPage,
+    );
+    _broker.subscribe(
+      deviceId: 1,
+      name: RecordingStorage.prunedEvent,
+      callback: _onRecordingsPruned,
     );
 
     // Decoded/transmitted text, processing and transmit state (all devices).
@@ -1529,6 +1535,18 @@ class _CommsTabState extends State<CommsTab>
     if (_messages.isEmpty) _loadDecodedTextHistory();
   }
 
+  void _onRecordingsPruned(int deviceId, String name, Object? data) {
+    if (!mounted || data is! List) return;
+    final filenames = data.whereType<String>().toSet();
+    setState(() {
+      _messages.removeWhere(
+        (message) =>
+            message.icon == Icons.play_circle &&
+            filenames.contains(message.filename),
+      );
+    });
+  }
+
   /// True for APRS traffic on the "APRS" or "APRS-IS" channel, which belongs in
   /// the APRS tab rather than here.
   bool _isAprsChannelEntry(String encoding, String? channel) =>
@@ -2727,10 +2745,8 @@ class _CommsTabState extends State<CommsTab>
       );
       return;
     }
-    final base = await getApplicationSupportDirectory();
-    final fullPath =
-        '${base.path}${Platform.pathSeparator}recordings'
-        '${Platform.pathSeparator}$filename';
+    final dir = await RecordingStorage.directory();
+    final fullPath = '${dir.path}${Platform.pathSeparator}$filename';
     if (!mounted) return;
     showDialog<void>(
       context: context,

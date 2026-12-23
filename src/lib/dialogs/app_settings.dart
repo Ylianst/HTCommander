@@ -1,6 +1,6 @@
 import '../services/data_broker.dart';
 import '../services/locale_controller.dart';
-import '../services/sherpa_model_manager.dart';
+import '../services/recording_storage.dart';
 import '../services/theme_controller.dart';
 import '../utils/map_tile_source.dart';
 import '../winlink/winlink_proposal.dart';
@@ -54,7 +54,6 @@ class AppSettings {
   // Voice tab
   String voiceLanguage;
   String voiceModel;
-  int speechCpuThreads;
   bool speechFuzzyCallsigns;
   String speechReplacements;
   bool speechAlertsEnabled;
@@ -143,6 +142,7 @@ class AppSettings {
   int maxPackets;
   int maxSstvImages;
   int maxCommEvents;
+  int maxRecordingMiB;
 
   /// APRS routes that always exist and cannot be edited or removed, but may be
   /// reordered by the user. New installs receive them in definition order.
@@ -232,7 +232,6 @@ class AppSettings {
     this.repeaterBookToken = '',
     this.voiceLanguage = 'auto',
     this.voiceModel = 'sense-voice',
-    this.speechCpuThreads = 2,
     this.speechFuzzyCallsigns = false,
     this.speechReplacements = '',
     this.speechAlertsEnabled = false,
@@ -289,6 +288,7 @@ class AppSettings {
     this.maxPackets = 0,
     this.maxSstvImages = 0,
     this.maxCommEvents = 0,
+    this.maxRecordingMiB = 0,
   }) : aprsRoutes = _withProtectedRoutes(aprsRoutes ?? const []);
 
   AppSettings copyWith({
@@ -310,7 +310,6 @@ class AppSettings {
     String? repeaterBookToken,
     String? voiceLanguage,
     String? voiceModel,
-    int? speechCpuThreads,
     bool? speechFuzzyCallsigns,
     String? speechReplacements,
     bool? speechAlertsEnabled,
@@ -367,6 +366,7 @@ class AppSettings {
     int? maxPackets,
     int? maxSstvImages,
     int? maxCommEvents,
+    int? maxRecordingMiB,
   }) {
     return AppSettings(
       callSign: callSign ?? this.callSign,
@@ -388,7 +388,6 @@ class AppSettings {
       repeaterBookToken: repeaterBookToken ?? this.repeaterBookToken,
       voiceLanguage: voiceLanguage ?? this.voiceLanguage,
       voiceModel: voiceModel ?? this.voiceModel,
-      speechCpuThreads: speechCpuThreads ?? this.speechCpuThreads,
       speechFuzzyCallsigns: speechFuzzyCallsigns ?? this.speechFuzzyCallsigns,
       speechReplacements: speechReplacements ?? this.speechReplacements,
       speechAlertsEnabled: speechAlertsEnabled ?? this.speechAlertsEnabled,
@@ -454,6 +453,7 @@ class AppSettings {
       maxPackets: maxPackets ?? this.maxPackets,
       maxSstvImages: maxSstvImages ?? this.maxSstvImages,
       maxCommEvents: maxCommEvents ?? this.maxCommEvents,
+      maxRecordingMiB: maxRecordingMiB ?? this.maxRecordingMiB,
     );
   }
 
@@ -513,7 +513,6 @@ class AppSettings {
       voiceModel:
           DataBroker.getValue<String>(0, 'VoiceModel', 'sense-voice') ??
           'sense-voice',
-      speechCpuThreads: SherpaModelManager.threadCount(),
       speechFuzzyCallsigns:
           DataBroker.getValue<bool>(0, 'SpeechFuzzyCallsigns', false) ?? false,
       speechReplacements:
@@ -620,6 +619,7 @@ class AppSettings {
       maxPackets: DataBroker.getValue<int>(0, 'MaxPackets', 0) ?? 0,
       maxSstvImages: DataBroker.getValue<int>(0, 'MaxSstvImages', 0) ?? 0,
       maxCommEvents: DataBroker.getValue<int>(0, 'MaxCommEvents', 0) ?? 0,
+      maxRecordingMiB: RecordingStorage.limitMiB,
     );
   }
 
@@ -685,13 +685,6 @@ class AppSettings {
       name: 'RepeaterBookToken',
       data: repeaterBookToken,
     );
-    if (speechCpuThreads != SherpaModelManager.threadCount()) {
-      DataBroker.dispatch(
-        deviceId: 0,
-        name: SherpaModelManager.threadSetting,
-        data: speechCpuThreads,
-      );
-    }
     DataBroker.dispatch(
       deviceId: 0,
       name: 'VoiceLanguage',
@@ -991,6 +984,13 @@ class AppSettings {
       name: 'MaxCommEvents',
       data: maxCommEvents,
     );
+    if (maxRecordingMiB != RecordingStorage.limitMiB) {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: RecordingStorage.limitSetting,
+        data: maxRecordingMiB,
+      );
+    }
   }
 
   /// Returns [value] trimmed, or null when it is empty. Used so stored empty

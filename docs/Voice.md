@@ -14,12 +14,13 @@ English. Zipformer shows live partial text; batch models update after speech
 pauses. Audio is processed in memory, independently of the optional WAV
 recording feature.
 
-**Speech recognition CPU threads** sets the desktop recognizer's thread count
-(1–8, default 2). Higher values may help large models but compete with other
-radio processing. HTCommander releases the native recognizer and VAD after
+The desktop recognizer automatically uses about one thread per physical CPU
+core (half the logical processors), between 1 and 4. This leaves headroom for
+the user interface and other radio processing, and short radio transmissions
+gain little from more threads. HTCommander releases the native recognizer and VAD after
 five idle minutes between transmissions, then reloads them on the next
 received audio. The first
-transmission after a reload may take longer to transcribe. The setting does
+transmission after a reload may take longer to transcribe. This does
 not affect Android's on-device recognizer.
 
 [Moonshine Tiny and Base](https://k2-fsa.github.io/sherpa/onnx/moonshine/models.html)
@@ -44,6 +45,13 @@ filename-safe; unnamed channels use just the frequency. Each received clip keeps
 the channel and receive frequency captured with its audio, including while
 scanning. Metadata that is unavailable is omitted (or `Unknown` if neither is
 known). Transmitted recordings retain their channel-name filenames.
+
+Set **Settings > Limits > Audio recordings** to cap the total disk space used by
+saved WAV clips. The default is **Unlimited**. HTCommander checks the cap at
+startup, when you change it, and after each clip is saved. It permanently deletes
+the oldest saved clips and removes them from Comms history until the remaining
+clips fit. A recording in progress does not count until it is saved. Use
+**Save As** to keep a copy outside the recordings folder.
 
 ### Speech detection and transmission boundaries
 
@@ -91,8 +99,8 @@ does not pass hotwords to the batch models (SenseVoice, Moonshine or Parakeet).
 Complete NATO-phonetic runs shaped like callsigns are normalized, for example
 "kilo six alpha bravo charlie" becomes `K6ABC`.
 
-In **Settings > Comms > Speech-to-Text**, turn on **Suggest known callsigns in
-final transcripts** to correct split callsigns and certain phonetic mishearings
+In **Settings > Comms > Speech-to-Text > Advanced**, turn on **Suggest known
+callsigns in final transcripts** to correct split callsigns and certain phonetic mishearings
 when there is a unique match. For example, `K6 ABC` can become `K6ABC` if it is
 known. It's off by default and applies only to final transcripts. The app uses
 your configured callsign, saved contacts, BBS station history, and up to 128
@@ -109,8 +117,8 @@ or "Maidenhead locator" is written as its compact grid code. Isolated number
 words are left alone, and the recognizer's original text remains available in
 message details.
 
-Use **Transcript replacements** to correct recurring phrases regardless of the
-selected recognizer or the known-callsign switch. Enter one `phrase =>
+In the same dialog, use **Transcript replacements** to correct recurring phrases
+regardless of the selected recognizer or the known-callsign switch. Enter one `phrase =>
 replacement` rule per line (for example, `cue ess ell => QSL`). Matching ignores
 case and extra spaces, and works only on whole phrases. A user rule takes
 precedence over automatic correction of that phrase. The original recognizer
@@ -120,7 +128,8 @@ Enable **Speech alerts** to receive an operating-system notification when your
 configured callsign or a watched callsign/keyword appears in a final transcript
 while the app is in the background. Add one watched term per line. Alerts are
 off by default, contain the matching transcript text, and also obey the global
-**Message Notifications** setting. SenseVoice can be locked to a supported
+**Message Notifications** setting. Close the Advanced dialog and select **OK**
+in Settings to save your changes. SenseVoice can be locked to a supported
 language in its model settings; Parakeet currently only supports automatic
 language detection through the sherpa-onnx configuration used here.
 

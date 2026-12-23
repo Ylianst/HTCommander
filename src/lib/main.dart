@@ -357,6 +357,7 @@ Future<void> _startApp(List<String> args) async {
 
   // Initialize the DataBroker for cross-component communication
   await DataBroker.initialize();
+  if (!kIsWeb) SherpaModelManager.removeRetiredSettings();
 
   // Load encrypted secrets (e.g. the RepeaterBook token) into the broker and
   // migrate any legacy plaintext copies. Must run before settings are read.

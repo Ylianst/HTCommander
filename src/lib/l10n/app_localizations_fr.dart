@@ -1771,16 +1771,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get settingsSpeechToText => 'Reconnaissance vocale';
 
   @override
+  String get settingsSpeechAdvanced => 'Options avancées';
+
+  @override
   String get settingsSpeechToTextInfo =>
-      'Transcrit en texte l\'audio radio reçu. Fonctionne entièrement hors ligne sur cet appareil ; l\'audio n\'est jamais enregistré sur le disque.';
+      'Transcrit en texte l\'audio radio reçu. Fonctionne entièrement hors ligne sur cet appareil.';
 
   @override
   String get settingsSpeechFuzzyCallsigns =>
       'Suggérer des indicatifs connus dans les transcriptions finales';
-
-  @override
-  String get settingsSpeechCpuThreads =>
-      'Threads CPU pour la reconnaissance vocale';
 
   @override
   String get settingsSpeechFuzzyCallsignsHelp =>
@@ -2341,6 +2340,18 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get settingsLimitCommEvents => 'Événements de communication';
+
+  @override
+  String get settingsLimitAudioRecordings => 'Enregistrements audio';
+
+  @override
+  String settingsRecordingStorageUsed(String size) {
+    return 'Espace disque utilisé : $size';
+  }
+
+  @override
+  String get settingsRecordingLimitWarning =>
+      'Les enregistrements les plus anciens seront supprimés';
 
   @override
   String settingsLimitCurrent(int count) {

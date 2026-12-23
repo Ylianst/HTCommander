@@ -4,17 +4,120 @@ Licensed under the Apache License, Version 2.0 (the "License");
 http://www.apache.org/licenses/LICENSE-2.0
 */
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/dialogs/settings_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/services/recording_storage.dart';
 
 /// Regression coverage for issue #59: opening the settings dialog on desktop
 /// (Windows) must build and lay out every tab without throwing or overflowing.
 void main() {
-  testWidgets('speech corrections validate and reload from settings', (
+  testWidgets('audio storage cap confirms deletion and persists on save', (
+    tester,
+  ) async {
+    DataBroker.reset();
+    addTearDown(DataBroker.reset);
+    final support = Directory.systemTemp.createTempSync('recording_limit_ui_');
+    addTearDown(() => support.deleteSync(recursive: true));
+    final recordings = Directory(
+      '${support.path}${Platform.pathSeparator}recordings',
+    )..createSync();
+    final file = File(
+      '${recordings.path}${Platform.pathSeparator}'
+      'Recording_2026-12-07_11-00-00_Test.wav',
+    ).openSync(mode: FileMode.write);
+    file.truncateSync(51 * RecordingStorage.bytesPerMiB);
+    file.closeSync();
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => support.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    tester.view.physicalSize = const Size(1000, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const SettingsDialog(initialTabName: 'Limits'),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final usage = find.text('Disk space used: 51.0 MiB');
+    final warning = find.text('The oldest recordings will be deleted');
+    final confirmation = find.widgetWithText(
+      AlertDialog,
+      'Delete History Items?',
+    );
+    final save = find.widgetWithText(ElevatedButton, 'OK');
+
+    Future<void> tapAndWait(Finder button, Finder result) async {
+      await tester.runAsync(() async {
+        await tester.tap(button);
+        final clock = Stopwatch()..start();
+        while (result.evaluate().isEmpty &&
+            clock.elapsed < const Duration(seconds: 5)) {
+          await tester.pump(const Duration(milliseconds: 16));
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      expect(result, findsOneWidget);
+    }
+
+    await tapAndWait(find.text('Open'), usage);
+    final row = find
+        .ancestor(
+          of: find.text('Audio recordings'),
+          matching: find.byType(Column),
+        )
+        .first;
+    final slider = find.descendant(of: row, matching: find.byType(Slider));
+    expect(tester.widget<Slider>(slider).label, 'Unlimited');
+    tester.widget<Slider>(slider).onChanged!(1);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Slider>(slider).label, '50 MiB');
+    expect(warning, findsOneWidget);
+    await tapAndWait(save, confirmation);
+    await tapAndWait(
+      find.descendant(
+        of: confirmation,
+        matching: find.widgetWithText(TextButton, 'Cancel'),
+      ),
+      save.hitTestable(),
+    );
+    expect(RecordingStorage.limitMiB, 0);
+
+    await tapAndWait(save, confirmation);
+    await tapAndWait(
+      find.descendant(
+        of: confirmation,
+        matching: find.widgetWithText(TextButton, 'OK'),
+      ),
+      find.text('Open').hitTestable(),
+    );
+    expect(RecordingStorage.limitMiB, 50);
+    await tapAndWait(find.text('Open'), usage);
+    expect(tester.widget<Slider>(slider).label, '50 MiB');
+  });
+
+  testWidgets('advanced speech settings validate and reload after saving', (
     tester,
   ) async {
     DataBroker.reset();
@@ -53,6 +156,8 @@ void main() {
       TextField,
       'Watched callsigns and keywords',
     );
+    final advanced = find.widgetWithText(TextButton, 'Advanced');
+    final close = find.widgetWithText(TextButton, 'Close');
     final save = find.text('OK');
     Future<void> renderDialog() async {
       await tester.pump();
@@ -61,13 +166,20 @@ void main() {
 
     await tester.tap(find.text('Open'));
     await renderDialog();
+    expect(toggle, findsNothing);
+    expect(rules, findsNothing);
+    expect(alerts, findsNothing);
+    expect(alertTerms, findsNothing);
+    await tester.ensureVisible(advanced);
+    await tester.tap(advanced);
+    await renderDialog();
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     expect(tester.widget<SwitchListTile>(alerts).value, isFalse);
     await tester.ensureVisible(toggle);
     await tester.tap(toggle);
     await tester.ensureVisible(rules);
     await tester.enterText(rules, 'missing replacement');
-    await tester.tap(save);
+    await tester.tap(close);
     await renderDialog();
     expect(find.textContaining('Use a different nonempty phrase'), findsOneWidget);
     expect(DataBroker.hasValue(0, 'SpeechFuzzyCallsigns'), isFalse);
@@ -77,13 +189,18 @@ void main() {
       alertTerms,
       List.generate(65, (index) => 'term$index').join('\n'),
     );
-    await tester.tap(save);
+    await tester.tap(close);
     await renderDialog();
     expect(find.textContaining('Use at most 64 terms'), findsOneWidget);
     expect(DataBroker.hasValue(0, 'SpeechAlertTerms'), isFalse);
     await tester.enterText(alertTerms, 'K6ABC\nnet control');
     await tester.ensureVisible(alerts);
     await tester.tap(alerts);
+    await tester.tap(close);
+    await renderDialog();
+    expect(toggle, findsNothing);
+    expect(DataBroker.hasValue(0, 'SpeechFuzzyCallsigns'), isFalse);
+    expect(DataBroker.hasValue(0, 'SpeechAlertTerms'), isFalse);
     await tester.tap(save);
     await renderDialog();
     expect(find.byType(SettingsDialog), findsNothing);
@@ -93,6 +210,9 @@ void main() {
       'K6ABC\nnet control',
     );
     await tester.tap(find.text('Open'));
+    await renderDialog();
+    await tester.ensureVisible(advanced);
+    await tester.tap(advanced);
     await renderDialog();
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
     expect(tester.widget<SwitchListTile>(alerts).value, isTrue);

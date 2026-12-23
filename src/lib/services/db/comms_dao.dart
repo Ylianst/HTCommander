@@ -163,6 +163,22 @@ class CommsDao {
     await _db.delete(_table);
   }
 
+  Future<void> deleteRecordings(Set<String> filenames) async {
+    final batch = _db.batch();
+    const chunkSize = 500;
+    final names = filenames.toList(growable: false);
+    for (var i = 0; i < names.length; i += chunkSize) {
+      final chunk = names.sublist(i, (i + chunkSize).clamp(0, names.length));
+      batch.delete(
+        _table,
+        where: "encoding = 'Recording' AND filename IN "
+            '(${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: chunk,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
   /// SQL filter for APRS messages heard on the APRS channel or APRS-IS (the
   /// ones mirrored from the APRS tab).
   static const String _aprsMessageFilter =

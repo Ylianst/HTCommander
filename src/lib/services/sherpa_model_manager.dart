@@ -102,12 +102,20 @@ class SttModelStatus {
 class SherpaModelManager {
   SherpaModelManager._();
 
-  static const threadSetting = 'SpeechCpuThreads';
-  static const maxThreadCount = 8;
+  /// Most CPUs expose two logical processors per core; using about one thread
+  /// per physical core, capped at four, leaves headroom for the UI and radio
+  /// audio while short radio clips gain little from more threads.
+  static const maxThreadCount = 4;
 
-  static int threadCount() =>
-      (DataBroker.getValue<int>(0, threadSetting, 2) ?? 2)
-          .clamp(1, maxThreadCount);
+  static int threadCount() => automaticThreadCount(Platform.numberOfProcessors);
+
+  @visibleForTesting
+  static int automaticThreadCount(int logicalProcessors) =>
+      (logicalProcessors ~/ 2).clamp(1, maxThreadCount);
+
+  /// Removes the retired user-selectable thread count.
+  static void removeRetiredSettings() =>
+      DataBroker.removeValue(0, 'SpeechCpuThreads');
 
   // The largest catalog entry is about 1 GB. Leave room for future models,
   // while preventing an unexpected response from consuming unbounded disk.

@@ -1750,15 +1750,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSpeechToText => 'Speech-to-Text';
 
   @override
+  String get settingsSpeechAdvanced => 'Advanced';
+
+  @override
   String get settingsSpeechToTextInfo =>
-      'Transcribes received radio audio to text. Runs fully offline on this device; audio is never written to disk.';
+      'Transcribes received radio audio to text. Runs fully offline on this device.';
 
   @override
   String get settingsSpeechFuzzyCallsigns =>
       'Suggest known callsigns in final transcripts';
-
-  @override
-  String get settingsSpeechCpuThreads => 'Speech recognition CPU threads';
 
   @override
   String get settingsSpeechFuzzyCallsignsHelp =>
@@ -2307,6 +2307,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsLimitCommEvents => 'Communication Events';
+
+  @override
+  String get settingsLimitAudioRecordings => 'Audio recordings';
+
+  @override
+  String settingsRecordingStorageUsed(String size) {
+    return 'Disk space used: $size';
+  }
+
+  @override
+  String get settingsRecordingLimitWarning =>
+      'The oldest recordings will be deleted';
 
   @override
   String settingsLimitCurrent(int count) {

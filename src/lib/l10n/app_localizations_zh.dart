@@ -1703,14 +1703,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSpeechToText => '语音识别';
 
   @override
-  String get settingsSpeechToTextInfo =>
-      '将接收到的电台音频转录为文本。完全在本设备上离线运行；音频绝不会保存到磁盘。';
+  String get settingsSpeechAdvanced => '高级';
+
+  @override
+  String get settingsSpeechToTextInfo => '将接收到的电台音频转录为文本。完全在本设备上离线运行。';
 
   @override
   String get settingsSpeechFuzzyCallsigns => '在最终转录中建议已知呼号';
-
-  @override
-  String get settingsSpeechCpuThreads => '语音识别 CPU 线程数';
 
   @override
   String get settingsSpeechFuzzyCallsignsHelp =>
@@ -2230,6 +2229,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsLimitCommEvents => '通信事件';
+
+  @override
+  String get settingsLimitAudioRecordings => '音频录音';
+
+  @override
+  String settingsRecordingStorageUsed(String size) {
+    return '已用磁盘空间：$size';
+  }
+
+  @override
+  String get settingsRecordingLimitWarning => '最早的录音将被删除';
 
   @override
   String settingsLimitCurrent(int count) {
