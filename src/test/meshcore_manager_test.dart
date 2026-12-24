@@ -537,6 +537,80 @@ void main() {
         as List,
   );
 
+  for (final legacy in [false, true]) {
+    testWidgets(
+      legacy
+          ? 'MeshCore preserves an existing Wi-Fi endpoint when switching to Bluetooth'
+          : 'MeshCore remembers a successful Wi-Fi endpoint after using Bluetooth',
+      (tester) async {
+        const host = '2001:db8::1';
+        const port = 5432;
+        const tcpId = '[$host]:$port';
+        const bleId = 'bluetooth-companion';
+        await DataBroker.initialize();
+        final rig = _Rig({tcpId: _Radio(100), bleId: _Radio(101)});
+        addTearDown(rig.dispose);
+
+        if (legacy) {
+          DataBroker.dispatch(
+            deviceId: 0,
+            name: 'MeshCoreLastDevice',
+            data: {'transport': MeshCoreTransportKind.tcp, 'id': tcpId},
+          );
+        } else {
+          rig.connect(tcpId);
+          await _flush(tester);
+          rig.request('MeshCoreDisconnect');
+          await _flush(tester);
+        }
+        rig.request('MeshCoreConnect', {
+          'transport': MeshCoreTransportKind.ble,
+          'id': bleId,
+        });
+        await _flush(tester);
+        final state = DataBroker.getValueDynamic(
+          meshCoreDeviceId,
+          'MeshCoreState',
+        );
+        expect(state, containsPair('state', MeshCoreState.connected));
+        expect(state, containsPair('deviceName', bleId));
+        await tester.runAsync(rig.dispose);
+        DataBroker.reset();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showMeshCoreConnectionDialog(context),
+                  child: const Text('Connection settings'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Connection settings'));
+        await tester.pumpAndSettle();
+        final picker = find.byType(SegmentedButton<String>);
+        expect(tester.widget<SegmentedButton<String>>(picker).selected, {
+          MeshCoreTransportKind.ble,
+        });
+        await tester.tap(find.byIcon(Icons.wifi));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widgetList<TextField>(find.byType(TextField))
+              .map((field) => field.controller!.text),
+          [host, '$port'],
+        );
+        await tester.tap(find.text('Close'));
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
   for (final retryAlreadyScheduled in [true, false]) {
     testWidgets(
       retryAlreadyScheduled

@@ -74,6 +74,8 @@ on the platform: USB serial on Windows, macOS and Linux; Wi-Fi (TCP) everywhere
 except the browser build. Both wired links use the same framing: a direction
 byte (`<` to the radio, `>` from it) and a 16-bit little-endian length. USB
 runs at 115200 baud; the Wi-Fi firmware listens on TCP port 5000 by default.
+The dialog remembers the address and port of your last successful Wi-Fi
+connection, even after you connect over Bluetooth or USB.
 
 While the MeshCore connection dialog is open, no new automatic connection
 attempts start. You can still connect manually, and pending retries resume
