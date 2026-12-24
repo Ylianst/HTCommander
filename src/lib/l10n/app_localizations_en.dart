@@ -9,6 +9,52 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR (RTL-SDR)';
+
+  @override
+  String get sdrHost => 'rtl_tcp host';
+
+  @override
+  String get sdrPort => 'TCP port';
+
+  @override
+  String get sdrTrustedNetwork =>
+      'rtl_tcp is not authenticated or encrypted. Use localhost or a trusted LAN.';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'SDR connection error: $details';
+  }
+
+  @override
+  String get sdrInvalidValue => 'Enter a valid value.';
+
+  @override
+  String get sdrCenterFrequency => 'Center frequency (MHz)';
+
+  @override
+  String get sdrFrequencyCorrection => 'Correction (PPM)';
+
+  @override
+  String get sdrManualGain => 'Manual tuner gain';
+
+  @override
+  String get sdrGain => 'Gain (dB)';
+
+  @override
+  String get sdrDigitalAgc => 'Digital AGC';
+
+  @override
+  String get sdrApply => 'Apply';
+
+  @override
+  String get sdrWaitingForIq => 'Waiting for IQ samples...';
+
+  @override
+  String get sdrWaterfallHint =>
+      'Connect to an rtl_tcp server to start the waterfall.';
+
+  @override
   String get meshBlocked => 'Blocked';
 
   @override

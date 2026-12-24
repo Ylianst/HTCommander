@@ -18,6 +18,7 @@ import 'package:htcommander/meshcore/meshcore_reaction.dart';
 void main() {
   const radioKey =
       '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+  final tabMenu = find.image(const AssetImage('assets/images/MenuIcon.png'));
   setUp(DataBroker.reset);
   tearDown(DataBroker.reset);
 
@@ -78,7 +79,7 @@ void main() {
       find.descendant(of: chat, matching: find.text('GIF')),
       findsOneWidget,
     );
-    expect(find.byType(Image), findsNothing);
+    expect(find.descendant(of: chat, matching: find.byType(Image)), findsNothing);
 
     await tester.tap(find.descendant(of: chat, matching: find.text('GIF')));
     await tester.pump(const Duration(milliseconds: 400));
@@ -371,7 +372,7 @@ void main() {
           'radioKey': radioKey,
         });
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.menu));
+        await tester.tap(tabMenu);
         await tester.pumpAndSettle();
         await tester.tap(
           find.text(
@@ -888,7 +889,7 @@ void main() {
         });
         await tester.pumpAndSettle();
         expect(find.textContaining('Heard repeats: 3'), findsNWidgets(2));
-        await tester.tap(find.byIcon(Icons.menu));
+        await tester.tap(tabMenu);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Search history'));
         await tester.pumpAndSettle();
@@ -923,7 +924,7 @@ void main() {
           'capabilities': {},
         });
         await pumpTab(tester, const MeshCoreTab(), width);
-        await tester.tap(find.byIcon(Icons.menu));
+        await tester.tap(tabMenu);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Radio tools'));
         await tester.pumpAndSettle();
@@ -1167,7 +1168,7 @@ void main() {
         },
       );
       await pumpTab(tester, const MeshCoreTab(), 390);
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(tabMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Radio tools'));
       await tester.pumpAndSettle();
@@ -1286,7 +1287,7 @@ void main() {
         '',
       );
 
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(tabMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clear'));
       await tester.pumpAndSettle();
@@ -1722,7 +1723,7 @@ void main() {
       await pumpTab(tester, const MeshCoreTab(), 1000);
       dispatch('MeshCoreMessage', message(101, 'live feed'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.menu));
+      await tester.tap(tabMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Search history'));
       await tester.pumpAndSettle();
@@ -1781,7 +1782,7 @@ void main() {
       },
     );
     await pumpTab(tester, const MeshCoreTab(), 1000);
-    await tester.tap(find.byIcon(Icons.menu));
+    await tester.tap(tabMenu);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Search history'));
     await tester.pump();
@@ -1861,7 +1862,7 @@ void main() {
           {'index': 0, 'key': 'public', 'name': 'Public', 'kind': 'public'},
         ]);
         await pumpTab(tester, const MeshCoreTab(), width);
-        await tester.tap(find.byIcon(Icons.menu));
+        await tester.tap(tabMenu);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Contacts and channels'));
         await tester.pumpAndSettle();

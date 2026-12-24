@@ -4,6 +4,7 @@ import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'tab_menu_icon.dart';
 import 'tab_visibility.dart';
 import 'chat_widget.dart';
 import 'contact_avatar.dart';
@@ -1881,7 +1882,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
           ),
           _buildMeshStatusIcon(),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.menu, size: 24),
+            child: const TabMenuIcon(),
             itemBuilder: (_) => [
               if (!HostBridge.isHosted) ...[
                 PopupMenuItem(

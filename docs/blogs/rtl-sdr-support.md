@@ -1,18 +1,48 @@
 # A $40 Receiver for the Whole Band: Planning RTL-SDR Support in HTCommander
 
-*A research and design plan for adding the RTL-SDR Blog V3 and V4 dongles to
-HTCommander as **receive-only radios**. The first goal is modest: tune one
-2 m or 70 cm FM channel, pick channels the same way you do on a Bluetooth
-handheld, and feed the audio to everything HTCommander already decodes. The
-longer-term goal is the reason to use an SDR at all: watch a couple of megahertz
-of the band at once, show it as a waterfall, and listen to several channels at
-the same time. SDR support is **desktop-only** (Windows, Linux, macOS), and the
-first version talks to the dongle only through **`rtl_tcp`**. This post covers
-the hardware, why we picked that scope, how to get IQ samples into the app, the
-DSP chain, how an SDR fits into the radio model, a licensing problem we have to
-plan around, and a phased roadmap.*
+*HTCommander's first RTL-SDR feature is a receive-only **SDR** tab that shows
+a live waterfall for one **`rtl_tcp`** receiver on Windows, Linux, or macOS.
+This post explains how to use it and outlines future work: FM demodulation,
+integration with the existing audio decoders, and listening to several channels
+within the displayed bandwidth.*
 
 ---
+
+## Using the SDR tab
+
+1. Install a driver and `rtl_tcp` for your dongle. For local use, start
+   `rtl_tcp -a 127.0.0.1`. For a dongle on another computer, bind the server
+   to an address on a trusted LAN. Do not expose the port to the internet:
+   `rtl_tcp` has no authentication or encryption.
+2. In **Settings → Application → Features**, enable **SDR (RTL-SDR)** and save.
+   The feature is off by default and is not available on mobile or web.
+3. Open **SDR** and select **Connect** in the title bar. In the connection
+   dialog, enter the host and TCP port (defaults: `127.0.0.1`, `1234`) and select
+   **Connect**. The title bar also provides **Disconnect** and a menu for
+   connection and applying settings. The waterfall shows newest samples at the top and
+   lower frequencies on the left. The frequency labels show the requested
+   center and the nominal sample span, not the tuner's usable filter width.
+4. Set the center frequency in MHz, sample rate, frequency correction in
+   PPM, tuner gain (automatic or manual dB), and RTL digital AGC. Select
+   **Apply** to send changes to a connected receiver. `rtl_tcp` does not
+   acknowledge settings; actual tuning and available gain steps depend on
+   the hardware and server. Bias-tee control and audio are not included.
+
+Switching tabs keeps the session open but pauses waterfall processing.
+**Disconnect** or disabling the SDR feature closes the session. HTCommander
+does not auto-connect on startup.
+
+### How the first version handles the data
+
+- A dedicated Dart isolate owns the TCP socket and drains all incoming IQ.
+  It keeps I/Q pairs aligned across arbitrary TCP chunk boundaries, copies
+  only selected windows into reusable buffers, and computes Hann-windowed
+  1,024-point complex FFTs using the existing native kernel where available.
+- Each displayed row averages up to eight windows. The worker emits at most
+  20 rows per second, and only on demand. Raw IQ never crosses into the UI
+  isolate, and a slow or hidden UI cannot accumulate a queue of waterfall rows.
+- The UI draws the latest 256 rows in a fixed-size color ring. Retuning clears
+  the waterfall and skips a short interval of input before resuming.
 
 ## Why an SDR, and why receive-only?
 
@@ -154,7 +184,8 @@ TCP (default port **1234**). The protocol is very small:
 
 - **On connect**, the server sends a 12-byte header: the magic `RTL0`, then two
   big-endian `uint32` values: **tuner type** (5 = R820T/R820T2, 6 = R828D) and
-  the **number of gain steps**. The tuner type is how we identify a V3 vs. a V4.
+  the **number of gain steps**. This identifies the tuner family, not the exact
+  dongle model.
 - **After the header**, the server sends a continuous stream of interleaved
   **unsigned 8-bit I/Q** pairs, centered on 127.5.
 - **Commands** sent to the server are fixed 5-byte frames: a 1-byte opcode
@@ -193,7 +224,7 @@ Two cautions:
 
 - **`rtl_tcp` has no authentication.** Anyone who can reach the port can retune
   the dongle. The setup instructions should bind to `127.0.0.1` or a trusted
-  LAN. HTCommander should warn when the host is not a private address.
+  LAN. HTCommander displays this warning next to the connection controls.
 - **The stream is a firehose.** If we read slower than 4 MB/s, the server
   buffers and latency grows without limit. The reader must run off the UI
   thread (see [Where the DSP runs](#where-the-dsp-runs)), and it should detect
@@ -208,8 +239,8 @@ but Path B still needs the driver itself, which brings back the licensing
 options above (runtime-loaded `librtlsdr` vs. a clean-room driver). We will
 revisit it only if users find running `rtl_tcp` to be a real barrier.
 
-Even with one transport, the code should sit behind a small **`IqSource`
-interface**: start/stop, set frequency, sample rate, gain, PPM, and bias tee,
+If another transport or recorded IQ replay becomes useful, extract a small
+**`IqSource` interface**: start/stop, set frequency, sample rate, gain, PPM, and bias tee,
 plus a stream of IQ blocks. The DSP and the radio model then never know where
 the samples came from. That keeps the door open for direct USB later, and it
 lets tests replay recorded IQ files through the same path. It is the same idea
@@ -454,10 +485,10 @@ doesn't play three QSOs at once.
 
 | Phase | Deliverable | Notes |
 |---|---|---|
-| **0: Spike** | `RtlTcpSource` plus an IQ recorder. Capture `.cu8` test files on 2 m and 70 cm, including a known APRS burst. | Gives the DSP real test vectors before any UI exists. |
+| **0: SDR tab** | **Implemented:** one `rtl_tcp` receiver with TCP connection controls, live tuning, and a complex FFT waterfall. | Desktop only, off by default. Uses an isolate and the shared spectrogram FFT and color palette. |
 | **1: One FM channel** | `SdrRadio` as a virtual device: channel list, NCO tuning, keypad VFO, NFM/WFM filters, noise squelch, volume, RSSI, receive-only refusal. Audio flows into the existing decoders. | `rtl_tcp` only (local or remote). Windows, Linux, and macOS; hidden on mobile and web. |
 | **2: Native DSP** | `ht_sdr_dsp` with SIMD halfband/FIR kernels and Dart parity tests. | Can be done alongside Phase 1. Dart first, native once the numbers match. |
-| **3: Waterfall** | Complex FFT, waterfall widget, click to tune, ADC clipping meter. | Reuses the spectrogram renderer and colormap. |
+| **3: Waterfall refinements** | Click to tune, ADC clipping meter. | Builds on the SDR tab. |
 | **4: Multi-channel** | FFT channelizer, activity list, pinned channels, audio output policy. | This is where "monitor the band" happens. |
 | **Later** | CTCSS/DCS tone squelch, 9600-baud packet from the flat discriminator, satellite Doppler from the [satellite tracker](satellite-tracking.md), two-dongle full 2 m coverage. | Each is small once the core exists. |
 | **Maybe** | Direct USB on desktop (`RtlUsbSource`), only if `rtl_tcp` proves to be a real barrier and after a licensing decision. | Would need V4 detection and R828D input switching. |
@@ -476,9 +507,9 @@ Everything before the speaker can be tested **offline from recorded IQ**:
   DC-block.
 - **Native/Dart parity.** The same inputs go through both implementations, with
   tight tolerances, as for the existing native DSP modules.
-- **A fake `rtl_tcp` server** in tests checks header parsing, command encoding
-  (big-endian, opcode table), V3/V4 identification from the tuner type, and
-  drop-whole-blocks behavior when the consumer is slow.
+- **A fake `rtl_tcp` server** checks fragmented headers and IQ, signed and
+  big-endian controls, positive and negative FFT offsets, bounded row delivery,
+  and reconnect behavior. Recorded hardware captures are future work for FM.
 
 The [AI agent radio testing](ai-agent-radio-testing.md) setup also fits well
 here. A handheld can transmit test APRS packets and voice on a known channel

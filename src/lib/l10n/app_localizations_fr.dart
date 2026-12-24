@@ -9,6 +9,52 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR (RTL-SDR)';
+
+  @override
+  String get sdrHost => 'Hôte rtl_tcp';
+
+  @override
+  String get sdrPort => 'Port TCP';
+
+  @override
+  String get sdrTrustedNetwork =>
+      'rtl_tcp ne fournit ni authentification ni chiffrement. Utilisez localhost ou un réseau local de confiance.';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'Erreur de connexion SDR : $details';
+  }
+
+  @override
+  String get sdrInvalidValue => 'Saisissez une valeur valide.';
+
+  @override
+  String get sdrCenterFrequency => 'Fréquence centrale (MHz)';
+
+  @override
+  String get sdrFrequencyCorrection => 'Correction (PPM)';
+
+  @override
+  String get sdrManualGain => 'Gain manuel du tuner';
+
+  @override
+  String get sdrGain => 'Gain (dB)';
+
+  @override
+  String get sdrDigitalAgc => 'CAG numérique';
+
+  @override
+  String get sdrApply => 'Appliquer';
+
+  @override
+  String get sdrWaitingForIq => 'En attente des échantillons IQ...';
+
+  @override
+  String get sdrWaterfallHint =>
+      'Connectez-vous à un serveur rtl_tcp pour démarrer le spectrogramme.';
+
+  @override
   String get meshBlocked => 'Bloqués';
 
   @override

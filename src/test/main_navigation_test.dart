@@ -16,6 +16,7 @@ import 'package:htcommander/widgets/audio_tab.dart';
 import 'package:htcommander/widgets/compact_tab_bar.dart';
 import 'package:htcommander/widgets/meshcore_tab.dart';
 import 'package:htcommander/widgets/radio_panel.dart';
+import 'package:htcommander/widgets/sdr_tab.dart';
 import 'package:htcommander/widgets/tab_visibility.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -515,6 +516,38 @@ void main() {
     broker.dispatch(deviceId: 0, name: 'MeshCoreSupport', data: 0);
     await tester.pumpAndSettle();
     expect(labels(), isNot(contains('MeshCore')));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('desktop SDR is off by default and follows the feature setting', (
+    tester,
+  ) async {
+    await pumpMain(tester);
+    Iterable<String> labels() => tester
+        .widget<CompactTabBar>(find.byType(CompactTabBar))
+        .destinations
+        .map((tab) => tab.label);
+    expect(labels(), isNot(contains('SDR')));
+
+    broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 1);
+    broker.dispatch(
+      deviceId: 0,
+      name: 'RequestSelectTab',
+      data: 'SDR',
+      store: false,
+    );
+    await tester.pumpAndSettle();
+    expect(labels(), contains('SDR'));
+    expect(find.byType(SdrTab), findsOneWidget);
+    expect(
+      find.text('Connect to an rtl_tcp server to start the waterfall.'),
+      findsOneWidget,
+    );
+
+    broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 0);
+    await tester.pumpAndSettle();
+    expect(labels(), isNot(contains('SDR')));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

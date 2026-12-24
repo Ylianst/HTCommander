@@ -76,6 +76,7 @@ import 'allstar/allstar_manager_stub.dart'
 import 'handlers/allstar_node_handler_stub.dart'
     if (dart.library.io) 'handlers/allstar_node_handler.dart';
 import 'meshcore/meshcore_manager.dart';
+import 'sdr/rtl_tcp_receiver.dart';
 import 'radio/radio_transport.dart';
 // The soft-modem relies on an audio channel, which the web build does not have.
 // Use a no-op stub on web so the hamlib DSP code is never compiled for web.
@@ -129,6 +130,7 @@ import 'widgets/meshcore_tab_icon.dart';
 import 'widgets/tab_visibility.dart';
 import 'widgets/map_tab.dart';
 import 'widgets/satellite_tab.dart';
+import 'widgets/sdr_tab.dart';
 import 'widgets/mail_tab.dart';
 import 'widgets/terminal_tab.dart';
 import 'widgets/contacts_tab.dart';
@@ -1177,6 +1179,8 @@ class _MainFormState extends State<MainForm>
   // When false, the Satellite tab is hidden and satellite tracking is off.
   bool _satelliteSupport = false;
   bool _meshCoreSupport = false;
+  bool _sdrSupport = false;
+  RtlTcpReceiver? _sdrReceiver;
   bool _isCompactMode = false;
   // A saved tab label that wasn't available at startup (e.g. "Radio", which
   // only exists in compact mode). Selected once the tab set is rebuilt.
@@ -1311,6 +1315,7 @@ class _MainFormState extends State<MainForm>
       'assets/images/tabs/satellite.png',
       Icons.satellite_alt,
     ),
+    _TabInfo('SDR', null, Icons.waves),
     _TabInfo('Mail', 'assets/images/tabs/email.png', Icons.mail),
     _TabInfo('Terminal', 'assets/images/tabs/terminal.png', Icons.terminal),
     _TabInfo('Contacts', 'assets/images/tabs/contacts.png', Icons.contacts),
@@ -1350,6 +1355,7 @@ class _MainFormState extends State<MainForm>
       'Mail' => _winlinkPasswordSet,
       'Satellite' => _satelliteSupport,
       'MeshCore' => _meshCoreSupport,
+      'SDR' => isDesktop && _sdrSupport,
       _ => true,
     };
   }
@@ -1388,6 +1394,7 @@ class _MainFormState extends State<MainForm>
         'ShowTabNames',
         'SatelliteSupport',
         'MeshCoreSupport',
+        'SdrSupport',
       ],
       callback: _onSettingsChanged,
     );
@@ -1688,6 +1695,7 @@ class _MainFormState extends State<MainForm>
         (DataBroker.getValue<int>(0, 'SatelliteSupport', 0) ?? 0) == 1;
     _meshCoreSupport =
         (DataBroker.getValue<int>(0, 'MeshCoreSupport', 0) ?? 0) == 1;
+    _sdrSupport = DataBroker.getValue<int>(0, 'SdrSupport', 0) == 1;
     _showTabNames = (DataBroker.getValue<int>(0, 'ShowTabNames', 1) ?? 1) == 1;
     _radioVisible = (DataBroker.getValue<int>(0, 'ShowRadio', 1) ?? 1) == 1;
     _compactTabsOnRight =
@@ -1837,6 +1845,11 @@ class _MainFormState extends State<MainForm>
           break;
         case 'MeshCoreSupport':
           _meshCoreSupport = (data as int?) == 1;
+          _rebuildTabList();
+          break;
+        case 'SdrSupport':
+          _sdrSupport = (data as int?) == 1;
+          if (!_sdrSupport) _sdrReceiver?.disconnect();
           _rebuildTabList();
           break;
       }
@@ -3335,6 +3348,7 @@ class _MainFormState extends State<MainForm>
     // so late resize/state events don't query a destroyed view during teardown.
     await _saveMainWindowSize();
     _isClosing = true;
+    _sdrReceiver?.disconnect();
     // Flush any debounced history writes (e.g. a just-received SSTV image) so
     // they are durably stored before the app terminates. The comms history is
     // written on a short debounce, so without this the most recently received
@@ -3433,6 +3447,7 @@ class _MainFormState extends State<MainForm>
   @override
   void dispose() {
     _tabController.removeListener(_onTabChanged);
+    _sdrReceiver?.dispose();
     _broker.dispose();
     NotificationService.instance.onTap = null;
     if (isDesktop) {
@@ -4677,10 +4692,11 @@ class _MainFormState extends State<MainForm>
   ) {
     final l10n = AppLocalizations.of(context);
     final isHidden = _hiddenTabs.contains(tab.label);
-    // "Detach..." is available for every tab except the Radio tab, and only on
+    // Radio and SDR are tied to the main window. Other tabs can detach only on
     // desktop platforms in the main window (windowService.canDetach is false on
     // iOS/Android/Web and in already-detached child windows).
-    final canDetachTab = windowService.canDetach && tab.label != 'Radio';
+    final canDetachTab =
+        windowService.canDetach && tab.label != 'Radio' && tab.label != 'SDR';
     showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -4860,6 +4876,8 @@ class _MainFormState extends State<MainForm>
         return const MapTab();
       case 'Satellite':
         return const SatelliteTab();
+      case 'SDR':
+        return SdrTab(receiver: _sdrReceiver ??= RtlTcpReceiver());
       case 'Mail':
         return const MailTab();
       case 'Terminal':

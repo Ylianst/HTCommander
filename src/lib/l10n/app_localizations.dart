@@ -109,6 +109,90 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @sdrFeature.
+  ///
+  /// In en, this message translates to:
+  /// **'SDR (RTL-SDR)'**
+  String get sdrFeature;
+
+  /// No description provided for @sdrHost.
+  ///
+  /// In en, this message translates to:
+  /// **'rtl_tcp host'**
+  String get sdrHost;
+
+  /// No description provided for @sdrPort.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP port'**
+  String get sdrPort;
+
+  /// No description provided for @sdrTrustedNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'rtl_tcp is not authenticated or encrypted. Use localhost or a trusted LAN.'**
+  String get sdrTrustedNetwork;
+
+  /// No description provided for @sdrConnectionError.
+  ///
+  /// In en, this message translates to:
+  /// **'SDR connection error: {details}'**
+  String sdrConnectionError(String details);
+
+  /// No description provided for @sdrInvalidValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid value.'**
+  String get sdrInvalidValue;
+
+  /// No description provided for @sdrCenterFrequency.
+  ///
+  /// In en, this message translates to:
+  /// **'Center frequency (MHz)'**
+  String get sdrCenterFrequency;
+
+  /// No description provided for @sdrFrequencyCorrection.
+  ///
+  /// In en, this message translates to:
+  /// **'Correction (PPM)'**
+  String get sdrFrequencyCorrection;
+
+  /// No description provided for @sdrManualGain.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual tuner gain'**
+  String get sdrManualGain;
+
+  /// No description provided for @sdrGain.
+  ///
+  /// In en, this message translates to:
+  /// **'Gain (dB)'**
+  String get sdrGain;
+
+  /// No description provided for @sdrDigitalAgc.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital AGC'**
+  String get sdrDigitalAgc;
+
+  /// No description provided for @sdrApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get sdrApply;
+
+  /// No description provided for @sdrWaitingForIq.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for IQ samples...'**
+  String get sdrWaitingForIq;
+
+  /// No description provided for @sdrWaterfallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an rtl_tcp server to start the waterfall.'**
+  String get sdrWaterfallHint;
+
   /// No description provided for @meshBlocked.
   ///
   /// In en, this message translates to:

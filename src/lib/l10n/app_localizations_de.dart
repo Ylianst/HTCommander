@@ -9,6 +9,52 @@ class AppLocalizationsDe extends AppLocalizations {
   AppLocalizationsDe([String locale = 'de']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR (RTL-SDR)';
+
+  @override
+  String get sdrHost => 'rtl_tcp-Host';
+
+  @override
+  String get sdrPort => 'TCP-Port';
+
+  @override
+  String get sdrTrustedNetwork =>
+      'rtl_tcp ist weder authentifiziert noch verschlüsselt. Verwenden Sie localhost oder ein vertrauenswürdiges LAN.';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'SDR-Verbindungsfehler: $details';
+  }
+
+  @override
+  String get sdrInvalidValue => 'Geben Sie einen gültigen Wert ein.';
+
+  @override
+  String get sdrCenterFrequency => 'Mittenfrequenz (MHz)';
+
+  @override
+  String get sdrFrequencyCorrection => 'Korrektur (PPM)';
+
+  @override
+  String get sdrManualGain => 'Manuelle Tunerverstärkung';
+
+  @override
+  String get sdrGain => 'Verstärkung (dB)';
+
+  @override
+  String get sdrDigitalAgc => 'Digitale AGC';
+
+  @override
+  String get sdrApply => 'Anwenden';
+
+  @override
+  String get sdrWaitingForIq => 'Warte auf IQ-Daten...';
+
+  @override
+  String get sdrWaterfallHint =>
+      'Verbinden Sie sich mit einem rtl_tcp-Server, um das Wasserfalldiagramm zu starten.';
+
+  @override
   String get meshBlocked => 'Blockiert';
 
   @override

@@ -9,6 +9,52 @@ class AppLocalizationsHi extends AppLocalizations {
   AppLocalizationsHi([String locale = 'hi']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR (RTL-SDR)';
+
+  @override
+  String get sdrHost => 'rtl_tcp होस्ट';
+
+  @override
+  String get sdrPort => 'TCP पोर्ट';
+
+  @override
+  String get sdrTrustedNetwork =>
+      'rtl_tcp प्रमाणीकरण या एन्क्रिप्शन का उपयोग नहीं करता। localhost या किसी विश्वसनीय LAN का उपयोग करें।';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'SDR कनेक्शन त्रुटि: $details';
+  }
+
+  @override
+  String get sdrInvalidValue => 'मान्य मान दर्ज करें।';
+
+  @override
+  String get sdrCenterFrequency => 'केंद्र आवृत्ति (MHz)';
+
+  @override
+  String get sdrFrequencyCorrection => 'आवृत्ति सुधार (PPM)';
+
+  @override
+  String get sdrManualGain => 'मैन्युअल ट्यूनर गेन';
+
+  @override
+  String get sdrGain => 'गेन (dB)';
+
+  @override
+  String get sdrDigitalAgc => 'डिजिटल AGC';
+
+  @override
+  String get sdrApply => 'लागू करें';
+
+  @override
+  String get sdrWaitingForIq => 'IQ नमूनों की प्रतीक्षा है...';
+
+  @override
+  String get sdrWaterfallHint =>
+      'वॉटरफ़ॉल शुरू करने के लिए rtl_tcp सर्वर से कनेक्ट करें।';
+
+  @override
   String get meshBlocked => 'अवरुद्ध';
 
   @override

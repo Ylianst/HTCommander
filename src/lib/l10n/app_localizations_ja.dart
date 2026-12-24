@@ -9,6 +9,51 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR (RTL-SDR)';
+
+  @override
+  String get sdrHost => 'rtl_tcp ホスト';
+
+  @override
+  String get sdrPort => 'TCP ポート';
+
+  @override
+  String get sdrTrustedNetwork =>
+      'rtl_tcp は認証や暗号化を行いません。localhost または信頼できる LAN を使用してください。';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'SDR 接続エラー: $details';
+  }
+
+  @override
+  String get sdrInvalidValue => '有効な値を入力してください。';
+
+  @override
+  String get sdrCenterFrequency => '中心周波数 (MHz)';
+
+  @override
+  String get sdrFrequencyCorrection => '周波数補正 (PPM)';
+
+  @override
+  String get sdrManualGain => 'チューナーゲイン手動調整';
+
+  @override
+  String get sdrGain => 'ゲイン (dB)';
+
+  @override
+  String get sdrDigitalAgc => 'デジタル AGC';
+
+  @override
+  String get sdrApply => '適用';
+
+  @override
+  String get sdrWaitingForIq => 'IQ サンプルを待機中...';
+
+  @override
+  String get sdrWaterfallHint => 'ウォーターフォールを開始するには rtl_tcp サーバーに接続してください。';
+
+  @override
   String get meshBlocked => 'ブロック済み';
 
   @override

@@ -9,6 +9,50 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR（RTL-SDR）';
+
+  @override
+  String get sdrHost => 'rtl_tcp 主机';
+
+  @override
+  String get sdrPort => 'TCP 端口';
+
+  @override
+  String get sdrTrustedNetwork => 'rtl_tcp 不提供身份验证或加密。请使用 localhost 或可信的局域网。';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'SDR 连接错误：$details';
+  }
+
+  @override
+  String get sdrInvalidValue => '请输入有效值。';
+
+  @override
+  String get sdrCenterFrequency => '中心频率（MHz）';
+
+  @override
+  String get sdrFrequencyCorrection => '频率校正（PPM）';
+
+  @override
+  String get sdrManualGain => '手动调节调谐器增益';
+
+  @override
+  String get sdrGain => '增益（dB）';
+
+  @override
+  String get sdrDigitalAgc => '数字自动增益';
+
+  @override
+  String get sdrApply => '应用';
+
+  @override
+  String get sdrWaitingForIq => '正在等待 IQ 样本...';
+
+  @override
+  String get sdrWaterfallHint => '连接 rtl_tcp 服务器以启动瀑布图。';
+
+  @override
   String get meshBlocked => '已屏蔽';
 
   @override
