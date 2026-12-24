@@ -58,7 +58,9 @@ void main() {
     'title bar connects through a validated TCP dialog and disconnects',
     (tester) async {
       await pumpTab(tester);
-      expect(find.text('SDR'), findsOneWidget);
+      final disconnectedTitle = find.text('SDR - Disconnect');
+      expect(tester.getTopLeft(disconnectedTitle).dy, lessThan(40));
+      expect(find.text('Disconnected'), findsNothing);
       expect(tabMenu, findsOneWidget);
       expect(field('rtl_tcp host'), findsNothing);
       expect(field('TCP port'), findsNothing);
@@ -89,9 +91,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       expect(receiver.targets, [(host: '192.168.1.20', port: 2345)]);
+      expect(tester.getTopLeft(find.text('SDR - Connected')).dy, lessThan(40));
+      expect(find.text('Connected'), findsNothing);
       await tester.tap(find.widgetWithText(ElevatedButton, 'Disconnect'));
       await tester.pumpAndSettle();
       expect(receiver.disconnects, 1);
+      expect(disconnectedTitle, findsOneWidget);
       expect(button, findsOneWidget);
       expect(tester.takeException(), isNull);
     },

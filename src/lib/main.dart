@@ -127,6 +127,7 @@ import 'widgets/audio_tab.dart';
 import 'widgets/aprs_tab.dart';
 import 'widgets/meshcore_tab.dart';
 import 'widgets/meshcore_tab_icon.dart';
+import 'widgets/sdr_tab_icon.dart';
 import 'widgets/tab_visibility.dart';
 import 'widgets/map_tab.dart';
 import 'widgets/satellite_tab.dart';
@@ -1315,7 +1316,7 @@ class _MainFormState extends State<MainForm>
       'assets/images/tabs/satellite.png',
       Icons.satellite_alt,
     ),
-    _TabInfo('SDR', null, Icons.waves),
+    _TabInfo('SDR', null, Icons.graphic_eq),
     _TabInfo('Mail', 'assets/images/tabs/email.png', Icons.mail),
     _TabInfo('Terminal', 'assets/images/tabs/terminal.png', Icons.terminal),
     _TabInfo('Contacts', 'assets/images/tabs/contacts.png', Icons.contacts),
@@ -5376,6 +5377,7 @@ class _TabInfo {
   Widget buildIcon({Color? color}) {
     final path = assetPath;
     if (label == 'MeshCore') return const MeshCoreTabIcon();
+    if (label == 'SDR') return const SdrTabIcon();
     if (path == null) return Icon(fallbackIcon, size: 32, color: color);
     return Image.asset(
       path,

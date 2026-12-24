@@ -101,6 +101,20 @@ class _SdrTabState extends State<SdrTab>
     final receiver = widget.receiver;
     final disconnected = receiver.status == SdrStatus.disconnected;
     final label = disconnected ? l10n.commonConnect : l10n.commonDisconnect;
+    final status = switch (receiver.status) {
+      SdrStatus.connecting => l10n.stateConnecting,
+      SdrStatus.connected => l10n.stateConnected,
+      SdrStatus.disconnected => l10n.commonDisconnect,
+    };
+    final tuner = switch (receiver.tunerType) {
+      1 => 'E4000',
+      2 => 'FC0012',
+      3 => 'FC0013',
+      4 => 'FC2580',
+      5 => 'R820T/R820T2',
+      6 => 'R828D',
+      _ => null,
+    };
     void connectionAction() {
       if (disconnected) {
         unawaited(_connect());
@@ -115,12 +129,12 @@ class _SdrTabState extends State<SdrTab>
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Text(
-              'SDR',
+              tuner == null ? 'SDR - $status' : 'SDR - $status · $tuner',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
             ),
           ),
           SizedBox(
@@ -187,21 +201,7 @@ class _SdrTabState extends State<SdrTab>
       builder: (context, _) {
         final connecting = receiver.status == SdrStatus.connecting;
         final connected = receiver.status == SdrStatus.connected;
-        final status = switch (receiver.status) {
-          SdrStatus.connecting => l10n.stateConnecting,
-          SdrStatus.connected => l10n.stateConnected,
-          SdrStatus.disconnected => l10n.stateDisconnected,
-        };
         final invalid = l10n.sdrInvalidValue;
-        final tuner = switch (receiver.tunerType) {
-          1 => 'E4000',
-          2 => 'FC0012',
-          3 => 'FC0013',
-          4 => 'FC2580',
-          5 => 'R820T/R820T2',
-          6 => 'R828D',
-          _ => null,
-        };
         final settings = receiver.settings;
         final format = NumberFormat(
           '0.000',
@@ -222,15 +222,15 @@ class _SdrTabState extends State<SdrTab>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(tuner == null ? status : '$status · $tuner'),
-                            if (receiver.error case final error?)
+                            if (receiver.error case final error?) ...[
                               SelectableText(
                                 l10n.sdrConnectionError(error),
                                 style: TextStyle(
                                   color: Theme.of(context).colorScheme.error,
                                 ),
                               ),
-                            const SizedBox(height: 8),
+                              const SizedBox(height: 8),
+                            ],
                             Wrap(
                               spacing: 12,
                               runSpacing: 8,
