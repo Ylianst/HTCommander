@@ -62,6 +62,54 @@ class _MeshConversation {
   String get key => '$kind:$peer';
 }
 
+class _MeshReactionMenuEntry extends PopupMenuEntry<String> {
+  const _MeshReactionMenuEntry();
+
+  static const emojis = ['👍', '❤️', '😂'];
+  static const more = 'moreReactions';
+
+  @override
+  double get height => kMinInteractiveDimension;
+
+  @override
+  bool represents(String? value) => false;
+
+  @override
+  State<_MeshReactionMenuEntry> createState() => _MeshReactionMenuEntryState();
+}
+
+class _MeshReactionMenuEntryState extends State<_MeshReactionMenuEntry> {
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SizedBox(
+        width: kMinInteractiveDimension * 4,
+        child: Row(
+          children: [
+            for (final emoji in _MeshReactionMenuEntry.emojis)
+              Expanded(
+                child: IconButton(
+                  tooltip: emoji,
+                  onPressed: () => Navigator.pop(context, emoji),
+                  icon: Text(emoji, style: const TextStyle(fontSize: 22)),
+                ),
+              ),
+            Expanded(
+              child: IconButton(
+                tooltip: AppLocalizations.of(context).meshReact,
+                onPressed: () =>
+                    Navigator.pop(context, _MeshReactionMenuEntry.more),
+                icon: const Icon(Icons.more_horiz),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class MeshCoreTab extends StatefulWidget {
   const MeshCoreTab({super.key});
 
@@ -1124,6 +1172,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         position.dy,
       ),
       items: [
+        if (!HostBridge.isHosted && canReact) const _MeshReactionMenuEntry(),
         PopupMenuItem(value: 'details', child: Text(l10n.aprsDetails)),
         PopupMenuItem(value: 'copy', child: Text(l10n.aprsCopyMessage)),
         if (!HostBridge.isHosted && canBlock)
@@ -1134,8 +1183,6 @@ class _MeshCoreTabState extends State<MeshCoreTab>
             enabled: canReply,
             child: Text(l10n.meshReply),
           ),
-        if (!HostBridge.isHosted && canReact)
-          PopupMenuItem(value: 'react', child: Text(l10n.meshReact)),
         if (!HostBridge.isHosted && canResend)
           PopupMenuItem(value: 'resend', child: Text(l10n.meshResend)),
         if (!HostBridge.isHosted && canAddContact)
@@ -1157,8 +1204,10 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         await Clipboard.setData(ClipboardData(text: m.text));
       case 'reply':
         _prepareMeshReply(m, replyName);
-      case 'react':
+      case _MeshReactionMenuEntry.more:
         await _reactToMeshMessage(m);
+      case final String emoji when _MeshReactionMenuEntry.emojis.contains(emoji):
+        await _reactToMeshMessage(m, emoji: emoji);
       case 'block':
         if (m.radioKey != _radioKey) {
           _showMeshActionFailure(l10n.meshWrongRadio);
@@ -1192,20 +1241,22 @@ class _MeshCoreTabState extends State<MeshCoreTab>
     }
   }
 
-  Future<void> _reactToMeshMessage(MeshCoreMessage message) async {
+  Future<void> _reactToMeshMessage(
+    MeshCoreMessage message, {
+    String? emoji,
+  }) async {
     if (!_meshConnected ||
         message.radioKey != _radioKey ||
-        message.isReaction) {
+        message.peer.isEmpty ||
+        (emoji == null && _meshEmojiButtonKey.currentContext == null)) {
+      _showMeshActionFailure(AppLocalizations.of(context).meshWrongRadio);
       return;
     }
-    final emoji = await showMeshCoreEmojiPicker(
-      context,
-      anchorKey: _meshEmojiButtonKey,
-    );
-    if (emoji == null || !mounted) return;
-    if (!_meshConnected ||
-        message.radioKey != _radioKey ||
-        message.peer.isEmpty) {
+    final selectedEmoji =
+        emoji ??
+        await showMeshCoreEmojiPicker(context, anchorKey: _meshEmojiButtonKey);
+    if (selectedEmoji == null || !mounted) return;
+    if (!_meshConnected || message.radioKey != _radioKey) {
       _showMeshActionFailure(AppLocalizations.of(context).meshWrongRadio);
       return;
     }
@@ -1216,7 +1267,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
           : 'MeshCoreSendDirect',
       {
         'peer': message.peer,
-        'text': MeshCoreReactionCodec.build(message, emoji),
+        'text': MeshCoreReactionCodec.build(message, selectedEmoji),
         'radioKey': message.radioKey,
         'isReaction': true,
       },

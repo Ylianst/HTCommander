@@ -137,8 +137,9 @@ The picker opens above the button and extends to the left. Choose a category
 and an emoji to insert it at the cursor or replace selected text. Emojis count
 toward the message's UTF-8 byte limit.
 
-Right-click a received MeshCore message and choose **React** to send an emoji
-reaction. HTCommander sends the MeshCore One text format and recognizes both
+Right-click or long-press a received MeshCore message and select 👍, ❤️, or 😂
+at the top of the menu to react immediately. Select **…** for the full emoji
+picker. HTCommander sends the MeshCore One text format and recognizes both
 MeshCore One reactions and meshcore-open's indexed `r:hash:index` format.
 Reaction messages are not shown as chat text; matching reactions are stored on
 their target message and shown as emoji counts.

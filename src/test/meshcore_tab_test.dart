@@ -92,7 +92,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('received MeshCore messages can be reacted to', (tester) async {
+  testWidgets('MeshCore menu sends quick and picker reactions', (tester) async {
     dispatch('MeshCoreSupport', 1, deviceId: 0);
     dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
     dispatch('MeshCoreChannels', [
@@ -123,32 +123,50 @@ void main() {
     dispatch('MeshCoreMessage', target.toJson());
     await tester.pumpAndSettle();
 
-    await openMessageMenu(tester, 'Hello');
-    await tester.tap(find.text('React'));
-    await tester.pumpAndSettle();
-    final emojiPickerBounds = tester.getRect(find.byType(DefaultTabController));
-    final emojiBounds = tester.getRect(find.text('😀'));
-    expect(
-      emojiPickerBounds.contains(emojiBounds.center),
-      isTrue,
-      reason: 'picker=$emojiPickerBounds emoji=$emojiBounds',
-    );
-    await tester.tap(find.text('😀'));
-    await tester.pumpAndSettle();
+    final picker = find.byType(DefaultTabController);
+    final more = find.widgetWithIcon(IconButton, Icons.more_horiz);
+    for (final (emoji, usePicker) in [('👍', false), ('😀', true)]) {
+      await openMessageMenu(tester, 'Hello');
+      final details = find.widgetWithText(PopupMenuItem<String>, 'Details...');
+      final moreCenter = tester.getCenter(more);
+      expect(moreCenter.dy, lessThan(tester.getTopLeft(details).dy));
+      var previousX = double.negativeInfinity;
+      for (final quickEmoji in ['👍', '❤️', '😂']) {
+        final center = tester.getCenter(find.text(quickEmoji));
+        expect(center.dy, closeTo(moreCenter.dy, 1));
+        expect(center.dx, greaterThan(previousX));
+        expect(center.dx, lessThan(moreCenter.dx));
+        previousX = center.dx;
+      }
 
-    expect(sent, hasLength(1));
-    expect(sent.single['isReaction'], isTrue);
-    expect(sent.single['peer'], 'public');
-    expect(
-      sent.single['text'],
-      '@[Alice]😀\n${MeshCoreReactionCodec.meshCoreOneHash('Hello', 1)}',
-    );
-    dispatch('MeshCoreReply:${sent.single['requestId']}', {
-      'op': 'sendGroup',
-      'ok': true,
-      'radioKey': radioKey,
-    });
-    await tester.pumpAndSettle();
+      if (usePicker) {
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(sent, isEmpty);
+        expect(
+          tester.getRect(picker).contains(tester.getCenter(find.text(emoji))),
+          isTrue,
+        );
+      }
+      await tester.tap(find.text(emoji));
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      expect(more, findsNothing);
+      expect(sent, hasLength(1));
+      final request = sent.removeLast();
+      expect(request['isReaction'], isTrue);
+      expect(request['peer'], 'public');
+      expect(
+        request['text'],
+        '@[Alice]$emoji\n${MeshCoreReactionCodec.meshCoreOneHash('Hello', 1)}',
+      );
+      dispatch('MeshCoreReply:${request['requestId']}', {
+        'op': 'sendGroup',
+        'ok': true,
+        'radioKey': radioKey,
+      });
+      await tester.pumpAndSettle();
+    }
 
     target.addReaction('👍', 'Me');
     dispatch('MeshCoreMessage', target.toJson());
