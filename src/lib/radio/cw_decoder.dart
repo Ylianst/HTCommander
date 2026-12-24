@@ -31,7 +31,7 @@ typedef CwDecodedCallback = void Function(String text, int wpm);
 /// the end of a receive burst).
 ///
 /// PCM conversion storage grows to the largest block received and is retained
-/// across [reset]. Goertzel scratch storage is reused and cleared every window.
+/// across [reset].
 /// Call [dispose] when finished, or native storage is released by a finalizer.
 class CwDecoder {
   CwDecoder({
@@ -126,7 +126,6 @@ class CwDecoder {
 
   // Elements of the current transmission, in order, as (durationMs, isTone).
   final List<_Seg> _segments = <_Seg>[];
-  double _lastUnitMs = 80.0;
 
   // Sample buffer with overlapping windows.
   final List<double> _buffer = <double>[];
@@ -213,28 +212,38 @@ class CwDecoder {
   }
 
   void _processWindow(int start) {
-    final n = windowSize;
-    final probeCount = _coeffs.length;
-    // Per-probe Goertzel recurrences plus the frame energy.
+    final end = start + windowSize;
+    final buffer = _buffer;
+    int first = start;
+    while (first < end && buffer[first] == 0.0) {
+      first++;
+    }
+    if (first == end) {
+      _processMetrics(start, 0.0, 0.0, 0.0);
+      return;
+    }
+
+    final coeffs = _coeffs;
+    final probeCount = coeffs.length;
     final s1 = _s1;
     final s2 = _s2;
     s1.fillRange(0, probeCount, 0.0);
     s2.fillRange(0, probeCount, 0.0);
     double energy = 0.0;
-    for (int i = 0; i < n; i++) {
-      final x = _buffer[start + i];
+    for (int i = first; i < end; i++) {
+      final x = buffer[i];
       energy += x * x;
       for (int p = 0; p < probeCount; p++) {
-        final s = x + _coeffs[p] * s1[p] - s2[p];
+        final next = x + coeffs[p] * s1[p] - s2[p];
         s2[p] = s1[p];
-        s1[p] = s;
+        s1[p] = next;
       }
     }
 
     double maxPower = 0.0;
     double peakFreq = 0.0;
     for (int p = 0; p < probeCount; p++) {
-      final power = s1[p] * s1[p] + s2[p] * s2[p] - _coeffs[p] * s1[p] * s2[p];
+      final power = s1[p] * s1[p] + s2[p] * s2[p] - coeffs[p] * s1[p] * s2[p];
       if (power > maxPower) {
         maxPower = power;
         peakFreq = _probeFreqs[p];
@@ -318,8 +327,9 @@ class CwDecoder {
   }
 
   void _finish(double nowMs) {
-    final text = _decodeSegments();
-    final wpm = (1200.0 / _lastUnitMs).round().clamp(1, 100);
+    final unit = _estimateUnit();
+    final text = _decodeSegments(unit);
+    final wpm = (1200.0 / unit).round().clamp(1, 100);
     _segments.clear();
     _committedTone = false;
     _haveCandidate = false;
@@ -339,59 +349,48 @@ class CwDecoder {
     return true;
   }
 
-  /// Decodes the buffered elements. The dit length is estimated from the marks
-  /// themselves (a 2-means split of short vs long tones) so a transmission at
-  /// any speed is classified against its own timing rather than a fixed guess.
-  String _decodeSegments() {
-    final marks = <double>[
-      for (final s in _segments)
-        if (s.tone) s.ms,
-    ];
-    if (marks.isEmpty) return '';
-    final unit = _estimateUnit(marks);
-    _lastUnitMs = unit;
-    final dec = MorseDecoder(fixedUnitMs: unit.round().clamp(10, 2000));
-    final dahThreshold = 2.0 * unit;
+  /// Decodes the buffered elements against the transmission's own timing.
+  String _decodeSegments(double unit) {
+    final dec = MorseDecoder(fixedUnitMs: 1);
+    final invUnit = 1.0 / unit;
     for (final s in _segments) {
+      final units = _elementUnits(s.ms * invUnit, s.tone);
       if (s.tone) {
-        dec.onMark(((s.ms >= dahThreshold ? 3.0 : 1.0) * unit).round());
-      } else if (s.ms >= 5.0 * unit) {
-        dec.onSpace((7.0 * unit).round()); // word gap
-      } else if (s.ms >= dahThreshold) {
-        dec.onSpace((3.0 * unit).round()); // letter gap
+        dec.onMark(units);
+      } else {
+        dec.onSpace(units);
       }
-      // Shorter gaps are intra-element and simply continue the symbol.
     }
     return dec.finish();
   }
 
-  /// Estimates the dit (unit) length in ms from the observed mark durations by
-  /// splitting them into a short (dit) and long (dah) cluster.
-  double _estimateUnit(List<double> marks) {
-    double lo = marks[0];
-    double hi = marks[0];
-    for (final m in marks) {
-      if (m < lo) lo = m;
-      if (m > hi) hi = m;
-    }
-    double c1 = lo;
-    double c2 = hi > lo * 1.5 ? hi : lo * 3.0;
-    for (int it = 0; it < 8; it++) {
-      double s1 = 0, s2 = 0;
-      int n1 = 0, n2 = 0;
-      for (final m in marks) {
-        if ((m - c1).abs() <= (m - c2).abs()) {
-          s1 += m;
-          n1++;
-        } else {
-          s2 += m;
-          n2++;
-        }
+  static int _elementUnits(double units, bool tone) {
+    if (!tone && units >= 5.0) return 7;
+    return units >= 2.0 ? 3 : 1;
+  }
+
+  double _estimateUnit() {
+    // Marks alone are ambiguous in messages like MO (all dahs). Score each
+    // dit length against both marks and gaps; cap the loss so an unusually
+    // long pause or a clipped edge cannot dominate the fit.
+    double bestUnit = 2000.0;
+    double bestLoss = double.infinity;
+    for (double unit = 2000.0; unit >= 10.0; unit /= 1.04) {
+      final invUnit = 1.0 / unit;
+      double loss = 0.0;
+      for (final segment in _segments) {
+        final units = segment.ms * invUnit;
+        final nominal = _elementUnits(units, segment.tone);
+        final error = (units - nominal) / nominal;
+        loss += math.min(0.25, error * error);
+        if (loss >= bestLoss) break;
       }
-      if (n1 > 0) c1 = s1 / n1;
-      if (n2 > 0) c2 = s2 / n2;
+      if (loss < bestLoss) {
+        bestLoss = loss;
+        bestUnit = unit;
+      }
     }
-    return math.min(c1, c2);
+    return bestUnit;
   }
 
   /// Forces any pending transmission to be finalized and emitted. Call at the

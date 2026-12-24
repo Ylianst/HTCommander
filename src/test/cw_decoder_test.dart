@@ -382,6 +382,27 @@ void main() {
       }
     });
 
+    test('uses gap timing to distinguish all-dah and all-dit messages', () {
+      for (final useNative in [false, true]) {
+        for (final (text, wpm) in [('MO OM', 20), ('HI SH', 25)]) {
+          final results = <(String, int)>[];
+          final decoder = CwDecoder(
+            useNative: useNative,
+            onDecoded: (text, wpm) => results.add((text, wpm)),
+          );
+          try {
+            final samples = _renderCw(text, _tone(712.5, 0.4), wpm: wpm);
+            _addNoise(samples, 0.17, 7);
+            _decode(samples, decoder: decoder);
+            expect(results.single.$1, text);
+            expect(results.single.$2, closeTo(wpm, 1));
+          } finally {
+            decoder.dispose();
+          }
+        }
+      }
+    });
+
     test('decodes word spacing', () {
       final s = _renderCw('CQ TEST', _tone(700, 0.5));
       expect(_decode(s), 'CQ TEST');

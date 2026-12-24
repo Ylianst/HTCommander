@@ -93,7 +93,7 @@ void main() {
     const window = 257;
     const hop = 63;
     final coefficients = Float64List.fromList([
-      for (final hz in [250, 400, 550, 700, 850, 1000, 1150])
+      for (int hz = 200; hz <= 1200; hz += 100)
         2 * math.cos(2 * math.pi * hz / 32000),
     ]);
     final native = createNativeCw(coefficients, window, hop)!;

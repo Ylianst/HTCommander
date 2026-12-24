@@ -2,7 +2,7 @@
 
 `CwDecoder` defaults to a native-asset Goertzel front end on Windows, Linux,
 macOS and Android. Web and iOS continue to use Dart. `useNative: false` or
-`--define=HT_CW_DART=true` selects the original Dart reference. The decoder's
+`--define=HT_CW_DART=true` selects the Dart reference. The decoder's
 `usingNative` getter reports the selected implementation. Custom configurations
 above 4096 probes or 1,048,576 samples/window also retain the Dart reference.
 
@@ -16,14 +16,21 @@ window span once rather than crossing FFI for individual probes or windows.
 Small input chunks may still produce only one complete window.
 
 Probe coefficients are computed once in Dart and copied to native storage.
-Native recurrence storage is cleared for every window. SSE2 and AArch64 NEON
-process two independent double-precision probes at once; other targets use the
-same scalar arithmetic. No reduction reordering, fast-math or fused
-multiply-add is enabled. Input, output and recurrence storage are retained
-across calls and resets. `dispose()` releases native storage immediately
+SSE2 and AArch64 NEON run up to four independent pairs of double-precision
+probes at a time, keeping recurrence state in registers across the window.
+Other targets use a scalar recurrence. Probe reduction still runs in
+frequency order, with no fast-math or fused multiply-add. Both backends skip
+the probe work for silent windows without skipping envelope timestamps.
+Native input and output storage are retained across calls and resets.
+`dispose()` releases native storage immediately
 without emitting pending text; a native finalizer covers abandoned decoders.
 Calls after disposal throw. Native errors (allocation, invalid arguments,
 non-finite samples) are explicit rather than silently switching backend.
+
+At transmission end, the decoder fits a dit length to both marks and gaps.
+The gap evidence distinguishes all-dit and all-dah messages, where mark
+lengths alone cannot identify the sending speed. The timing fit limits the
+influence of unusually long pauses and clipped edges.
 
 The public low-level `NativeCw.analyze` result is a Dart-owned snapshot that
 remains safe after another call or disposal. Inputs are staged in Dart before
@@ -55,7 +62,7 @@ Tests compare direct per-window native metrics with an independent Dart
 recurrence (including odd probe counts), and compare decoder text, WPM and
 tone through tiny/large chunks, idle completion, repeated flush and reset.
 Signals include clean and off-grid tones, random noise, silence, keyed
-out-of-band tones and competing tones.
+out-of-band tones, competing tones, and all-dit/all-dah messages in noise.
 
 The benchmark checks text/WPM/tone and chunk-size parity, then reports separate
 Dart and native medians after two warmup runs. It includes 640-, 2048- and
@@ -63,15 +70,14 @@ Dart and native medians after two warmup runs. It includes 640-, 2048- and
 outside the timed streaming interval; conversion, buffering and flush are
 inside.
 
-A local JIT run decoding 12.48 seconds of keyed 700 Hz audio measured:
+Local Windows x64 JIT medians for 12.48 seconds of input, 640 samples per block:
 
-| Samples/block | Dart reference median | Native median |
-| --- | --- | --- |
-| 640 | 61.52 ms | 27.93 ms |
-| 2048 | 61.15 ms | 27.50 ms |
+| Input | Previous native kernel | Current native kernel | Current Dart |
+| --- | ---: | ---: | ---: |
+| Keyed 700 Hz | 29.03 ms | 12.44 ms | 15.45 ms |
+| White noise | 29.90 ms | 25.37 ms | 38.59 ms |
+| Digital silence | 27.88 ms | 7.25 ms | 5.15 ms |
 
-The benchmark's text/WPM/tone parity checks passed. A separate Windows x64 AOT
-run measured **72.28 ms Dart versus 28.18 ms native** at 640 samples/block,
-and **73.91 ms versus 28.30 ms** at 2048 samples/block, approximately **2.6x**
-faster. These are local measurements, not a performance guarantee. Re-run on
-the target device in the same execution mode before drawing comparisons.
+The benchmark's text/WPM/tone parity checks passed. These are synthetic inputs
+and local timings; re-run on the target device in the same execution mode
+before drawing performance comparisons.
