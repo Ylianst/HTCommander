@@ -42,6 +42,9 @@ class AppLocalizationsPl extends AppLocalizations {
   String get sdrSettings => 'Ustawienia SDR';
 
   @override
+  String get sdrShowChannel => 'Pokaż w SDR';
+
+  @override
   String get sdrFrequencyCorrection => 'Korekcja (PPM)';
 
   @override

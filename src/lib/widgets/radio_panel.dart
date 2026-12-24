@@ -34,10 +34,14 @@ class RadioPanelControl extends StatefulWidget {
   /// Callback when the connect button is pressed
   final VoidCallback? onConnectPressed;
 
+  /// Resolves the SDR tuning action when the channel menu is opened.
+  final ValueGetter<ValueChanged<int>?>? sdrTuner;
+
   const RadioPanelControl({
     super.key,
     this.deviceId = -1,
     this.onConnectPressed,
+    this.sdrTuner,
   });
 
   @override
@@ -1197,17 +1201,6 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   /// mode, so it does not suppress the VFO A frequency display.
   bool get _showFrequencyMode => _isFrequencyMode;
 
-  /// NOAA weather frequencies (Hz) mapped to their channel number (WX1..WX7).
-  static const Map<int, int> _noaaWeatherChannel = {
-    162550000: 1,
-    162400000: 2,
-    162475000: 3,
-    162425000: 4,
-    162450000: 5,
-    162500000: 6,
-    162525000: 7,
-  };
-
   /// The current VFO / NOAA tuned frequency in Hz (0 when unknown).
   int get _vfoFreqHz {
     if (_freqModeFreqHz > 0) return _freqModeFreqHz;
@@ -1231,7 +1224,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   /// channel, otherwise a generic Weather label.
   String get _frequencyModeCaption {
     final l10n = AppLocalizations.of(context);
-    final wx = _noaaWeatherChannel[_vfoFreqHz];
+    final wx = radio.noaaWeatherChannels[_vfoFreqHz];
     if (wx != null) return l10n.riWeatherChannel(wx);
     if (_isWeatherMode) return l10n.riWeather;
     return '';
@@ -1550,6 +1543,11 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
           enabled: channel.channelId != selectedChannelB,
           child: const Text('Set VFO B'),
         ),
+        if (_isConnected && channel.rxFreq > 0 && widget.sdrTuner?.call() != null)
+          PopupMenuItem<String>(
+            value: 'showInSdr',
+            child: Text(AppLocalizations.of(context).sdrShowChannel),
+          ),
         const PopupMenuDivider(),
         // Copying an empty (unprogrammed) channel makes no sense.
         PopupMenuItem<String>(
@@ -1572,7 +1570,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
               else
                 const SizedBox(width: 18),
               const SizedBox(width: 8),
-              const Text('Show All Channels'),
+              const Flexible(child: Text('Show All Channels')),
             ],
           ),
         ),
@@ -1589,6 +1587,12 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         break;
       case 'setB':
         _setChannelB(channel.channelId);
+        break;
+      case 'showInSdr':
+        final frequency = !channel.txDisable && channel.txFreq > 0
+            ? (channel.rxFreq + channel.txFreq) ~/ 2
+            : channel.rxFreq;
+        if (_isConnected) widget.sdrTuner?.call()?.call(frequency);
         break;
       case 'copy':
         _copyChannel(channel);

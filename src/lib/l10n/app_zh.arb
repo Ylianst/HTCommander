@@ -9,6 +9,7 @@
   "sdrConnectionError": "SDR 连接错误：{details}",
   "sdrInvalidValue": "请输入有效值。",
   "sdrSettings": "SDR 设置",
+  "sdrShowChannel": "在 SDR 中显示",
   "sdrFrequencyCorrection": "频率校正（PPM）",
   "sdrManualGain": "手动调节调谐器增益",
   "sdrGain": "增益（dB）",

@@ -41,6 +41,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sdrSettings => 'SDR 设置';
 
   @override
+  String get sdrShowChannel => '在 SDR 中显示';
+
+  @override
   String get sdrFrequencyCorrection => '频率校正（PPM）';
 
   @override

@@ -9,6 +9,7 @@
   "sdrConnectionError": "Error de conexión SDR: {details}",
   "sdrInvalidValue": "Introduce un valor válido.",
   "sdrSettings": "Configuración de SDR",
+  "sdrShowChannel": "Mostrar en SDR",
   "sdrFrequencyCorrection": "Corrección (PPM)",
   "sdrManualGain": "Ganancia manual del sintonizador",
   "sdrGain": "Ganancia (dB)",

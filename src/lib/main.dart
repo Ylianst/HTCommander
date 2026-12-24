@@ -1183,6 +1183,7 @@ class _MainFormState extends State<MainForm>
   bool _meshCoreSupport = false;
   bool _sdrSupport = false;
   RtlTcpReceiver? _sdrReceiver;
+  final _sdrTabKey = GlobalKey<SdrTabState>();
   bool _isCompactMode = false;
   // A saved tab label that wasn't available at startup (e.g. "Radio", which
   // only exists in compact mode). Selected once the tab set is rebuilt.
@@ -4484,8 +4485,22 @@ class _MainFormState extends State<MainForm>
       child: RadioPanelControl(
         deviceId: _currentRadioDeviceId,
         onConnectPressed: _usesWebRadioPicker ? _onConnect : null,
+        sdrTuner: _activeSdrTuner,
       ),
     );
+  }
+
+  ValueChanged<int>? _activeSdrTuner() {
+    final index = _tabController.index;
+    final receiver = _sdrReceiver;
+    if (index < 0 ||
+        index >= _currentTabs.length ||
+        _currentTabs[index].label != 'SDR' ||
+        receiver == null ||
+        receiver.status == SdrStatus.connecting) {
+      return null;
+    }
+    return _sdrTabKey.currentState?.showFrequency;
   }
 
   // True when the currently selected tab is the (compact-only) Radio tab.
@@ -4895,7 +4910,10 @@ class _MainFormState extends State<MainForm>
       case 'Satellite':
         return const SatelliteTab();
       case 'SDR':
-        return SdrTab(receiver: _sdrReceiver ??= RtlTcpReceiver());
+        return SdrTab(
+          key: _sdrTabKey,
+          receiver: _sdrReceiver ??= RtlTcpReceiver(),
+        );
       case 'Mail':
         return const MailTab();
       case 'Terminal':

@@ -9,6 +9,7 @@
   "sdrConnectionError": "SDR-Verbindungsfehler: {details}",
   "sdrInvalidValue": "Geben Sie einen gültigen Wert ein.",
   "sdrSettings": "SDR-Einstellungen",
+  "sdrShowChannel": "Im SDR anzeigen",
   "sdrFrequencyCorrection": "Korrektur (PPM)",
   "sdrManualGain": "Manuelle Tunerverstärkung",
   "sdrGain": "Verstärkung (dB)",

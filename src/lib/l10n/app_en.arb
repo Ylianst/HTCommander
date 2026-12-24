@@ -10,6 +10,7 @@
   "sdrReconnectOnStartup": "Reconnect on startup",
   "sdrInvalidValue": "Enter a valid value.",
   "sdrSettings": "SDR Settings",
+  "sdrShowChannel": "Show in SDR",
   "sdrFrequencyCorrection": "Correction (PPM)",
   "sdrManualGain": "Manual tuner gain",
   "sdrGain": "Gain (dB)",

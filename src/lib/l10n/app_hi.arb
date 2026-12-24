@@ -9,6 +9,7 @@
   "sdrConnectionError": "SDR कनेक्शन त्रुटि: {details}",
   "sdrInvalidValue": "मान्य मान दर्ज करें।",
   "sdrSettings": "SDR सेटिंग्स",
+  "sdrShowChannel": "SDR में दिखाएँ",
   "sdrFrequencyCorrection": "आवृत्ति सुधार (PPM)",
   "sdrManualGain": "मैन्युअल ट्यूनर गेन",
   "sdrGain": "गेन (dB)",

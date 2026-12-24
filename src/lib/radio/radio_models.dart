@@ -18,6 +18,17 @@ enum RadioModulationType { fm, am, dmr, reserved }
 /// Radio bandwidth type
 enum RadioBandwidthType { narrow, wide }
 
+/// NOAA weather frequencies (Hz) mapped to the radio's WX1-WX7 numbering.
+const noaaWeatherChannels = {
+  162550000: 1,
+  162400000: 2,
+  162475000: 3,
+  162425000: 4,
+  162450000: 5,
+  162500000: 6,
+  162525000: 7,
+};
+
 /// Radio command state for responses
 enum RadioCommandState {
   success,

@@ -169,6 +169,12 @@ abstract class AppLocalizations {
   /// **'SDR Settings'**
   String get sdrSettings;
 
+  /// No description provided for @sdrShowChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in SDR'**
+  String get sdrShowChannel;
+
   /// No description provided for @sdrFrequencyCorrection.
   ///
   /// In en, this message translates to:

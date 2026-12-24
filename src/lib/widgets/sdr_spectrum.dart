@@ -29,6 +29,24 @@ const _weather = (
   high: 162550000,
   color: Color(0xFF4E1E8B),
 );
+const _frsGmrs = (
+  name: 'FRS/GMRS',
+  low: 462550000,
+  high: 467725000,
+  color: Color(0xFF2E6B1E),
+);
+final _weatherLabels = {
+  for (final entry in noaaWeatherChannels.entries)
+    entry.key: 'WX${entry.value}',
+};
+// Shared FRS/GMRS channel numbers (47 CFR 95.563) and their GMRS repeater inputs.
+final _frsGmrsLabels = {
+  for (var i = 0; i < 7; i++) 462562500 + 25000 * i: '${i + 1}',
+  for (var i = 0; i < 7; i++) 467562500 + 25000 * i: '${i + 8}',
+  for (var i = 0; i < 8; i++) 462550000 + 25000 * i: '${i + 15}',
+  for (var i = 0; i < 8; i++) 467550000 + 25000 * i: '${i + 15}R',
+};
+
 const _seventyCentimeters = (
   name: '70cm Ham Band',
   low: 420000000,
@@ -112,7 +130,7 @@ const _bands = <_Band>[
     color: Color(0xFF8B1E1E),
   ),
   _seventyCentimeters,
-  (name: 'FRS/GMRS', low: 462550000, high: 467725000, color: Color(0xFF2E6B1E)),
+  _frsGmrs,
   (
     name: '33cm Ham Band',
     low: 902000000,
@@ -126,6 +144,19 @@ const _bands = <_Band>[
     color: Color(0xFF8B1E1E),
   ),
 ];
+
+const _bandOverviewColors = [
+  Color(0xFFFFB74D),
+  Color(0xFF81C784),
+  Color(0xFFF06292),
+  Color(0xFFFFD54F),
+  Color(0xFF4DB6AC),
+  Color(0xFFBA68C8),
+  Color(0xFFE57373),
+];
+
+Color _bandOverviewColor(int index) =>
+    _bandOverviewColors[index % _bandOverviewColors.length];
 
 int? _activeBluetoothRadio() {
   final connected = DataBroker.getValueDynamic(1, 'ConnectedRadios');
@@ -145,6 +176,12 @@ typedef _OverviewRange = ({int low, int high});
 
 int _compareRanges(_OverviewRange a, _OverviewRange b) =>
     a.low == b.low ? a.high.compareTo(b.high) : a.low.compareTo(b.low);
+
+_OverviewRange? _overlap(_OverviewRange a, _OverviewRange b) {
+  final low = math.max(a.low, b.low);
+  final high = math.min(a.high, b.high);
+  return low < high ? (low: low, high: high) : null;
+}
 
 /// Splits overlapping radio ranges into adjacent segments. Where ranges
 /// overlap, a transmit-capable range wins over receive-only ones; otherwise
@@ -203,7 +240,9 @@ class SdrBandOverview extends StatefulWidget {
 
 class _SdrBandOverviewState extends State<SdrBandOverview> {
   static const _minBandWidth = 20.0;
+  static const _defaultBands = [_twoMeters, _weather, _seventyCentimeters];
   final _broker = DataBrokerClient();
+  int? _dragFrequency;
 
   List<double> _bandWidths(List<int> spans, double width) {
     final order = List.generate(spans.length, (index) => index)
@@ -231,13 +270,11 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     for (final name in ['ConnectedRadios', 'SelectedRadioDeviceId']) {
       _broker.subscribe(deviceId: 1, name: name, callback: _radioChanged);
     }
-    for (final name in ['FreqRanges', 'Info']) {
-      _broker.subscribe(
-        deviceId: DataBroker.allDevices,
-        name: name,
-        callback: _radioChanged,
-      );
-    }
+    _broker.subscribe(
+      deviceId: DataBroker.allDevices,
+      name: 'FreqRanges',
+      callback: _radioChanged,
+    );
   }
 
   void _radioChanged(int deviceId, String name, Object? data) {
@@ -255,16 +292,11 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
   @override
   Widget build(BuildContext context) {
     final id = _activeBluetoothRadio();
-    final info = id == null ? null : DataBroker.getValueDynamic(id, 'Info');
-    final weather = (low: _weather.low, high: _weather.high);
     final radioBands = <({_OverviewRange range, bool transmit})>{
-      if (id == null) ...[
-        (range: (low: _twoMeters.low, high: _twoMeters.high), transmit: true),
-        (
-          range: (low: _seventyCentimeters.low, high: _seventyCentimeters.high),
-          transmit: true,
-        ),
-      ] else
+      if (id == null)
+        for (final band in _defaultBands)
+          (range: (low: band.low, high: band.high), transmit: false)
+      else
         for (final band in parseFreqBands(
           DataBroker.getValueDynamic(id, 'FreqRanges'),
         ))
@@ -276,66 +308,60 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
               transmit: band.mod == 2,
             ),
     }.toList()..sort((a, b) => _compareRanges(a.range, b.range));
-    final showWeather =
-        id == null || (info is Map && info['supportNoaa'] == true);
-    if (radioBands.isEmpty && !showWeather) return const SizedBox.shrink();
+    if (radioBands.isEmpty) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context);
-    final format = NumberFormat(
-      '0.######',
-      Localizations.localeOf(context).toString(),
-    );
-    final sources = [
-      for (final (index, band) in [
-        ...radioBands,
-        if (showWeather) (range: weather, transmit: false),
-      ].indexed)
-        (
-          range: band.range,
-          label: switch (band.range) {
-            _ when showWeather && index == radioBands.length => l10n.riWeather,
-            _ when id == null =>
-              band.range.low == _twoMeters.low ? '2 m' : '70 cm',
-            final range =>
-              '${format.format(range.low / 1e6)}–${format.format(range.high / 1e6)} MHz',
-          },
-          color: HSVColor.fromAHSV(
-            1,
-            (215 + index * 137.5) % 360,
-            0.72,
-            0.70,
-          ).toColor(),
-        ),
-    ];
-    // Weather stays an extra block even when a radio range already covers it.
-    final segments = [
-      ..._flattenBands(radioBands),
-      if (showWeather) (range: weather, source: radioBands.length),
-    ]..sort((a, b) => _compareRanges(a.range, b.range));
-    final bands = [
-      for (final segment in segments)
-        (range: segment.range, color: sources[segment.source].color),
-    ];
-    final labels = [
-      for (final (index, source) in sources.indexed)
-        if (segments.where((s) => s.source == index).toList()
-            case final visible when visible.isNotEmpty)
+    final bands = _flattenBands(radioBands);
+    final useful = [
+      for (final (index, band) in _bands.indexed)
+        if (id != null || _defaultBands.contains(band))
           (
-            label: source.label,
-            color: source.color,
-            range: visible
-                .reduce(
-                  (a, b) =>
-                      b.range.high - b.range.low > a.range.high - a.range.low
-                      ? b
-                      : a,
-                )
-                .range,
+            range: (low: band.low, high: band.high),
+            label: switch (band) {
+              _twoMeters => '2 m',
+              _seventyCentimeters => '70 cm',
+              _weather => l10n.riWeather,
+              _ => band.name,
+            },
+            color: _bandOverviewColor(index),
           ),
     ];
-    final center = widget.settings.frequency + widget.viewport.offsetHz;
-    final halfSpan = widget.settings.sampleRate / widget.viewport.zoom / 2;
+    final legend =
+        <
+          ({
+            String label,
+            Color color,
+            int frequency,
+            List<_OverviewRange> covered,
+          })
+        >[];
+    for (final band in useful) {
+      _OverviewRange? widest;
+      final covered = <_OverviewRange>[];
+      for (final segment in bands) {
+        final clipped = _overlap(segment.range, band.range);
+        if (clipped == null) continue;
+        covered.add(clipped);
+        if (widest == null ||
+            clipped.high - clipped.low > widest.high - widest.low) {
+          widest = clipped;
+        }
+      }
+      if (widest != null) {
+        legend.add((
+          label: band.label,
+          color: band.color,
+          frequency: (widest.low + widest.high) ~/ 2,
+          covered: covered,
+        ));
+      }
+    }
     final tune = widget.onTune;
+    if (tune == null) _dragFrequency = null;
+    final center =
+        (_dragFrequency ?? widget.settings.frequency + widget.viewport.offsetHz)
+            .toDouble();
+    final halfSpan = widget.settings.sampleRate / widget.viewport.zoom / 2;
     return Column(
       children: [
         SizedBox(
@@ -349,18 +375,66 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
               final widths = _bandWidths([
                 for (final band in bands) band.range.high - band.range.low,
               ], width);
-              final bar = Row(
+              int frequencyAt(double dx) {
+                var left = 0.0;
+                for (final (index, band) in bands.indexed) {
+                  final blockWidth = widths[index];
+                  if (dx < left + blockWidth || index == bands.length - 1) {
+                    final fraction = ((dx - left) / blockWidth).clamp(0.0, 1.0);
+                    final range = band.range;
+                    return range.low +
+                        (fraction * (range.high - range.low)).round();
+                  }
+                  left += blockWidth;
+                }
+                return bands.first.range.low;
+              }
+
+              void preview(DragUpdateDetails details) => setState(
+                () => _dragFrequency = frequencyAt(details.localPosition.dx),
+              );
+
+              final row = Row(
                 children: [
                   for (final (index, band) in bands.indexed)
                     _bandBlock(
                       range: band.range,
-                      color: band.color,
+                      color: HSVColor.fromAHSV(
+                        1,
+                        208 + (band.source % 3) * 8.0,
+                        0.75,
+                        0.48 + (band.source % 4) * 0.09,
+                      ).toColor(),
+                      overlays: [
+                        for (final overlay in useful)
+                          if (_overlap(band.range, overlay.range)
+                              case final clipped?)
+                            (range: clipped, color: overlay.color),
+                      ],
                       width: widths[index],
                       center: center,
                       halfSpan: halfSpan,
                       tune: tune,
                     ),
                 ],
+              );
+              // Dragging previews the new position; tuning waits for release.
+              final bar = GestureDetector(
+                key: const ValueKey('sdr-band-overview-bar'),
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onHorizontalDragUpdate: tune == null ? null : preview,
+                onHorizontalDragEnd: tune == null
+                    ? null
+                    : (_) {
+                        final frequency = _dragFrequency;
+                        setState(() => _dragFrequency = null);
+                        if (frequency != null) tune(frequency);
+                      },
+                onHorizontalDragCancel: tune == null
+                    ? null
+                    : () => setState(() => _dragFrequency = null),
+                child: row,
               );
               return width > constraints.maxWidth
                   ? SingleChildScrollView(
@@ -374,11 +448,17 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
         Wrap(
           spacing: 8,
           children: [
-            for (final band in labels)
+            for (final band in legend)
               TextButton.icon(
                 onPressed: tune == null
                     ? null
-                    : () => tune((band.range.low + band.range.high) ~/ 2),
+                    : () {
+                        final inBand = band.covered.any(
+                          (range) =>
+                              center >= range.low && center <= range.high,
+                        );
+                        if (!inBand) tune(band.frequency);
+                      },
                 icon: Icon(Icons.square, color: band.color, size: 12),
                 label: Text(band.label),
               ),
@@ -391,6 +471,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
   Widget _bandBlock({
     required _OverviewRange range,
     required Color color,
+    required List<({_OverviewRange range, Color color})> overlays,
     required double width,
     required double center,
     required double halfSpan,
@@ -422,6 +503,8 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
             child: Stack(
               fit: StackFit.expand,
               children: [
+                for (final overlay in overlays)
+                  _bandOverlay(overlay.range, overlay.color, x, width),
                 if (tune != null && end > start)
                   Positioned(
                     key: const ValueKey('sdr-band-window'),
@@ -444,6 +527,26 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _bandOverlay(
+    _OverviewRange range,
+    Color color,
+    double Function(num) x,
+    double blockWidth,
+  ) {
+    final start = x(range.low);
+    final end = x(range.high);
+    // Keep very narrow bands visible without giving them a separate block.
+    final width = math.max(3.0, end - start);
+    return Positioned(
+      key: ValueKey(('sdr-band-overlay', range)),
+      left: ((start + end - width) / 2).clamp(0.0, blockWidth - width),
+      width: width,
+      top: 0,
+      height: 10,
+      child: ColoredBox(color: color),
     );
   }
 }
@@ -599,7 +702,7 @@ typedef _ChannelMarker = ({
   double left,
   double right,
   String label,
-  bool selectedForReceive,
+  Color? selectionColor,
 });
 typedef _ChannelLabel = ({
   _ChannelMarker marker,
@@ -639,11 +742,8 @@ class _SpectrumPainter extends CustomPainter {
           !channel.txDisable &&
           channel.txFreq > 0 &&
           channel.txFreq != channel.rxFreq;
-      void addMarker(
-        int frequency,
-        String label, {
-        bool selectedForReceive = false,
-      }) {
+      final selected = selectedChannels.contains(channel.channelId);
+      void addMarker(int frequency, String label, Color? selectionColor) {
         final left = math.max(0.0, scale.x(frequency - halfWidth));
         final right = math.min(width, scale.x(frequency + halfWidth));
         if (right > left) {
@@ -651,7 +751,7 @@ class _SpectrumPainter extends CustomPainter {
             left: left,
             right: right,
             label: label,
-            selectedForReceive: selectedForReceive,
+            selectionColor: selectionColor,
           ));
         }
       }
@@ -659,9 +759,15 @@ class _SpectrumPainter extends CustomPainter {
       addMarker(
         channel.rxFreq,
         split && name.isNotEmpty ? '$name RX' : name,
-        selectedForReceive: selectedChannels.contains(channel.channelId),
+        selected ? Colors.white : null,
       );
-      if (split) addMarker(channel.txFreq, name.isEmpty ? '' : '$name TX');
+      if (split) {
+        addMarker(
+          channel.txFreq,
+          name.isEmpty ? '' : '$name TX',
+          selected ? const Color(0xFFD3D3D3) : null,
+        );
+      }
     }
     return markers..sort((a, b) => a.left.compareTo(b.left));
   }
@@ -670,11 +776,24 @@ class _SpectrumPainter extends CustomPainter {
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final bottom = size.height - _axisHeight;
     final top = bottom - _laneHeight;
-    final labels = _layoutChannelLabels(
-      _visibleMarkers(size.width),
-      size.width,
-    );
+    final markers = _visibleMarkers(size.width);
+    final labels = _layoutChannelLabels(markers, size.width);
+    final scale = _FrequencyScale(settings, size.width, viewport);
     return [
+      for (final band in [_weather, _frsGmrs])
+        for (final (label, rect) in _bandChannelLabels(
+          band,
+          scale,
+          top - _laneHeight,
+          top,
+        ))
+          CustomPainterSemantics(
+            rect: rect,
+            properties: SemanticsProperties(
+              label: label,
+              textDirection: ui.TextDirection.ltr,
+            ),
+          ),
       for (final label in labels)
         CustomPainterSemantics(
           // Drawn labels report their text + triangle; hidden ones the marker.
@@ -704,7 +823,7 @@ class _SpectrumPainter extends CustomPainter {
     final scale = _FrequencyScale(settings, size.width, viewport);
     final markers = _visibleMarkers(size.width);
     final axisTop = size.height - _axisHeight;
-    final channelTop = axisTop - (markers.isEmpty ? 0 : _laneHeight);
+    final channelTop = axisTop - _laneHeight;
     final bandTop = channelTop - _laneHeight;
     final plot = Rect.fromLTRB(0, 0, size.width, bandTop);
     final gridPaint = Paint()
@@ -719,11 +838,18 @@ class _SpectrumPainter extends CustomPainter {
       Rect.fromLTRB(0, bandTop, size.width, channelTop),
       Paint()..color = const Color(0xFF1C2B2E),
     );
+    canvas.drawRect(
+      Rect.fromLTRB(0, channelTop, size.width, axisTop),
+      Paint()..color = const Color(0xFF171D1E),
+    );
 
-    for (final band in _bands) {
-      if (band.high <= scale.low || band.low >= scale.high) continue;
-      final left = math.max(0.0, scale.x(band.low));
-      final right = math.min(size.width, scale.x(band.high));
+    for (final (index, band) in _bands.indexed) {
+      final halfSlot = _bandChannelHalfSlot(band);
+      final low = band.low - halfSlot;
+      final high = band.high + halfSlot;
+      if (high <= scale.low || low >= scale.high) continue;
+      final left = math.max(0.0, scale.x(low));
+      final right = math.min(size.width, scale.x(high));
       canvas.drawRect(
         Rect.fromLTRB(left, plot.top, right, plot.bottom),
         Paint()..color = band.color.withValues(alpha: 0.12),
@@ -731,9 +857,9 @@ class _SpectrumPainter extends CustomPainter {
       final rect = Rect.fromLTRB(left, bandTop, right, channelTop);
       canvas.drawRect(
         rect,
-        Paint()..color = band.color.withValues(alpha: 0.85),
+        Paint()..color = Color.lerp(Colors.black, _bandOverviewColor(index), 0.5)!,
       );
-      for (final edge in [band.low, band.high]) {
+      for (final edge in [low, high]) {
         if (edge > scale.low && edge < scale.high) {
           canvas.drawLine(
             Offset(scale.x(edge), bandTop),
@@ -744,7 +870,14 @@ class _SpectrumPainter extends CustomPainter {
           );
         }
       }
-      _drawLabel(canvas, band.name, rect);
+      final channels = _bandChannelLabels(band, scale, bandTop, channelTop);
+      if (channels.isEmpty) {
+        _drawLabel(canvas, band.name, rect);
+      } else {
+        for (final (label, channelRect) in channels) {
+          _drawLabel(canvas, label, channelRect);
+        }
+      }
     }
 
     final tickStep = _tickStep(scale.span, size.width);
@@ -872,16 +1005,17 @@ class _SpectrumPainter extends CustomPainter {
     );
     canvas.save();
     canvas.clipRect(plot);
-    final selectionPaint = Paint()..color = const Color(0xFFFFFFFF);
+    final selectionPaint = Paint();
     for (final marker in markers) {
-      if (!marker.selectedForReceive) continue;
+      final color = marker.selectionColor;
+      if (color == null) continue;
       final x = (marker.left + marker.right) / 2;
       final triangle = Path()
-        ..moveTo(x - 5, plot.top)
-        ..lineTo(x + 5, plot.top)
+        ..moveTo(marker.left, plot.top)
+        ..lineTo(marker.right, plot.top)
         ..lineTo(x, plot.top + 8)
         ..close();
-      canvas.drawPath(triangle, selectionPaint);
+      canvas.drawPath(triangle, selectionPaint..color = color);
     }
     canvas.restore();
   }
@@ -961,6 +1095,36 @@ class _SpectrumPainter extends CustomPainter {
         arrowPaint,
       );
     }
+  }
+
+  static int _bandChannelHalfSlot(_Band band) => switch (band) {
+    _weather => 12500,
+    _frsGmrs => 6250,
+    _ => 0,
+  };
+
+  static List<(String, Rect)> _bandChannelLabels(
+    _Band band,
+    _FrequencyScale scale,
+    double top,
+    double bottom,
+  ) {
+    const minLabelWidth = 40.0;
+    final halfWidth = _bandChannelHalfSlot(band) * scale.width / scale.span;
+    if (halfWidth * 2 < minLabelWidth) return const [];
+    final labels = band == _weather ? _weatherLabels : _frsGmrsLabels;
+    final visible = <(String, Rect)>[];
+    for (final entry in labels.entries) {
+      final x = scale.x(entry.key);
+      final inset = math.min(halfWidth, math.min(x, scale.width - x));
+      if (inset * 2 >= minLabelWidth) {
+        visible.add((
+          entry.value,
+          Rect.fromLTRB(x - inset, top, x + inset, bottom),
+        ));
+      }
+    }
+    return visible;
   }
 
   static int _tickStep(double span, double width) {

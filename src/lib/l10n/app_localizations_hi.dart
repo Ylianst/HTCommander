@@ -42,6 +42,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sdrSettings => 'SDR सेटिंग्स';
 
   @override
+  String get sdrShowChannel => 'SDR में दिखाएँ';
+
+  @override
   String get sdrFrequencyCorrection => 'आवृत्ति सुधार (PPM)';
 
   @override

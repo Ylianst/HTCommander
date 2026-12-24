@@ -119,9 +119,11 @@ class RtlTcpReceiver extends ChangeNotifier {
   }
 
   void configure(SdrSettings settings) {
-    if (status != SdrStatus.connected || settings == _settings) return;
+    if (status == SdrStatus.connecting || settings == _settings) return;
     _settings = settings;
-    _commands!.send((revision: ++_revision, settings: settings));
+    if (status == SdrStatus.connected) {
+      _commands!.send((revision: ++_revision, settings: settings));
+    }
     notifyListeners();
   }
 

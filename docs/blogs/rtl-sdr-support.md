@@ -16,7 +16,8 @@ within the displayed bandwidth.*
    `rtl_tcp` has no authentication or encryption.
 2. In **Settings → Application → Features**, enable **SDR (RTL-SDR)** and save.
    The feature is off by default and is not available on mobile or web.
-3. Open **SDR** and select **Connect** in the title bar. In the connection
+3. Open **SDR** and select **Connect** in the title bar or below the waterfall
+   hint. In the connection
    dialog, enter the host and TCP port (defaults: `127.0.0.1`, `1234`) and select
    **Connect**. The dialog remembers the last submitted host and port after an
    app restart. To make one connection attempt at startup, check
@@ -34,22 +35,39 @@ within the displayed bandwidth.*
 The band overview above the spectrum places 2 m, NOAA Weather, and 70 cm side
 by side, with no gaps for frequencies between them. Each block is at least
 20 pixels wide; the rest of the width is allocated in proportion to bandwidth.
-With a Bluetooth radio connected, the overview uses
-the selected radio's advertised ranges and adds Weather if it supports NOAA.
-Once the SDR is connected, click a block to tune to that spot, or click its
-label to jump to the middle. A white strip marks the view's current frequency
-span wherever it overlaps the overview, with a tick at the center.
+With a Bluetooth radio connected, blue blocks show the selected radio's
+advertised ranges. Colored overlays mark the covered portions of known bands
+such as 2 m, 70 cm, NOAA Weather, Marine VHF, and Airband. The legend lists
+those named bands, not the radio's raw ranges.
+Once the SDR is connected, click the bar to tune to that spot, or click a
+legend label to jump to the middle of its widest visible segment. A white
+strip marks the view's current frequency span wherever it overlaps the overview,
+with a tick at the center.
 
-When a Bluetooth radio is connected, its in-range channels appear as yellow
-markers beneath the spectrum. Separate receive and transmit frequencies get
+The spectrum's band strip uses darker shades of the overview's band colors.
+When you zoom in far enough, the strip replaces **NOAA Weather**
+with **WX1–WX7** and **FRS/GMRS** with the shared channel numbers **1–22**.
+GMRS repeater inputs use the matching channel numbers with an **R** suffix.
+
+The channel strip beneath the spectrum stays visible even when empty. When a
+Bluetooth radio is connected, its in-range channels appear there as yellow
+markers. Separate receive and transmit frequencies get
 **RX** and **TX** labels next to their respective markers. Labels are shown
 where there is room without covering another marker or label.
-A white downward triangle marks the receive frequency of each channel
-selected in VFO A or VFO B.
+A white downward triangle spans the receive bandwidth of each channel
+selected in VFO A or VFO B. If the selected channel can transmit on a
+separate frequency, a light gray triangle spans its transmit bandwidth.
+You can tune, pan, and zoom the spectrum and view Bluetooth radio channels
+without an SDR connection. The waterfall stays empty, and connecting keeps
+your current view.
+While viewing the SDR tab, right-click a channel in the Bluetooth radio
+panel and select **Show in SDR**. For a split channel, the view centers between
+the receive and transmit frequencies.
 
-Use the bottom-right zoom buttons or scroll the mouse wheel over the SDR tab
-to zoom the waterfall and spectrum around the tuned frequency. Zoom changes
-only the display, not the receiver's tuning or sample rate.
+Scroll the mouse wheel over the spectrum or waterfall to zoom around the
+frequency under the cursor, within the captured bandwidth. The bottom-right
+zoom buttons zoom around the center of the view. Zoom changes only the
+display, not the receiver's tuning or sample rate.
 Drag the spectrum or waterfall horizontally to move through frequencies.
 While zoomed in, this pans within the captured bandwidth without retuning.
 If you drag beyond that bandwidth, the receiver retunes when you release.

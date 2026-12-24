@@ -10,6 +10,7 @@ import 'package:htcommander/dialogs/tips_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/main.dart';
 import 'package:htcommander/radio/radio_models.dart';
+import 'package:htcommander/sdr/rtl_tcp_receiver.dart';
 import 'package:htcommander/sdr/sdr_connection_preferences.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
@@ -553,6 +554,118 @@ void main() {
     await tester.pumpAndSettle();
     expect(labels(), isNot(contains('SDR')));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('radio channels offer Show in SDR only on the active SDR tab', (
+    tester,
+  ) async {
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      pathProvider,
+      (_) async =>
+          '${Directory.systemTemp.path}${Platform.pathSeparator}htc-sdr-test-unused',
+    );
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(pathProvider, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    Socket? client;
+    final server = (await tester.runAsync(() async {
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      socket.listen((accepted) {
+        client = accepted;
+        accepted.add([0x52, 0x54, 0x4c, 0x30, ...List.filled(8, 0)]);
+        accepted.listen((_) {});
+      });
+      return socket;
+    }))!;
+    addTearDown(() async {
+      client?.destroy();
+      await server.close();
+    });
+
+    broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 1);
+    await pumpMain(tester);
+    tester.view.physicalSize = const Size(1200, 800);
+    broker.dispatch(
+      deviceId: 1,
+      name: 'ConnectedRadios',
+      data: [
+        {'DeviceId': 100, 'State': 'connected'},
+      ],
+    );
+    broker.dispatch(deviceId: 100, name: 'State', data: 'Connected');
+    broker.dispatch(
+      deviceId: 100,
+      name: 'Channels',
+      data: [
+        RadioChannelInfo(
+          channelId: 0,
+          name: 'Test Repeater',
+          rxFreq: 146400000,
+          txFreq: 147000000,
+        ).toJson(),
+        RadioChannelInfo(
+          channelId: 1,
+          name: 'Test Monitor',
+          rxFreq: 144200000,
+          txFreq: 145000000,
+          txDisable: true,
+        ).toJson(),
+      ],
+    );
+
+    Future<void> selectTab(String tab) async {
+      broker.dispatch(deviceId: 0, name: 'RequestSelectTab', data: tab, store: false);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openChannelMenu(String name) async {
+      await tester.tap(
+        find.descendant(of: find.byType(RadioPanelControl), matching: find.text(name)),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit...'), findsOneWidget);
+    }
+
+    await selectTab('SDR');
+    final receiver = tester.widget<SdrTab>(find.byType(SdrTab)).receiver;
+    final showInSdr = find.text('Show in SDR');
+    expect(receiver.status, SdrStatus.disconnected);
+    await openChannelMenu('Test Monitor');
+    await tester.tap(showInSdr);
+    await tester.pumpAndSettle();
+    expect(receiver.settings.frequency, 144200000);
+    expect(receiver.status, SdrStatus.disconnected);
+
+    await tester.runAsync(() async {
+      await receiver.connect('127.0.0.1', server.port, sdrDefaultSettings);
+      for (var i = 0; i < 50 && receiver.status == SdrStatus.connecting; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(receiver.status, SdrStatus.connected);
+    await openChannelMenu('Test Repeater');
+    await tester.tap(showInSdr);
+    await tester.pumpAndSettle();
+    expect(receiver.settings.frequency, 146700000);
+
+    await openChannelMenu('Test Monitor');
+    await tester.tap(showInSdr);
+    await tester.pumpAndSettle();
+    expect(receiver.settings.frequency, 144200000);
+
+    await selectTab('Comms');
+    await openChannelMenu('Test Repeater');
+    expect(showInSdr, findsNothing);
+    expect(receiver.status, SdrStatus.connected);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

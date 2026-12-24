@@ -9,6 +9,7 @@
   "sdrConnectionError": "SDR 接続エラー: {details}",
   "sdrInvalidValue": "有効な値を入力してください。",
   "sdrSettings": "SDR 設定",
+  "sdrShowChannel": "SDR に表示",
   "sdrFrequencyCorrection": "周波数補正 (PPM)",
   "sdrManualGain": "チューナーゲイン手動調整",
   "sdrGain": "ゲイン (dB)",

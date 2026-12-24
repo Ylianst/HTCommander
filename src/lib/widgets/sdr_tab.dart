@@ -24,13 +24,12 @@ class SdrTab extends StatefulWidget {
   final RtlTcpReceiver receiver;
 
   @override
-  State<SdrTab> createState() => _SdrTabState();
+  SdrTabState createState() => SdrTabState();
 }
 
-class _SdrTabState extends State<SdrTab>
+class SdrTabState extends State<SdrTab>
     with AutomaticKeepAliveClientMixin<SdrTab> {
   bool _connectionDialogOpen = false;
-  SdrSettings? _pendingSettings;
   static const _maxZoom = 16;
   int _zoom = 1;
   double _panHz = 0;
@@ -42,22 +41,19 @@ class _SdrTabState extends State<SdrTab>
     final receiver = widget.receiver;
     final settings = await showDialog<SdrSettings>(
       context: context,
-      builder: (_) =>
-          _SdrSettingsDialog(settings: _pendingSettings ?? receiver.settings),
+      builder: (_) => _SdrSettingsDialog(settings: receiver.settings),
     );
-    if (!mounted || settings == null) return;
+    if (!mounted || settings == null || receiver.status == SdrStatus.connecting)
+      return;
+    final previous = receiver.settings;
     final updated = (
-      frequency: receiver.settings.frequency,
+      frequency: previous.frequency,
       sampleRate: settings.sampleRate,
       gain: settings.gain,
       ppm: settings.ppm,
       digitalAgc: settings.digitalAgc,
     );
-    if (receiver.status == SdrStatus.disconnected) {
-      _pendingSettings = updated;
-      return;
-    }
-    if (updated.sampleRate != receiver.settings.sampleRate) {
+    if (updated.sampleRate != previous.sampleRate) {
       _resetPan();
     }
     receiver.configure(updated);
@@ -73,12 +69,18 @@ class _SdrTabState extends State<SdrTab>
   double get _panLimit =>
       SdrViewport.panLimit(widget.receiver.settings.sampleRate, _zoom);
 
-  void _zoomBy(bool zoomIn) {
+  void _zoomBy(bool zoomIn, {double anchor = 0.5}) {
     final next = zoomIn ? _zoom * 2 : _zoom ~/ 2;
     if (next < 1 || next > _maxZoom) return;
+    final sampleRate = widget.receiver.settings.sampleRate;
+    final offset = _panHz.clamp(-_panLimit, _panLimit);
+    final spanChange = sampleRate / _zoom - sampleRate / next;
     setState(() {
       _zoom = next;
-      _panHz = _panHz.clamp(-_panLimit, _panLimit);
+      _panHz = (offset + (anchor - 0.5) * spanChange).clamp(
+        -_panLimit,
+        _panLimit,
+      );
       _panBeforeDrag = null;
     });
   }
@@ -92,8 +94,7 @@ class _SdrTabState extends State<SdrTab>
   void _finishPan({bool cancel = false}) {
     final before = _panBeforeDrag;
     if (before == null) return;
-    final receiver = widget.receiver;
-    final settings = receiver.settings;
+    final settings = widget.receiver.settings;
     final limit = _panLimit;
     final desired = cancel ? before : _panHz;
     final inside = desired.clamp(-limit, limit);
@@ -107,7 +108,8 @@ class _SdrTabState extends State<SdrTab>
     _retune(tuned);
   }
 
-  void _jumpToBand(int frequency) {
+  void showFrequency(int frequency) {
+    if (widget.receiver.status == SdrStatus.connecting) return;
     final settings = widget.receiver.settings;
     final offset = (frequency - settings.frequency).toDouble();
     if (offset.abs() <= _panLimit) {
@@ -124,10 +126,7 @@ class _SdrTabState extends State<SdrTab>
   void _retune(int frequency) {
     final receiver = widget.receiver;
     final settings = receiver.settings;
-    if (receiver.status != SdrStatus.connected ||
-        frequency == settings.frequency) {
-      return;
-    }
+    if (frequency == settings.frequency) return;
     receiver.configure((
       frequency: frequency,
       sampleRate: settings.sampleRate,
@@ -137,17 +136,22 @@ class _SdrTabState extends State<SdrTab>
     ));
   }
 
-  void _onPointerSignal(PointerSignalEvent event) {
-    if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
-      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-        _zoomBy(event.scrollDelta.dy < 0);
-      });
-    }
-  }
-
-  Widget _zoomOnScroll(Widget child, {bool finishPan = false}) => Listener(
+  Widget _zoomOnScroll(
+    Widget child, {
+    bool finishPan = false,
+    double Function(double x)? anchorAt,
+  }) => Listener(
     behavior: HitTestBehavior.opaque,
-    onPointerSignal: _onPointerSignal,
+    onPointerSignal: (event) {
+      if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+          _zoomBy(
+            event.scrollDelta.dy < 0,
+            anchor: anchorAt?.call(event.localPosition.dx) ?? 0.5,
+          );
+        });
+      }
+    },
     onPointerUp: finishPan ? (_) => _finishPan() : null,
     onPointerCancel: finishPan ? (_) => _finishPan(cancel: true) : null,
     child: child,
@@ -210,10 +214,8 @@ class _SdrTabState extends State<SdrTab>
       if (!mounted) return;
       final receiver = widget.receiver;
       if (receiver.status != SdrStatus.disconnected) return;
-      final settings = _pendingSettings ?? receiver.settings;
-      _pendingSettings = null;
-      _resetPan();
-      await receiver.connect(target.host, target.port, settings);
+      _finishPan(cancel: true);
+      await receiver.connect(target.host, target.port, receiver.settings);
     } finally {
       _connectionDialogOpen = false;
     }
@@ -303,7 +305,8 @@ class _SdrTabState extends State<SdrTab>
     return ListenableBuilder(
       listenable: receiver,
       builder: (context, _) {
-        final connected = receiver.status == SdrStatus.connected;
+        final disconnected = receiver.status == SdrStatus.disconnected;
+        final canNavigate = receiver.status != SdrStatus.connecting;
         final viewport = SdrViewport(
           zoom: _zoom,
           offsetHz: _panHz.clamp(-_panLimit, _panLimit),
@@ -337,7 +340,7 @@ class _SdrTabState extends State<SdrTab>
                         child: SdrBandOverview(
                           settings: receiver.settings,
                           viewport: viewport,
-                          onTune: connected ? _jumpToBand : null,
+                          onTune: canNavigate ? showFrequency : null,
                         ),
                       ),
                     ),
@@ -349,6 +352,14 @@ class _SdrTabState extends State<SdrTab>
                               constraints.precedingScrollExtent,
                         );
                         final bottomPadding = math.min(12.0, height);
+                        final padding = EdgeInsets.fromLTRB(
+                          12,
+                          0,
+                          12,
+                          bottomPadding,
+                        );
+                        final plotWidth =
+                            constraints.crossAxisExtent - padding.horizontal;
                         final spectrumHeight = math.min(
                           220.0,
                           (height - bottomPadding) / 2,
@@ -358,21 +369,16 @@ class _SdrTabState extends State<SdrTab>
                             height: height,
                             child: _zoomOnScroll(
                               Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  12,
-                                  0,
-                                  12,
-                                  bottomPadding,
-                                ),
+                                padding: padding,
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
-                                  onHorizontalDragStart: connected
+                                  onHorizontalDragStart: canNavigate
                                       ? (_) => _panBeforeDrag = _panHz
                                       : null,
-                                  onHorizontalDragUpdate: connected
+                                  onHorizontalDragUpdate: canNavigate
                                       ? (details) => _dragPan(
                                           details.delta.dx,
-                                          constraints.crossAxisExtent - 24,
+                                          plotWidth,
                                         )
                                       : null,
                                   child: Column(
@@ -389,9 +395,17 @@ class _SdrTabState extends State<SdrTab>
                                         child: _Waterfall(
                                           receiver: receiver,
                                           viewport: viewport,
-                                          emptyLabel: connected
-                                              ? l10n.sdrWaitingForIq
-                                              : l10n.sdrWaterfallHint,
+                                          emptyLabel: switch (receiver.status) {
+                                            SdrStatus.connected =>
+                                              l10n.sdrWaitingForIq,
+                                            SdrStatus.connecting =>
+                                              l10n.stateConnecting,
+                                            SdrStatus.disconnected =>
+                                              l10n.sdrWaterfallHint,
+                                          },
+                                          onConnect: disconnected
+                                              ? _connect
+                                              : null,
                                         ),
                                       ),
                                     ],
@@ -399,6 +413,12 @@ class _SdrTabState extends State<SdrTab>
                                 ),
                               ),
                               finishPan: true,
+                              anchorAt: (x) => plotWidth > 0
+                                  ? ((x - padding.left) / plotWidth).clamp(
+                                      0.0,
+                                      1.0,
+                                    )
+                                  : 0.5,
                             ),
                           ),
                         );
@@ -662,11 +682,13 @@ class _Waterfall extends StatefulWidget {
     required this.receiver,
     required this.emptyLabel,
     required this.viewport,
+    this.onConnect,
   });
 
   final RtlTcpReceiver receiver;
   final String emptyLabel;
   final SdrViewport viewport;
+  final VoidCallback? onConnect;
 
   @override
   State<_Waterfall> createState() => _WaterfallState();
@@ -705,10 +727,10 @@ class _WaterfallState extends State<_Waterfall> {
 
   void _receiverChanged() {
     final receiver = widget.receiver;
+    final previous = _settings;
+    _settings = receiver.settings;
     if (_revision != receiver.revision) {
       _revision = receiver.revision;
-      final previous = _settings;
-      _settings = receiver.settings;
       if (receiver.status != SdrStatus.connected) {
         _generation++;
         _head = 0;
@@ -756,11 +778,15 @@ class _WaterfallState extends State<_Waterfall> {
   }
 
   void _request() {
-    if (_visible && !_rendering) widget.receiver.requestRow();
+    if (_visible &&
+        !_rendering &&
+        widget.receiver.status == SdrStatus.connected) {
+      widget.receiver.requestRow();
+    }
   }
 
   void _onRow(Uint8List levels) {
-    if (!_visible) return;
+    if (!_visible || widget.receiver.status != SdrStatus.connected) return;
     _head = (_head + _height - 1) % _height;
     var index = _head * sdrFftSize * 4;
     for (final level in levels) {
@@ -825,9 +851,31 @@ class _WaterfallState extends State<_Waterfall> {
           width: double.infinity,
           child: image == null
               ? Center(
-                  child: Text(
-                    widget.emptyLabel,
-                    style: const TextStyle(color: Colors.white),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.emptyLabel,
+                          style: const TextStyle(color: Colors.white),
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (widget.onConnect != null) const SizedBox(height: 16),
+                      if (widget.onConnect case final connect?)
+                        Flexible(
+                          child: OutlinedButton(
+                            onPressed: connect,
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                            ),
+                            child: Text(
+                              AppLocalizations.of(context).commonConnect,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 )
               : CustomPaint(
