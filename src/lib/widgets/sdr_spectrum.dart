@@ -35,6 +35,11 @@ const _frsGmrs = (
   high: 467725000,
   color: Color(0xFF2E6B1E),
 );
+const _frsChannel4Hz = 462637500;
+const _weatherHalfSlotHz = 12500;
+const _frsGmrsHalfSlotHz = 6250;
+final _frsGmrsLowerGroupSpanHz =
+    2 * (_frsChannel4Hz - _frsGmrs.low + _frsGmrsHalfSlotHz);
 final _weatherLabels = {
   for (final entry in noaaWeatherChannels.entries)
     entry.key: 'WX${entry.value}',
@@ -46,6 +51,45 @@ final _frsGmrsLabels = {
   for (var i = 0; i < 8; i++) 462550000 + 25000 * i: '${i + 15}',
   for (var i = 0; i < 8; i++) 467550000 + 25000 * i: '${i + 15}R',
 };
+
+const _marineVhf = (
+  name: 'Marine VHF',
+  low: 156000000,
+  high: 162025000,
+  color: Color(0xFF1E6B6B),
+);
+const _marineChannel16Hz = 156800000;
+const _marineHalfSlotHz = 12500;
+// ITU RR Appendix 18: ship stations transmit on the base frequency and coast
+// stations on duplex channels transmit 4.6 MHz higher.
+const _marineDuplexChannels = {
+  1, 2, 3, 4, 5, 7, //
+  18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
+  60, 61, 62, 63, 64, 65, 66,
+  78, 79, 80, 81, 82, 83, 84, 85, 86,
+};
+int _marineShipHz(int channel) => channel < 60
+    ? 156000000 + 50000 * channel
+    : 156025000 + 50000 * (channel - 60);
+final _marineLabels = {
+  for (final channel in [
+    for (var i = 1; i <= 28; i++) i,
+    for (var i = 60; i <= 88; i++) i,
+  ]) ...{
+    _marineShipHz(channel): '$channel',
+    if (_marineDuplexChannels.contains(channel))
+      _marineShipHz(channel) + 4600000: '$channel',
+  },
+  _marineShipHz(87) + 4600000: 'AIS1',
+  _marineShipHz(88) + 4600000: 'AIS2',
+};
+final _marineShipGroupSpanHz =
+    2 *
+    (math.max(
+          _marineChannel16Hz - _marineShipHz(60),
+          _marineShipHz(88) - _marineChannel16Hz,
+        ) +
+        _marineHalfSlotHz);
 
 const _seventyCentimeters = (
   name: '70cm Ham Band',
@@ -116,12 +160,7 @@ const _bands = <_Band>[
   ),
   (name: 'Airband', low: 108000000, high: 137000000, color: Color(0xFF7A5A1E)),
   _twoMeters,
-  (
-    name: 'Marine VHF',
-    low: 156000000,
-    high: 162025000,
-    color: Color(0xFF1E6B6B),
-  ),
+  _marineVhf,
   _weather,
   (
     name: '1.25m Ham Band',
@@ -174,6 +213,18 @@ int? _activeBluetoothRadio() {
 
 typedef _OverviewRange = ({int low, int high});
 
+enum _OverviewMode {
+  amRx(Color(0xFF183B66)),
+  fmRx(Color(0xFF245A93)),
+  fmRxTx(Color(0xFF397FC5));
+
+  const _OverviewMode(this.color);
+
+  final Color color;
+
+  bool get canTransmit => this == fmRxTx;
+}
+
 int _compareRanges(_OverviewRange a, _OverviewRange b) =>
     a.low == b.low ? a.high.compareTo(b.high) : a.low.compareTo(b.low);
 
@@ -187,7 +238,7 @@ _OverviewRange? _overlap(_OverviewRange a, _OverviewRange b) {
 /// overlap, a transmit-capable range wins over receive-only ones; otherwise
 /// the narrower range wins.
 List<({_OverviewRange range, int source})> _flattenBands(
-  List<({_OverviewRange range, bool transmit})> bands,
+  List<({_OverviewRange range, _OverviewMode mode})> bands,
 ) {
   final edges = {
     for (final band in bands) ...[band.range.low, band.range.high],
@@ -201,8 +252,8 @@ List<({_OverviewRange range, int source})> _flattenBands(
       if (band.range.low > low || band.range.high < high) continue;
       final best = winner == null ? null : bands[winner];
       if (best == null ||
-          (band.transmit && !best.transmit) ||
-          (band.transmit == best.transmit &&
+          (band.mode.canTransmit && !best.mode.canTransmit) ||
+          (band.mode.canTransmit == best.mode.canTransmit &&
               band.range.high - band.range.low <
                   best.range.high - best.range.low)) {
         winner = index;
@@ -232,7 +283,7 @@ class SdrBandOverview extends StatefulWidget {
 
   final SdrSettings settings;
   final SdrViewport viewport;
-  final ValueChanged<int>? onTune;
+  final void Function(int frequency, {int? minSpanHz})? onTune;
 
   @override
   State<SdrBandOverview> createState() => _SdrBandOverviewState();
@@ -292,10 +343,10 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
   @override
   Widget build(BuildContext context) {
     final id = _activeBluetoothRadio();
-    final radioBands = <({_OverviewRange range, bool transmit})>{
+    final radioBands = <({_OverviewRange range, _OverviewMode mode})>{
       if (id == null)
         for (final band in _defaultBands)
-          (range: (low: band.low, high: band.high), transmit: false)
+          (range: (low: band.low, high: band.high), mode: _OverviewMode.fmRx)
       else
         for (final band in parseFreqBands(
           DataBroker.getValueDynamic(id, 'FreqRanges'),
@@ -305,7 +356,11 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
               band.highHz <= 0xffffffff)
             (
               range: (low: band.lowHz, high: band.highHz),
-              transmit: band.mod == 2,
+              mode: switch (band.mod) {
+                1 => _OverviewMode.amRx,
+                2 => _OverviewMode.fmRxTx,
+                _ => _OverviewMode.fmRx,
+              },
             ),
     }.toList()..sort((a, b) => _compareRanges(a.range, b.range));
     if (radioBands.isEmpty) return const SizedBox.shrink();
@@ -317,6 +372,9 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
         if (id != null || _defaultBands.contains(band))
           (
             range: (low: band.low, high: band.high),
+            isFrsGmrs: band == _frsGmrs,
+            isMarine: band == _marineVhf,
+            isWeather: band == _weather,
             label: switch (band) {
               _twoMeters => '2 m',
               _seventyCentimeters => '70 cm',
@@ -332,6 +390,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
             String label,
             Color color,
             int frequency,
+            int? minSpanHz,
             List<_OverviewRange> covered,
           })
         >[];
@@ -348,11 +407,52 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
         }
       }
       if (widest != null) {
+        final midpoint = (widest.low + widest.high) ~/ 2;
+        bool covers(int hz) =>
+            covered.any((range) => hz >= range.low && hz <= range.high);
+        final showLowerGroup = band.isFrsGmrs && covers(_frsChannel4Hz);
+        final showShipGroup = band.isMarine && covers(_marineChannel16Hz);
+        int? channel;
+        final channelCoverage = <_OverviewRange>[];
+        if ((band.isFrsGmrs && !showLowerGroup) ||
+            (band.isMarine && !showShipGroup)) {
+          final labels = band.isMarine ? _marineLabels : _frsGmrsLabels;
+          final halfSlot = band.isMarine
+              ? _marineHalfSlotHz
+              : _frsGmrsHalfSlotHz;
+          // The midpoint of the combined band can fall between channel groups.
+          for (final hz in labels.keys) {
+            for (final range in covered) {
+              final slot = _overlap(range, (
+                low: hz - halfSlot,
+                high: hz + halfSlot,
+              ));
+              if (slot != null) channelCoverage.add(slot);
+              if (hz >= range.low &&
+                  hz <= range.high &&
+                  (channel == null ||
+                      (hz - midpoint).abs() < (channel - midpoint).abs())) {
+                channel = hz;
+              }
+            }
+          }
+        }
         legend.add((
           label: band.label,
           color: band.color,
-          frequency: (widest.low + widest.high) ~/ 2,
-          covered: covered,
+          frequency: showLowerGroup
+              ? _frsChannel4Hz
+              : showShipGroup
+              ? _marineChannel16Hz
+              : channel ?? midpoint,
+          minSpanHz: showLowerGroup
+              ? _frsGmrsLowerGroupSpanHz
+              : showShipGroup
+              ? _marineShipGroupSpanHz
+              : band.isWeather
+              ? widest.high - widest.low + 2 * _weatherHalfSlotHz
+              : null,
+          covered: channelCoverage.isEmpty ? covered : channelCoverage,
         ));
       }
     }
@@ -399,12 +499,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
                   for (final (index, band) in bands.indexed)
                     _bandBlock(
                       range: band.range,
-                      color: HSVColor.fromAHSV(
-                        1,
-                        208 + (band.source % 3) * 8.0,
-                        0.75,
-                        0.48 + (band.source % 4) * 0.09,
-                      ).toColor(),
+                      color: radioBands[band.source].mode.color,
                       overlays: [
                         for (final overlay in useful)
                           if (_overlap(band.range, overlay.range)
@@ -453,6 +548,10 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
                 onPressed: tune == null
                     ? null
                     : () {
+                        if (band.minSpanHz case final span?) {
+                          tune(band.frequency, minSpanHz: span);
+                          return;
+                        }
                         final inBand = band.covered.any(
                           (range) =>
                               center >= range.low && center <= range.high,
@@ -780,7 +879,7 @@ class _SpectrumPainter extends CustomPainter {
     final labels = _layoutChannelLabels(markers, size.width);
     final scale = _FrequencyScale(settings, size.width, viewport);
     return [
-      for (final band in [_weather, _frsGmrs])
+      for (final band in [_marineVhf, _weather, _frsGmrs])
         for (final (label, rect) in _bandChannelLabels(
           band,
           scale,
@@ -857,7 +956,8 @@ class _SpectrumPainter extends CustomPainter {
       final rect = Rect.fromLTRB(left, bandTop, right, channelTop);
       canvas.drawRect(
         rect,
-        Paint()..color = Color.lerp(Colors.black, _bandOverviewColor(index), 0.5)!,
+        Paint()
+          ..color = Color.lerp(Colors.black, _bandOverviewColor(index), 0.5)!,
       );
       for (final edge in [low, high]) {
         if (edge > scale.low && edge < scale.high) {
@@ -874,6 +974,21 @@ class _SpectrumPainter extends CustomPainter {
       if (channels.isEmpty) {
         _drawLabel(canvas, band.name, rect);
       } else {
+        final divider = Paint()..color = const Color(0x66FFFFFF);
+        final edges = {
+          for (final frequency in _bandLabels(band).keys) ...[
+            frequency - halfSlot,
+            frequency + halfSlot,
+          ],
+        };
+        for (final edge in edges) {
+          if (edge <= math.max(low, scale.low) ||
+              edge >= math.min(high, scale.high)) {
+            continue;
+          }
+          final x = scale.x(edge);
+          canvas.drawLine(Offset(x, bandTop), Offset(x, channelTop), divider);
+        }
         for (final (label, channelRect) in channels) {
           _drawLabel(canvas, label, channelRect);
         }
@@ -1098,9 +1213,17 @@ class _SpectrumPainter extends CustomPainter {
   }
 
   static int _bandChannelHalfSlot(_Band band) => switch (band) {
-    _weather => 12500,
-    _frsGmrs => 6250,
+    _weather => _weatherHalfSlotHz,
+    _frsGmrs => _frsGmrsHalfSlotHz,
+    _marineVhf => _marineHalfSlotHz,
     _ => 0,
+  };
+
+  static Map<int, String> _bandLabels(_Band band) => switch (band) {
+    _weather => _weatherLabels,
+    _frsGmrs => _frsGmrsLabels,
+    _marineVhf => _marineLabels,
+    _ => const {},
   };
 
   static List<(String, Rect)> _bandChannelLabels(
@@ -1109,19 +1232,22 @@ class _SpectrumPainter extends CustomPainter {
     double top,
     double bottom,
   ) {
-    const minLabelWidth = 40.0;
+    final minLabelWidth = band == _weather ? 40.0 : 16.0;
     final halfWidth = _bandChannelHalfSlot(band) * scale.width / scale.span;
     if (halfWidth * 2 < minLabelWidth) return const [];
-    final labels = band == _weather ? _weatherLabels : _frsGmrsLabels;
     final visible = <(String, Rect)>[];
-    for (final entry in labels.entries) {
+    for (final entry in _bandLabels(band).entries) {
       final x = scale.x(entry.key);
       final inset = math.min(halfWidth, math.min(x, scale.width - x));
       if (inset * 2 >= minLabelWidth) {
-        visible.add((
-          entry.value,
-          Rect.fromLTRB(x - inset, top, x + inset, bottom),
-        ));
+        var label = entry.value;
+        if (band != _weather) {
+          if (label.endsWith('R') && !_bandLabelFits(label, inset * 2)) {
+            label = label.substring(0, label.length - 1);
+          }
+          if (!_bandLabelFits(label, inset * 2)) continue;
+        }
+        visible.add((label, Rect.fromLTRB(x - inset, top, x + inset, bottom)));
       }
     }
     return visible;
@@ -1167,18 +1293,7 @@ class _SpectrumPainter extends CustomPainter {
     Color color = const Color(0xFFFFFFFF),
   }) {
     if (text.isEmpty) return;
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontSize: 11,
-          color: color,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      textDirection: ui.TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
+    final painter = _bandLabelPainter(text, color);
     if (painter.width + 4 <= rect.width) {
       painter.paint(
         canvas,
@@ -1187,6 +1302,22 @@ class _SpectrumPainter extends CustomPainter {
     }
     painter.dispose();
   }
+
+  static bool _bandLabelFits(String text, double width) {
+    final painter = _bandLabelPainter(text, Colors.white);
+    final fits = painter.width + 4 <= width;
+    painter.dispose();
+    return fits;
+  }
+
+  static TextPainter _bandLabelPainter(String text, Color color) => TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w500),
+    ),
+    textDirection: ui.TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
 
   @override
   bool shouldRepaint(_SpectrumPainter oldDelegate) => true;

@@ -35,10 +35,10 @@ within the displayed bandwidth.*
 The band overview above the spectrum places 2 m, NOAA Weather, and 70 cm side
 by side, with no gaps for frequencies between them. Each block is at least
 20 pixels wide; the rest of the width is allocated in proportion to bandwidth.
-With a Bluetooth radio connected, blue blocks show the selected radio's
-advertised ranges. Colored overlays mark the covered portions of known bands
-such as 2 m, 70 cm, NOAA Weather, Marine VHF, and Airband. The legend lists
-those named bands, not the radio's raw ranges.
+With a Bluetooth radio connected, the blue blocks show the selected radio's
+advertised ranges, shaded by capability. Colored overlays mark the covered
+portions of known bands such as 2 m, 70 cm, NOAA Weather, Marine VHF, and
+Airband. The legend lists those named bands, not the radio's raw ranges.
 Once the SDR is connected, click the bar to tune to that spot, or click a
 legend label to jump to the middle of its widest visible segment. A white
 strip marks the view's current frequency span wherever it overlaps the overview,
@@ -46,8 +46,18 @@ with a tick at the center.
 
 The spectrum's band strip uses darker shades of the overview's band colors.
 When you zoom in far enough, the strip replaces **NOAA Weather**
-with **WX1–WX7** and **FRS/GMRS** with the shared channel numbers **1–22**.
-GMRS repeater inputs use the matching channel numbers with an **R** suffix.
+with seven slices labeled **WX1–WX7**. Clicking **Weather** in the overview
+legend centers on the covered weather channels and zooms to fit them all. The
+**FRS/GMRS** strip also shows
+individual slices labeled with the shared channel numbers **1–22**.
+GMRS repeater inputs use an **R** suffix when it fits. Clicking **FRS/GMRS**
+in the overview legend centers on channel 4 (462.6375 MHz) and fits the lower
+channel group (1–7 and 15–22) when channel 4 is within the radio's ranges.
+**Marine VHF** works the same way: zoomed in, each 25 kHz slot shows its
+international channel number (1–28 and 60–88). Duplex coast-station
+frequencies, 4.6 MHz above the ship side, use the same number, and the AIS
+channels are labeled **AIS1** and **AIS2**. Clicking **Marine VHF** in the
+legend centers on channel 16 (156.800 MHz) and fits the ship channel group.
 
 The channel strip beneath the spectrum stays visible even when empty. When a
 Bluetooth radio is connected, its in-range channels appear there as yellow

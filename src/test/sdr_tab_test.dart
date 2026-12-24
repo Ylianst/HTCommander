@@ -105,6 +105,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
+    final dividers = <double>[];
     Future<Map<String, Rect>> showBand(int center, int zoom) async {
       receiver.configure((
         frequency: center,
@@ -126,6 +127,17 @@ void main() {
         matching: find.byType(CustomPaint),
       );
       final painter = tester.widget<CustomPaint>(plot).painter!;
+      final canvas = TestRecordingCanvas();
+      painter.paint(canvas, tester.getSize(plot));
+      dividers.clear();
+      for (final call in canvas.invocations) {
+        if (call.invocation.memberName != #drawLine) continue;
+        final [Offset start, Offset end, Paint paint] =
+            call.invocation.positionalArguments;
+        if (start.dx == end.dx && paint.color.toARGB32() == 0x66FFFFFF) {
+          dividers.add(start.dx);
+        }
+      }
       return {
         for (final label in painter.semanticsBuilder!(tester.getSize(plot)))
           label.properties.label!: label.rect,
@@ -133,15 +145,24 @@ void main() {
     }
 
     expect(await showBand(162475000, 1), isEmpty);
+    expect(dividers, isEmpty);
     final weather = await showBand(162475000, 4);
     expect(
       weather.keys,
       unorderedEquals([for (var i = 1; i <= 7; i++) 'WX$i']),
     );
+    final slots = weather.values.toList()
+      ..sort((a, b) => a.left.compareTo(b.left));
+    dividers.sort();
+    expect(dividers, hasLength(6));
+    for (var i = 0; i < dividers.length; i++) {
+      expect(dividers[i], closeTo(slots[i].right, 0.01));
+    }
     expect(weather['WX2']!.center.dx, lessThan(weather['WX4']!.center.dx));
     expect(weather['WX1']!.center.dx, greaterThan(weather['WX7']!.center.dx));
 
     expect(await showBand(462637500, 1), isEmpty);
+    expect(dividers, isEmpty);
     final shared = await showBand(462637500, 8);
     expect(
       shared.keys,
@@ -152,8 +173,11 @@ void main() {
     );
     expect(shared['1']!.center.dx, greaterThan(shared['15']!.center.dx));
     expect(shared['1']!.center.dx, lessThan(shared['16']!.center.dx));
+    expect(dividers, contains(closeTo(shared['1']!.right, 0.01)));
+    expect(dividers, contains(closeTo(shared['22']!.right, 0.01)));
 
     final upper = await showBand(467637500, 8);
+    expect(dividers, contains(closeTo(upper['15R']!.right, 0.01)));
     expect(
       upper.keys,
       unorderedEquals([
@@ -163,6 +187,21 @@ void main() {
     );
     expect(upper['8']!.center.dx, greaterThan(upper['15R']!.center.dx));
     expect(upper['8']!.center.dx, lessThan(upper['16R']!.center.dx));
+
+    tester.view.physicalSize = const Size(300, 420);
+    final narrow = await showBand(467637500, 16);
+    expect(narrow, contains('19'));
+    expect(narrow, isNot(contains('19R')));
+    expect(dividers, contains(closeTo(narrow['19']!.right, 0.01)));
+
+    tester.view.physicalSize = const Size(900, 420);
+    expect(await showBand(156800000, 1), isEmpty);
+    final ship = await showBand(156800000, 16);
+    expect(ship.keys, unorderedEquals(['15', '75', '16', '76', '17']));
+    expect(ship['16']!.center.dx, greaterThan(ship['75']!.center.dx));
+    expect(dividers, contains(closeTo(ship['16']!.right, 0.01)));
+    final coast = await showBand(162000000, 16);
+    expect(coast.keys, unorderedEquals(['27', 'AIS1', '28', 'AIS2']));
   });
 
   testWidgets('dragging the band overview tunes only on release', (
@@ -360,6 +399,30 @@ void main() {
     await tester.pump();
     expect(receiver.tuning, hasLength(tuneCount));
 
+    await tester.tap(find.text('Marine VHF'));
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, 156800000);
+    expect(
+      tester.widget<SdrSpectrum>(find.byType(SdrSpectrum)).viewport.zoom,
+      1,
+    );
+
+    await tester.tap(find.text('Weather'));
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, 162475000);
+    expect(
+      tester.widget<SdrSpectrum>(find.byType(SdrSpectrum)).viewport.zoom,
+      8,
+    );
+    expect(
+      tester
+          .widget<CustomPaint>(plot)
+          .painter!
+          .semanticsBuilder!(tester.getSize(plot))
+          .map((slot) => slot.properties.label),
+      unorderedEquals([for (var i = 1; i <= 7; i++) 'WX$i']),
+    );
+
     DataBroker.dispatch(deviceId: 1, name: 'SelectedRadioDeviceId', data: 101);
     await tester.pump();
     expect(overviewBand(400000000, 470000000), findsOneWidget);
@@ -368,6 +431,37 @@ void main() {
     expect(find.text('Airband'), findsNothing);
     expect(find.text('Weather'), findsNothing);
 
+    tester.state<SdrTabState>(find.byType(SdrTab)).showFrequency(465000000);
+    await tester.pump();
+    await tester.tap(find.text('FRS/GMRS'));
+    await tester.pump();
+    const channel4 = 462637500;
+    expect(receiver.tuning.last.frequency, channel4);
+    final spectrum = find.byType(SdrSpectrum);
+    SdrViewport viewport() => tester.widget<SdrSpectrum>(spectrum).viewport;
+    expect(viewport().offsetHz, 0);
+    expect(viewport().zoom, 8);
+    final channels = tester
+        .widget<CustomPaint>(plot)
+        .painter!
+        .semanticsBuilder!(tester.getSize(plot));
+    expect(
+      channels.map((slot) => slot.properties.label),
+      unorderedEquals([
+        for (var i = 1; i <= 7; i++) '$i',
+        for (var i = 15; i <= 22; i++) '$i',
+      ]),
+    );
+
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pump();
+    expect(viewport().zoom, 16);
+    final tuningCount = receiver.tuning.length;
+    await tester.tap(find.text('FRS/GMRS'));
+    await tester.pump();
+    expect(viewport().zoom, 8);
+    expect(receiver.tuning, hasLength(tuningCount));
+
     DataBroker.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
     await tester.pump();
     expect(find.text('2 m'), findsOneWidget);
@@ -375,7 +469,7 @@ void main() {
     expect(find.text('Weather'), findsOneWidget);
   });
 
-  testWidgets('overlapping radio ranges show transmit bands on top', (
+  testWidgets('overview base colors follow radio mode with transmit priority', (
     tester,
   ) async {
     addTearDown(() {
@@ -383,6 +477,22 @@ void main() {
       DataBroker.clearDevice(100);
     });
     await pumpTab(tester, size: const Size(900, 420));
+    Color background(int low, int high) => tester
+        .widget<ColoredBox>(
+          find
+              .descendant(
+                of: overviewBand(low, high),
+                matching: find.byType(ColoredBox),
+              )
+              .first,
+        )
+        .color;
+    final disconnectedColors = [
+      background(144000000, 148000000),
+      background(162400000, 162550000),
+      background(420000000, 450000000),
+    ];
+
     DataBroker.dispatch(
       deviceId: 100,
       name: 'FreqRanges',
@@ -390,6 +500,7 @@ void main() {
         {'lowHz': 100000000, 'highHz': 200000000, 'mod': 0},
         {'lowHz': 136000000, 'highHz': 174000000, 'mod': 2},
         {'lowHz': 150000000, 'highHz': 160000000, 'mod': 1},
+        {'lowHz': 220000000, 'highHz': 230000000, 'mod': 1},
       ],
     );
     DataBroker.dispatch(
@@ -407,6 +518,12 @@ void main() {
     expect(tx.left, closeTo(lowRx.right, 0.001));
     expect(highRx.left, closeTo(tx.right, 0.001));
     expect(tx.width / lowRx.width, closeTo(38 / 36, 0.001));
+    final fmRx = background(100000000, 136000000);
+    final fmRxTx = background(136000000, 174000000);
+    final amRx = background(220000000, 230000000);
+    expect({amRx, fmRx, fmRxTx}, hasLength(3));
+    expect(background(174000000, 200000000), fmRx);
+    expect(disconnectedColors, everyElement(fmRx));
     expect(overviewBand(150000000, 160000000), findsNothing);
     expect(overviewBand(100000000, 200000000), findsNothing);
     expect(find.text('100–200 MHz'), findsNothing);
@@ -485,6 +602,12 @@ void main() {
       await tester.pump();
       expect(receiver.settings.frequency, 162475000);
       final spectrum = find.byType(SdrSpectrum);
+      expect(tester.widget<SdrSpectrum>(spectrum).viewport.zoom, 8);
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Zoom out'));
+        await tester.pump();
+      }
+      expect(tester.widget<SdrSpectrum>(spectrum).viewport.zoom, 1);
       final plot = find.descendant(
         of: spectrum,
         matching: find.byType(CustomPaint),
@@ -569,53 +692,54 @@ void main() {
     expect(tester.widget<IconButton>(zoomOut).onPressed, isNull);
   });
 
-  testWidgets('wheel zoom keeps the cursor frequency in view without retuning', (
-    tester,
-  ) async {
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
-    await pumpTab(tester, size: const Size(900, 420));
-    final spectrum = find.byType(SdrSpectrum);
-    final plot = tester.getRect(spectrum);
-    final settings = receiver.settings;
-    SdrViewport viewport() => tester.widget<SdrSpectrum>(spectrum).viewport;
-    double frequencyAt(double fraction) =>
-        settings.frequency +
-        viewport().offsetHz +
-        (fraction - 0.5) * settings.sampleRate / viewport().zoom;
+  testWidgets(
+    'wheel zoom keeps the cursor frequency in view without retuning',
+    (tester) async {
+      await receiver.connect('localhost', 1234, sdrDefaultSettings);
+      await pumpTab(tester, size: const Size(900, 420));
+      final spectrum = find.byType(SdrSpectrum);
+      final plot = tester.getRect(spectrum);
+      final settings = receiver.settings;
+      SdrViewport viewport() => tester.widget<SdrSpectrum>(spectrum).viewport;
+      double frequencyAt(double fraction) =>
+          settings.frequency +
+          viewport().offsetHz +
+          (fraction - 0.5) * settings.sampleRate / viewport().zoom;
 
-    Future<void> wheel(double dy, double fraction, double y) async {
-      tester.binding.handlePointerEvent(
-        PointerScrollEvent(
-          position: Offset(plot.left + plot.width * fraction, y),
-          scrollDelta: Offset(0, dy),
-        ),
-      );
-      await tester.pump();
-    }
+      Future<void> wheel(double dy, double fraction, double y) async {
+        tester.binding.handlePointerEvent(
+          PointerScrollEvent(
+            position: Offset(plot.left + plot.width * fraction, y),
+            scrollDelta: Offset(0, dy),
+          ),
+        );
+        await tester.pump();
+      }
 
-    const right = 0.875;
-    const left = 0.125;
-    final waterfallY = plot.bottom + 24;
-    final rightFrequency = frequencyAt(right);
-    await wheel(-120, right, plot.center.dy);
-    expect(viewport().zoom, 2);
-    expect(frequencyAt(right), closeTo(rightFrequency, 0.01));
+      const right = 0.875;
+      const left = 0.125;
+      final waterfallY = plot.bottom + 24;
+      final rightFrequency = frequencyAt(right);
+      await wheel(-120, right, plot.center.dy);
+      expect(viewport().zoom, 2);
+      expect(frequencyAt(right), closeTo(rightFrequency, 0.01));
 
-    final leftFrequency = frequencyAt(left);
-    await wheel(-120, left, waterfallY);
-    expect(viewport().zoom, 4);
-    expect(frequencyAt(left), closeTo(leftFrequency, 0.01));
-    await wheel(120, left, waterfallY);
-    expect(viewport().zoom, 2);
-    expect(frequencyAt(left), closeTo(leftFrequency, 0.01));
+      final leftFrequency = frequencyAt(left);
+      await wheel(-120, left, waterfallY);
+      expect(viewport().zoom, 4);
+      expect(frequencyAt(left), closeTo(leftFrequency, 0.01));
+      await wheel(120, left, waterfallY);
+      expect(viewport().zoom, 2);
+      expect(frequencyAt(left), closeTo(leftFrequency, 0.01));
 
-    await wheel(-120, right, plot.center.dy);
-    await wheel(120, left, waterfallY);
-    expect(viewport().zoom, 2);
-    expect(viewport().offsetHz, settings.sampleRate / 4);
-    expect(receiver.settings, settings);
-    expect(receiver.tuning, isEmpty);
-  });
+      await wheel(-120, right, plot.center.dy);
+      await wheel(120, left, waterfallY);
+      expect(viewport().zoom, 2);
+      expect(viewport().offsetHz, settings.sampleRate / 4);
+      expect(receiver.settings, settings);
+      expect(receiver.tuning, isEmpty);
+    },
+  );
 
   testWidgets('drag pans locally and retunes only beyond the capture edge', (
     tester,

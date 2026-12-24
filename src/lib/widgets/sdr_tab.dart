@@ -43,8 +43,11 @@ class SdrTabState extends State<SdrTab>
       context: context,
       builder: (_) => _SdrSettingsDialog(settings: receiver.settings),
     );
-    if (!mounted || settings == null || receiver.status == SdrStatus.connecting)
+    if (!mounted ||
+        settings == null ||
+        receiver.status == SdrStatus.connecting) {
       return;
+    }
     final previous = receiver.settings;
     final updated = (
       frequency: previous.frequency,
@@ -108,19 +111,27 @@ class SdrTabState extends State<SdrTab>
     _retune(tuned);
   }
 
-  void showFrequency(int frequency) {
+  void showFrequency(int frequency, {int? minSpanHz}) {
     if (widget.receiver.status == SdrStatus.connecting) return;
     final settings = widget.receiver.settings;
-    final offset = (frequency - settings.frequency).toDouble();
-    if (offset.abs() <= _panLimit) {
-      setState(() {
-        _panBeforeDrag = null;
-        _panHz = offset;
-      });
-    } else {
-      _resetPan();
-      _retune(frequency);
+    var zoom = _zoom;
+    if (minSpanHz != null) {
+      // Allow for the half-bin offset of the plotted frequency scale.
+      final span = minSpanHz + settings.sampleRate / sdrFftSize;
+      zoom = 1;
+      while (zoom < _maxZoom && settings.sampleRate / (zoom * 2) >= span) {
+        zoom *= 2;
+      }
     }
+    final offset = (frequency - settings.frequency).toDouble();
+    final limit = SdrViewport.panLimit(settings.sampleRate, zoom);
+    final withinCapture = offset.abs() <= limit;
+    setState(() {
+      _zoom = zoom;
+      _panBeforeDrag = null;
+      _panHz = withinCapture ? offset : 0;
+    });
+    if (!withinCapture) _retune(frequency);
   }
 
   void _retune(int frequency) {
