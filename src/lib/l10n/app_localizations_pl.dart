@@ -67,6 +67,9 @@ class AppLocalizationsPl extends AppLocalizations {
       'Połącz się z serwerem rtl_tcp, aby uruchomić wykres wodospadowy.';
 
   @override
+  String get sdrOpenInSeparateWindow => 'SDR jest otwarty w osobnym oknie.';
+
+  @override
   String get meshBlocked => 'Zablokowane';
 
   @override

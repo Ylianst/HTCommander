@@ -17,6 +17,7 @@
   "sdrApply": "適用",
   "sdrWaitingForIq": "IQ サンプルを待機中...",
   "sdrWaterfallHint": "ウォーターフォールを開始するには rtl_tcp サーバーに接続してください。",
+  "sdrOpenInSeparateWindow": "SDR ????????????????",
   "meshBlocked": "ブロック済み",
   "meshBlockStation": "局をブロック",
   "meshUnblockStation": "局のブロックを解除",

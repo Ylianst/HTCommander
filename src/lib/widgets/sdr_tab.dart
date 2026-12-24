@@ -12,7 +12,11 @@ import '../dialogs/dialog_utils.dart';
 import '../l10n/app_localizations.dart';
 import '../sdr/rtl_tcp_receiver.dart';
 import '../sdr/sdr_connection_preferences.dart';
+import '../sdr/sdr_handoff.dart';
 import '../sdr/sdr_viewport.dart';
+import '../services/data_broker.dart';
+import '../services/data_broker_client.dart';
+import '../services/window_service.dart';
 import 'spectrogram/spectrogram_colormap.dart';
 import 'sdr_spectrum.dart';
 import 'tab_menu_icon.dart';
@@ -25,6 +29,77 @@ class SdrTab extends StatefulWidget {
 
   @override
   SdrTabState createState() => SdrTabState();
+}
+
+/// The SDR tab in a detached window. It owns the rtl_tcp session while the
+/// window is open and hands it back to the main window when it closes.
+class DetachedSdrTab extends StatefulWidget {
+  const DetachedSdrTab({super.key});
+
+  @override
+  State<DetachedSdrTab> createState() => _DetachedSdrTabState();
+}
+
+class _DetachedSdrTabState extends State<DetachedSdrTab> {
+  final _receiver = RtlTcpReceiver();
+  final _tabKey = GlobalKey<SdrTabState>();
+  final _broker = DataBrokerClient();
+  late final DetachedSdrSession _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = DetachedSdrSession(
+      _receiver,
+      allowConnect: DataBroker.getValue<int>(0, 'SdrSupport', 0) == 1,
+    );
+    _broker.subscribe(
+      deviceId: 1,
+      name: sdrShowFrequencyName,
+      callback: (_, _, data) {
+        if (data is int) _tabKey.currentState?.showFrequency(data);
+      },
+    );
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'SdrSupport',
+      callback: (_, _, data) {
+        if (data != 1) _receiver.disconnect();
+      },
+    );
+    windowService.closeHandlers.add(_release);
+  }
+
+  Future<void> _release() async => _session.release();
+
+  @override
+  void dispose() {
+    windowService.closeHandlers.remove(_release);
+    _session.dispose();
+    _broker.dispose();
+    _receiver.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SdrTab(key: _tabKey, receiver: _receiver);
+}
+
+/// Shown in the main window while a detached window owns the SDR.
+class SdrDetachedPlaceholder extends StatelessWidget {
+  const SdrDetachedPlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        AppLocalizations.of(context).sdrOpenInSeparateWindow,
+        textAlign: TextAlign.center,
+      ),
+    ),
+  );
 }
 
 class SdrTabState extends State<SdrTab>

@@ -66,6 +66,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sdrWaterfallHint => 'ウォーターフォールを開始するには rtl_tcp サーバーに接続してください。';
 
   @override
+  String get sdrOpenInSeparateWindow => 'SDR ????????????????';
+
+  @override
   String get meshBlocked => 'ブロック済み';
 
   @override

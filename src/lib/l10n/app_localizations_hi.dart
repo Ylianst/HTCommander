@@ -67,6 +67,9 @@ class AppLocalizationsHi extends AppLocalizations {
       'वॉटरफ़ॉल शुरू करने के लिए rtl_tcp सर्वर से कनेक्ट करें।';
 
   @override
+  String get sdrOpenInSeparateWindow => 'SDR ?? ??? ????? ??? ???? ???';
+
+  @override
   String get meshBlocked => 'अवरुद्ध';
 
   @override

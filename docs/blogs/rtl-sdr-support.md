@@ -86,6 +86,14 @@ Switching tabs keeps the session open but pauses waterfall processing.
 **Disconnect** or disabling the SDR feature closes the session. A failed
 startup connection is not retried automatically.
 
+The SDR tab can be detached into its own window. Because the `rtl_tcp` server
+accepts only one client, the session moves with the tab: the main window
+disconnects, and the detached window reconnects with the same address and
+settings. Closing the detached window hands the session back to the main window
+the same way. While the SDR is detached, the main window's SDR tab shows a
+placeholder, and "Show in SDR" from the radio panel tunes the detached window.
+Connection settings are always saved by the main window.
+
 ### How the first version handles the data
 
 - A dedicated Dart isolate owns the TCP socket and drains all incoming IQ.

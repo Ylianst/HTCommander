@@ -67,6 +67,10 @@ class AppLocalizationsDe extends AppLocalizations {
       'Verbinden Sie sich mit einem rtl_tcp-Server, um das Wasserfalldiagramm zu starten.';
 
   @override
+  String get sdrOpenInSeparateWindow =>
+      'Das SDR ist in einem separaten Fenster ge?ffnet.';
+
+  @override
   String get meshBlocked => 'Blockiert';
 
   @override

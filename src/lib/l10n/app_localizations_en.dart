@@ -67,6 +67,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Connect to an rtl_tcp server to start the waterfall.';
 
   @override
+  String get sdrOpenInSeparateWindow => 'The SDR is open in a separate window.';
+
+  @override
   String get meshBlocked => 'Blocked';
 
   @override

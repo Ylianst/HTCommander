@@ -65,6 +65,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sdrWaterfallHint => '连接 rtl_tcp 服务器以启动瀑布图。';
 
   @override
+  String get sdrOpenInSeparateWindow => 'SDR ???????????';
+
+  @override
   String get meshBlocked => '已屏蔽';
 
   @override

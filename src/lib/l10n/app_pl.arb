@@ -17,6 +17,7 @@
   "sdrApply": "Zastosuj",
   "sdrWaitingForIq": "Oczekiwanie na próbki IQ...",
   "sdrWaterfallHint": "Połącz się z serwerem rtl_tcp, aby uruchomić wykres wodospadowy.",
+  "sdrOpenInSeparateWindow": "SDR jest otwarty w osobnym oknie.",
   "meshBlocked": "Zablokowane",
   "meshBlockStation": "Zablokuj stację",
   "meshUnblockStation": "Odblokuj stację",

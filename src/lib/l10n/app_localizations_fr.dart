@@ -67,6 +67,10 @@ class AppLocalizationsFr extends AppLocalizations {
       'Connectez-vous à un serveur rtl_tcp pour démarrer le spectrogramme.';
 
   @override
+  String get sdrOpenInSeparateWindow =>
+      'Le SDR est ouvert dans une fen?tre s?par?e.';
+
+  @override
   String get meshBlocked => 'Bloqués';
 
   @override

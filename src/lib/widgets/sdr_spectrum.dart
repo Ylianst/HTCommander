@@ -802,6 +802,7 @@ typedef _ChannelMarker = ({
   double right,
   String label,
   Color? selectionColor,
+  bool transmit,
 });
 typedef _ChannelLabel = ({
   _ChannelMarker marker,
@@ -842,7 +843,12 @@ class _SpectrumPainter extends CustomPainter {
           channel.txFreq > 0 &&
           channel.txFreq != channel.rxFreq;
       final selected = selectedChannels.contains(channel.channelId);
-      void addMarker(int frequency, String label, Color? selectionColor) {
+      void addMarker(
+        int frequency,
+        String label,
+        Color? selectionColor, {
+        bool transmit = false,
+      }) {
         final left = math.max(0.0, scale.x(frequency - halfWidth));
         final right = math.min(width, scale.x(frequency + halfWidth));
         if (right > left) {
@@ -851,6 +857,7 @@ class _SpectrumPainter extends CustomPainter {
             right: right,
             label: label,
             selectionColor: selectionColor,
+            transmit: transmit,
           ));
         }
       }
@@ -865,6 +872,7 @@ class _SpectrumPainter extends CustomPainter {
           channel.txFreq,
           name.isEmpty ? '' : '$name TX',
           selected ? const Color(0xFFD3D3D3) : null,
+          transmit: true,
         );
       }
     }
@@ -1125,10 +1133,13 @@ class _SpectrumPainter extends CustomPainter {
       final color = marker.selectionColor;
       if (color == null) continue;
       final x = (marker.left + marker.right) / 2;
+      // TX markers point up; RX markers point down.
+      final baseY = marker.transmit ? plot.top + 8 : plot.top;
+      final tipY = marker.transmit ? plot.top : plot.top + 8;
       final triangle = Path()
-        ..moveTo(marker.left, plot.top)
-        ..lineTo(marker.right, plot.top)
-        ..lineTo(x, plot.top + 8)
+        ..moveTo(marker.left, baseY)
+        ..lineTo(marker.right, baseY)
+        ..lineTo(x, tipY)
         ..close();
       canvas.drawPath(triangle, selectionPaint..color = color);
     }

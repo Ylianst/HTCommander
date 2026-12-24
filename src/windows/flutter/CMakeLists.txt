@@ -6,6 +6,17 @@ set(EPHEMERAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ephemeral")
 # Configuration provided via flutter tool.
 include(${EPHEMERAL_DIR}/generated_config.cmake)
 
+# The SDK version is separate from FLUTTER_VERSION, which is the app version.
+# Flutter 3.50 can crash in ANGLE when a detached tab starts a second engine.
+file(STRINGS "${FLUTTER_ROOT}/bin/cache/flutter.version.json"
+  FLUTTER_SDK_VERSION_LINE REGEX "\"frameworkVersion\"")
+if(FLUTTER_SDK_VERSION_LINE MATCHES "\"frameworkVersion\"[ \t]*:[ \t]*\"3[.]50([.]|-|\")")
+  message(FATAL_ERROR
+    "Flutter 3.50 can crash when detaching tabs on Windows "
+    "(https://github.com/flutter/flutter/issues/197347). "
+    "Build with Flutter 3.47.9, the SDK used by HTCommander CI.")
+endif()
+
 # TODO: Move the rest of this into files in ephemeral. See
 # https://github.com/flutter/flutter/issues/57146.
 set(WRAPPER_ROOT "${EPHEMERAL_DIR}/cpp_client_wrapper")

@@ -18,6 +18,7 @@
   "sdrApply": "Apply",
   "sdrWaitingForIq": "Waiting for IQ samples...",
   "sdrWaterfallHint": "Connect to an rtl_tcp server to start the waterfall.",
+  "sdrOpenInSeparateWindow": "The SDR is open in a separate window.",
   "meshBlocked": "Blocked",
   "meshBlockStation": "Block station",
   "meshUnblockStation": "Unblock station",

@@ -217,6 +217,12 @@ abstract class AppLocalizations {
   /// **'Connect to an rtl_tcp server to start the waterfall.'**
   String get sdrWaterfallHint;
 
+  /// No description provided for @sdrOpenInSeparateWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'The SDR is open in a separate window.'**
+  String get sdrOpenInSeparateWindow;
+
   /// No description provided for @meshBlocked.
   ///
   /// In en, this message translates to:

@@ -77,6 +77,7 @@ import 'handlers/allstar_node_handler_stub.dart'
     if (dart.library.io) 'handlers/allstar_node_handler.dart';
 import 'meshcore/meshcore_manager.dart';
 import 'sdr/rtl_tcp_receiver.dart';
+import 'sdr/sdr_handoff.dart';
 import 'sdr/sdr_connection_preferences.dart';
 import 'radio/radio_transport.dart';
 // The soft-modem relies on an audio channel, which the web build does not have.
@@ -888,8 +889,14 @@ class SubWindowApp extends StatefulWidget {
 }
 
 class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
+  static const _windowsCloseChannel = MethodChannel(
+    'htcommander/detached_window',
+  );
+
   late final String tabTitle;
   late final Widget tabContent;
+
+  bool get _usesWindowsCloseChannel => !kIsWeb && Platform.isWindows;
 
   @override
   void initState() {
@@ -909,6 +916,9 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       case 'meshcore':
         tabTitle = 'MeshCore';
         tabContent = const MeshCoreTab();
+      case 'sdr':
+        tabTitle = 'SDR';
+        tabContent = const DetachedSdrTab();
       case 'map':
         tabTitle = 'Map';
         tabContent = const MapTab();
@@ -941,12 +951,23 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
         tabContent = Center(child: Text('Unknown window type: $windowType'));
     }
 
-    // Set the window title
-    _setWindowTitle();
+    _configureWindow();
   }
 
-  Future<void> _setWindowTitle() async {
+  Future<void> _configureWindow() async {
     try {
+      if (_usesWindowsCloseChannel) {
+        _windowsCloseChannel.setMethodCallHandler((call) async {
+          if (call.method != 'closeRequested') {
+            throw MissingPluginException(
+              'Unknown window method ${call.method}',
+            );
+          }
+          await onWindowClose();
+        });
+        await _windowsCloseChannel.invokeMethod<void>('preventClose');
+        return;
+      }
       await windowManager.ensureInitialized();
       await windowManager.setTitle('Handi-Talkie Commander - $tabTitle');
       await windowManager.setMinimumSize(const Size(550, 600));
@@ -956,14 +977,21 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       await windowManager.setPreventClose(true);
       windowManager.addListener(this);
     } catch (e) {
-      // window_manager may be unavailable in a detached window engine on some
-      // platforms; the title is cosmetic, so ignore failures.
-      debugPrint('SubWindow: unable to set window title: $e');
+      debugPrint('SubWindow: unable to configure detached window: $e');
     }
   }
 
   @override
-  void onWindowClose() async {
+  Future<void> onWindowClose() async {
+    // Finish hand-offs (e.g. returning the SDR session to the main window)
+    // while still connected to the host's broker.
+    for (final handler in List.of(windowService.closeHandlers)) {
+      try {
+        await handler();
+      } catch (e) {
+        debugPrint('SubWindow: error in close handler: $e');
+      }
+    }
     // Announce the close to the host so it stops forwarding broker dispatches
     // to this window, then tear the window down.
     try {
@@ -972,6 +1000,10 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       debugPrint('SubWindow: error detaching from host: $e');
     }
     try {
+      if (_usesWindowsCloseChannel) {
+        await _windowsCloseChannel.invokeMethod<void>('close');
+        return;
+      }
       windowManager.removeListener(this);
       await windowManager.setPreventClose(false);
       if (!kIsWeb && Platform.isMacOS) {
@@ -990,7 +1022,11 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
 
   @override
   void dispose() {
-    windowManager.removeListener(this);
+    if (_usesWindowsCloseChannel) {
+      _windowsCloseChannel.setMethodCallHandler(null);
+    } else {
+      windowManager.removeListener(this);
+    }
     super.dispose();
   }
 
@@ -1183,6 +1219,9 @@ class _MainFormState extends State<MainForm>
   bool _meshCoreSupport = false;
   bool _sdrSupport = false;
   RtlTcpReceiver? _sdrReceiver;
+  // Set while a detached window owns the SDR session; empty while it opens.
+  String? _sdrWindowId;
+  StreamSubscription<String>? _childClosedSub;
   final _sdrTabKey = GlobalKey<SdrTabState>();
   bool _isCompactMode = false;
   // A saved tab label that wasn't available at startup (e.g. "Radio", which
@@ -1628,6 +1667,19 @@ class _MainFormState extends State<MainForm>
     _aprsModemFec =
         _broker.getValue<bool>(0, 'AprsSoftwareModemFec', true) ?? true;
 
+    // A detached SDR window saves its connection address through this window.
+    _broker.subscribe(
+      deviceId: 1,
+      name: sdrSaveConnectionTargetName,
+      callback: (_, _, data) {
+        final target = SdrConnectionPreferences.decode(data);
+        if (target != null) unawaited(SdrConnectionPreferences.save(target));
+      },
+    );
+    _childClosedSub = windowService.childClosed.listen((windowId) {
+      if (windowId == _sdrWindowId) _resumeSdr();
+    });
+
     // Initialize tabs with saved index
     _currentTabs = _getVisibleTabs();
     final savedTabName =
@@ -1687,12 +1739,51 @@ class _MainFormState extends State<MainForm>
     if (!mounted ||
         !_sdrSupport ||
         _isClosing ||
+        _sdrWindowId != null ||
         target == null ||
         !target.autoConnect) {
       return;
     }
-    final receiver = _sdrReceiver ??= RtlTcpReceiver();
+    final receiver = _sdr;
     await receiver.connect(target.host, target.port, receiver.settings);
+  }
+
+  RtlTcpReceiver get _sdr => _sdrReceiver ??= RtlTcpReceiver();
+
+  /// Hands the rtl_tcp session to a new detached SDR window. rtl_tcp accepts
+  /// one client, so this window disconnects and the detached window reconnects
+  /// with the same address and settings.
+  Future<void> _detachSdr() async {
+    if (_sdrWindowId != null) return;
+    setState(() => _sdrWindowId = '');
+    // Publishes the saved address for the detached window's connect dialog.
+    await SdrConnectionPreferences.load();
+    final receiver = _sdr;
+    publishSdrSession(sdrSessionOf(receiver));
+    receiver.disconnect();
+    String? windowId;
+    try {
+      windowId = (await windowService.createWindow('sdr'))?.windowId;
+    } catch (e) {
+      debugPrint('SDR: could not open a detached window: $e');
+    }
+    if (!mounted || _sdrWindowId != '') return;
+    if (windowId == null ||
+        !windowService.childWindows.any((w) => w.windowId == windowId)) {
+      _resumeSdr();
+      return;
+    }
+    _sdrWindowId = windowId;
+  }
+
+  /// Takes the session back after the detached SDR window closed.
+  void _resumeSdr() {
+    if (_sdrWindowId == null || !mounted) return;
+    setState(() => _sdrWindowId = null);
+    if (_isClosing) return;
+    unawaited(
+      resumeSdrSession(_sdr, readSdrSession(), allowConnect: _sdrSupport),
+    );
   }
 
   /// Whether a Winlink password is set. The hosted web UI never receives the
@@ -3466,6 +3557,7 @@ class _MainFormState extends State<MainForm>
   @override
   void dispose() {
     _tabController.removeListener(_onTabChanged);
+    unawaited(_childClosedSub?.cancel());
     _sdrReceiver?.dispose();
     _broker.dispose();
     NotificationService.instance.onTap = null;
@@ -4491,6 +4583,11 @@ class _MainFormState extends State<MainForm>
   }
 
   ValueChanged<int>? _activeSdrTuner() {
+    if (_sdrWindowId != null) {
+      return _sdrWindowId!.isNotEmpty && readSdrSession()?.connected == true
+          ? requestSdrFrequency
+          : null;
+    }
     final index = _tabController.index;
     final receiver = _sdrReceiver;
     if (index < 0 ||
@@ -4725,11 +4822,14 @@ class _MainFormState extends State<MainForm>
   ) {
     final l10n = AppLocalizations.of(context);
     final isHidden = _hiddenTabs.contains(tab.label);
-    // Radio and SDR are tied to the main window. Other tabs can detach only on
-    // desktop platforms in the main window (windowService.canDetach is false on
-    // iOS/Android/Web and in already-detached child windows).
+    // Radio is tied to the main window, and only one window can own the SDR.
+    // Other tabs can detach only on desktop platforms in the main window
+    // (windowService.canDetach is false on iOS/Android/Web and in
+    // already-detached child windows).
     final canDetachTab =
-        windowService.canDetach && tab.label != 'Radio' && tab.label != 'SDR';
+        windowService.canDetach &&
+        tab.label != 'Radio' &&
+        !(tab.label == 'SDR' && _sdrWindowId != null);
     showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -4756,7 +4856,11 @@ class _MainFormState extends State<MainForm>
       if (value == 'toggle') {
         _toggleTabHidden(tab.label);
       } else if (value == 'detach') {
-        windowService.createWindow(tab.label.toLowerCase());
+        if (tab.label == 'SDR') {
+          unawaited(_detachSdr());
+        } else {
+          windowService.createWindow(tab.label.toLowerCase());
+        }
       } else if (value == 'customize') {
         _showCustomizeTabsDialog();
       }
@@ -4910,10 +5014,8 @@ class _MainFormState extends State<MainForm>
       case 'Satellite':
         return const SatelliteTab();
       case 'SDR':
-        return SdrTab(
-          key: _sdrTabKey,
-          receiver: _sdrReceiver ??= RtlTcpReceiver(),
-        );
+        if (_sdrWindowId != null) return const SdrDetachedPlaceholder();
+        return SdrTab(key: _sdrTabKey, receiver: _sdr);
       case 'Mail':
         return const MailTab();
       case 'Terminal':

@@ -17,6 +17,7 @@
   "sdrApply": "लागू करें",
   "sdrWaitingForIq": "IQ नमूनों की प्रतीक्षा है...",
   "sdrWaterfallHint": "वॉटरफ़ॉल शुरू करने के लिए rtl_tcp सर्वर से कनेक्ट करें।",
+  "sdrOpenInSeparateWindow": "SDR ?? ??? ????? ??? ???? ???",
   "meshBlocked": "अवरुद्ध",
   "meshBlockStation": "स्टेशन को ब्लॉक करें",
   "meshUnblockStation": "स्टेशन को अनब्लॉक करें",

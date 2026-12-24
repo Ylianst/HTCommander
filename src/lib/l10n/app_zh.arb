@@ -17,6 +17,7 @@
   "sdrApply": "应用",
   "sdrWaitingForIq": "正在等待 IQ 样本...",
   "sdrWaterfallHint": "连接 rtl_tcp 服务器以启动瀑布图。",
+  "sdrOpenInSeparateWindow": "SDR ???????????",
   "meshBlocked": "已屏蔽",
   "meshBlockStation": "屏蔽电台",
   "meshUnblockStation": "取消屏蔽电台",

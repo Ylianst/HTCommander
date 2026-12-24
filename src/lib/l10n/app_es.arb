@@ -17,6 +17,7 @@
   "sdrApply": "Aplicar",
   "sdrWaitingForIq": "Esperando muestras IQ...",
   "sdrWaterfallHint": "Conéctate a un servidor rtl_tcp para iniciar el espectrograma.",
+  "sdrOpenInSeparateWindow": "El SDR est? abierto en una ventana independiente.",
   "meshBlocked": "Bloqueados",
   "meshBlockStation": "Bloquear estación",
   "meshUnblockStation": "Desbloquear estación",
