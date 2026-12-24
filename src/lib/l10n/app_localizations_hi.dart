@@ -27,10 +27,19 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get sdrZoomIn => 'ज़ूम इन';
+
+  @override
+  String get sdrZoomOut => 'ज़ूम आउट';
+
+  @override
+  String get sdrReconnectOnStartup => 'स्टार्टअप पर फिर से कनेक्ट करें';
+
+  @override
   String get sdrInvalidValue => 'मान्य मान दर्ज करें।';
 
   @override
-  String get sdrCenterFrequency => 'केंद्र आवृत्ति (MHz)';
+  String get sdrSettings => 'SDR सेटिंग्स';
 
   @override
   String get sdrFrequencyCorrection => 'आवृत्ति सुधार (PPM)';

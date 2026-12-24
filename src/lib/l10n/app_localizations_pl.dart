@@ -27,10 +27,19 @@ class AppLocalizationsPl extends AppLocalizations {
   }
 
   @override
+  String get sdrZoomIn => 'Powiększ';
+
+  @override
+  String get sdrZoomOut => 'Pomniejsz';
+
+  @override
+  String get sdrReconnectOnStartup => 'Połącz ponownie przy uruchomieniu';
+
+  @override
   String get sdrInvalidValue => 'Wprowadź prawidłową wartość.';
 
   @override
-  String get sdrCenterFrequency => 'Częstotliwość środkowa (MHz)';
+  String get sdrSettings => 'Ustawienia SDR';
 
   @override
   String get sdrFrequencyCorrection => 'Korekcja (PPM)';

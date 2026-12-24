@@ -139,17 +139,35 @@ abstract class AppLocalizations {
   /// **'SDR connection error: {details}'**
   String sdrConnectionError(String details);
 
+  /// No description provided for @sdrZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get sdrZoomIn;
+
+  /// No description provided for @sdrZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get sdrZoomOut;
+
+  /// No description provided for @sdrReconnectOnStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect on startup'**
+  String get sdrReconnectOnStartup;
+
   /// No description provided for @sdrInvalidValue.
   ///
   /// In en, this message translates to:
   /// **'Enter a valid value.'**
   String get sdrInvalidValue;
 
-  /// No description provided for @sdrCenterFrequency.
+  /// No description provided for @sdrSettings.
   ///
   /// In en, this message translates to:
-  /// **'Center frequency (MHz)'**
-  String get sdrCenterFrequency;
+  /// **'SDR Settings'**
+  String get sdrSettings;
 
   /// No description provided for @sdrFrequencyCorrection.
   ///

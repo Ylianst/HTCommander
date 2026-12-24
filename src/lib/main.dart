@@ -77,6 +77,7 @@ import 'handlers/allstar_node_handler_stub.dart'
     if (dart.library.io) 'handlers/allstar_node_handler.dart';
 import 'meshcore/meshcore_manager.dart';
 import 'sdr/rtl_tcp_receiver.dart';
+import 'sdr/sdr_connection_preferences.dart';
 import 'radio/radio_transport.dart';
 // The soft-modem relies on an audio channel, which the web build does not have.
 // Use a no-op stub on web so the hamlib DSP code is never compiled for web.
@@ -1664,6 +1665,9 @@ class _MainFormState extends State<MainForm>
     // once a day). Deferred to after the first frame so a dialog can be shown.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scheduleStartupTipsAndUpdates();
+      if (mounted && isDesktop && _sdrSupport) {
+        unawaited(_autoConnectSdr());
+      }
       if (mounted) {
         // On the HTCommander-hosted web build, connect to the host's shared
         // radio over the WebSocket bridge. Standalone web Bluetooth needs a
@@ -1675,6 +1679,19 @@ class _MainFormState extends State<MainForm>
         }
       }
     });
+  }
+
+  Future<void> _autoConnectSdr() async {
+    final target = await SdrConnectionPreferences.load();
+    if (!mounted ||
+        !_sdrSupport ||
+        _isClosing ||
+        target == null ||
+        !target.autoConnect) {
+      return;
+    }
+    final receiver = _sdrReceiver ??= RtlTcpReceiver();
+    await receiver.connect(target.host, target.port, receiver.settings);
   }
 
   /// Whether a Winlink password is set. The hosted web UI never receives the

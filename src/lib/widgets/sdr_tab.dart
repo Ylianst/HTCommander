@@ -1,15 +1,20 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../dialogs/dialog_utils.dart';
 import '../l10n/app_localizations.dart';
 import '../sdr/rtl_tcp_receiver.dart';
+import '../sdr/sdr_connection_preferences.dart';
+import '../sdr/sdr_viewport.dart';
 import 'spectrogram/spectrogram_colormap.dart';
+import 'sdr_spectrum.dart';
 import 'tab_menu_icon.dart';
 import 'tab_visibility.dart';
 
@@ -24,74 +29,191 @@ class SdrTab extends StatefulWidget {
 
 class _SdrTabState extends State<SdrTab>
     with AutomaticKeepAliveClientMixin<SdrTab> {
-  final _form = GlobalKey<FormState>();
   bool _connectionDialogOpen = false;
-  late final _frequency = TextEditingController(
-    text: '${widget.receiver.settings.frequency / 1000000}',
-  );
-  late final _gain = TextEditingController(
-    text: '${(widget.receiver.settings.gain ?? 200) / 10}',
-  );
-  late final _ppm = TextEditingController(
-    text: '${widget.receiver.settings.ppm}',
-  );
-  late int _sampleRate = widget.receiver.settings.sampleRate;
-  late bool _manualGain = widget.receiver.settings.gain != null;
-  late bool _digitalAgc = widget.receiver.settings.digitalAgc;
-
+  SdrSettings? _pendingSettings;
+  static const _maxZoom = 16;
+  int _zoom = 1;
+  double _panHz = 0;
+  double? _panBeforeDrag;
   @override
   bool get wantKeepAlive => true;
 
-  @override
-  void dispose() {
-    for (final controller in [_frequency, _gain, _ppm]) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
-
-  int? _scaled(String? text, int scale, int min, int max) {
-    final value = double.tryParse(text?.trim().replaceAll(',', '.') ?? '');
-    if (value == null || !value.isFinite) return null;
-    final scaled = value * scale;
-    if (!scaled.isFinite || scaled < min || scaled > max) return null;
-    return scaled.round();
-  }
-
-  int? _integer(String? text, int min, int max) {
-    final value = int.tryParse(text?.trim() ?? '', radix: 10);
-    return value != null && value >= min && value <= max ? value : null;
-  }
-
-  SdrSettings? _readSettings() {
-    if (!_form.currentState!.validate()) return null;
-    return (
-      frequency: _scaled(_frequency.text, 1000000, 1, 0xffffffff)!,
-      sampleRate: _sampleRate,
-      gain: _manualGain ? _scaled(_gain.text, 10, -100, 600)! : null,
-      ppm: _integer(_ppm.text, -1000, 1000)!,
-      digitalAgc: _digitalAgc,
+  Future<void> _openSettings() async {
+    final receiver = widget.receiver;
+    final settings = await showDialog<SdrSettings>(
+      context: context,
+      builder: (_) =>
+          _SdrSettingsDialog(settings: _pendingSettings ?? receiver.settings),
     );
+    if (!mounted || settings == null) return;
+    final updated = (
+      frequency: receiver.settings.frequency,
+      sampleRate: settings.sampleRate,
+      gain: settings.gain,
+      ppm: settings.ppm,
+      digitalAgc: settings.digitalAgc,
+    );
+    if (receiver.status == SdrStatus.disconnected) {
+      _pendingSettings = updated;
+      return;
+    }
+    if (updated.sampleRate != receiver.settings.sampleRate) {
+      _resetPan();
+    }
+    receiver.configure(updated);
   }
 
-  void _apply() {
-    final settings = _readSettings();
-    if (settings != null) widget.receiver.configure(settings);
+  void _resetPan() {
+    setState(() {
+      _panHz = 0;
+      _panBeforeDrag = null;
+    });
   }
+
+  double get _panLimit =>
+      SdrViewport.panLimit(widget.receiver.settings.sampleRate, _zoom);
+
+  void _zoomBy(bool zoomIn) {
+    final next = zoomIn ? _zoom * 2 : _zoom ~/ 2;
+    if (next < 1 || next > _maxZoom) return;
+    setState(() {
+      _zoom = next;
+      _panHz = _panHz.clamp(-_panLimit, _panLimit);
+      _panBeforeDrag = null;
+    });
+  }
+
+  void _dragPan(double dx, double width) {
+    if (_panBeforeDrag == null || width <= 0) return;
+    final span = widget.receiver.settings.sampleRate / _zoom;
+    setState(() => _panHz -= dx * span / width);
+  }
+
+  void _finishPan({bool cancel = false}) {
+    final before = _panBeforeDrag;
+    if (before == null) return;
+    final receiver = widget.receiver;
+    final settings = receiver.settings;
+    final limit = _panLimit;
+    final desired = cancel ? before : _panHz;
+    final inside = desired.clamp(-limit, limit);
+    final excess = desired - inside;
+    final shift = excess.round();
+    final tuned = (settings.frequency + shift).clamp(1, 0xffffffff);
+    setState(() {
+      _panBeforeDrag = null;
+      _panHz = (desired - (tuned - settings.frequency)).clamp(-limit, limit);
+    });
+    _retune(tuned);
+  }
+
+  void _jumpToBand(int frequency) {
+    final settings = widget.receiver.settings;
+    final offset = (frequency - settings.frequency).toDouble();
+    if (offset.abs() <= _panLimit) {
+      setState(() {
+        _panBeforeDrag = null;
+        _panHz = offset;
+      });
+    } else {
+      _resetPan();
+      _retune(frequency);
+    }
+  }
+
+  void _retune(int frequency) {
+    final receiver = widget.receiver;
+    final settings = receiver.settings;
+    if (receiver.status != SdrStatus.connected ||
+        frequency == settings.frequency) {
+      return;
+    }
+    receiver.configure((
+      frequency: frequency,
+      sampleRate: settings.sampleRate,
+      gain: settings.gain,
+      ppm: settings.ppm,
+      digitalAgc: settings.digitalAgc,
+    ));
+  }
+
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+        _zoomBy(event.scrollDelta.dy < 0);
+      });
+    }
+  }
+
+  Widget _zoomOnScroll(Widget child, {bool finishPan = false}) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerSignal: _onPointerSignal,
+    onPointerUp: finishPan ? (_) => _finishPan() : null,
+    onPointerCancel: finishPan ? (_) => _finishPan(cancel: true) : null,
+    child: child,
+  );
+
+  Widget _withPlotControls(AppLocalizations l10n, Widget child) => Stack(
+    fit: StackFit.expand,
+    children: [
+      child,
+      Positioned(
+        right: 18,
+        bottom: 18,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton.filledTonal(
+              tooltip: l10n.sdrZoomOut,
+              onPressed: _zoom > 1 ? () => _zoomBy(false) : null,
+              icon: const Icon(Icons.zoom_out),
+            ),
+            const SizedBox(width: 4),
+            IconButton.filledTonal(
+              tooltip: l10n.sdrZoomIn,
+              onPressed: _zoom < _maxZoom ? () => _zoomBy(true) : null,
+              icon: const Icon(Icons.zoom_in),
+            ),
+            const SizedBox(width: 4),
+            IconButton.filledTonal(
+              tooltip: l10n.sdrSettings,
+              onPressed: widget.receiver.status == SdrStatus.connecting
+                  ? null
+                  : _openSettings,
+              icon: const Icon(Icons.settings),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
 
   Future<void> _connect() async {
     if (_connectionDialogOpen) return;
     _connectionDialogOpen = true;
     try {
-      final target = await showDialog<({String host, int port})>(
+      final saved = await SdrConnectionPreferences.load();
+      if (!mounted) return;
+      final initialTarget =
+          saved ??
+          (
+            host: widget.receiver.host,
+            port: widget.receiver.port,
+            autoConnect: false,
+          );
+      final target = await showDialog<SdrConnectionTarget>(
         context: context,
-        builder: (_) => _SdrConnectionDialog(receiver: widget.receiver),
+        builder: (_) => _SdrConnectionDialog(target: initialTarget),
       );
       if (!mounted || target == null) return;
-      final settings = _readSettings();
-      if (settings != null) {
-        await widget.receiver.connect(target.host, target.port, settings);
-      }
+      await SdrConnectionPreferences.save(target);
+      if (!mounted) return;
+      final receiver = widget.receiver;
+      if (receiver.status != SdrStatus.disconnected) return;
+      final settings = _pendingSettings ?? receiver.settings;
+      _pendingSettings = null;
+      _resetPan();
+      await receiver.connect(target.host, target.port, settings);
     } finally {
       _connectionDialogOpen = false;
     }
@@ -154,17 +276,17 @@ class _SdrTabState extends State<SdrTab>
             itemBuilder: (_) => [
               PopupMenuItem(value: 'connection', child: Text(label)),
               PopupMenuItem(
-                value: 'apply',
-                enabled: receiver.status == SdrStatus.connected,
-                child: Text(l10n.sdrApply),
+                value: 'settings',
+                enabled: receiver.status != SdrStatus.connecting,
+                child: Text(l10n.sdrSettings),
               ),
             ],
             onSelected: (value) {
               switch (value) {
                 case 'connection':
                   connectionAction();
-                case 'apply':
-                  _apply();
+                case 'settings':
+                  unawaited(_openSettings());
               }
             },
           ),
@@ -172,24 +294,6 @@ class _SdrTabState extends State<SdrTab>
       ),
     );
   }
-
-  Widget _field(
-    String label,
-    TextEditingController controller,
-    String? Function(String?) validator, {
-    required double width,
-    bool enabled = true,
-    TextInputType? keyboardType,
-  }) => SizedBox(
-    width: width,
-    child: TextFormField(
-      controller: controller,
-      validator: validator,
-      enabled: enabled,
-      keyboardType: keyboardType,
-      decoration: InputDecoration(labelText: label, isDense: true),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -199,203 +303,266 @@ class _SdrTabState extends State<SdrTab>
     return ListenableBuilder(
       listenable: receiver,
       builder: (context, _) {
-        final connecting = receiver.status == SdrStatus.connecting;
         final connected = receiver.status == SdrStatus.connected;
-        final invalid = l10n.sdrInvalidValue;
-        final settings = receiver.settings;
-        final format = NumberFormat(
-          '0.000',
-          Localizations.localeOf(context).toString(),
+        final viewport = SdrViewport(
+          zoom: _zoom,
+          offsetHz: _panHz.clamp(-_panLimit, _panLimit),
         );
-        String mhz(num hz) => '${format.format(hz / 1000000)} MHz';
-        return Column(
+        final tab = Column(
           children: [
             _buildHeader(l10n),
             Expanded(
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Form(
-                        key: _form,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (receiver.error case final error?) ...[
-                              SelectableText(
-                                l10n.sdrConnectionError(error),
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                _field(
-                                  l10n.sdrCenterFrequency,
-                                  _frequency,
-                                  (value) =>
-                                      _scaled(value, 1000000, 1, 0xffffffff) ==
-                                          null
-                                      ? invalid
-                                      : null,
-                                  width: 160,
-                                  enabled: !connecting,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
-                                ),
-                                SizedBox(
-                                  width: 145,
-                                  child: DropdownButtonFormField<int>(
-                                    isExpanded: true,
-                                    initialValue: _sampleRate,
-                                    decoration: InputDecoration(
-                                      labelText: l10n.sstvReportSampleRate,
-                                      isDense: true,
-                                    ),
-                                    items: [
-                                      for (final rate in sdrSampleRates)
-                                        DropdownMenuItem(
-                                          value: rate,
-                                          child: Text(
-                                            '${format.format(rate / 1000000)} MS/s',
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                    ],
-                                    onChanged: connecting
-                                        ? null
-                                        : (value) {
-                                            if (value != null) {
-                                              setState(
-                                                () => _sampleRate = value,
-                                              );
-                                            }
-                                          },
-                                  ),
-                                ),
-                                _field(
-                                  l10n.sdrFrequencyCorrection,
-                                  _ppm,
-                                  (value) =>
-                                      _integer(value, -1000, 1000) == null
-                                      ? invalid
-                                      : null,
-                                  width: 140,
-                                  enabled: !connecting,
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        signed: true,
-                                      ),
-                                ),
-                                FilterChip(
-                                  selected: _manualGain,
-                                  label: Text(l10n.sdrManualGain),
-                                  onSelected: connecting
-                                      ? null
-                                      : (value) =>
-                                            setState(() => _manualGain = value),
-                                ),
-                                if (_manualGain)
-                                  _field(
-                                    l10n.sdrGain,
-                                    _gain,
-                                    (value) =>
-                                        _scaled(value, 10, -100, 600) == null
-                                        ? invalid
-                                        : null,
-                                    width: 100,
-                                    enabled: !connecting,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                          signed: true,
-                                          decimal: true,
-                                        ),
-                                  ),
-                                FilterChip(
-                                  selected: _digitalAgc,
-                                  label: Text(l10n.sdrDigitalAgc),
-                                  onSelected: connecting
-                                      ? null
-                                      : (value) =>
-                                            setState(() => _digitalAgc = value),
-                                ),
-                                OutlinedButton(
-                                  onPressed: connected ? _apply : null,
-                                  child: Text(l10n.sdrApply),
-                                ),
-                              ],
+              child: _withPlotControls(
+                l10n,
+                CustomScrollView(
+                  scrollBehavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  slivers: [
+                    if (receiver.error case final error?)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: SelectableText(
+                            l10n.sdrConnectionError(error),
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
                             ),
-                          ],
+                          ),
+                        ),
+                      ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: SdrBandOverview(
+                          settings: receiver.settings,
+                          viewport: viewport,
+                          onTune: connected ? _jumpToBand : null,
                         ),
                       ),
                     ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    sliver: SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Column(
-                        children: [
-                          if (connected)
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                for (final (hz, alignment) in [
-                                  (
-                                    settings.frequency -
-                                        settings.sampleRate / 2,
-                                    Alignment.centerLeft,
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        final height = math.max(
+                          0.0,
+                          constraints.viewportMainAxisExtent -
+                              constraints.precedingScrollExtent,
+                        );
+                        final bottomPadding = math.min(12.0, height);
+                        final spectrumHeight = math.min(
+                          220.0,
+                          (height - bottomPadding) / 2,
+                        );
+                        return SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: height,
+                            child: _zoomOnScroll(
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  12,
+                                  bottomPadding,
+                                ),
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onHorizontalDragStart: connected
+                                      ? (_) => _panBeforeDrag = _panHz
+                                      : null,
+                                  onHorizontalDragUpdate: connected
+                                      ? (details) => _dragPan(
+                                          details.delta.dx,
+                                          constraints.crossAxisExtent - 24,
+                                        )
+                                      : null,
+                                  child: Column(
+                                    children: [
+                                      if (spectrumHeight >= 72)
+                                        SizedBox(
+                                          height: spectrumHeight,
+                                          child: SdrSpectrum(
+                                            receiver: receiver,
+                                            viewport: viewport,
+                                          ),
+                                        ),
+                                      Expanded(
+                                        child: _Waterfall(
+                                          receiver: receiver,
+                                          viewport: viewport,
+                                          emptyLabel: connected
+                                              ? l10n.sdrWaitingForIq
+                                              : l10n.sdrWaterfallHint,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  (settings.frequency, Alignment.center),
-                                  (
-                                    settings.frequency +
-                                        settings.sampleRate / 2,
-                                    Alignment.centerRight,
-                                  ),
-                                ])
-                                  Expanded(
-                                    child: FittedBox(
-                                      alignment: alignment,
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(mhz(hz)),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          Expanded(
-                            child: _Waterfall(
-                              receiver: receiver,
-                              emptyLabel: connected
-                                  ? l10n.sdrWaitingForIq
-                                  : l10n.sdrWaterfallHint,
+                                ),
+                              ),
+                              finishPan: true,
                             ),
                           ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ],
         );
+        return _zoomOnScroll(tab);
       },
     );
   }
 }
 
-class _SdrConnectionDialog extends StatefulWidget {
-  const _SdrConnectionDialog({required this.receiver});
+class _SdrSettingsDialog extends StatefulWidget {
+  const _SdrSettingsDialog({required this.settings});
 
-  final RtlTcpReceiver receiver;
+  final SdrSettings settings;
+
+  @override
+  State<_SdrSettingsDialog> createState() => _SdrSettingsDialogState();
+}
+
+class _SdrSettingsDialogState extends State<_SdrSettingsDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _gain = TextEditingController(
+    text: '${(widget.settings.gain ?? 200) / 10}',
+  );
+  late final _ppm = TextEditingController(text: '${widget.settings.ppm}');
+  late int _sampleRate = widget.settings.sampleRate;
+  late bool _manualGain = widget.settings.gain != null;
+  late bool _digitalAgc = widget.settings.digitalAgc;
+
+  int? _parseGain(String? text) {
+    final gain = double.tryParse(text?.trim().replaceAll(',', '.') ?? '');
+    if (gain == null || !gain.isFinite || gain < -10 || gain > 60) {
+      return null;
+    }
+    return (gain * 10).round();
+  }
+
+  int? _parsePpm(String? text) {
+    final ppm = int.tryParse(text?.trim() ?? '', radix: 10);
+    return ppm != null && ppm >= -1000 && ppm <= 1000 ? ppm : null;
+  }
+
+  void _apply() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.of(context).pop((
+      frequency: widget.settings.frequency,
+      sampleRate: _sampleRate,
+      gain: _manualGain ? _parseGain(_gain.text) : null,
+      ppm: _parsePpm(_ppm.text)!,
+      digitalAgc: _digitalAgc,
+    ));
+  }
+
+  @override
+  void dispose() {
+    _gain.dispose();
+    _ppm.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final format = NumberFormat(
+      '0.000',
+      Localizations.localeOf(context).toString(),
+    );
+    return AlertDialog(
+      title: Text(l10n.sdrSettings),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  initialValue: _sampleRate,
+                  decoration: DialogStyles.inputDecoration(
+                    context,
+                    labelText: l10n.sstvReportSampleRate,
+                  ),
+                  items: [
+                    for (final rate in sdrSampleRates)
+                      DropdownMenuItem(
+                        value: rate,
+                        child: Text('${format.format(rate / 1000000)} MS/s'),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _sampleRate = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _ppm,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    signed: true,
+                  ),
+                  decoration: DialogStyles.inputDecoration(
+                    context,
+                    labelText: l10n.sdrFrequencyCorrection,
+                  ),
+                  validator: (value) =>
+                      _parsePpm(value) == null ? l10n.sdrInvalidValue : null,
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.sdrManualGain),
+                  value: _manualGain,
+                  onChanged: (value) =>
+                      setState(() => _manualGain = value == true),
+                ),
+                if (_manualGain)
+                  TextFormField(
+                    controller: _gain,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      signed: true,
+                      decimal: true,
+                    ),
+                    decoration: DialogStyles.inputDecoration(
+                      context,
+                      labelText: l10n.sdrGain,
+                    ),
+                    validator: (value) =>
+                        _parseGain(value) == null ? l10n.sdrInvalidValue : null,
+                  ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.sdrDigitalAgc),
+                  value: _digitalAgc,
+                  onChanged: (value) =>
+                      setState(() => _digitalAgc = value == true),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(onPressed: _apply, child: Text(l10n.sdrApply)),
+      ],
+    );
+  }
+}
+
+class _SdrConnectionDialog extends StatefulWidget {
+  const _SdrConnectionDialog({required this.target});
+
+  final SdrConnectionTarget target;
 
   @override
   State<_SdrConnectionDialog> createState() => _SdrConnectionDialogState();
@@ -403,14 +570,17 @@ class _SdrConnectionDialog extends StatefulWidget {
 
 class _SdrConnectionDialogState extends State<_SdrConnectionDialog> {
   final _form = GlobalKey<FormState>();
-  late final _host = TextEditingController(text: widget.receiver.host);
-  late final _port = TextEditingController(text: '${widget.receiver.port}');
+  late final _host = TextEditingController(text: widget.target.host);
+  late final _port = TextEditingController(text: '${widget.target.port}');
+  late bool _autoConnect = widget.target.autoConnect;
 
   void _connect() {
     if (!_form.currentState!.validate()) return;
-    Navigator.of(
-      context,
-    ).pop((host: _host.text.trim(), port: int.parse(_port.text.trim())));
+    Navigator.of(context).pop((
+      host: _host.text.trim(),
+      port: int.parse(_port.text.trim()),
+      autoConnect: _autoConnect,
+    ));
   }
 
   @override
@@ -463,7 +633,13 @@ class _SdrConnectionDialogState extends State<_SdrConnectionDialog> {
                         : null;
                   },
                 ),
-                const SizedBox(height: 12),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.sdrReconnectOnStartup),
+                  value: _autoConnect,
+                  onChanged: (value) =>
+                      setState(() => _autoConnect = value == true),
+                ),
                 Text(l10n.sdrTrustedNetwork),
               ],
             ),
@@ -482,10 +658,15 @@ class _SdrConnectionDialogState extends State<_SdrConnectionDialog> {
 }
 
 class _Waterfall extends StatefulWidget {
-  const _Waterfall({required this.receiver, required this.emptyLabel});
+  const _Waterfall({
+    required this.receiver,
+    required this.emptyLabel,
+    required this.viewport,
+  });
 
   final RtlTcpReceiver receiver;
   final String emptyLabel;
+  final SdrViewport viewport;
 
   @override
   State<_Waterfall> createState() => _WaterfallState();
@@ -500,13 +681,17 @@ class _WaterfallState extends State<_Waterfall> {
   int _head = 0;
   int _imageHead = 0;
   late int _revision;
+  late SdrSettings _settings;
+  int _generation = 0;
   bool _visible = false;
   bool _rendering = false;
+  bool _stale = false;
 
   @override
   void initState() {
     super.initState();
     _revision = widget.receiver.revision;
+    _settings = widget.receiver.settings;
     _rows = widget.receiver.rows.listen(_onRow);
     widget.receiver.addListener(_receiverChanged);
   }
@@ -519,16 +704,55 @@ class _WaterfallState extends State<_Waterfall> {
   }
 
   void _receiverChanged() {
-    if (_revision != widget.receiver.revision) {
-      _revision = widget.receiver.revision;
-      _head = 0;
-      _pixels.fillRange(0, _pixels.length, 0);
-      setState(() {
-        _image?.dispose();
-        _image = null;
-      });
+    final receiver = widget.receiver;
+    if (_revision != receiver.revision) {
+      _revision = receiver.revision;
+      final previous = _settings;
+      _settings = receiver.settings;
+      if (receiver.status != SdrStatus.connected) {
+        _generation++;
+        _head = 0;
+        _pixels.fillRange(0, _pixels.length, 0);
+        setState(() {
+          _image?.dispose();
+          _image = null;
+        });
+      } else if (previous.sampleRate == _settings.sampleRate &&
+          previous.frequency != _settings.frequency) {
+        // Keep history across retunes, moved so old signals stay aligned.
+        _shift(
+          (_settings.frequency - previous.frequency) *
+              sdrFftSize /
+              _settings.sampleRate,
+        );
+      }
     }
     _request();
+  }
+
+  void _shift(double bins) {
+    final shift = bins.round();
+    if (shift == 0) return;
+    const rowBytes = sdrFftSize * 4;
+    final bytes = shift.abs().clamp(0, sdrFftSize) * 4;
+    for (var row = 0; row < _height; row++) {
+      final start = row * rowBytes;
+      final end = start + rowBytes;
+      if (shift > 0) {
+        _pixels.setRange(start, end - bytes, _pixels, start + bytes);
+        _pixels.fillRange(end - bytes, end, 0);
+      } else {
+        _pixels.setRange(start + bytes, end, _pixels, start);
+        _pixels.fillRange(start, start + bytes, 0);
+      }
+    }
+    _generation++;
+    if (_image == null) return;
+    if (_rendering) {
+      _stale = true;
+    } else {
+      _render();
+    }
   }
 
   void _request() {
@@ -545,9 +769,13 @@ class _WaterfallState extends State<_Waterfall> {
       _pixels[index++] = _palette.b[level];
       _pixels[index++] = 255;
     }
+    _render();
+  }
 
-    final revision = _revision;
+  void _render() {
+    final generation = _generation;
     final head = _head;
+    _stale = false;
     _rendering = true;
     // Keep the rolling pixels in place; the painter draws the ring in two slices.
     ui.decodeImageFromPixels(
@@ -561,7 +789,7 @@ class _WaterfallState extends State<_Waterfall> {
           return;
         }
         _rendering = false;
-        if (revision == _revision) {
+        if (generation == _generation || _image != null) {
           setState(() {
             _image?.dispose();
             _image = image;
@@ -570,7 +798,11 @@ class _WaterfallState extends State<_Waterfall> {
         } else {
           image.dispose();
         }
-        _request();
+        if (_stale) {
+          _render();
+        } else {
+          _request();
+        }
       },
     );
   }
@@ -591,7 +823,6 @@ class _WaterfallState extends State<_Waterfall> {
         color: Colors.black,
         child: SizedBox(
           width: double.infinity,
-          height: 180,
           child: image == null
               ? Center(
                   child: Text(
@@ -599,7 +830,16 @@ class _WaterfallState extends State<_Waterfall> {
                     style: const TextStyle(color: Colors.white),
                   ),
                 )
-              : CustomPaint(painter: _WaterfallPainter(image, _imageHead)),
+              : CustomPaint(
+                  painter: _WaterfallPainter(
+                    image,
+                    _imageHead,
+                    widget.viewport.firstBin(
+                      widget.receiver.settings.sampleRate,
+                    ),
+                    widget.viewport.binCount,
+                  ),
+                ),
         ),
       ),
     );
@@ -607,27 +847,29 @@ class _WaterfallState extends State<_Waterfall> {
 }
 
 class _WaterfallPainter extends CustomPainter {
-  const _WaterfallPainter(this.image, this.head);
+  const _WaterfallPainter(this.image, this.head, this.left, this.binCount);
 
   final ui.Image image;
   final int head;
+  final double left;
+  final double binCount;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final width = image.width.toDouble();
+    final right = left + binCount;
     final height = image.height.toDouble();
     final split = size.height * (height - head) / height;
     final paint = Paint()..filterQuality = FilterQuality.none;
     canvas.drawImageRect(
       image,
-      Rect.fromLTRB(0, head.toDouble(), width, height),
+      Rect.fromLTRB(left, head.toDouble(), right, height),
       Rect.fromLTRB(0, 0, size.width, split),
       paint,
     );
     if (head != 0) {
       canvas.drawImageRect(
         image,
-        Rect.fromLTRB(0, 0, width, head.toDouble()),
+        Rect.fromLTRB(left, 0, right, head.toDouble()),
         Rect.fromLTRB(0, split, size.width, size.height),
         paint,
       );
@@ -636,5 +878,7 @@ class _WaterfallPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WaterfallPainter oldDelegate) =>
-      oldDelegate.image != image;
+      oldDelegate.image != image ||
+      oldDelegate.left != left ||
+      oldDelegate.binCount != binCount;
 }

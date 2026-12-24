@@ -18,19 +18,45 @@ within the displayed bandwidth.*
    The feature is off by default and is not available on mobile or web.
 3. Open **SDR** and select **Connect** in the title bar. In the connection
    dialog, enter the host and TCP port (defaults: `127.0.0.1`, `1234`) and select
-   **Connect**. The title bar also provides **Disconnect** and a menu for
-   connection and applying settings. The waterfall shows newest samples at the top and
-   lower frequencies on the left. The frequency labels show the requested
-   center and the nominal sample span, not the tuner's usable filter width.
-4. Set the center frequency in MHz, sample rate, frequency correction in
-   PPM, tuner gain (automatic or manual dB), and RTL digital AGC. Select
-   **Apply** to send changes to a connected receiver. `rtl_tcp` does not
-   acknowledge settings; actual tuning and available gain steps depend on
+   **Connect**. The dialog remembers the last submitted host and port after an
+   app restart. To make one connection attempt at startup, check
+   **Reconnect on startup** before selecting **Connect**.
+   The title bar also provides **Disconnect**. The waterfall shows newest
+   samples at the top and lower frequencies on the left. The frequency labels
+   show the nominal sample span, not the tuner's usable filter width.
+4. Open **SDR Settings** from the tab menu or the gear next to the zoom buttons
+   to set the sample rate, frequency correction in PPM, tuner gain (automatic
+   or manual dB), and RTL digital AGC. **Apply** updates the connected receiver
+   or sets the options for the next connection if disconnected. `rtl_tcp` does
+   not acknowledge settings; actual tuning and available gain steps depend on
    the hardware and server. Bias-tee control and audio are not included.
 
+The band overview above the spectrum places 2 m, NOAA Weather, and 70 cm side
+by side, with no gaps for frequencies between them. Each block is at least
+20 pixels wide; the rest of the width is allocated in proportion to bandwidth.
+With a Bluetooth radio connected, the overview uses
+the selected radio's advertised ranges and adds Weather if it supports NOAA.
+Once the SDR is connected, click a block to tune to that spot, or click its
+label to jump to the middle. A white strip marks the view's current frequency
+span wherever it overlaps the overview, with a tick at the center.
+
+When a Bluetooth radio is connected, its in-range channels appear as yellow
+markers beneath the spectrum. Separate receive and transmit frequencies get
+**RX** and **TX** labels next to their respective markers. Labels are shown
+where there is room without covering another marker or label.
+A white downward triangle marks the receive frequency of each channel
+selected in VFO A or VFO B.
+
+Use the bottom-right zoom buttons or scroll the mouse wheel over the SDR tab
+to zoom the waterfall and spectrum around the tuned frequency. Zoom changes
+only the display, not the receiver's tuning or sample rate.
+Drag the spectrum or waterfall horizontally to move through frequencies.
+While zoomed in, this pans within the captured bandwidth without retuning.
+If you drag beyond that bandwidth, the receiver retunes when you release.
+
 Switching tabs keeps the session open but pauses waterfall processing.
-**Disconnect** or disabling the SDR feature closes the session. HTCommander
-does not auto-connect on startup.
+**Disconnect** or disabling the SDR feature closes the session. A failed
+startup connection is not retried automatically.
 
 ### How the first version handles the data
 

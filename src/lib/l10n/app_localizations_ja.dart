@@ -27,10 +27,19 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get sdrZoomIn => '拡大';
+
+  @override
+  String get sdrZoomOut => '縮小';
+
+  @override
+  String get sdrReconnectOnStartup => '起動時に再接続';
+
+  @override
   String get sdrInvalidValue => '有効な値を入力してください。';
 
   @override
-  String get sdrCenterFrequency => '中心周波数 (MHz)';
+  String get sdrSettings => 'SDR 設定';
 
   @override
   String get sdrFrequencyCorrection => '周波数補正 (PPM)';

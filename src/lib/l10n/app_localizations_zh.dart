@@ -26,10 +26,19 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get sdrZoomIn => '放大';
+
+  @override
+  String get sdrZoomOut => '缩小';
+
+  @override
+  String get sdrReconnectOnStartup => '启动时重新连接';
+
+  @override
   String get sdrInvalidValue => '请输入有效值。';
 
   @override
-  String get sdrCenterFrequency => '中心频率（MHz）';
+  String get sdrSettings => 'SDR 设置';
 
   @override
   String get sdrFrequencyCorrection => '频率校正（PPM）';
