@@ -103,8 +103,9 @@ Connection settings are always saved by the main window.
 - Each displayed row averages up to eight windows. The worker emits at most
   20 rows per second, and only on demand. Raw IQ never crosses into the UI
   isolate, and a slow or hidden UI cannot accumulate a queue of waterfall rows.
-- The UI draws the latest 256 rows in a fixed-size color ring. Retuning clears
-  the waterfall and skips a short interval of input before resuming.
+- The UI draws the latest 256 rows in a fixed-size color ring. Each new row
+  refreshes only one 32-row image tile. Retuning shifts the existing history
+  to keep signals aligned and skips a short interval of input before resuming.
 
 ## Why an SDR, and why receive-only?
 

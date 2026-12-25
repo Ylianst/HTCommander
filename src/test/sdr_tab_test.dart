@@ -1,6 +1,7 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -20,7 +21,8 @@ class _Receiver extends RtlTcpReceiver {
   int disconnects = 0;
   SdrSettings _settings = sdrDefaultSettings;
   final tuning = <SdrSettings>[];
-  final waterfallRows = StreamController<Uint8List>.broadcast();
+  final waterfallRows = StreamController<Uint8List>.broadcast(sync: true);
+  VoidCallback? onRequestRow;
   int _revision = 0;
 
   @override
@@ -63,7 +65,7 @@ class _Receiver extends RtlTcpReceiver {
   }
 
   @override
-  void requestRow() {}
+  void requestRow() => onRequestRow?.call();
 }
 
 void main() {
@@ -98,6 +100,39 @@ void main() {
   Finder overviewBand(int low, int high) =>
       find.byKey(ValueKey((low: low, high: high)));
 
+  testWidgets('spectrum rows repaint only the trace layer', (tester) async {
+    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            height: 250,
+            child: SdrSpectrum(
+              receiver: receiver,
+              viewport: const SdrViewport(zoom: 1, offsetHz: 0),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final plot = find.descendant(
+      of: find.byType(SdrSpectrum),
+      matching: find.byType(CustomPaint),
+    );
+    final before = tester.widgetList<CustomPaint>(plot).toList();
+    expect(before, hasLength(3));
+    receiver.waterfallRows.add(
+      Uint8List(sdrFftSize)..fillRange(0, sdrFftSize, 128),
+    );
+    await tester.pump();
+
+    final after = tester.widgetList<CustomPaint>(plot).toList();
+    expect(after[0].painter!.shouldRepaint(before[0].painter!), isFalse);
+    expect(after[1].painter!.shouldRepaint(before[1].painter!), isTrue);
+    expect(after[2].painter!.shouldRepaint(before[2].painter!), isFalse);
+  });
+
   testWidgets('spectrum band strip shows channel numbers when they fit', (
     tester,
   ) async {
@@ -122,10 +157,12 @@ void main() {
           ),
         ),
       );
-      final plot = find.descendant(
-        of: find.byType(SdrSpectrum),
-        matching: find.byType(CustomPaint),
-      );
+      final plot = find
+          .descendant(
+            of: find.byType(SdrSpectrum),
+            matching: find.byType(CustomPaint),
+          )
+          .first;
       final painter = tester.widget<CustomPaint>(plot).painter!;
       final canvas = TestRecordingCanvas();
       painter.paint(canvas, tester.getSize(plot));
@@ -370,10 +407,12 @@ void main() {
           ),
         )
         .color;
-    final plot = find.descendant(
-      of: find.byType(SdrSpectrum),
-      matching: find.byType(CustomPaint),
-    );
+    final plot = find
+        .descendant(
+          of: find.byType(SdrSpectrum),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
     final size = tester.getSize(plot);
     final canvas = TestRecordingCanvas();
     tester.widget<CustomPaint>(plot).painter!.paint(canvas, size);
@@ -608,10 +647,9 @@ void main() {
         await tester.pump();
       }
       expect(tester.widget<SdrSpectrum>(spectrum).viewport.zoom, 1);
-      final plot = find.descendant(
-        of: spectrum,
-        matching: find.byType(CustomPaint),
-      );
+      final plot = find
+          .descendant(of: spectrum, matching: find.byType(CustomPaint))
+          .first;
       final painter = tester.widget<CustomPaint>(plot).painter!;
       expect(
         painter.semanticsBuilder!(tester.getSize(plot)).map(
@@ -884,6 +922,79 @@ void main() {
     expect(receiver.settings.frequency, sdrDefaultSettings.frequency);
   });
 
+  final waterfall = find.byKey(const ValueKey('sdr-waterfall'));
+
+  Future<void> updateWaterfall(WidgetTester tester, VoidCallback update) async {
+    var ready = false;
+    receiver.onRequestRow = () => ready = true;
+    update();
+    for (var i = 0; !ready && i < 100; i++) {
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    receiver.onRequestRow = null;
+    expect(ready, isTrue, reason: 'the waterfall should request another row');
+    await tester.pump();
+  }
+
+  List<({ui.Image image, Rect source, Rect destination})> waterfallSlices(
+    WidgetTester tester,
+  ) {
+    final painter = tester.widget<CustomPaint>(waterfall).painter!;
+    final canvas = TestRecordingCanvas();
+    painter.paint(canvas, tester.getSize(waterfall));
+    return [
+      for (final call in canvas.invocations)
+        if (call.invocation.memberName == #drawImageRect)
+          (
+            image: call.invocation.positionalArguments[0] as ui.Image,
+            source: call.invocation.positionalArguments[1] as Rect,
+            destination: call.invocation.positionalArguments[2] as Rect,
+          ),
+    ];
+  }
+
+  testWidgets(
+    'waterfall updates one image and scrolls across tile boundaries',
+    (tester) async {
+      await receiver.connect('localhost', 1234, sdrDefaultSettings);
+      await pumpTab(tester, size: const Size(900, 420));
+      Future<void> addRows(int count) => updateWaterfall(tester, () {
+        for (var i = 0; i < count; i++) {
+          receiver.waterfallRows.add(Uint8List(sdrFftSize));
+        }
+      });
+
+      await addRows(32);
+      final firstTile = waterfallSlices(tester).single.image;
+      await addRows(1);
+      final atBoundary = waterfallSlices(tester);
+      final rowHeight = tester.getSize(waterfall).height / 256;
+      expect(atBoundary.first.image.height, 32);
+      expect(atBoundary.first.source.top, 31);
+      expect(atBoundary.first.destination.bottom, closeTo(rowHeight, 0.001));
+      expect(atBoundary.last.image, same(firstTile));
+
+      await addRows(1);
+      final updated = waterfallSlices(tester);
+      expect(updated.first.image, isNot(same(atBoundary.first.image)));
+      expect(updated.last.image, same(firstTile));
+      expect(updated.last.destination.top, closeTo(2 * rowHeight, 0.001));
+
+      await addRows(223); // Wrap the 256-row ring and replace the oldest row.
+      final wrapped = waterfallSlices(tester);
+      expect(wrapped.first.source.top, 31);
+      expect(wrapped.first.image, same(wrapped.last.image));
+      expect(wrapped.last.source.bottom, 31);
+      expect(wrapped.last.destination.bottom, tester.getSize(waterfall).height);
+      for (var i = 1; i < wrapped.length; i++) {
+        expect(wrapped[i - 1].destination.bottom, wrapped[i].destination.top);
+      }
+    },
+  );
+
   testWidgets('retuning keeps waterfall history until disconnect', (
     tester,
   ) async {
@@ -892,35 +1003,34 @@ void main() {
     final hint = find.text(
       'Connect to an rtl_tcp server to start the waterfall.',
     );
-    Future<void> addRow() async {
-      await tester.runAsync(() async {
+    await updateWaterfall(tester, () {
+      for (var i = 0; i < 33; i++) {
         receiver.waterfallRows.add(Uint8List(sdrFftSize)..fillRange(0, 8, 255));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      });
-      await tester.pump();
-    }
-
-    await addRow();
-    expect(hint, findsNothing);
+      }
+    });
+    final before = waterfallSlices(tester);
+    expect(before, hasLength(2));
 
     const settings = sdrDefaultSettings;
-    receiver.configure((
-      frequency: settings.frequency + 100000,
-      sampleRate: settings.sampleRate,
-      gain: settings.gain,
-      ppm: settings.ppm,
-      digitalAgc: settings.digitalAgc,
-    ));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
-    await tester.pump();
-    expect(hint, findsNothing);
-    await addRow();
-    expect(hint, findsNothing);
+    await updateWaterfall(tester, () {
+      receiver.configure((
+        frequency: settings.frequency - 100000,
+        sampleRate: settings.sampleRate,
+        gain: settings.gain,
+        ppm: settings.ppm,
+        digitalAgc: settings.digitalAgc,
+      ));
+    });
+    final after = waterfallSlices(tester);
+    expect(after, hasLength(before.length));
+    for (var i = 0; i < before.length; i++) {
+      expect(after[i].image, isNot(same(before[i].image)));
+      expect(after[i].destination, before[i].destination);
+    }
 
     receiver.disconnect();
     await tester.pump();
+    expect(waterfall, findsNothing);
     expect(hint, findsOneWidget);
   });
 
@@ -950,10 +1060,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final plot = find.descendant(
-      of: find.byType(SdrSpectrum),
-      matching: find.byType(CustomPaint),
-    );
+    final plot = find
+        .descendant(
+          of: find.byType(SdrSpectrum),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
     final size = tester.getSize(plot);
     final painter = tester.widget<CustomPaint>(plot).painter!;
     const settings = sdrDefaultSettings;
@@ -979,10 +1091,12 @@ void main() {
           txFreq: 144250000,
         ),
       ]);
-      final plot = find.descendant(
-        of: find.byType(SdrSpectrum),
-        matching: find.byType(CustomPaint),
-      );
+      final plot = find
+          .descendant(
+            of: find.byType(SdrSpectrum),
+            matching: find.byType(CustomPaint),
+          )
+          .first;
       final size = tester.getSize(plot);
       final lane = result.labels['Edge']!;
       final strip = Rect.fromLTRB(0, lane.top, size.width, lane.bottom);
@@ -1054,10 +1168,12 @@ void main() {
 
       await tester.tap(find.widgetWithIcon(IconButton, Icons.zoom_in));
       await tester.pump();
-      final plot = find.descendant(
-        of: find.byType(SdrSpectrum),
-        matching: find.byType(CustomPaint),
-      );
+      final plot = find
+          .descendant(
+            of: find.byType(SdrSpectrum),
+            matching: find.byType(CustomPaint),
+          )
+          .first;
       final size = tester.getSize(plot);
       final painter = tester.widget<CustomPaint>(plot).painter!;
       final zoomedLabels = {
@@ -1108,10 +1224,12 @@ void main() {
         txDisable: true,
       ),
     ]);
-    final plot = find.descendant(
-      of: find.byType(SdrSpectrum),
-      matching: find.byType(CustomPaint),
-    );
+    final plot = find
+        .descendant(
+          of: find.byType(SdrSpectrum),
+          matching: find.byType(CustomPaint),
+        )
+        .last;
     ({Rect bounds, Color color})? triangleAt(int frequency) {
       final x = result.x(frequency);
       final canvas = TestRecordingCanvas();

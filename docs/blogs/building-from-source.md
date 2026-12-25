@@ -104,6 +104,18 @@ flutter build windows --release
 The result lands in `build/windows/x64/runner/Release/`. To iterate live, use
 `flutter run -d windows`.
 
+If your default Flutter is 3.50, you can keep it installed and use a separate
+SDK for this project. From `HTCommander\src` in PowerShell, run:
+
+```powershell
+$sdk = Join-Path $HOME 'flutter-3.47.9'
+git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git $sdk
+& "$sdk\bin\flutter.bat" run -d windows
+```
+
+Clone once, then reuse the last command. When switching SDK versions, let
+Flutter refresh the package configuration; do not add `--no-pub`.
+
 **Windows build messages:**
 
 - `Nuget.exe not found, trying to download or use cached version` is a plugin

@@ -782,18 +782,23 @@ class _Waterfall extends StatefulWidget {
 
 class _WaterfallState extends State<_Waterfall> {
   static const _height = 256;
+  static const _tileHeight = 32;
+  static const _rowBytes = sdrFftSize * 4;
+  static const _tileBytes = _rowBytes * _tileHeight;
   static final _palette = SpectrogramColormap.inferno;
-  final _pixels = Uint8List(sdrFftSize * _height * 4);
+  final _pixels = Uint8List(_rowBytes * _height);
+  final _tiles = List<ui.Image?>.filled(_height ~/ _tileHeight, null);
+  final _dirtyTiles = <int>{};
   late final StreamSubscription<Uint8List> _rows;
-  ui.Image? _image;
   int _head = 0;
+  int _rowCount = 0;
   int _imageHead = 0;
+  int _imageRowCount = 0;
   late int _revision;
   late SdrSettings _settings;
   int _generation = 0;
   bool _visible = false;
   bool _rendering = false;
-  bool _stale = false;
 
   @override
   void initState() {
@@ -820,10 +825,11 @@ class _WaterfallState extends State<_Waterfall> {
       if (receiver.status != SdrStatus.connected) {
         _generation++;
         _head = 0;
-        _pixels.fillRange(0, _pixels.length, 0);
+        _rowCount = 0;
+        _dirtyTiles.clear();
         setState(() {
-          _image?.dispose();
-          _image = null;
+          _imageRowCount = 0;
+          _disposeTiles();
         });
       } else if (previous.sampleRate == _settings.sampleRate &&
           previous.frequency != _settings.frequency) {
@@ -840,12 +846,12 @@ class _WaterfallState extends State<_Waterfall> {
 
   void _shift(double bins) {
     final shift = bins.round();
-    if (shift == 0) return;
-    const rowBytes = sdrFftSize * 4;
+    if (shift == 0 || _rowCount == 0) return;
     final bytes = shift.abs().clamp(0, sdrFftSize) * 4;
-    for (var row = 0; row < _height; row++) {
-      final start = row * rowBytes;
-      final end = start + rowBytes;
+    for (var i = 0; i < _rowCount; i++) {
+      final row = (_head + i) % _height;
+      final start = row * _rowBytes;
+      final end = start + _rowBytes;
       if (shift > 0) {
         _pixels.setRange(start, end - bytes, _pixels, start + bytes);
         _pixels.fillRange(end - bytes, end, 0);
@@ -853,14 +859,10 @@ class _WaterfallState extends State<_Waterfall> {
         _pixels.setRange(start + bytes, end, _pixels, start);
         _pixels.fillRange(start, start + bytes, 0);
       }
+      _dirtyTiles.add(row ~/ _tileHeight);
     }
     _generation++;
-    if (_image == null) return;
-    if (_rendering) {
-      _stale = true;
-    } else {
-      _render();
-    }
+    _render();
   }
 
   void _request() {
@@ -874,68 +876,87 @@ class _WaterfallState extends State<_Waterfall> {
   void _onRow(Uint8List levels) {
     if (!_visible || widget.receiver.status != SdrStatus.connected) return;
     _head = (_head + _height - 1) % _height;
-    var index = _head * sdrFftSize * 4;
+    _rowCount = math.min(_rowCount + 1, _height);
+    var index = _head * _rowBytes;
     for (final level in levels) {
       _pixels[index++] = _palette.r[level];
       _pixels[index++] = _palette.g[level];
       _pixels[index++] = _palette.b[level];
       _pixels[index++] = 255;
     }
+    _dirtyTiles.add(_head ~/ _tileHeight);
     _render();
   }
 
   void _render() {
+    if (_rendering || _dirtyTiles.isEmpty) return;
     final generation = _generation;
     final head = _head;
-    _stale = false;
+    final rowCount = _rowCount;
+    final dirty = _dirtyTiles.toList();
+    _dirtyTiles.clear();
     _rendering = true;
-    // Keep the rolling pixels in place; the painter draws the ring in two slices.
-    ui.decodeImageFromPixels(
-      _pixels,
-      sdrFftSize,
-      _height,
-      ui.PixelFormat.rgba8888,
-      (image) {
-        if (!mounted) {
-          image.dispose();
-          return;
-        }
-        _rendering = false;
-        if (generation == _generation || _image != null) {
-          setState(() {
-            _image?.dispose();
-            _image = image;
-            _imageHead = head;
-          });
-        } else {
-          image.dispose();
-        }
-        if (_stale) {
+    final rendered = <int, ui.Image>{};
+    for (final tile in dirty) {
+      ui.decodeImageFromPixels(
+        Uint8List.sublistView(
+          _pixels,
+          tile * _tileBytes,
+          (tile + 1) * _tileBytes,
+        ),
+        sdrFftSize,
+        _tileHeight,
+        ui.PixelFormat.rgba8888,
+        (image) {
+          rendered[tile] = image;
+          if (rendered.length != dirty.length) return;
+          _rendering = false;
+          // Commit together so retunes never mix old and shifted tiles.
+          if (mounted && generation == _generation) {
+            setState(() {
+              for (final entry in rendered.entries) {
+                _tiles[entry.key]?.dispose();
+                _tiles[entry.key] = entry.value;
+              }
+              _imageHead = head;
+              _imageRowCount = rowCount;
+            });
+          } else {
+            for (final image in rendered.values) {
+              image.dispose();
+            }
+          }
+          if (!mounted) return;
           _render();
-        } else {
           _request();
-        }
-      },
-    );
+        },
+      );
+    }
+  }
+
+  void _disposeTiles() {
+    for (var i = 0; i < _tiles.length; i++) {
+      _tiles[i]?.dispose();
+      _tiles[i] = null;
+    }
   }
 
   @override
   void dispose() {
     widget.receiver.removeListener(_receiverChanged);
     unawaited(_rows.cancel());
-    _image?.dispose();
+    _disposeTiles();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final image = _image;
     return RepaintBoundary(
       child: ColoredBox(
         color: Colors.black,
         child: SizedBox(
           width: double.infinity,
-          child: image == null
+          child: _imageRowCount == 0
               ? Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -965,9 +986,11 @@ class _WaterfallState extends State<_Waterfall> {
                   ),
                 )
               : CustomPaint(
+                  key: const ValueKey('sdr-waterfall'),
                   painter: _WaterfallPainter(
-                    image,
+                    List.of(_tiles),
                     _imageHead,
+                    _imageRowCount,
                     widget.viewport.firstBin(
                       widget.receiver.settings.sampleRate,
                     ),
@@ -981,38 +1004,48 @@ class _WaterfallState extends State<_Waterfall> {
 }
 
 class _WaterfallPainter extends CustomPainter {
-  const _WaterfallPainter(this.image, this.head, this.left, this.binCount);
+  const _WaterfallPainter(
+    this.tiles,
+    this.head,
+    this.rowCount,
+    this.left,
+    this.binCount,
+  );
 
-  final ui.Image image;
+  final List<ui.Image?> tiles;
   final int head;
+  final int rowCount;
   final double left;
   final double binCount;
 
   @override
   void paint(Canvas canvas, Size size) {
     final right = left + binCount;
-    final height = image.height.toDouble();
-    final split = size.height * (height - head) / height;
+    const height = _WaterfallState._height;
+    const tileHeight = _WaterfallState._tileHeight;
     final paint = Paint()..filterQuality = FilterQuality.none;
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTRB(left, head.toDouble(), right, height),
-      Rect.fromLTRB(0, 0, size.width, split),
-      paint,
-    );
-    if (head != 0) {
+    for (var drawn = 0; drawn < rowCount;) {
+      final row = (head + drawn) % height;
+      final top = row % tileHeight;
+      final count = math.min(tileHeight - top, rowCount - drawn);
       canvas.drawImageRect(
-        image,
-        Rect.fromLTRB(left, 0, right, head.toDouble()),
-        Rect.fromLTRB(0, split, size.width, size.height),
+        tiles[row ~/ tileHeight]!,
+        Rect.fromLTRB(left, top.toDouble(), right, (top + count).toDouble()),
+        Rect.fromLTRB(
+          0,
+          size.height * drawn / height,
+          size.width,
+          size.height * (drawn + count) / height,
+        ),
         paint,
       );
+      drawn += count;
     }
   }
 
   @override
   bool shouldRepaint(_WaterfallPainter oldDelegate) =>
-      oldDelegate.image != image ||
+      oldDelegate.tiles != tiles ||
       oldDelegate.left != left ||
       oldDelegate.binCount != binCount;
 }

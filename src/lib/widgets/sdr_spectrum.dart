@@ -689,6 +689,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   final _levels = Float32List(sdrFftSize);
   late final StreamSubscription<Uint8List> _rows;
   late int _revision;
+  int _levelsRevision = 0;
   bool _hasLevels = false;
   List<RadioChannelInfo> _channels = const [];
   Set<int> _selectedChannels = const {};
@@ -766,6 +767,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
           : row[i].toDouble();
     }
     _hasLevels = true;
+    _levelsRevision++;
     if (mounted) setState(() {});
   }
 
@@ -780,18 +782,47 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
-      child: CustomPaint(
-        size: Size.infinite,
-        painter: _SpectrumPainter(
-          settings: widget.receiver.settings,
-          viewport: widget.viewport,
-          levels: _hasLevels && widget.receiver.status == SdrStatus.connected
-              ? _levels
-              : null,
-          channels: _channels,
-          selectedChannels: _selectedChannels,
-          locale: Localizations.localeOf(context).toString(),
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _SpectrumPainter(
+                settings: widget.receiver.settings,
+                viewport: widget.viewport,
+                channels: _channels,
+                selectedChannels: _selectedChannels,
+                locale: Localizations.localeOf(context).toString(),
+              ),
+            ),
+          ),
+          RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _SpectrumTracePainter(
+                settings: widget.receiver.settings,
+                viewport: widget.viewport,
+                levels:
+                    _hasLevels && widget.receiver.status == SdrStatus.connected
+                    ? _levels
+                    : null,
+                revision: _levelsRevision,
+              ),
+            ),
+          ),
+          RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _SpectrumOverlayPainter(
+                settings: widget.receiver.settings,
+                viewport: widget.viewport,
+                channels: _channels,
+                selectedChannels: _selectedChannels,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -809,11 +840,195 @@ typedef _ChannelLabel = ({
   ({double left, double right, bool onLeft})? drawn,
 });
 
+List<_ChannelMarker> _visibleSpectrumMarkers({
+  required SdrSettings settings,
+  required SdrViewport viewport,
+  required List<RadioChannelInfo> channels,
+  required Set<int> selectedChannels,
+  required double width,
+}) {
+  final scale = _FrequencyScale(settings, width, viewport);
+  final markers = <_ChannelMarker>[];
+  for (final channel in channels) {
+    final name = channel.name.trim();
+    final halfWidth = channel.bandwidth == RadioBandwidthType.wide
+        ? 12500
+        : 6250;
+    final split =
+        !channel.txDisable &&
+        channel.txFreq > 0 &&
+        channel.txFreq != channel.rxFreq;
+    final selected = selectedChannels.contains(channel.channelId);
+    void addMarker(
+      int frequency,
+      String label,
+      Color? selectionColor, {
+      bool transmit = false,
+    }) {
+      final left = math.max(0.0, scale.x(frequency - halfWidth));
+      final right = math.min(width, scale.x(frequency + halfWidth));
+      if (right > left) {
+        markers.add((
+          left: left,
+          right: right,
+          label: label,
+          selectionColor: selectionColor,
+          transmit: transmit,
+        ));
+      }
+    }
+
+    addMarker(
+      channel.rxFreq,
+      split && name.isNotEmpty ? '$name RX' : name,
+      selected ? Colors.white : null,
+    );
+    if (split) {
+      addMarker(
+        channel.txFreq,
+        name.isEmpty ? '' : '$name TX',
+        selected ? const Color(0xFFD3D3D3) : null,
+        transmit: true,
+      );
+    }
+  }
+  return markers..sort((a, b) => a.left.compareTo(b.left));
+}
+
+class _SpectrumTracePainter extends CustomPainter {
+  const _SpectrumTracePainter({
+    required this.settings,
+    required this.viewport,
+    required this.levels,
+    required this.revision,
+  });
+
+  final SdrSettings settings;
+  final SdrViewport viewport;
+  final Float32List? levels;
+  final int revision;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final values = levels;
+    if (values == null) return;
+    final plotBottom =
+        size.height -
+        _SpectrumPainter._axisHeight -
+        _SpectrumPainter._laneHeight * 2;
+    final plot = Rect.fromLTRB(0, 0, size.width, plotBottom);
+    final trace = Path();
+    final visibleBins = viewport.binCount;
+    final leftBin = viewport.firstBin(settings.sampleRate);
+    final start = math.max(0, leftBin.floor() - 1);
+    final end = math.min(values.length, (leftBin + visibleBins).ceil() + 1);
+    for (var i = start; i < end; i++) {
+      final x = (i - leftBin + 0.5) * size.width / visibleBins;
+      final y = plot.bottom - plot.height * values[i] / 255;
+      if (i == start) {
+        trace.moveTo(x, y);
+      } else {
+        trace.lineTo(x, y);
+      }
+    }
+    final fill = Path.from(trace)
+      ..lineTo((end - leftBin - 0.5) * size.width / visibleBins, plot.bottom)
+      ..lineTo((start - leftBin + 0.5) * size.width / visibleBins, plot.bottom)
+      ..close();
+    canvas.save();
+    canvas.clipRect(plot);
+    canvas.drawPath(fill, Paint()..color = const Color(0x2600E5FF));
+    canvas.drawPath(
+      trace,
+      Paint()
+        ..color = const Color(0xFF4DD0E1)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SpectrumTracePainter oldDelegate) =>
+      oldDelegate.settings != settings ||
+      oldDelegate.viewport.zoom != viewport.zoom ||
+      oldDelegate.viewport.offsetHz != viewport.offsetHz ||
+      oldDelegate.revision != revision ||
+      oldDelegate.levels != levels;
+}
+
+class _SpectrumOverlayPainter extends CustomPainter {
+  const _SpectrumOverlayPainter({
+    required this.settings,
+    required this.viewport,
+    required this.channels,
+    required this.selectedChannels,
+  });
+
+  final SdrSettings settings;
+  final SdrViewport viewport;
+  final List<RadioChannelInfo> channels;
+  final Set<int> selectedChannels;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const axisHeight = _SpectrumPainter._axisHeight;
+    const laneHeight = _SpectrumPainter._laneHeight;
+    final plot = Rect.fromLTRB(
+      0,
+      0,
+      size.width,
+      size.height - axisHeight - laneHeight * 2,
+    );
+    final scale = _FrequencyScale(settings, size.width, viewport);
+    final center = scale.x(settings.frequency + viewport.offsetHz);
+    canvas.drawLine(
+      Offset(center, plot.top),
+      Offset(center, plot.bottom),
+      Paint()
+        ..color = const Color(0xFFE53935)
+        ..strokeWidth = 1,
+    );
+
+    final markers = _visibleSpectrumMarkers(
+      settings: settings,
+      viewport: viewport,
+      channels: channels,
+      selectedChannels: selectedChannels,
+      width: size.width,
+    );
+    canvas.save();
+    canvas.clipRect(plot);
+    final selectionPaint = Paint();
+    for (final marker in markers) {
+      final color = marker.selectionColor;
+      if (color == null) continue;
+      final x = (marker.left + marker.right) / 2;
+      final baseY = marker.transmit ? plot.top + 8 : plot.top;
+      final tipY = marker.transmit ? plot.top : plot.top + 8;
+      final triangle = Path()
+        ..moveTo(marker.left, baseY)
+        ..lineTo(marker.right, baseY)
+        ..lineTo(x, tipY)
+        ..close();
+      canvas.drawPath(triangle, selectionPaint..color = color);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SpectrumOverlayPainter oldDelegate) =>
+      oldDelegate.settings != settings ||
+      oldDelegate.viewport.zoom != viewport.zoom ||
+      oldDelegate.viewport.offsetHz != viewport.offsetHz ||
+      oldDelegate.channels != channels ||
+      oldDelegate.selectedChannels != selectedChannels;
+}
+
 class _SpectrumPainter extends CustomPainter {
   _SpectrumPainter({
     required this.settings,
     required this.viewport,
-    required this.levels,
     required this.channels,
     required this.selectedChannels,
     required this.locale,
@@ -821,7 +1036,6 @@ class _SpectrumPainter extends CustomPainter {
 
   final SdrSettings settings;
   final SdrViewport viewport;
-  final Float32List? levels;
   final List<RadioChannelInfo> channels;
   final Set<int> selectedChannels;
   final String locale;
@@ -830,60 +1044,17 @@ class _SpectrumPainter extends CustomPainter {
   static const _laneHeight = 18.0;
   static const _channelColor = Color(0xFFFFB300);
 
-  List<_ChannelMarker> _visibleMarkers(double width) {
-    final scale = _FrequencyScale(settings, width, viewport);
-    final markers = <_ChannelMarker>[];
-    for (final channel in channels) {
-      final name = channel.name.trim();
-      final halfWidth = channel.bandwidth == RadioBandwidthType.wide
-          ? 12500
-          : 6250;
-      final split =
-          !channel.txDisable &&
-          channel.txFreq > 0 &&
-          channel.txFreq != channel.rxFreq;
-      final selected = selectedChannels.contains(channel.channelId);
-      void addMarker(
-        int frequency,
-        String label,
-        Color? selectionColor, {
-        bool transmit = false,
-      }) {
-        final left = math.max(0.0, scale.x(frequency - halfWidth));
-        final right = math.min(width, scale.x(frequency + halfWidth));
-        if (right > left) {
-          markers.add((
-            left: left,
-            right: right,
-            label: label,
-            selectionColor: selectionColor,
-            transmit: transmit,
-          ));
-        }
-      }
-
-      addMarker(
-        channel.rxFreq,
-        split && name.isNotEmpty ? '$name RX' : name,
-        selected ? Colors.white : null,
-      );
-      if (split) {
-        addMarker(
-          channel.txFreq,
-          name.isEmpty ? '' : '$name TX',
-          selected ? const Color(0xFFD3D3D3) : null,
-          transmit: true,
-        );
-      }
-    }
-    return markers..sort((a, b) => a.left.compareTo(b.left));
-  }
-
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final bottom = size.height - _axisHeight;
     final top = bottom - _laneHeight;
-    final markers = _visibleMarkers(size.width);
+    final markers = _visibleSpectrumMarkers(
+      settings: settings,
+      viewport: viewport,
+      channels: channels,
+      selectedChannels: selectedChannels,
+      width: size.width,
+    );
     final labels = _layoutChannelLabels(markers, size.width);
     final scale = _FrequencyScale(settings, size.width, viewport);
     return [
@@ -928,7 +1099,13 @@ class _SpectrumPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final scale = _FrequencyScale(settings, size.width, viewport);
-    final markers = _visibleMarkers(size.width);
+    final markers = _visibleSpectrumMarkers(
+      settings: settings,
+      viewport: viewport,
+      channels: channels,
+      selectedChannels: selectedChannels,
+      width: size.width,
+    );
     final axisTop = size.height - _axisHeight;
     final channelTop = axisTop - _laneHeight;
     final bandTop = channelTop - _laneHeight;
@@ -1081,69 +1258,6 @@ class _SpectrumPainter extends CustomPainter {
       size.width,
       channelTop + _laneHeight / 2,
     );
-
-    final values = levels;
-    if (values != null) {
-      final trace = Path();
-      final visibleBins = viewport.binCount;
-      final leftBin = viewport.firstBin(settings.sampleRate);
-      final start = math.max(0, leftBin.floor() - 1);
-      final end = math.min(values.length, (leftBin + visibleBins).ceil() + 1);
-      for (var i = start; i < end; i++) {
-        final x = (i - leftBin + 0.5) * size.width / visibleBins;
-        final y = plot.bottom - plot.height * values[i] / 255;
-        if (i == start) {
-          trace.moveTo(x, y);
-        } else {
-          trace.lineTo(x, y);
-        }
-      }
-      final fill = Path.from(trace)
-        ..lineTo((end - leftBin - 0.5) * size.width / visibleBins, plot.bottom)
-        ..lineTo(
-          (start - leftBin + 0.5) * size.width / visibleBins,
-          plot.bottom,
-        )
-        ..close();
-      canvas.save();
-      canvas.clipRect(plot);
-      canvas.drawPath(fill, Paint()..color = const Color(0x2600E5FF));
-      canvas.drawPath(
-        trace,
-        Paint()
-          ..color = const Color(0xFF4DD0E1)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
-      canvas.restore();
-    }
-
-    final center = scale.x(settings.frequency + viewport.offsetHz);
-    canvas.drawLine(
-      Offset(center, plot.top),
-      Offset(center, plot.bottom),
-      Paint()
-        ..color = const Color(0xFFE53935)
-        ..strokeWidth = 1,
-    );
-    canvas.save();
-    canvas.clipRect(plot);
-    final selectionPaint = Paint();
-    for (final marker in markers) {
-      final color = marker.selectionColor;
-      if (color == null) continue;
-      final x = (marker.left + marker.right) / 2;
-      // TX markers point up; RX markers point down.
-      final baseY = marker.transmit ? plot.top + 8 : plot.top;
-      final tipY = marker.transmit ? plot.top : plot.top + 8;
-      final triangle = Path()
-        ..moveTo(marker.left, baseY)
-        ..lineTo(marker.right, baseY)
-        ..lineTo(x, tipY)
-        ..close();
-      canvas.drawPath(triangle, selectionPaint..color = color);
-    }
-    canvas.restore();
   }
 
   static const _labelGap = 2.0;
@@ -1331,5 +1445,11 @@ class _SpectrumPainter extends CustomPainter {
   )..layout();
 
   @override
-  bool shouldRepaint(_SpectrumPainter oldDelegate) => true;
+  bool shouldRepaint(_SpectrumPainter oldDelegate) =>
+      oldDelegate.settings != settings ||
+      oldDelegate.viewport.zoom != viewport.zoom ||
+      oldDelegate.viewport.offsetHz != viewport.offsetHz ||
+      oldDelegate.channels != channels ||
+      oldDelegate.selectedChannels != selectedChannels ||
+      oldDelegate.locale != locale;
 }
