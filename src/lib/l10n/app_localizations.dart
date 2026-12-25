@@ -214,6 +214,18 @@ abstract class AppLocalizations {
   /// **'Waiting for IQ samples...'**
   String get sdrWaitingForIq;
 
+  /// No description provided for @sdrSetVfoA.
+  ///
+  /// In en, this message translates to:
+  /// **'Set VFO A'**
+  String get sdrSetVfoA;
+
+  /// No description provided for @sdrSetVfoB.
+  ///
+  /// In en, this message translates to:
+  /// **'Set VFO B'**
+  String get sdrSetVfoB;
+
   /// No description provided for @sdrWaterfallHint.
   ///
   /// In en, this message translates to:

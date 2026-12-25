@@ -62,6 +62,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sdrWaitingForIq => '正在等待 IQ 样本...';
 
   @override
+  String get sdrSetVfoA => '设为 VFO A';
+
+  @override
+  String get sdrSetVfoB => '设为 VFO B';
+
+  @override
   String get sdrWaterfallHint => '连接 rtl_tcp 服务器以启动瀑布图。';
 
   @override

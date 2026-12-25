@@ -63,6 +63,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get sdrWaitingForIq => 'Esperando muestras IQ...';
 
   @override
+  String get sdrSetVfoA => 'Establecer VFO A';
+
+  @override
+  String get sdrSetVfoB => 'Establecer VFO B';
+
+  @override
   String get sdrWaterfallHint =>
       'Conéctate a un servidor rtl_tcp para iniciar el espectrograma.';
 

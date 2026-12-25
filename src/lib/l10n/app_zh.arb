@@ -16,6 +16,8 @@
   "sdrDigitalAgc": "数字自动增益",
   "sdrApply": "应用",
   "sdrWaitingForIq": "正在等待 IQ 样本...",
+  "sdrSetVfoA": "设为 VFO A",
+  "sdrSetVfoB": "设为 VFO B",
   "sdrWaterfallHint": "连接 rtl_tcp 服务器以启动瀑布图。",
   "sdrOpenInSeparateWindow": "SDR ???????????",
   "meshBlocked": "已屏蔽",

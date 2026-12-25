@@ -63,6 +63,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sdrWaitingForIq => 'IQ नमूनों की प्रतीक्षा है...';
 
   @override
+  String get sdrSetVfoA => 'VFO A सेट करें';
+
+  @override
+  String get sdrSetVfoB => 'VFO B सेट करें';
+
+  @override
   String get sdrWaterfallHint =>
       'वॉटरफ़ॉल शुरू करने के लिए rtl_tcp सर्वर से कनेक्ट करें।';
 

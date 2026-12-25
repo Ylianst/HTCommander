@@ -16,6 +16,8 @@
   "sdrDigitalAgc": "Digitale AGC",
   "sdrApply": "Anwenden",
   "sdrWaitingForIq": "Warte auf IQ-Daten...",
+  "sdrSetVfoA": "VFO A setzen",
+  "sdrSetVfoB": "VFO B setzen",
   "sdrWaterfallHint": "Verbinden Sie sich mit einem rtl_tcp-Server, um das Wasserfalldiagramm zu starten.",
   "sdrOpenInSeparateWindow": "Das SDR ist in einem separaten Fenster ge?ffnet.",
   "meshBlocked": "Blockiert",

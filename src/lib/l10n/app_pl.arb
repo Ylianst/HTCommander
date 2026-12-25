@@ -16,6 +16,8 @@
   "sdrDigitalAgc": "Cyfrowe AGC",
   "sdrApply": "Zastosuj",
   "sdrWaitingForIq": "Oczekiwanie na próbki IQ...",
+  "sdrSetVfoA": "Ustaw VFO A",
+  "sdrSetVfoB": "Ustaw VFO B",
   "sdrWaterfallHint": "Połącz się z serwerem rtl_tcp, aby uruchomić wykres wodospadowy.",
   "sdrOpenInSeparateWindow": "SDR jest otwarty w osobnym oknie.",
   "meshBlocked": "Zablokowane",

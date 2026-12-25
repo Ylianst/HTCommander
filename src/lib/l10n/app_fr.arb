@@ -16,6 +16,8 @@
   "sdrDigitalAgc": "CAG numérique",
   "sdrApply": "Appliquer",
   "sdrWaitingForIq": "En attente des échantillons IQ...",
+  "sdrSetVfoA": "Définir le VFO A",
+  "sdrSetVfoB": "Définir le VFO B",
   "sdrWaterfallHint": "Connectez-vous à un serveur rtl_tcp pour démarrer le spectrogramme.",
   "sdrOpenInSeparateWindow": "Le SDR est ouvert dans une fen?tre s?par?e.",
   "meshBlocked": "Bloqués",

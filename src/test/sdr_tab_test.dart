@@ -11,6 +11,7 @@ import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/sdr/rtl_tcp_receiver.dart';
 import 'package:htcommander/sdr/sdr_viewport.dart';
 import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/widgets/sdr_spectrum.dart';
 import 'package:htcommander/widgets/sdr_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1319,6 +1320,70 @@ void main() {
     expect(labels['Bravo']!.left, closeTo(x(145012500 - 6250), 0.01));
     expect(labels['Bravo']!.right, closeTo(x(145012500 + 6250), 0.01));
     expect(labels['Alpha']!.overlaps(labels['Charlie']!), isFalse);
+  });
+
+  testWidgets('channel block or label: tap sets VFO A, right-click menu', (
+    tester,
+  ) async {
+    final result = await showChannels(tester, [
+      for (final (id, name, hz) in [
+        (4, 'Alpha', 145000000),
+        (7, 'Charlie', 145500000),
+      ])
+        RadioChannelInfo(channelId: id, name: name, rxFreq: hz, txFreq: hz),
+    ]);
+    final requests = <(int, String, Object?)>[];
+    final client = DataBrokerClient();
+    addTearDown(client.dispose);
+    for (final name in ['ChannelChangeVfoA', 'ChannelChangeVfoB']) {
+      client.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: name,
+        callback: (deviceId, name, data) =>
+            requests.add((deviceId, name, data)),
+      );
+    }
+    final origin = tester.getTopLeft(find.byType(SdrSpectrum));
+    final alphaLabel =
+        origin + result.labels['Alpha']!.centerLeft.translate(2, 0);
+    final charlieBlock =
+        origin +
+        Offset(result.x(145500000), result.labels['Charlie']!.center.dy);
+
+    await tester.tapAt(alphaLabel);
+    await tester.tapAt(charlieBlock);
+    // Above the channel lane: no selection.
+    await tester.tapAt(origin + Offset(result.x(145000000), 20));
+    await tester.pump(kDoubleTapTimeout);
+
+    expect(requests, [
+      (100, 'ChannelChangeVfoA', 4),
+      (100, 'ChannelChangeVfoA', 7),
+    ]);
+    requests.clear();
+
+    // Right-click offers both VFOs.
+    await tester.tapAt(alphaLabel, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    await tester.tap(find.text('Set VFO B'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(charlieBlock, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set VFO A'));
+    await tester.pumpAndSettle();
+    // Not on a channel: no menu.
+    await tester.tapAt(
+      origin + Offset(result.x(145000000), 20),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Set VFO A'), findsNothing);
+
+    expect(requests, [
+      (100, 'ChannelChangeVfoB', 4),
+      (100, 'ChannelChangeVfoA', 7),
+    ]);
   });
 
   testWidgets(

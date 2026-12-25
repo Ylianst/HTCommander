@@ -16,6 +16,8 @@
   "sdrDigitalAgc": "AGC digital",
   "sdrApply": "Aplicar",
   "sdrWaitingForIq": "Esperando muestras IQ...",
+  "sdrSetVfoA": "Establecer VFO A",
+  "sdrSetVfoB": "Establecer VFO B",
   "sdrWaterfallHint": "Conéctate a un servidor rtl_tcp para iniciar el espectrograma.",
   "sdrOpenInSeparateWindow": "El SDR est? abierto en una ventana independiente.",
   "meshBlocked": "Bloqueados",

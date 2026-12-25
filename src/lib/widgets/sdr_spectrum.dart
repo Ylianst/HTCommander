@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart'
+    show kPrimaryButton, kSecondaryButton, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:intl/intl.dart';
@@ -693,6 +695,9 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   bool _hasLevels = false;
   List<RadioChannelInfo> _channels = const [];
   Set<int> _selectedChannels = const {};
+  bool _hoverChannel = false;
+  Offset? _tapStart;
+  int _tapButton = 0;
 
   @override
   void initState() {
@@ -779,8 +784,120 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     super.dispose();
   }
 
+  /// Channel whose yellow block or drawn label in the channel lane is at
+  /// [position], or null.
+  int? _channelAt(Offset position, Size size) {
+    final axisTop = size.height - _SpectrumPainter._axisHeight;
+    final channelTop = axisTop - _SpectrumPainter._laneHeight;
+    if (position.dy < channelTop || position.dy > axisTop) return null;
+    final markers = _visibleSpectrumMarkers(
+      settings: widget.receiver.settings,
+      viewport: widget.viewport,
+      channels: _channels,
+      selectedChannels: _selectedChannels,
+      width: size.width,
+    );
+    final x = position.dx;
+    // Keep very narrow (zoomed-out) blocks clickable.
+    const minHalfWidth = 3.0;
+    for (final marker in markers) {
+      final center = (marker.left + marker.right) / 2;
+      final half = math.max(minHalfWidth, (marker.right - marker.left) / 2);
+      if (x >= center - half && x <= center + half) return marker.channelId;
+    }
+    for (final label in _SpectrumPainter._layoutChannelLabels(
+      markers,
+      size.width,
+    )) {
+      final drawn = label.drawn;
+      if (drawn != null && x >= drawn.left && x <= drawn.right) {
+        return label.marker.channelId;
+      }
+    }
+    return null;
+  }
+
+  void _selectChannel(int channelId, {bool vfoB = false}) {
+    final id = _activeBluetoothRadio();
+    if (id == null) return;
+    _broker.dispatch(
+      deviceId: id,
+      name: vfoB ? 'ChannelChangeVfoB' : 'ChannelChangeVfoA',
+      data: channelId,
+      store: false,
+    );
+  }
+
+  Future<void> _showChannelMenu(int channelId, Offset globalPosition) async {
+    final l10n = AppLocalizations.of(context);
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final vfoB = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromRect(
+        globalPosition & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        PopupMenuItem(value: false, child: Text(l10n.sdrSetVfoA)),
+        PopupMenuItem(value: true, child: Text(l10n.sdrSetVfoB)),
+      ],
+    );
+    if (vfoB != null && mounted) _selectChannel(channelId, vfoB: vfoB);
+  }
+
   @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        return MouseRegion(
+          cursor: _hoverChannel ? SystemMouseCursors.click : MouseCursor.defer,
+          onHover: (event) {
+            final hover = _channelAt(event.localPosition, size) != null;
+            if (hover != _hoverChannel) setState(() => _hoverChannel = hover);
+          },
+          onExit: (_) {
+            if (_hoverChannel) setState(() => _hoverChannel = false);
+          },
+          child: Listener(
+            // A Listener stays out of the gesture arena so the parent's
+            // horizontal pan drag keeps winning immediately.
+            onPointerDown: (event) {
+              _tapButton = event.buttons;
+              _tapStart =
+                  event.buttons == kPrimaryButton ||
+                      event.buttons == kSecondaryButton
+                  ? event.localPosition
+                  : null;
+            },
+            onPointerCancel: (_) => _tapStart = null,
+            onPointerUp: (event) {
+              final start = _tapStart;
+              _tapStart = null;
+              if (start == null ||
+                  (event.localPosition - start).distance > kTouchSlop) {
+                return;
+              }
+              final channel = _channelAt(start, size);
+              if (channel == null ||
+                  channel != _channelAt(event.localPosition, size)) {
+                return;
+              }
+              if (_tapButton == kSecondaryButton) {
+                unawaited(_showChannelMenu(channel, event.position));
+              } else {
+                _selectChannel(channel);
+              }
+            },
+            child: _buildPlot(context),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPlot(BuildContext context) {
     return RepaintBoundary(
       child: Stack(
         fit: StackFit.expand,
@@ -794,6 +911,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
                 channels: _channels,
                 selectedChannels: _selectedChannels,
                 locale: Localizations.localeOf(context).toString(),
+                onChannelTap: _selectChannel,
               ),
             ),
           ),
@@ -829,6 +947,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
 }
 
 typedef _ChannelMarker = ({
+  int channelId,
   double left,
   double right,
   String label,
@@ -869,6 +988,7 @@ List<_ChannelMarker> _visibleSpectrumMarkers({
       final right = math.min(width, scale.x(frequency + halfWidth));
       if (right > left) {
         markers.add((
+          channelId: channel.channelId,
           left: left,
           right: right,
           label: label,
@@ -1032,6 +1152,7 @@ class _SpectrumPainter extends CustomPainter {
     required this.channels,
     required this.selectedChannels,
     required this.locale,
+    this.onChannelTap,
   });
 
   final SdrSettings settings;
@@ -1039,6 +1160,7 @@ class _SpectrumPainter extends CustomPainter {
   final List<RadioChannelInfo> channels;
   final Set<int> selectedChannels;
   final String locale;
+  final void Function(int channelId)? onChannelTap;
 
   static const _axisHeight = 22.0;
   static const _laneHeight = 18.0;
@@ -1084,6 +1206,11 @@ class _SpectrumPainter extends CustomPainter {
           properties: SemanticsProperties(
             label: label.marker.label,
             textDirection: ui.TextDirection.ltr,
+            button: onChannelTap != null,
+            onTap: switch (onChannelTap) {
+              final onTap? => () => onTap(label.marker.channelId),
+              null => null,
+            },
           ),
         ),
     ];
