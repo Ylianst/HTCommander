@@ -3,8 +3,10 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/handlers/bbs_handler.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/services/data_broker_serializers.dart';
 
 const _platform = MethodChannel('mixin.one/desktop_multi_window/channels');
 const _host = 'htcmd.broker.host';
@@ -433,6 +435,60 @@ void main() {
     expect(sent.single['method'], 'dispatch');
     expect((sent.single['arguments'] as Map)['bytes'], isA<Uint8List>());
   });
+
+  test(
+    'detached BBS control commands reach the host as typed requests',
+    () async {
+      registerBrokerSerializers();
+      await DataBroker.becomeClient('client');
+      sent.clear();
+
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'CreateBbs',
+        data: CreateBbsData(radioDeviceId: 100, channelId: 7, regionId: 2),
+        store: false,
+      );
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'RemoveBbs',
+        data: RemoveBbsData(radioDeviceId: 100),
+        store: false,
+      );
+      final commands = sent
+          .where((e) => e['channel'] == _host && e['method'] == 'dispatch')
+          .toList();
+      expect(commands, hasLength(2));
+
+      await DataBroker.shutdownClient();
+      await DataBroker.becomeHost();
+      final requests = <(String, Object?)>[];
+      client().subscribeMultiple(
+        deviceId: 1,
+        names: ['CreateBbs', 'RemoveBbs'],
+        callback: (_, name, data) => requests.add((name, data)),
+      );
+      for (final command in commands) {
+        await _receive(_host, 'dispatch', command['arguments']);
+      }
+      expect(requests.map((e) => e.$1), ['CreateBbs', 'RemoveBbs']);
+      expect(
+        requests.first.$2,
+        isA<CreateBbsData>()
+            .having((v) => v.radioDeviceId, 'radioDeviceId', 100)
+            .having((v) => v.channelId, 'channelId', 7)
+            .having((v) => v.regionId, 'regionId', 2),
+      );
+      expect(
+        requests.last.$2,
+        isA<RemoveBbsData>().having(
+          (v) => v.radioDeviceId,
+          'radioDeviceId',
+          100,
+        ),
+      );
+    },
+  );
 }
 
 class _Value {

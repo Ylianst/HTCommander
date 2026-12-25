@@ -51,9 +51,6 @@ class _BbsTabState extends State<BbsTab>
   /// Connected radios, each a map with 'DeviceId' and 'FriendlyName'.
   final List<Map<String, dynamic>> _connectedRadios = [];
 
-  /// Latest lock state reported for each radio device id.
-  final Map<int, RadioLockState> _lockStates = {};
-
   int? _selectedStationIndex;
   bool _viewTraffic = true;
   int _sortColumnIndex = 0;
@@ -82,7 +79,7 @@ class _BbsTabState extends State<BbsTab>
     _broker.subscribe(
       deviceId: DataBroker.allDevices,
       name: 'LockState',
-      callback: _onLockStateChanged,
+      callback: (_, _, _) => setState(() {}),
     );
 
     // Live sessions and their traffic, recorded by the host's BbsMonitor.
@@ -160,20 +157,16 @@ class _BbsTabState extends State<BbsTab>
     setState(() => _setConnectedRadios(data));
   }
 
-  void _onLockStateChanged(int deviceId, String name, Object? data) {
-    if (data is! Map) return;
-    setState(() {
-      _lockStates[deviceId] = RadioLockState.fromJson(
-        Map<String, dynamic>.from(data),
-      );
-    });
+  RadioLockState? _lockState(int deviceId) {
+    final data = _broker.getValue<Map<String, dynamic>>(deviceId, 'LockState');
+    return data == null ? null : RadioLockState.fromJson(data);
   }
 
   /// The radio currently locked to BBS usage, or -1 if none.
   int get _activeBbsRadioId {
     for (final r in _connectedRadios) {
       final id = r['DeviceId'] as int;
-      final ls = _lockStates[id];
+      final ls = _lockState(id);
       if (ls != null && ls.isLocked && ls.usage == 'BBS') return id;
     }
     return -1;
@@ -186,7 +179,7 @@ class _BbsTabState extends State<BbsTab>
     final result = <Map<String, dynamic>>[];
     for (final r in _connectedRadios) {
       final id = r['DeviceId'] as int;
-      final ls = _lockStates[id];
+      final ls = _lockState(id);
       if (ls == null || !ls.isLocked) result.add(r);
     }
     return result;
