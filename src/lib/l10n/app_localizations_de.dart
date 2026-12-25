@@ -314,6 +314,67 @@ class AppLocalizationsDe extends AppLocalizations {
   String get aprsBulletinReadOnly => 'Rundmeldungen - nur lesen';
 
   @override
+  String get aprsPostBulletinMenu => 'Bulletin veröffentlichen...';
+
+  @override
+  String get aprsPostBulletinTitle => 'APRS-Bulletin veröffentlichen';
+
+  @override
+  String get aprsPostBulletin => 'Veröffentlichen';
+
+  @override
+  String get aprsBulletinType => 'Typ';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'Allgemeines Bulletin';
+
+  @override
+  String get aprsBulletinTypeGroup => 'Gruppen-Bulletin';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'Ankündigung';
+
+  @override
+  String get aprsBulletinLine => 'Zeile';
+
+  @override
+  String get aprsBulletinGroup => 'Gruppe';
+
+  @override
+  String get aprsBulletinText => 'Text';
+
+  @override
+  String get aprsClearBulletinMenu => 'Bulletin löschen...';
+
+  @override
+  String get aprsClearBulletinTitle => 'APRS-Bulletin löschen';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'Sendet ein leeres Bulletin, um die ausgewählte Zeile bei den Empfangsstationen zu löschen.';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 Bytes';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'Senden über';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'Gesendet an $address von Ihrem Rufzeichen';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'Bulletins werden einmal gesendet und nicht bestätigt. Erneutes Veröffentlichen derselben Zeile ersetzt sie.';
+
+  @override
+  String get aprsBulletinTooLong =>
+      'Bulletin-Text darf 67 Bytes nicht überschreiten.';
+
+  @override
   String get otaSendBeacon => 'Bake senden';
 
   @override

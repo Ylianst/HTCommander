@@ -1019,17 +1019,13 @@ class WebServerHandler {
             jsonDecode(message.substring('aprsop:'.length))
                 as Map<String, dynamic>;
         final name = op['op'];
-        if (name == 'SendAprsMessage') {
-          final request = AprsSendMessageData.fromJson(
-            Map<String, dynamic>.from(op['message'] as Map),
-          );
-          if (request.policy.permitsRf && request.radioDeviceId <= 0) {
+        int hostRadio(AprsLinkPolicy policy, int radioDeviceId) {
+          if (policy.permitsRf && radioDeviceId <= 0) {
             throw StateError('RF policy requires a selected shared radio');
           }
           final needsRadio =
-              request.policy.permitsRf ||
-              (request.policy == AprsLinkPolicy.automatic &&
-                  request.radioDeviceId >= 0);
+              policy.permitsRf ||
+              (policy == AprsLinkPolicy.automatic && radioDeviceId >= 0);
           if (needsRadio &&
               (DataBroker.getValue<int>(0, 'AllowTransmit', 0) ?? 0) != 1) {
             throw StateError(
@@ -1040,12 +1036,37 @@ class WebServerHandler {
           if (needsRadio && radioId < 0) {
             throw StateError('No shared radio is available');
           }
+          return radioId;
+        }
+
+        if (name == 'SendAprsMessage') {
+          final request = AprsSendMessageData.fromJson(
+            Map<String, dynamic>.from(op['message'] as Map),
+          );
+          final radioId = hostRadio(request.policy, request.radioDeviceId);
           _broker.dispatch(
             deviceId: 1,
             name: 'SendAprsMessage',
             data: AprsSendMessageData(
               destination: request.destination,
               message: request.message,
+              radioDeviceId: radioId,
+              route: request.route,
+              policy: request.policy,
+            ),
+            store: false,
+          );
+        } else if (name == 'SendAprsBulletin') {
+          final request = AprsSendBulletinData.fromJson(
+            Map<String, dynamic>.from(op['bulletin'] as Map),
+          );
+          final radioId = hostRadio(request.policy, request.radioDeviceId);
+          _broker.dispatch(
+            deviceId: 1,
+            name: 'SendAprsBulletin',
+            data: AprsSendBulletinData(
+              address: request.address,
+              text: request.text,
               radioDeviceId: radioId,
               route: request.route,
               policy: request.policy,

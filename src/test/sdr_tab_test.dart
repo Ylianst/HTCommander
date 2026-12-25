@@ -687,6 +687,25 @@ void main() {
     },
   );
 
+  testWidgets('settings stay bottom-left and zoom controls stay bottom-right', (
+    tester,
+  ) async {
+    await pumpTab(tester);
+    final tab = tester.getRect(find.byType(SdrTab));
+    Rect buttonRect(IconData icon) =>
+        tester.getRect(find.widgetWithIcon(IconButton, icon));
+    final settings = buttonRect(Icons.settings);
+    final zoomOut = buttonRect(Icons.zoom_out);
+    final zoomIn = buttonRect(Icons.zoom_in);
+
+    expect(settings.left, tab.left + 18);
+    expect(zoomIn.right, tab.right - 18);
+    expect(zoomOut.right, lessThan(zoomIn.left));
+    for (final button in [settings, zoomOut, zoomIn]) {
+      expect(button.bottom, tab.bottom - 18);
+    }
+  });
+
   testWidgets('buttons and mouse wheel share bounded frequency zoom', (
     tester,
   ) async {

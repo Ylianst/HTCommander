@@ -308,6 +308,64 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aprsBulletinReadOnly => '广播通知 - 只读';
 
   @override
+  String get aprsPostBulletinMenu => '发布公告...';
+
+  @override
+  String get aprsPostBulletinTitle => '发布 APRS 公告';
+
+  @override
+  String get aprsPostBulletin => '发布';
+
+  @override
+  String get aprsBulletinType => '类型';
+
+  @override
+  String get aprsBulletinTypeGeneral => '普通公告';
+
+  @override
+  String get aprsBulletinTypeGroup => '群组公告';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => '通告';
+
+  @override
+  String get aprsBulletinLine => '行';
+
+  @override
+  String get aprsBulletinGroup => '群组';
+
+  @override
+  String get aprsBulletinText => '文本';
+
+  @override
+  String get aprsClearBulletinMenu => '清除公告...';
+
+  @override
+  String get aprsClearBulletinTitle => '清除 APRS 公告';
+
+  @override
+  String get aprsClearBulletinHelp => '发送一条空公告，以清除接收台上的选定行。';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 字节';
+  }
+
+  @override
+  String get aprsBulletinSendVia => '发送方式';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return '以您的呼号发送到 $address';
+  }
+
+  @override
+  String get aprsBulletinHelp => '公告只广播一次且不会被确认。再次发布同一行会替换它。';
+
+  @override
+  String get aprsBulletinTooLong => '公告文本不能超过 67 字节。';
+
+  @override
   String get otaSendBeacon => '发送信标';
 
   @override

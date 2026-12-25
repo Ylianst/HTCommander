@@ -314,6 +314,67 @@ class AppLocalizationsPl extends AppLocalizations {
       'Komunikaty rozgłoszeniowe - tylko do odczytu';
 
   @override
+  String get aprsPostBulletinMenu => 'Opublikuj biuletyn...';
+
+  @override
+  String get aprsPostBulletinTitle => 'Opublikuj biuletyn APRS';
+
+  @override
+  String get aprsPostBulletin => 'Opublikuj';
+
+  @override
+  String get aprsBulletinType => 'Typ';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'Biuletyn ogólny';
+
+  @override
+  String get aprsBulletinTypeGroup => 'Biuletyn grupowy';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'Ogłoszenie';
+
+  @override
+  String get aprsBulletinLine => 'Linia';
+
+  @override
+  String get aprsBulletinGroup => 'Grupa';
+
+  @override
+  String get aprsBulletinText => 'Tekst';
+
+  @override
+  String get aprsClearBulletinMenu => 'Wyczyść biuletyn...';
+
+  @override
+  String get aprsClearBulletinTitle => 'Wyczyść biuletyn APRS';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'Wysyła pusty biuletyn, aby wyczyścić wybraną linię w stacjach odbiorczych.';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 bajtów';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'Wyślij przez';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'Wysłano do $address z Twojego znaku';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'Biuletyny są nadawane raz i nie są potwierdzane. Ponowne opublikowanie tej samej linii ją zastępuje.';
+
+  @override
+  String get aprsBulletinTooLong =>
+      'Tekst biuletynu nie może przekraczać 67 bajtów.';
+
+  @override
   String get otaSendBeacon => 'Wyślij beacon';
 
   @override

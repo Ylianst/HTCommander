@@ -316,6 +316,67 @@ class AppLocalizationsIt extends AppLocalizations {
   String get aprsBulletinReadOnly => 'Avvisi trasmessi - sola lettura';
 
   @override
+  String get aprsPostBulletinMenu => 'Pubblica bollettino...';
+
+  @override
+  String get aprsPostBulletinTitle => 'Pubblica bollettino APRS';
+
+  @override
+  String get aprsPostBulletin => 'Pubblica';
+
+  @override
+  String get aprsBulletinType => 'Tipo';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'Bollettino generale';
+
+  @override
+  String get aprsBulletinTypeGroup => 'Bollettino di gruppo';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'Annuncio';
+
+  @override
+  String get aprsBulletinLine => 'Riga';
+
+  @override
+  String get aprsBulletinGroup => 'Gruppo';
+
+  @override
+  String get aprsBulletinText => 'Testo';
+
+  @override
+  String get aprsClearBulletinMenu => 'Cancella bollettino...';
+
+  @override
+  String get aprsClearBulletinTitle => 'Cancella bollettino APRS';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'Invia un bollettino vuoto per cancellare la riga selezionata sulle stazioni riceventi.';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 byte';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'Invia tramite';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'Inviato a $address dal tuo nominativo';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'I bollettini vengono trasmessi una volta e non vengono confermati. Pubblicare di nuovo la stessa riga la sostituisce.';
+
+  @override
+  String get aprsBulletinTooLong =>
+      'Il testo del bollettino non può superare 67 byte.';
+
+  @override
   String get otaSendBeacon => 'Invia beacon';
 
   @override

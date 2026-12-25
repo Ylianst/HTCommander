@@ -34,8 +34,9 @@ import '../aprsis/aprsis_client.dart' show aprsIsDeviceId;
 /// Subscribes to `UniqueDataFrame` events, decodes AX.25 and APRS frames,
 /// validates authentication codes when present, stores the last
 /// [_maxFrameHistory] APRS frames, and (on startup) loads previous APRS packets
-/// from the [PacketStore]. Also handles `SendAprsMessage` requests from the UI
-/// and auto-acknowledges addressed messages.
+/// from the [PacketStore]. Also handles `SendAprsMessage` requests from the UI,
+/// one-shot `SendAprsBulletin` posts (outside the outbox), and auto-acknowledges
+/// addressed messages.
 class AprsHandler {
   AprsHandler({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
@@ -107,6 +108,11 @@ class AprsHandler {
       deviceId: _aprsDeviceId,
       name: 'SendAprsMessage',
       callback: _onSendAprsMessage,
+    );
+    _broker.subscribe(
+      deviceId: _aprsDeviceId,
+      name: 'SendAprsBulletin',
+      callback: _onSendAprsBulletin,
     );
 
     // On-demand packet list requests.
@@ -320,6 +326,79 @@ class AprsHandler {
     });
   }
 
+  /// Broadcasts one bulletin line. Bulletins bypass the outbox: they carry no
+  /// message ID, are never acknowledged and are not retried.
+  void _onSendAprsBulletin(int deviceId, String name, Object? data) {
+    if (_disposed) return;
+    if (data is! AprsSendBulletinData) return;
+    if (HostBridge.isHosted) return; // The bridge forwards the command to its host.
+    _run(() async {
+      if ((_broker.getValue<int>(0, 'AprsIsBulletins', 0) ?? 0) == 0) {
+        throw StateError('Enable bulletins in APRS-IS settings to post bulletins');
+      }
+      if ((_broker.getValue<int>(0, 'AllowTransmit', 1) ?? 1) == 0) {
+        throw StateError('Transmit is disabled');
+      }
+      final address = data.address.trim().toUpperCase();
+      if (!AprsBulletinAddress.isPostable(address)) {
+        throw const AprsComposeException(AprsComposeError.address);
+      }
+      validateAprsBulletinText(data.text);
+      final policy = data.policy.resolve(
+        radioDeviceId: data.radioDeviceId, internetEnabled: _internetAvailable);
+      final source = aprsPeerKey(_localCallsignWithId ?? '');
+      if (!RegExp(r'^[A-Z0-9]{1,6}(?:-(?:[0-9]|1[0-5]))?$').hasMatch(source)) {
+        throw const AprsComposeException(AprsComposeError.address);
+      }
+      final channel = policy.permitsRf ? _bulletinChannel(data.radioDeviceId) : -1;
+      if (policy.permitsRf && channel < 0) {
+        throw const AprsComposeException(AprsComposeError.radio);
+      }
+      if (policy.permitsInternet && !_internetAvailable) {
+        throw StateError('APRS-IS transmit connection is unavailable');
+      }
+      final now = _clock();
+      final tag = 'aprs-bulletin:${now.microsecondsSinceEpoch}';
+      AX25Packet packet() => AX25Packet(
+        addresses: _routeAddresses(source, data.route),
+        dataStr: ':${address.padRight(9)}:${data.text}',
+        command: true, time: now,
+      )..channelName = 'APRS'..tag = tag;
+      final internetPacket = packet();
+      final aprs = AprsPacket.parse(internetPacket);
+      if (aprs?.messageData.bulletin == null) {
+        throw const AprsComposeException(AprsComposeError.address);
+      }
+      if (policy.permitsRf) {
+        final rfPacket = packet()..channelId = channel;
+        _broker.dispatch(deviceId: data.radioDeviceId, name: 'TransmitDataFrame',
+          data: TransmitDataFrameData(packet: rfPacket, channelId: channel, regionId: -1), store: false);
+      }
+      if (policy.permitsInternet) {
+        _broker.dispatch(deviceId: 1, name: 'SendAprsIsMessage',
+          data: AprsFrameEventArgs(aprs!, internetPacket, null), store: false);
+      }
+      _broker.dispatch(deviceId: 1, name: 'AprsSendError', data: null, store: true);
+    });
+  }
+
+  /// APRS channel of a connected, transmit-ready radio, or -1.
+  int _bulletinChannel(int radioDeviceId) {
+    if (radioDeviceId <= 0) return -1;
+    final radios = _broker.getValueDynamic(1, 'ConnectedRadios', null);
+    if (radios is! List ||
+        !radios.any((r) => r is Map && r['DeviceId'] == radioDeviceId)) {
+      return -1;
+    }
+    if (_isRadioInAprsSatMode(radioDeviceId)) return 0;
+    final lock = _broker.getValueDynamic(radioDeviceId, 'LockState', null);
+    if (lock is Map && (lock['isLocked'] ?? lock['IsLocked']) == true &&
+        (lock['usage'] ?? lock['Usage']) != 'Digipeater') {
+      return -1;
+    }
+    return _getAprsChannelId(radioDeviceId);
+  }
+
   void _run(Future<void> Function() action) {
     _work = _work.then((_) async {
       if (_disposed) return;
@@ -392,8 +471,16 @@ class AprsHandler {
     if (!displayOnly && auth.applied != message.authenticated) {
       throw StateError('APRS authentication settings changed');
     }
-    final route = message.route;
-    final names = [route != null && route.length >= 2 ? route[1] : 'APRS', message.source,
+    return AX25Packet(addresses: _routeAddresses(message.source, message.route), dataStr: auth.content, command: true, time: message.created)
+      ..channelName = 'APRS'
+      ..authState = message.authenticated && !auth.applied ? AuthState.unknown :
+        auth.applied ? AuthState.success : AuthState.none
+      ..tag = _partTag(message, part);
+  }
+
+  /// AX.25 addresses for [source] over [route] ([name, dest, digi...]).
+  List<AX25Address> _routeAddresses(String source, List<String>? route) {
+    final names = [route != null && route.length >= 2 ? route[1] : 'APRS', source,
       if (route != null && route.length > 2) ...route.skip(2).where((s) => s.isNotEmpty)];
     final addresses = <AX25Address>[];
     if (names.length > 10) throw const AprsComposeException(AprsComposeError.address);
@@ -405,11 +492,7 @@ class AprsHandler {
       if (address == null) throw const AprsComposeException(AprsComposeError.address);
       addresses.add(address);
     }
-    return AX25Packet(addresses: addresses, dataStr: auth.content, command: true, time: message.created)
-      ..channelName = 'APRS'
-      ..authState = message.authenticated && !auth.applied ? AuthState.unknown :
-        auth.applied ? AuthState.success : AuthState.none
-      ..tag = _partTag(message, part);
+    return addresses;
   }
 
   void _echoOutboxMessage(AprsOutgoingMessage message) {
@@ -503,6 +586,15 @@ class AprsHandler {
 
   void _onTransmitResult(int deviceId, String name, Object? data) {
     if (data is! Map || data['tag'] is! String) return;
+    if ((data['tag'] as String).startsWith('aprs-bulletin:')) {
+      if (data['accepted'] != true && !_disposed) {
+        _broker.dispatch(deviceId: 1, name: 'AprsSendError', data: {
+          'reason': 'transmit',
+          'detail': '${data['error'] ?? 'Bulletin was not sent'}',
+        }, store: true);
+      }
+      return;
+    }
     _run(() async {
       for (final message in _outbox.values.toList()) {
         final parts = [...message.parts];

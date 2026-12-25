@@ -314,6 +314,67 @@ class AppLocalizationsEs extends AppLocalizations {
   String get aprsBulletinReadOnly => 'Avisos de difusión - solo lectura';
 
   @override
+  String get aprsPostBulletinMenu => 'Publicar boletín...';
+
+  @override
+  String get aprsPostBulletinTitle => 'Publicar boletín APRS';
+
+  @override
+  String get aprsPostBulletin => 'Publicar';
+
+  @override
+  String get aprsBulletinType => 'Tipo';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'Boletín general';
+
+  @override
+  String get aprsBulletinTypeGroup => 'Boletín de grupo';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'Anuncio';
+
+  @override
+  String get aprsBulletinLine => 'Línea';
+
+  @override
+  String get aprsBulletinGroup => 'Grupo';
+
+  @override
+  String get aprsBulletinText => 'Texto';
+
+  @override
+  String get aprsClearBulletinMenu => 'Borrar boletín...';
+
+  @override
+  String get aprsClearBulletinTitle => 'Borrar boletín APRS';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'Envía un boletín vacío para borrar la línea seleccionada en las estaciones receptoras.';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 bytes';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'Enviar por';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'Enviado a $address desde su indicativo';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'Los boletines se transmiten una vez y no se confirman. Publicar de nuevo la misma línea la reemplaza.';
+
+  @override
+  String get aprsBulletinTooLong =>
+      'El texto del boletín no puede superar los 67 bytes.';
+
+  @override
   String get otaSendBeacon => 'Enviar baliza';
 
   @override

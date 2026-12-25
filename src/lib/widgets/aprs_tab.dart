@@ -20,6 +20,7 @@ import '../dialogs/aprs_observations_dialog.dart';
 import '../aprs/aprs_outbox.dart';
 import '../aprs/aprs_link_policy.dart';
 import '../dialogs/aprs_details_dialog.dart';
+import '../dialogs/aprs_bulletin_dialog.dart';
 import '../dialogs/aprs_sms_dialog.dart';
 import '../dialogs/aprs_weather_dialog.dart';
 import '../dialogs/dialog_utils.dart';
@@ -1765,6 +1766,48 @@ class _AprsTabState extends State<AprsTab>
     );
   }
 
+  bool get _bulletinRfAvailable =>
+      (_hasAprsChannel || _isAprsSatActive) &&
+      (!_isRadioLockedForOtherUsage || _isAprsSatActive);
+
+  bool get _canSendBulletin =>
+      _allowTransmit &&
+      _aprsIsBulletins &&
+      (_bulletinRfAvailable || _aprsIsTransmitAvailable);
+
+  Future<void> _sendBulletin(AprsBulletinAction action) async {
+    if (!_canSendBulletin) return;
+    final result = await showAprsBulletinDialog(
+      context,
+      action: action,
+      rfAvailable: _bulletinRfAvailable,
+      internetAvailable: _aprsIsTransmitAvailable,
+    );
+    if (result == null || !mounted) return;
+    var radioDeviceId = -1;
+    if (result.policy.permitsRf) {
+      radioDeviceId = _getPreferredAprsRadioDeviceId();
+      if (radioDeviceId <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).aprsNoChannel)),
+        );
+        return;
+      }
+    }
+    _broker.dispatch(
+      deviceId: _aprsDeviceId,
+      name: 'SendAprsBulletin',
+      data: AprsSendBulletinData(
+        address: result.address,
+        text: result.text,
+        radioDeviceId: radioDeviceId,
+        route: _getSelectedRoute(),
+        policy: result.policy,
+      ),
+      store: false,
+    );
+  }
+
   /// Opens the weather dialog and, on confirmation, sends a weather request to
   /// the "WXBOT" APRS gateway (mirrors the C# `weatherReportToolStripMenuItem_Click`).
   Future<void> _sendWeatherReport() async {
@@ -2888,6 +2931,12 @@ class _AprsTabState extends State<AprsTab>
                   ),
                   if (_selectedContact != null)
                     _buildConversationAvatarOverlay(),
+                  if (_selectedBulletin == AprsBulletinAddress.allThreadKey &&
+                      _aprsIsBulletins)
+                    Positioned(
+                      top: 12, right: 12, width: 40, height: 40,
+                      child: _buildBulletinCommandsMenu(),
+                    ),
                   if (channelHover)
                     Positioned.fill(
                       child: IgnorePointer(child: _buildChannelDropOverlay()),
@@ -3275,6 +3324,40 @@ class _AprsTabState extends State<AprsTab>
       selection: TextSelection.collapsed(offset: command.length),
     );
     _messageFocusNode.requestFocus();
+  }
+
+  Widget _buildBulletinCommandsMenu() {
+    final l10n = AppLocalizations.of(context);
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      child: PopupMenuButton<AprsBulletinAction>(
+        tooltip: l10n.aprsBulletins,
+        icon: const Icon(Icons.more_horiz, size: 22),
+        onSelected: _sendBulletin,
+        itemBuilder: (_) => [
+          for (final (action, label, icon) in [
+            (
+              AprsBulletinAction.post,
+              l10n.aprsPostBulletinMenu,
+              Icons.campaign_outlined,
+            ),
+            (AprsBulletinAction.clear, l10n.aprsClearBulletinMenu, Icons.clear),
+          ])
+            PopupMenuItem(
+              value: action,
+              enabled: _canSendBulletin,
+              child: Row(children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: 12),
+                Text(label),
+              ]),
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _buildJokeCommandsMenu() {

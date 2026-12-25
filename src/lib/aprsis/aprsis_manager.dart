@@ -1033,7 +1033,12 @@ class AprsIsManager {
   void _onAprsFrame(int deviceId, String name, Object? data) {
     if (data is! AprsFrameEventArgs) return;
     if (data.historical) return;
-    if (data.ax25Packet.tag?.startsWith('aprs-outbox:') == true) return;
+    // Our own tracked sends: the outbox and bulletin paths submit the internet
+    // copy explicitly, so an RF echo must never be uploaded a second time.
+    if (data.ax25Packet.tag?.startsWith('aprs-outbox:') == true ||
+        data.ax25Packet.tag?.startsWith('aprs-bulletin:') == true) {
+      return;
+    }
     final aprs = data.aprsPacket;
     // Ignore the internet packets we ourselves re-dispatched.
     if (aprs.fromAprsIs) return;
@@ -1137,7 +1142,8 @@ class AprsIsManager {
   void _onOutboxSend(int deviceId, String name, Object? data) {
     if (data is! AprsFrameEventArgs) return;
     final packet = data.ax25Packet;
-    if (packet.tag?.startsWith('aprs-outbox:') != true) return;
+    final bulletin = packet.tag?.startsWith('aprs-bulletin:') == true;
+    if (packet.tag?.startsWith('aprs-outbox:') != true && !bulletin) return;
     final client = _client;
     var accepted = false;
     String? error;
@@ -1151,10 +1157,11 @@ class AprsIsManager {
       if (packet.addresses.length < 2 || packet.dataStr == null) {
         throw StateError('Invalid outgoing APRS packet');
       }
-      client.sendPacketLine(
-        '${packet.addresses[1]}>${packet.addresses[0]},TCPIP*:${packet.dataStr}',
-      );
+      final line =
+          '${packet.addresses[1]}>${packet.addresses[0]},TCPIP*:${packet.dataStr}';
+      client.sendPacketLine(line);
       accepted = true;
+      if (bulletin) _recordSentBulletin(line, packet);
     } catch (failure) {
       error = '$failure';
       _broker.logError('[APRS-IS] Outbox send failed: $failure');
@@ -1163,6 +1170,32 @@ class AprsIsManager {
       deviceId: 1,
       name: 'AprsTransmitResult',
       data: {'tag': packet.tag, 'accepted': accepted, 'error': error},
+      store: false,
+    );
+  }
+
+  /// Bulletins have no outbox record, so the internet copy is kept in internet
+  /// history (reloaded as outgoing because the source is our callsign) and
+  /// shown in the Bulletins feed. The server does not echo it back.
+  void _recordSentBulletin(String line, AX25Packet sent) {
+    final ax25 = Tnc2Codec.decode(line, time: sent.time);
+    if (ax25 == null) return;
+    ax25
+      ..incoming = false
+      ..sent = true
+      ..tag = sent.tag;
+    final aprs = AprsPacket.parse(ax25);
+    if (aprs == null) return;
+    aprs.fromAprsIs = true;
+    _history.append(ax25.time, line);
+    _historyPackets.add(aprs);
+    while (_historyPackets.length > _maxHistoryInMemory) {
+      _historyPackets.removeAt(0);
+    }
+    _broker.dispatch(
+      deviceId: 1,
+      name: 'AprsFrame',
+      data: AprsFrameEventArgs(aprs, ax25, null),
       store: false,
     );
   }

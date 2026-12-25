@@ -248,6 +248,17 @@ class SdrTabState extends State<SdrTab>
     children: [
       child,
       Positioned(
+        left: 18,
+        bottom: 18,
+        child: IconButton.filledTonal(
+          tooltip: l10n.sdrSettings,
+          onPressed: widget.receiver.status == SdrStatus.connecting
+              ? null
+              : _openSettings,
+          icon: const Icon(Icons.settings),
+        ),
+      ),
+      Positioned(
         right: 18,
         bottom: 18,
         child: Row(
@@ -263,14 +274,6 @@ class SdrTabState extends State<SdrTab>
               tooltip: l10n.sdrZoomIn,
               onPressed: _zoom < _maxZoom ? () => _zoomBy(true) : null,
               icon: const Icon(Icons.zoom_in),
-            ),
-            const SizedBox(width: 4),
-            IconButton.filledTonal(
-              tooltip: l10n.sdrSettings,
-              onPressed: widget.receiver.status == SdrStatus.connecting
-                  ? null
-                  : _openSettings,
-              icon: const Icon(Icons.settings),
             ),
           ],
         ),

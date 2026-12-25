@@ -312,6 +312,66 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aprsBulletinReadOnly => 'प्रसारण सूचनाएँ - केवल पढ़ने के लिए';
 
   @override
+  String get aprsPostBulletinMenu => 'बुलेटिन पोस्ट करें...';
+
+  @override
+  String get aprsPostBulletinTitle => 'APRS बुलेटिन पोस्ट करें';
+
+  @override
+  String get aprsPostBulletin => 'पोस्ट करें';
+
+  @override
+  String get aprsBulletinType => 'प्रकार';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'सामान्य बुलेटिन';
+
+  @override
+  String get aprsBulletinTypeGroup => 'समूह बुलेटिन';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'घोषणा';
+
+  @override
+  String get aprsBulletinLine => 'पंक्ति';
+
+  @override
+  String get aprsBulletinGroup => 'समूह';
+
+  @override
+  String get aprsBulletinText => 'पाठ';
+
+  @override
+  String get aprsClearBulletinMenu => 'बुलेटिन साफ़ करें...';
+
+  @override
+  String get aprsClearBulletinTitle => 'APRS बुलेटिन साफ़ करें';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'प्राप्तकर्ता स्टेशनों पर चुनी गई पंक्ति को साफ़ करने के लिए एक खाली बुलेटिन भेजता है।';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 बाइट';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'इसके माध्यम से भेजें';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'आपके कॉलसाइन से $address को भेजा गया';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'बुलेटिन एक बार प्रसारित होते हैं और उनकी पावती नहीं मिलती। उसी पंक्ति को फिर से पोस्ट करने पर वह बदल जाती है।';
+
+  @override
+  String get aprsBulletinTooLong => 'बुलेटिन पाठ 67 बाइट से अधिक नहीं हो सकता।';
+
+  @override
   String get otaSendBeacon => 'बीकन भेजें';
 
   @override

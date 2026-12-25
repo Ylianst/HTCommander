@@ -313,6 +313,66 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aprsBulletinReadOnly => 'Broadcast notices - read only';
 
   @override
+  String get aprsPostBulletinMenu => 'Post Bulletin...';
+
+  @override
+  String get aprsPostBulletinTitle => 'Post APRS Bulletin';
+
+  @override
+  String get aprsPostBulletin => 'Post';
+
+  @override
+  String get aprsBulletinType => 'Type';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'General bulletin';
+
+  @override
+  String get aprsBulletinTypeGroup => 'Group bulletin';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'Announcement';
+
+  @override
+  String get aprsBulletinLine => 'Line';
+
+  @override
+  String get aprsBulletinGroup => 'Group';
+
+  @override
+  String get aprsBulletinText => 'Text';
+
+  @override
+  String get aprsClearBulletinMenu => 'Clear Bulletin...';
+
+  @override
+  String get aprsClearBulletinTitle => 'Clear APRS Bulletin';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'Sends an empty bulletin to clear the selected line at receiving stations.';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 bytes';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'Send via';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'Sent to $address from your callsign';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'Bulletins are broadcast once and are not acknowledged. Posting the same line again replaces it.';
+
+  @override
+  String get aprsBulletinTooLong => 'Bulletin text cannot exceed 67 bytes.';
+
+  @override
   String get otaSendBeacon => 'Send Beacon';
 
   @override

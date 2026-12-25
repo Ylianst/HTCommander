@@ -694,6 +694,114 @@ abstract class AppLocalizations {
   /// **'Broadcast notices - read only'**
   String get aprsBulletinReadOnly;
 
+  /// No description provided for @aprsPostBulletinMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Post Bulletin...'**
+  String get aprsPostBulletinMenu;
+
+  /// No description provided for @aprsPostBulletinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Post APRS Bulletin'**
+  String get aprsPostBulletinTitle;
+
+  /// No description provided for @aprsPostBulletin.
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get aprsPostBulletin;
+
+  /// No description provided for @aprsBulletinType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get aprsBulletinType;
+
+  /// No description provided for @aprsBulletinTypeGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General bulletin'**
+  String get aprsBulletinTypeGeneral;
+
+  /// No description provided for @aprsBulletinTypeGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group bulletin'**
+  String get aprsBulletinTypeGroup;
+
+  /// No description provided for @aprsBulletinTypeAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get aprsBulletinTypeAnnouncement;
+
+  /// No description provided for @aprsBulletinLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Line'**
+  String get aprsBulletinLine;
+
+  /// No description provided for @aprsBulletinGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get aprsBulletinGroup;
+
+  /// No description provided for @aprsBulletinText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get aprsBulletinText;
+
+  /// No description provided for @aprsClearBulletinMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Bulletin...'**
+  String get aprsClearBulletinMenu;
+
+  /// No description provided for @aprsClearBulletinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear APRS Bulletin'**
+  String get aprsClearBulletinTitle;
+
+  /// No description provided for @aprsClearBulletinHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends an empty bulletin to clear the selected line at receiving stations.'**
+  String get aprsClearBulletinHelp;
+
+  /// No description provided for @aprsBulletinBytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}/67 bytes'**
+  String aprsBulletinBytes(int count);
+
+  /// No description provided for @aprsBulletinSendVia.
+  ///
+  /// In en, this message translates to:
+  /// **'Send via'**
+  String get aprsBulletinSendVia;
+
+  /// No description provided for @aprsBulletinAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {address} from your callsign'**
+  String aprsBulletinAddress(String address);
+
+  /// No description provided for @aprsBulletinHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletins are broadcast once and are not acknowledged. Posting the same line again replaces it.'**
+  String get aprsBulletinHelp;
+
+  /// No description provided for @aprsBulletinTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletin text cannot exceed 67 bytes.'**
+  String get aprsBulletinTooLong;
+
   /// No description provided for @otaSendBeacon.
   ///
   /// In en, this message translates to:

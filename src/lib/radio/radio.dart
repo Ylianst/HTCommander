@@ -973,7 +973,8 @@ class Radio implements FirmwareRadio {
         deadline: packet.deadline,
         encoding: txData.encoding,
       );
-      if (packet.tag?.startsWith('aprs-outbox:') == true) {
+      if (packet.tag?.startsWith('aprs-outbox:') == true ||
+          packet.tag?.startsWith('aprs-bulletin:') == true) {
         _dispatch('AprsTransmitResult', {
           'tag': packet.tag,
           'accepted': submitted > 0,

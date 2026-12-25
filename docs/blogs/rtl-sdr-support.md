@@ -73,6 +73,7 @@ your current view.
 While viewing the SDR tab, right-click a channel in the Bluetooth radio
 panel and select **Show in SDR**. For a split channel, the view centers between
 the receive and transmit frequencies.
+Open receiver settings with the gear button at the bottom left.
 
 Scroll the mouse wheel over the spectrum or waterfall to zoom around the
 frequency under the cursor, within the captured bandwidth. The bottom-right

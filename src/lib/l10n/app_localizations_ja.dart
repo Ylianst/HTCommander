@@ -311,6 +311,64 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aprsBulletinReadOnly => '放送通知 - 読み取り専用';
 
   @override
+  String get aprsPostBulletinMenu => '掲示を投稿...';
+
+  @override
+  String get aprsPostBulletinTitle => 'APRS 掲示を投稿';
+
+  @override
+  String get aprsPostBulletin => '投稿';
+
+  @override
+  String get aprsBulletinType => '種類';
+
+  @override
+  String get aprsBulletinTypeGeneral => '一般掲示';
+
+  @override
+  String get aprsBulletinTypeGroup => 'グループ掲示';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => '告知';
+
+  @override
+  String get aprsBulletinLine => '行';
+
+  @override
+  String get aprsBulletinGroup => 'グループ';
+
+  @override
+  String get aprsBulletinText => '本文';
+
+  @override
+  String get aprsClearBulletinMenu => '掲示を消去...';
+
+  @override
+  String get aprsClearBulletinTitle => 'APRS 掲示を消去';
+
+  @override
+  String get aprsClearBulletinHelp => '空の掲示を送信し、受信局で選択した行を消去します。';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 バイト';
+  }
+
+  @override
+  String get aprsBulletinSendVia => '送信経路';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return '自局のコールサインから $address 宛に送信';
+  }
+
+  @override
+  String get aprsBulletinHelp => '掲示は 1 回だけ送信され、応答確認はありません。同じ行を再投稿すると置き換えられます。';
+
+  @override
+  String get aprsBulletinTooLong => '掲示の本文は 67 バイト以内にしてください。';
+
+  @override
   String get otaSendBeacon => 'ビーコンを送信';
 
   @override

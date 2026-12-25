@@ -65,6 +65,20 @@ List<String> splitAprsMessage(String text, String destination, {bool authenticat
   throw const AprsComposeException(AprsComposeError.tooLong);
 }
 
+/// Bulletin lines are one unacknowledged 67-byte packet: no splitting, no auth
+/// suffix and no message ID. Empty text is allowed and clears the line.
+void validateAprsBulletinText(String text) {
+  if (text.runes.any(_isUnsupportedRune)) {
+    throw const AprsComposeException(AprsComposeError.control);
+  }
+  if (RegExp(r'[{}|~]').hasMatch(text)) {
+    throw const AprsComposeException(AprsComposeError.reserved);
+  }
+  if (aprsTextBytes(text) > 67) {
+    throw const AprsComposeException(AprsComposeError.tooLong);
+  }
+}
+
 /// Packs [text] into chunks of at most [capacity] UTF-8 bytes, never splitting
 /// a user-perceived character (e.g. an emoji ZWJ sequence) unless that
 /// character alone exceeds [capacity], in which case it is split by code point.

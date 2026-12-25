@@ -316,6 +316,67 @@ class AppLocalizationsFr extends AppLocalizations {
   String get aprsBulletinReadOnly => 'Avis diffusés - lecture seule';
 
   @override
+  String get aprsPostBulletinMenu => 'Publier un bulletin...';
+
+  @override
+  String get aprsPostBulletinTitle => 'Publier un bulletin APRS';
+
+  @override
+  String get aprsPostBulletin => 'Publier';
+
+  @override
+  String get aprsBulletinType => 'Type';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'Bulletin général';
+
+  @override
+  String get aprsBulletinTypeGroup => 'Bulletin de groupe';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'Annonce';
+
+  @override
+  String get aprsBulletinLine => 'Ligne';
+
+  @override
+  String get aprsBulletinGroup => 'Groupe';
+
+  @override
+  String get aprsBulletinText => 'Texte';
+
+  @override
+  String get aprsClearBulletinMenu => 'Effacer un bulletin...';
+
+  @override
+  String get aprsClearBulletinTitle => 'Effacer un bulletin APRS';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'Envoie un bulletin vide pour effacer la ligne sélectionnée sur les stations réceptrices.';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 octets';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'Envoyer via';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'Envoyé à $address depuis votre indicatif';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'Les bulletins sont diffusés une fois et ne sont pas acquittés. Republier la même ligne la remplace.';
+
+  @override
+  String get aprsBulletinTooLong =>
+      'Le texte du bulletin ne peut pas dépasser 67 octets.';
+
+  @override
   String get otaSendBeacon => 'Envoyer une balise';
 
   @override
