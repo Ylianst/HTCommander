@@ -60,6 +60,19 @@ works, what doesn't, and what we still don't know. New topics are added as we go
 
 ---
 
+## ARDOP FM (Burst Mode)
+
+1. **[ARDOP FM Burst in HTCommander: What Winlink's New Modem Is, and How We Would Speak It](ardop-fm-integration-plan.md)**
+   What Winlink's ARDOP-Burst release is: OFDM with up to 101 carriers in at
+   most 2400 Hz, LDPC words with soft combining, long transmissions with one
+   reply, statistical rate control, and the FM Narrow/Wide variant with
+   digipeating, level test and busy detection.
+   Since the source is not yet published, it proposes a two-stage plan around
+   one Dart ARDOP host layer: an external ARDOP_Win TNC now, an embedded core
+   later. It also covers licensing and questions for the Winlink team.
+
+---
+
 ## Firmware Updates
 
 FIguring out the radio's firmware-update path — from
