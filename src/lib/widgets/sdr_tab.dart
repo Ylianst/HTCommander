@@ -250,12 +250,19 @@ class SdrTabState extends State<SdrTab>
       Positioned(
         left: 18,
         bottom: 18,
-        child: IconButton.filledTonal(
-          tooltip: l10n.sdrSettings,
-          onPressed: widget.receiver.status == SdrStatus.connecting
-              ? null
-              : _openSettings,
-          icon: const Icon(Icons.settings),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton.filledTonal(
+              tooltip: l10n.sdrSettings,
+              onPressed: widget.receiver.status == SdrStatus.connecting
+                  ? null
+                  : _openSettings,
+              icon: const Icon(Icons.settings),
+            ),
+            const SizedBox(width: 4),
+            const SdrVfoToggle(),
+          ],
         ),
       ),
       Positioned(

@@ -809,7 +809,7 @@ class Radio implements FirmwareRadio {
   /// is outside the radio's bands for [mod].
   ///
   /// The keypad frequency mode only supports equal RX/TX frequencies without
-  /// tones. Clear any stale offset, tones and mute flag when tuning.
+  /// tones. Clear any stale offset, tones, bandwidth lock and mute when tuning.
   bool tuneKeypadVfo({
     required int freqHz,
     required RadioModulationType mod,
@@ -842,11 +842,12 @@ class Radio implements FirmwareRadio {
         rxMod: mod,
         txMod: mod,
         bandwidth: bandwidth,
+        fixedBandwidth: false,
         mute: false,
       ),
     );
     if (settings!.channelA != slot) {
-      writeSettings(settings!.toByteArrayWith(channelA: slot));
+      _selectKeypadChannelA(slot);
     }
     return true;
   }
@@ -856,10 +857,19 @@ class Radio implements FirmwareRadio {
   bool exitKeypadVfo() {
     if (_state != RadioState.connected || !isKeypadVfoActive) return false;
     if (_lockState?.isLocked == true) return false;
-    writeSettings(
-      settings!.toByteArrayWith(channelA: _lastRegularChannelA ?? 0),
-    );
+    _selectKeypadChannelA(_lastRegularChannelA ?? 0);
     return true;
+  }
+
+  void _selectKeypadChannelA(int channelId) {
+    final current = settings!;
+    // The firmware only commits the channel change for the focused VFO.
+    writeSettings(
+      current.toByteArrayWith(
+        channelA: channelId,
+        doubleChannel: current.doubleChannel != 0 ? 1 : null,
+      ),
+    );
   }
 
   void _onSettingsChangeEvent(int devId, String name, dynamic data) {

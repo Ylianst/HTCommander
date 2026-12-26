@@ -672,6 +672,109 @@ class _FrequencyScale {
   double x(num hz) => (hz - low) / span * width;
 }
 
+class SdrVfoToggle extends StatefulWidget {
+  const SdrVfoToggle({super.key});
+
+  @override
+  State<SdrVfoToggle> createState() => _SdrVfoToggleState();
+}
+
+class _SdrVfoToggleState extends State<SdrVfoToggle> {
+  final _broker = DataBrokerClient();
+
+  @override
+  void initState() {
+    super.initState();
+    _broker.subscribeMultiple(
+      deviceId: 1,
+      names: ['ConnectedRadios', 'SelectedRadioDeviceId'],
+      callback: _radioChanged,
+    );
+    _broker.subscribeMultiple(
+      deviceId: DataBroker.allDevices,
+      names: ['Settings', 'Info', 'Channels', 'FreqRanges', 'LockState'],
+      callback: _radioChanged,
+    );
+  }
+
+  void _radioChanged(int deviceId, String name, Object? data) {
+    if (mounted && (deviceId == 1 || deviceId == _activeBluetoothRadio())) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _broker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final id = _activeBluetoothRadio();
+    var active = false;
+    VoidCallback? toggle;
+    if (id != null) {
+      final settings = _broker.getValueDynamic(id, 'Settings');
+      final info = _broker.getValueDynamic(id, 'Info');
+      final lock = _broker.getValueDynamic(id, 'LockState');
+      final channels = _broker.getValueDynamic(id, 'Channels');
+      if (settings is Map && settings['channelA'] is int) {
+        final channelA = settings['channelA'] as int;
+        final count = info is Map && info['channelCount'] is int
+            ? info['channelCount'] as int
+            : channels is List
+            ? channels.length
+            : 0;
+        active = isVfoChannelId(channelA, count);
+        if (lock is! Map || lock['isLocked'] != true) {
+          if (active) {
+            toggle = () => _broker.dispatch(
+              deviceId: id,
+              name: 'VfoExit',
+              data: null,
+              store: false,
+            );
+          } else if (isVfoChannelId(kKeypadVfoChannelId, count) &&
+              channels is List) {
+            final entry = channels
+                .whereType<Map>()
+                .where((channel) => channel['channelId'] == channelA)
+                .firstOrNull;
+            if (entry != null) {
+              final channel = RadioChannelInfo.fromJson(
+                entry.cast<String, dynamic>(),
+              );
+              final bands = parseFreqBands(
+                _broker.getValueDynamic(id, 'FreqRanges'),
+              );
+              if (isFreqAllowed(bands, channel.rxFreq, channel.rxMod)) {
+                toggle = () => _broker.dispatch(
+                  deviceId: id,
+                  name: 'VfoTune',
+                  data: {
+                    'freqHz': channel.rxFreq,
+                    'am': channel.rxMod == RadioModulationType.am,
+                    'wide': channel.bandwidth == RadioBandwidthType.wide,
+                  },
+                  store: false,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    return IconButton.filledTonal(
+      tooltip: active ? l10n.vfoDialogExit : l10n.vfoDialogTitle,
+      isSelected: active,
+      onPressed: toggle,
+      icon: const Icon(Icons.tune),
+    );
+  }
+}
+
 class SdrSpectrum extends StatefulWidget {
   const SdrSpectrum({
     super.key,
@@ -694,6 +797,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   int _levelsRevision = 0;
   bool _hasLevels = false;
   List<RadioChannelInfo> _channels = const [];
+  RadioChannelInfo? _vfoChannel;
   Set<int> _selectedChannels = const {};
   bool _hoverChannel = false;
   Offset? _tapStart;
@@ -705,7 +809,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     _revision = widget.receiver.revision;
     _rows = widget.receiver.rows.listen(_onRow);
     widget.receiver.addListener(_receiverChanged);
-    for (final name in ['Channels', 'Settings']) {
+    for (final name in ['Channels', 'Settings', 'VfoChannels']) {
       _broker.subscribe(
         deviceId: DataBroker.allDevices,
         name: name,
@@ -724,6 +828,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     );
     final id = _activeBluetoothRadio();
     _channels = _readChannels(id);
+    _vfoChannel = _readVfoChannel(id);
     _selectedChannels = _readSelectedChannels(id);
   }
 
@@ -731,8 +836,15 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     final id = _activeBluetoothRadio();
     if (!mounted || (deviceId != 1 && deviceId != id)) return;
     setState(() {
-      if (name != 'Settings') _channels = _readChannels(id);
-      if (name != 'Channels') _selectedChannels = _readSelectedChannels(id);
+      if (name != 'Settings' && name != 'VfoChannels') {
+        _channels = _readChannels(id);
+      }
+      if (name != 'Channels') {
+        _vfoChannel = _readVfoChannel(id);
+        if (name != 'VfoChannels') {
+          _selectedChannels = _readSelectedChannels(id);
+        }
+      }
     });
   }
 
@@ -755,6 +867,19 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
       if (settings['channelA'] case final int channel) channel,
       if (settings['channelB'] case final int channel) channel,
     };
+  }
+
+  RadioChannelInfo? _readVfoChannel(int? id) {
+    if (id == null) return null;
+    final settings = DataBroker.getValueDynamic(id, 'Settings');
+    final slots = DataBroker.getValueDynamic(id, 'VfoChannels');
+    if (settings is! Map || slots is! List) return null;
+    for (final entry in slots.whereType<Map>()) {
+      if (entry['channelId'] != settings['channelA']) continue;
+      final channel = RadioChannelInfo.fromJson(entry.cast<String, dynamic>());
+      if (channel.isConfigured) return channel;
+    }
+    return null;
   }
 
   void _receiverChanged() {
@@ -796,14 +921,18 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
       channels: _channels,
       selectedChannels: _selectedChannels,
       width: size.width,
+      vfoChannel: _vfoChannel,
+      vfoLabel: _vfoLabel,
     );
     final x = position.dx;
     // Keep very narrow (zoomed-out) blocks clickable.
     const minHalfWidth = 3.0;
     for (final marker in markers) {
+      final channelId = marker.channelId;
+      if (channelId == null) continue;
       final center = (marker.left + marker.right) / 2;
       final half = math.max(minHalfWidth, (marker.right - marker.left) / 2);
-      if (x >= center - half && x <= center + half) return marker.channelId;
+      if (x >= center - half && x <= center + half) return channelId;
     }
     for (final label in _SpectrumPainter._layoutChannelLabels(
       markers,
@@ -897,6 +1026,9 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     );
   }
 
+  String get _vfoLabel =>
+      _vfoChannel == null ? '' : AppLocalizations.of(context).riVfo;
+
   Widget _buildPlot(BuildContext context) {
     return RepaintBoundary(
       child: Stack(
@@ -909,6 +1041,8 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
                 settings: widget.receiver.settings,
                 viewport: widget.viewport,
                 channels: _channels,
+                vfoChannel: _vfoChannel,
+                vfoLabel: _vfoLabel,
                 selectedChannels: _selectedChannels,
                 locale: Localizations.localeOf(context).toString(),
                 onChannelTap: _selectChannel,
@@ -936,6 +1070,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
                 settings: widget.receiver.settings,
                 viewport: widget.viewport,
                 channels: _channels,
+                vfoChannel: _vfoChannel,
                 selectedChannels: _selectedChannels,
               ),
             ),
@@ -947,7 +1082,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
 }
 
 typedef _ChannelMarker = ({
-  int channelId,
+  int? channelId,
   double left,
   double right,
   String label,
@@ -965,11 +1100,15 @@ List<_ChannelMarker> _visibleSpectrumMarkers({
   required List<RadioChannelInfo> channels,
   required Set<int> selectedChannels,
   required double width,
+  RadioChannelInfo? vfoChannel,
+  String vfoLabel = '',
 }) {
   final scale = _FrequencyScale(settings, width, viewport);
   final markers = <_ChannelMarker>[];
-  for (final channel in channels) {
-    final name = channel.name.trim();
+  for (final channel
+      in vfoChannel == null ? channels : [...channels, vfoChannel]) {
+    final isVfo = identical(channel, vfoChannel);
+    final name = isVfo ? vfoLabel : channel.name.trim();
     final halfWidth = channel.bandwidth == RadioBandwidthType.wide
         ? 12500
         : 6250;
@@ -988,7 +1127,7 @@ List<_ChannelMarker> _visibleSpectrumMarkers({
       final right = math.min(width, scale.x(frequency + halfWidth));
       if (right > left) {
         markers.add((
-          channelId: channel.channelId,
+          channelId: isVfo ? null : channel.channelId,
           left: left,
           right: right,
           label: label,
@@ -1082,12 +1221,14 @@ class _SpectrumOverlayPainter extends CustomPainter {
     required this.settings,
     required this.viewport,
     required this.channels,
+    required this.vfoChannel,
     required this.selectedChannels,
   });
 
   final SdrSettings settings;
   final SdrViewport viewport;
   final List<RadioChannelInfo> channels;
+  final RadioChannelInfo? vfoChannel;
   final Set<int> selectedChannels;
 
   @override
@@ -1114,6 +1255,7 @@ class _SpectrumOverlayPainter extends CustomPainter {
       settings: settings,
       viewport: viewport,
       channels: channels,
+      vfoChannel: vfoChannel,
       selectedChannels: selectedChannels,
       width: size.width,
     );
@@ -1142,6 +1284,7 @@ class _SpectrumOverlayPainter extends CustomPainter {
       oldDelegate.viewport.zoom != viewport.zoom ||
       oldDelegate.viewport.offsetHz != viewport.offsetHz ||
       oldDelegate.channels != channels ||
+      oldDelegate.vfoChannel != vfoChannel ||
       oldDelegate.selectedChannels != selectedChannels;
 }
 
@@ -1150,6 +1293,8 @@ class _SpectrumPainter extends CustomPainter {
     required this.settings,
     required this.viewport,
     required this.channels,
+    required this.vfoChannel,
+    required this.vfoLabel,
     required this.selectedChannels,
     required this.locale,
     this.onChannelTap,
@@ -1158,6 +1303,8 @@ class _SpectrumPainter extends CustomPainter {
   final SdrSettings settings;
   final SdrViewport viewport;
   final List<RadioChannelInfo> channels;
+  final RadioChannelInfo? vfoChannel;
+  final String vfoLabel;
   final Set<int> selectedChannels;
   final String locale;
   final void Function(int channelId)? onChannelTap;
@@ -1174,6 +1321,8 @@ class _SpectrumPainter extends CustomPainter {
       settings: settings,
       viewport: viewport,
       channels: channels,
+      vfoChannel: vfoChannel,
+      vfoLabel: vfoLabel,
       selectedChannels: selectedChannels,
       width: size.width,
     );
@@ -1206,10 +1355,10 @@ class _SpectrumPainter extends CustomPainter {
           properties: SemanticsProperties(
             label: label.marker.label,
             textDirection: ui.TextDirection.ltr,
-            button: onChannelTap != null,
-            onTap: switch (onChannelTap) {
-              final onTap? => () => onTap(label.marker.channelId),
-              null => null,
+            button: onChannelTap != null && label.marker.channelId != null,
+            onTap: switch ((onChannelTap, label.marker.channelId)) {
+              (final onTap?, final id?) => () => onTap(id),
+              _ => null,
             },
           ),
         ),
@@ -1221,7 +1370,9 @@ class _SpectrumPainter extends CustomPainter {
       oldDelegate.settings != settings ||
       oldDelegate.viewport.zoom != viewport.zoom ||
       oldDelegate.viewport.offsetHz != viewport.offsetHz ||
-      oldDelegate.channels != channels;
+      oldDelegate.channels != channels ||
+      oldDelegate.vfoChannel != vfoChannel ||
+      oldDelegate.vfoLabel != vfoLabel;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1230,6 +1381,8 @@ class _SpectrumPainter extends CustomPainter {
       settings: settings,
       viewport: viewport,
       channels: channels,
+      vfoChannel: vfoChannel,
+      vfoLabel: vfoLabel,
       selectedChannels: selectedChannels,
       width: size.width,
     );
@@ -1577,6 +1730,8 @@ class _SpectrumPainter extends CustomPainter {
       oldDelegate.viewport.zoom != viewport.zoom ||
       oldDelegate.viewport.offsetHz != viewport.offsetHz ||
       oldDelegate.channels != channels ||
+      oldDelegate.vfoChannel != vfoChannel ||
+      oldDelegate.vfoLabel != vfoLabel ||
       oldDelegate.selectedChannels != selectedChannels ||
       oldDelegate.locale != locale;
 }

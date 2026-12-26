@@ -1322,6 +1322,95 @@ void main() {
     expect(labels['Alpha']!.overlaps(labels['Charlie']!), isFalse);
   });
 
+  testWidgets('frequency mode toggles the selected radio and tracks its slot', (
+    tester,
+  ) async {
+    const selected = 101;
+    const presetHz = 144300000;
+    final result = await showChannels(tester, [
+      RadioChannelInfo(channelId: 0, rxFreq: 145000000),
+    ]);
+    addTearDown(() => DataBroker.clearDevice(selected));
+    void publish(String name, Object? data, {int deviceId = selected}) {
+      DataBroker.dispatch(deviceId: deviceId, name: name, data: data);
+    }
+
+    publish('ConnectedRadios', [
+      {'DeviceId': 100},
+      {'DeviceId': selected},
+    ], deviceId: 1);
+    publish('SelectedRadioDeviceId', selected, deviceId: 1);
+    publish('Channels', [
+      RadioChannelInfo(
+        channelId: 0,
+        rxFreq: presetHz,
+        txFreq: 144900000,
+        bandwidth: RadioBandwidthType.wide,
+      ).toJson(),
+    ]);
+    publish('Settings', {'channelA': 0});
+    final requests = <(int, String, Object?)>[];
+    final client = DataBrokerClient();
+    addTearDown(client.dispose);
+    client.subscribeMultiple(
+      deviceId: DataBroker.allDevices,
+      names: ['VfoTune', 'VfoExit'],
+      callback: (id, name, data) => requests.add((id, name, data)),
+    );
+    await tester.pumpAndSettle();
+
+    final enter = find.byTooltip('Frequency Mode');
+    expect(
+      tester.getCenter(enter).dx,
+      greaterThan(
+        tester.getCenter(find.widgetWithIcon(IconButton, Icons.settings)).dx,
+      ),
+    );
+    await tester.tap(enter);
+    final (deviceId, command, payload) = requests.single;
+    expect((deviceId, command), (selected, 'VfoTune'));
+    expect(payload, {'freqHz': presetHz, 'am': false, 'wide': true});
+
+    final plot = find
+        .descendant(
+          of: find.byType(SdrSpectrum),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    Rect? vfoLabel() => tester
+        .widget<CustomPaint>(plot)
+        .painter!
+        .semanticsBuilder!(tester.getSize(plot))
+        .where((entry) => entry.properties.label == 'VFO')
+        .firstOrNull
+        ?.rect;
+    void reportFrequency(int hz) {
+      publish('VfoChannels', [
+        RadioChannelInfo(channelId: 252, rxFreq: hz, txFreq: hz).toJson(),
+      ]);
+    }
+
+    reportFrequency(145200000);
+    await tester.pump();
+    expect(vfoLabel(), isNull); // A saved slot is not an active VFO.
+    publish('Settings', {'channelA': 252});
+    await tester.pumpAndSettle();
+    final initialLabel = vfoLabel()!;
+    reportFrequency(145500000);
+    await tester.pump();
+    expect(
+      vfoLabel()!.center.dx - initialLabel.center.dx,
+      closeTo(result.x(145500000) - result.x(145200000), 0.01),
+    );
+
+    await tester.tap(find.byTooltip('Exit Frequency Mode'));
+    expect(requests.last, (selected, 'VfoExit', null));
+    publish('Settings', {'channelA': 0});
+    await tester.pump();
+    expect(vfoLabel(), isNull);
+    expect(enter, findsOneWidget);
+  });
+
   testWidgets('channel block or label: tap sets VFO A, right-click menu', (
     tester,
   ) async {

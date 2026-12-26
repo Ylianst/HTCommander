@@ -74,6 +74,11 @@ While viewing the SDR tab, right-click a channel in the Bluetooth radio
 panel and select **Show in SDR**. For a split channel, the view centers between
 the receive and transmit frequencies.
 Open receiver settings with the gear button at the bottom left.
+The **Frequency Mode** button next to it switches the selected Bluetooth
+radio's VFO A from a preset to its current receive frequency in keypad VFO
+mode. The **VFO** marker follows the radio's frequency whenever it is in view,
+including when you tune from the radio or its Frequency Mode dialog. Toggle
+the button off to return to the previous preset.
 
 Scroll the mouse wheel over the spectrum or waterfall to zoom around the
 frequency under the cursor, within the captured bandwidth. The bottom-right

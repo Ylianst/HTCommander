@@ -361,6 +361,38 @@ void main() {
       expect(written.channelA, 4);
     });
 
+    test('keypad VFO mode selects A when B is focused', () async {
+      await ready();
+      RadioSettings writtenSettings() {
+        final frame = RadioUtils.hexStringToByteArray(
+          sentMatching(writeSettings).single,
+        )!;
+        return RadioSettings.fromBytes(
+          Uint8List.fromList([0, 0, 0, 0, 0, ...frame.sublist(8)]),
+        );
+      }
+
+      // In these settings event frames, 0x63 reports VFO B as selected.
+      await receive(_exitVfoSettings.replaceFirst('4D43', '4D63'));
+      expect(radio.settings!.doubleChannel, 2);
+      expect(
+        radio.tuneKeypadVfo(
+          freqHz: 145500000,
+          mod: RadioModulationType.fm,
+          bandwidth: RadioBandwidthType.narrow,
+        ),
+        isTrue,
+      );
+      expect(writtenSettings().channelA, 252);
+      expect(writtenSettings().doubleChannel, 1);
+
+      await receive(_enterVfoSettings.replaceFirst('CD43', 'CD63'));
+      transport.sent.clear();
+      expect(radio.exitKeypadVfo(), isTrue);
+      expect(writtenSettings().channelA, 4);
+      expect(writtenSettings().doubleChannel, 1);
+    });
+
     test('retuning clears stale shift and tones but preserves slot flags', () async {
       await ready();
       await receive(_enterVfoSettings);
@@ -397,6 +429,40 @@ void main() {
       expect(written.preDeEmphBypass, isTrue);
       expect(written.mute, isFalse);
       expect(written.bandwidth, RadioBandwidthType.wide);
+      expect(sentMatching(writeSettings), isEmpty);
+    });
+
+    test('bandwidth-only tune clears the VFO slot bandwidth lock', () async {
+      await ready();
+      await receive(_enterVfoSettings);
+      const frequency = 145500000;
+      radio.vfoChannels[252] = RadioChannelInfo(
+        channelId: 252,
+        rxFreq: frequency,
+        txFreq: frequency,
+        bandwidth: RadioBandwidthType.wide,
+        fixedBandwidth: true,
+        fixedTxPower: true,
+      );
+      transport.sent.clear();
+
+      broker.dispatch(
+        deviceId: radio.deviceId,
+        name: 'VfoTune',
+        data: {'freqHz': frequency, 'am': false, 'wide': false},
+        store: false,
+      );
+      final frame = RadioUtils.hexStringToByteArray(
+        sentMatching(writeChannel).single,
+      )!;
+      final written = RadioChannelInfo.fromBytes(
+        Uint8List.fromList([0, 0, 0, 0, 0, ...frame.sublist(8)]),
+      );
+      expect(written.channelId, 252);
+      expect(written.rxFreq, frequency);
+      expect(written.bandwidth, RadioBandwidthType.narrow);
+      expect(written.fixedBandwidth, isFalse);
+      expect(written.fixedTxPower, isTrue);
       expect(sentMatching(writeSettings), isEmpty);
     });
 
