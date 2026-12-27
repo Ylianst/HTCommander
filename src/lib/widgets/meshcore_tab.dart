@@ -1336,6 +1336,14 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                     hintText: l10n.meshSearchHint,
                     prefixIcon: const Icon(Icons.search),
                   ),
+                  onEditingComplete: () {
+                    _historySearch.value = _historySearch.value.copyWith(
+                      selection: TextSelection.collapsed(
+                        offset: _historySearch.text.length,
+                      ),
+                      composing: TextRange.empty,
+                    );
+                  },
                   onSubmitted: (_) => _queryHistory(),
                 ),
               ),

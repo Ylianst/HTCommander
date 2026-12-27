@@ -1763,6 +1763,12 @@ void main() {
             w.decoration?.hintText == 'Search message text or sender',
       );
       await tester.enterText(search, 'needle');
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'needle',
+          selection: TextSelection.collapsed(offset: 3),
+        ),
+      );
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(queries.last['query'], 'needle');
@@ -1770,6 +1776,24 @@ void main() {
       expect(queries.last['peer'], peer);
       expect(find.text('needle match'), findsWidgets);
       expect(find.text('older page'), findsNothing);
+      final input = tester.widget<EditableText>(
+        find.descendant(of: search, matching: find.byType(EditableText)),
+      );
+      expect(input.focusNode.hasPrimaryFocus, isTrue);
+      expect(
+        input.controller.selection,
+        const TextSelection.collapsed(offset: 6),
+      );
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'needle again',
+          selection: TextSelection.collapsed(offset: 12),
+        ),
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(queries.last['query'], 'needle again');
+      expect(input.focusNode.hasPrimaryFocus, isTrue);
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
       expect(
