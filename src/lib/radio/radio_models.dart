@@ -12,6 +12,8 @@ import 'utils.dart';
 /// channel, a/b/c = dual-channel with that VFO selected.
 enum RadioChannelType { off, a, b, c }
 
+enum ExclusiveAudioResult { sent, busy, cancelled, failed }
+
 /// Radio modulation type
 enum RadioModulationType { fm, am, dmr, reserved }
 
@@ -154,6 +156,8 @@ class RadioHtStatus {
   final int rssi;
   final int currRegion;
   final int currChannelIdUpper;
+
+  bool get isClearForBeacon => isPowerOn && !isInRx && !isInTx && rssi == 0;
 
   RadioHtStatus.fromBytes(Uint8List msg)
     : raw = msg,

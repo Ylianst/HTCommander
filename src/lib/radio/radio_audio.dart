@@ -17,6 +17,7 @@ import '../services/data_broker_client.dart';
 import 'audio_engine.dart';
 import 'pcm_player.dart';
 import 'radio.dart';
+import 'radio_models.dart';
 
 /// Main-isolate host for the radio's Generic Audio RFCOMM channel.
 ///
@@ -181,6 +182,33 @@ class RadioAudio {
   bool get isAudioEnabled => _running;
   bool get isRecording => _recording;
 
+  final _exclusiveTransmits = <int, Completer<ExclusiveAudioResult>>{};
+
+  Future<ExclusiveAudioResult> transmitExclusive(int id, Uint8List pcm) {
+    if (!_running || !_enginePortReady) {
+      _debug('Exclusive audio rejected: radio audio is not ready.');
+      return Future.value(ExclusiveAudioResult.failed);
+    }
+    if (!radio.tryReserveExclusiveAudio()) {
+      return Future.value(ExclusiveAudioResult.busy);
+    }
+    final result = Completer<ExclusiveAudioResult>();
+    _exclusiveTransmits[id] = result;
+    _pushRadioState();
+    _sendToEngine({
+      'cmd': 'txExclusive',
+      'id': id,
+      'pcm': TransferableTypedData.fromList([pcm]),
+    });
+    return result.future;
+  }
+
+  void cancelExclusive(int id) {
+    if (_exclusiveTransmits.containsKey(id)) {
+      _sendToEngine({'cmd': 'cancelExclusive', 'id': id});
+    }
+  }
+
   void _debug(String msg) {
     _broker.dispatch(
       deviceId: 1,
@@ -318,6 +346,17 @@ class RadioAudio {
           store: false,
         );
         break;
+      case 'exclusiveResult':
+        final id = message['id'];
+        final result = message['result'];
+        if (id is int && result is ExclusiveAudioResult) {
+          final pending = _exclusiveTransmits.remove(id);
+          if (pending != null) {
+            radio.releaseExclusiveAudio();
+            pending.complete(result);
+          }
+        }
+        break;
     }
   }
 
@@ -334,6 +373,7 @@ class RadioAudio {
           : radio.channelById(radio.currentChannelId)?.rxFreq ?? 0,
       'muteChannel': radio.isOnMuteChannel(),
       'receiving': radio.htStatus?.isInRx ?? false,
+      'clearForExclusiveTx': radio.htStatus?.isClearForBeacon ?? false,
     });
     _syncNativePlayback();
   }
@@ -695,6 +735,12 @@ class RadioAudio {
     if (!_running && !_connecting) return;
     _running = false;
     _connecting = false;
+    final hadExclusive = _exclusiveTransmits.isNotEmpty;
+    for (final entry in _exclusiveTransmits.entries) {
+      cancelExclusive(entry.key);
+      entry.value.complete(ExclusiveAudioResult.cancelled);
+    }
+    _exclusiveTransmits.clear();
     if (_nativeRxPlayback) {
       try {
         await _configureNativePlayback(enabled: false);
@@ -719,6 +765,7 @@ class RadioAudio {
           .disconnectAudio(macAddress)
           .timeout(const Duration(seconds: 7));
     } catch (_) {}
+    if (hadExclusive) radio.releaseExclusiveAudio();
 
     // Release the playback device so the next enable re-opens a fresh output
     // queue; a reused, idle CoreAudio queue stops producing sound on macOS.

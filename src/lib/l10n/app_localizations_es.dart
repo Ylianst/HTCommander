@@ -4682,6 +4682,55 @@ class AppLocalizationsEs extends AppLocalizations {
   String get commsModeMorse => 'Morse';
 
   @override
+  String get morseBeaconMenu => 'Baliza Morse…';
+
+  @override
+  String get morseBeaconTitle => 'Baliza Morse';
+
+  @override
+  String get morseBeaconInterval => 'Intervalo (minutos)';
+
+  @override
+  String get morseBeaconClear => 'Tiempo mínimo con el canal libre (segundos)';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return 'Velocidad: $wpm ppm';
+  }
+
+  @override
+  String get morseBeaconListen => 'Escuchar';
+
+  @override
+  String get morseBeaconStart => 'Iniciar baliza';
+
+  @override
+  String morseBeaconNext(String time) {
+    return 'Próximo envío en $time';
+  }
+
+  @override
+  String get morseBeaconWaiting => 'Esperando a que el canal esté libre';
+
+  @override
+  String get morseBeaconSending => 'Enviando';
+
+  @override
+  String get morseBeaconSendNow => 'Enviar ahora';
+
+  @override
+  String get morseBeaconPreviewFailed =>
+      'No se pudo reproducir la vista previa en Morse.';
+
+  @override
+  String get morseBeaconUnavailable =>
+      'Selecciona un canal FM con transmisión habilitada en una radio conectada con el audio activo.';
+
+  @override
+  String get morseBeaconFailed =>
+      'La transmisión se detuvo o falló. Vuelve a iniciar la baliza para reintentar.';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override

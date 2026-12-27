@@ -4679,6 +4679,54 @@ class AppLocalizationsPl extends AppLocalizations {
   String get commsModeMorse => 'Morse';
 
   @override
+  String get morseBeaconMenu => 'Radiolatarnia Morse’a…';
+
+  @override
+  String get morseBeaconTitle => 'Radiolatarnia Morse’a';
+
+  @override
+  String get morseBeaconInterval => 'Odstęp (minuty)';
+
+  @override
+  String get morseBeaconClear => 'Wymagany czas wolnego kanału (sekundy)';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return 'Prędkość: $wpm słów/min';
+  }
+
+  @override
+  String get morseBeaconListen => 'Odsłuchaj';
+
+  @override
+  String get morseBeaconStart => 'Uruchom radiolatarnię';
+
+  @override
+  String morseBeaconNext(String time) {
+    return 'Następna transmisja za $time';
+  }
+
+  @override
+  String get morseBeaconWaiting => 'Oczekiwanie na wolny kanał';
+
+  @override
+  String get morseBeaconSending => 'Nadawanie';
+
+  @override
+  String get morseBeaconSendNow => 'Nadaj teraz';
+
+  @override
+  String get morseBeaconPreviewFailed => 'Nie można odtworzyć sygnału Morse’a.';
+
+  @override
+  String get morseBeaconUnavailable =>
+      'Wybierz kanał FM z włączonym nadawaniem w podłączonym radiu z aktywnym dźwiękiem.';
+
+  @override
+  String get morseBeaconFailed =>
+      'Nadawanie przerwano lub nie powiodło się. Uruchom radiolatarnię ponownie.';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override

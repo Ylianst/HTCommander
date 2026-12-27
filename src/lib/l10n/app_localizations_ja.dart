@@ -4541,6 +4541,53 @@ class AppLocalizationsJa extends AppLocalizations {
   String get commsModeMorse => 'モールス';
 
   @override
+  String get morseBeaconMenu => 'モールスビーコン…';
+
+  @override
+  String get morseBeaconTitle => 'モールスビーコン';
+
+  @override
+  String get morseBeaconInterval => '送信間隔（分）';
+
+  @override
+  String get morseBeaconClear => '送信に必要な空き時間（秒）';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return '速度：$wpm WPM';
+  }
+
+  @override
+  String get morseBeaconListen => '試聴';
+
+  @override
+  String get morseBeaconStart => 'ビーコンを開始';
+
+  @override
+  String morseBeaconNext(String time) {
+    return '次の送信まで $time';
+  }
+
+  @override
+  String get morseBeaconWaiting => 'チャンネルが空くまで待機中';
+
+  @override
+  String get morseBeaconSending => '送信中';
+
+  @override
+  String get morseBeaconSendNow => '今すぐ送信';
+
+  @override
+  String get morseBeaconPreviewFailed => 'モールス信号を試聴できませんでした。';
+
+  @override
+  String get morseBeaconUnavailable =>
+      '音声が有効な接続済みの無線機で、送信可能な FM チャンネルを選択してください。';
+
+  @override
+  String get morseBeaconFailed => '送信が停止したか失敗しました。再試行するにはビーコンを開始してください。';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override

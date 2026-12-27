@@ -39,6 +39,7 @@ import 'handlers/airplane_handler.dart';
 import 'handlers/satellite_handler.dart';
 import 'handlers/comms_handler.dart';
 import 'handlers/file_transfer_handler.dart';
+import 'handlers/morse_beacon_handler.dart';
 import 'handlers/morse_key_handler.dart';
 import 'handlers/bbs_files.dart';
 import 'handlers/bbs_handler.dart';
@@ -521,6 +522,10 @@ Future<void> _startApp(List<String> args) async {
   final commsHandler = CommsHandler();
   commsHandler.init();
   DataBroker.addDataHandler('CommsHandler', commsHandler);
+  if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS) {
+    final morseBeacon = MorseBeaconHandler()..init();
+    DataBroker.addDataHandler('MorseBeaconHandler', morseBeacon);
+  }
 
   final fileTransfers = FileTransferHandler();
   await fileTransfers.init();

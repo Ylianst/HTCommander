@@ -190,6 +190,7 @@ class Radio implements FirmwareRadio {
   final List<_FragmentInQueue> _tncFragmentQueue = [];
   bool _tncFragmentInFlight = false;
   bool _tncFragmentInFlightCancelled = false;
+  bool _exclusiveAudioReserved = false;
 
   // Clear channel timer
   Timer? _clearChannelTimer;
@@ -334,6 +335,25 @@ class Radio implements FirmwareRadio {
   String get friendlyName => _friendlyName;
   RadioState get state => _state;
   int get transmitQueueLength => _tncFragmentQueue.length;
+
+  bool tryReserveExclusiveAudio() {
+    if (_exclusiveAudioReserved ||
+        _state != RadioState.connected ||
+        _tncFragmentInFlight ||
+        _tncFragmentQueue.isNotEmpty ||
+        htStatus?.isClearForBeacon != true) {
+      return false;
+    }
+    _exclusiveAudioReserved = true;
+    return true;
+  }
+
+  void releaseExclusiveAudio() {
+    if (!_exclusiveAudioReserved) return;
+    _exclusiveAudioReserved = false;
+    if (_state == RadioState.connected) _trySendNextFragment();
+  }
+
   String? get lockUsage =>
       (_lockState?.isLocked ?? false) ? _lockState?.usage : null;
 
@@ -1879,6 +1899,7 @@ class Radio implements FirmwareRadio {
     _tncFragmentQueue.clear();
     _tncFragmentInFlight = false;
     _tncFragmentInFlightCancelled = false;
+    _exclusiveAudioReserved = false;
     _resetSatelliteTuning();
     _satelliteRxActive = false;
     _gpsEnabled = false;
@@ -3040,7 +3061,11 @@ class Radio implements FirmwareRadio {
   }
 
   void _trySendNextFragment() {
-    if (_tncFragmentInFlight || _tncFragmentQueue.isEmpty) return;
+    if (_exclusiveAudioReserved ||
+        _tncFragmentInFlight ||
+        _tncFragmentQueue.isEmpty) {
+      return;
+    }
     if (htStatus == null || htStatus!.rssi != 0 || htStatus!.isInTx) return;
 
     _tncFragmentInFlight = true;

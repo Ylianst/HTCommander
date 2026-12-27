@@ -4680,6 +4680,54 @@ class AppLocalizationsFr extends AppLocalizations {
   String get commsModeMorse => 'Morse';
 
   @override
+  String get morseBeaconMenu => 'Balise Morse…';
+
+  @override
+  String get morseBeaconTitle => 'Balise Morse';
+
+  @override
+  String get morseBeaconInterval => 'Intervalle (minutes)';
+
+  @override
+  String get morseBeaconClear => 'Durée minimale de canal libre (secondes)';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return 'Vitesse : $wpm mots/min';
+  }
+
+  @override
+  String get morseBeaconListen => 'Écouter';
+
+  @override
+  String get morseBeaconStart => 'Démarrer la balise';
+
+  @override
+  String morseBeaconNext(String time) {
+    return 'Prochaine émission dans $time';
+  }
+
+  @override
+  String get morseBeaconWaiting => 'En attente d’un canal libre';
+
+  @override
+  String get morseBeaconSending => 'Émission en cours';
+
+  @override
+  String get morseBeaconSendNow => 'Envoyer maintenant';
+
+  @override
+  String get morseBeaconPreviewFailed => 'Impossible de lire l’aperçu Morse.';
+
+  @override
+  String get morseBeaconUnavailable =>
+      'Sélectionnez un canal FM autorisant l’émission sur une radio connectée dont l’audio est activé.';
+
+  @override
+  String get morseBeaconFailed =>
+      'L’émission a été interrompue ou a échoué. Redémarrez la balise pour réessayer.';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override

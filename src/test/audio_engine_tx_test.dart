@@ -17,6 +17,7 @@ import 'package:htcommander/hamlib/xara/fm_tx.dart';
 import 'package:htcommander/hamlib/xara/receiver_common.dart';
 import 'package:htcommander/hamlib/xara/resample.dart';
 import 'package:htcommander/radio/audio_engine.dart';
+import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/sbc/sbc_decoder.dart';
 import 'package:htcommander/sbc/sbc_encoder.dart';
 import 'package:htcommander/sbc/sbc_enums.dart';
@@ -153,6 +154,70 @@ Uint8List _pcm(List<double> samples) {
 }
 
 void main() {
+  test(
+    'exclusive audio cannot start on an unknown channel or join manual PTT',
+    () async {
+      final tx = _Tx();
+      final clip = Uint8List(256);
+      Future<void> exclusive(int id) => tx.engine.handleCommand({
+        'cmd': 'txExclusive',
+        'id': id,
+        'pcm': clip,
+      });
+      await exclusive(1);
+      expect(tx.packets, isEmpty);
+      await tx.engine.handleCommand({
+        'cmd': 'radioState',
+        'clearForExclusiveTx': true,
+      });
+      await tx.engine.handleCommand({'cmd': 'tx', 'hold': true, 'pcm': clip});
+      await exclusive(2);
+      await tx.engine.handleCommand({'cmd': 'cancelExclusive', 'id': 2});
+      await tx.engine.handleCommand({'cmd': 'tx', 'hold': false, 'pcm': clip});
+      await tx.done.future;
+      expect(tx.events.where((event) => event['evt'] == 'exclusiveResult'), [
+        {
+          'evt': 'exclusiveResult',
+          'id': 1,
+          'result': ExclusiveAudioResult.busy,
+        },
+        {
+          'evt': 'exclusiveResult',
+          'id': 2,
+          'result': ExclusiveAudioResult.busy,
+        },
+      ]);
+      expect(tx.packets, hasLength(2));
+      expect(tx.endWrites, 1);
+    },
+  );
+
+  test('exclusive audio cannot be extended by a manual PTT command', () async {
+    final tx = _Tx();
+    await tx.engine.handleCommand({
+      'cmd': 'radioState',
+      'clearForExclusiveTx': true,
+    });
+    await tx.engine.handleCommand({
+      'cmd': 'txExclusive',
+      'id': 4,
+      'pcm': Uint8List(258),
+    });
+    await tx.engine.handleCommand({
+      'cmd': 'tx',
+      'hold': true,
+      'pcm': Uint8List(1024),
+    });
+    await tx.done.future.timeout(const Duration(seconds: 3));
+    expect(tx.events.last, {
+      'evt': 'exclusiveResult',
+      'id': 4,
+      'result': ExclusiveAudioResult.sent,
+    });
+    expect(tx.decode(SbcBitAllocationMethod.loudness), hasLength(256));
+    expect(tx.endWrites, 1);
+  });
+
   group('prepared native transmissions', () {
     for (final transferred in [false, true]) {
       test(

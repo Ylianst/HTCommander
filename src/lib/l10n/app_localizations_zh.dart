@@ -4481,6 +4481,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commsModeMorse => '摩尔斯';
 
   @override
+  String get morseBeaconMenu => '摩尔斯信标…';
+
+  @override
+  String get morseBeaconTitle => '摩尔斯信标';
+
+  @override
+  String get morseBeaconInterval => '发送间隔（分钟）';
+
+  @override
+  String get morseBeaconClear => '信道须连续空闲（秒）';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return '速度：$wpm WPM';
+  }
+
+  @override
+  String get morseBeaconListen => '试听';
+
+  @override
+  String get morseBeaconStart => '启动信标';
+
+  @override
+  String morseBeaconNext(String time) {
+    return '距下次发送 $time';
+  }
+
+  @override
+  String get morseBeaconWaiting => '正在等待信道空闲';
+
+  @override
+  String get morseBeaconSending => '正在发送';
+
+  @override
+  String get morseBeaconSendNow => '立即发送';
+
+  @override
+  String get morseBeaconPreviewFailed => '无法播放摩尔斯码试听。';
+
+  @override
+  String get morseBeaconUnavailable => '请在已连接且启用音频的电台上选择允许发射的 FM 信道。';
+
+  @override
+  String get morseBeaconFailed => '发送已停止或失败。请重新启动信标重试。';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override

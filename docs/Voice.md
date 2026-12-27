@@ -164,6 +164,22 @@ and drained on teardown. Bundled TTS callbacks are lifetime-gated; malformed
 arguments and out-of-range numeric values return errors rather than throwing
 across the native method-channel boundary.
 
+## Morse beacon
+
+On a connected physical radio with its audio channel enabled, open the Comms
+menu and choose **Morse Beacon…**. Enter the callsign, send interval, Morse speed,
+and how long the channel must stay clear before transmitting. **Listen** plays
+the same Morse tones locally without keying the radio. The beacon sends the
+callsign as audio over FM; it does not send over EchoLink or AllStarLink.
+
+The Comms banner counts down to the next send and shows when the beacon is
+waiting for a clear channel or transmitting. **Send now** skips the countdown,
+not the clear-channel requirement. Each completed send starts a new interval.
+**Cancel** stops the beacon. Changing the selected radio or channel, losing
+the radio or its audio connection, or disabling transmit also stops it.
+Settings are remembered, but the beacon must be started again after restarting
+HTCommander.
+
 ## Live Window and Stored History
 
 Saved Comms history is restored automatically at startup. The live Comms window

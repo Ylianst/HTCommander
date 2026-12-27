@@ -128,6 +128,9 @@ class BluetoothService {
   // Radio audio instances (macOS Bluetooth Classic only): deviceId -> RadioAudio
   final Map<int, RadioAudio> _radioAudioInstances = {};
 
+  RadioAudio? radioAudioForDevice(int deviceId) =>
+      _radioAudioInstances[deviceId];
+
   // For macOS Bluetooth Classic connections
   final Map<int, String> _classicConnections = {}; // deviceId -> macAddress
 

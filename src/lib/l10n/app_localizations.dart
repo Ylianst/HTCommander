@@ -8260,6 +8260,90 @@ abstract class AppLocalizations {
   /// **'Morse'**
   String get commsModeMorse;
 
+  /// No description provided for @morseBeaconMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Morse Beacon…'**
+  String get morseBeaconMenu;
+
+  /// No description provided for @morseBeaconTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Morse Beacon'**
+  String get morseBeaconTitle;
+
+  /// No description provided for @morseBeaconInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Interval (minutes)'**
+  String get morseBeaconInterval;
+
+  /// No description provided for @morseBeaconClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear channel required (seconds)'**
+  String get morseBeaconClear;
+
+  /// No description provided for @morseBeaconSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed: {wpm} WPM'**
+  String morseBeaconSpeed(int wpm);
+
+  /// No description provided for @morseBeaconListen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen'**
+  String get morseBeaconListen;
+
+  /// No description provided for @morseBeaconStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Beacon'**
+  String get morseBeaconStart;
+
+  /// No description provided for @morseBeaconNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next in {time}'**
+  String morseBeaconNext(String time);
+
+  /// No description provided for @morseBeaconWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a clear channel'**
+  String get morseBeaconWaiting;
+
+  /// No description provided for @morseBeaconSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get morseBeaconSending;
+
+  /// No description provided for @morseBeaconSendNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Send now'**
+  String get morseBeaconSendNow;
+
+  /// No description provided for @morseBeaconPreviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not play the Morse preview.'**
+  String get morseBeaconPreviewFailed;
+
+  /// No description provided for @morseBeaconUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a transmit-enabled FM channel on a connected radio with audio enabled.'**
+  String get morseBeaconUnavailable;
+
+  /// No description provided for @morseBeaconFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Transmission stopped or failed. Start the beacon again to retry.'**
+  String get morseBeaconFailed;
+
   /// No description provided for @commsModeDtmf.
   ///
   /// In en, this message translates to:

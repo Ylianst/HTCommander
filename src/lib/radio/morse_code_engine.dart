@@ -15,7 +15,7 @@ import 'dart:typed_data';
 class MorseCodeEngine {
   MorseCodeEngine._();
 
-  static const int _sampleRate = 32000;
+  static const int sampleRate = 32000;
 
   /// Max for unsigned 8-bit PCM centered at 128.
   static const int _amplitude = 127;
@@ -58,8 +58,19 @@ class MorseCodeEngine {
     '7': '--...',
     '8': '---..',
     '9': '----.',
+    '/': '-..-.',
     ' ': ' ', // space between words
   };
+
+  static Uint8List generateMorsePcm16(String text, {required int wpm}) {
+    final pcm = generateMorsePcm(text, wpm: wpm);
+    final output = Uint8List(pcm.length * 2);
+    final samples = ByteData.sublistView(output);
+    for (var i = 0; i < pcm.length; i++) {
+      samples.setInt16(i * 2, (pcm[i] - 128) << 8, Endian.little);
+    }
+    return output;
+  }
 
   /// Generates 8-bit unsigned PCM audio (32 kHz, mono) for [text].
   ///
@@ -71,7 +82,7 @@ class MorseCodeEngine {
     int wpm = 15,
   }) {
     final double unit = 1.2 / wpm; // seconds per dit (ITU standard)
-    final int samplesPerUnit = (_sampleRate * unit).toInt();
+    final int samplesPerUnit = (sampleRate * unit).toInt();
 
     // Tone and silence generators.
     final Uint8List ditTone = _generateTone(frequency, samplesPerUnit);
@@ -114,7 +125,7 @@ class MorseCodeEngine {
   static Uint8List _generateTone(int frequency, int sampleCount) {
     final Uint8List buffer = Uint8List(sampleCount);
     for (int i = 0; i < sampleCount; i++) {
-      final double t = i / _sampleRate;
+      final double t = i / sampleRate;
       final double value = math.sin(2 * math.pi * frequency * t);
       buffer[i] = (128 + value * _amplitude).toInt(); // 8-bit unsigned PCM
     }

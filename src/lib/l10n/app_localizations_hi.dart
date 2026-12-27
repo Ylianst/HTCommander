@@ -4639,6 +4639,54 @@ class AppLocalizationsHi extends AppLocalizations {
   String get commsModeMorse => 'मोर्स';
 
   @override
+  String get morseBeaconMenu => 'मोर्स बीकन…';
+
+  @override
+  String get morseBeaconTitle => 'मोर्स बीकन';
+
+  @override
+  String get morseBeaconInterval => 'अंतराल (मिनट)';
+
+  @override
+  String get morseBeaconClear => 'चैनल खाली रहने की न्यूनतम अवधि (सेकंड)';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return 'गति: $wpm शब्द प्रति मिनट';
+  }
+
+  @override
+  String get morseBeaconListen => 'सुनें';
+
+  @override
+  String get morseBeaconStart => 'बीकन चालू करें';
+
+  @override
+  String morseBeaconNext(String time) {
+    return 'अगला प्रसारण $time में';
+  }
+
+  @override
+  String get morseBeaconWaiting => 'चैनल खाली होने की प्रतीक्षा';
+
+  @override
+  String get morseBeaconSending => 'प्रसारण जारी है';
+
+  @override
+  String get morseBeaconSendNow => 'अभी भेजें';
+
+  @override
+  String get morseBeaconPreviewFailed => 'मोर्स का नमूना नहीं चल सका।';
+
+  @override
+  String get morseBeaconUnavailable =>
+      'कनेक्ट किए गए रेडियो पर ऑडियो चालू करें और प्रसारण की अनुमति वाला FM चैनल चुनें।';
+
+  @override
+  String get morseBeaconFailed =>
+      'प्रसारण रुक गया या विफल रहा। फिर से कोशिश करने के लिए बीकन चालू करें।';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override
