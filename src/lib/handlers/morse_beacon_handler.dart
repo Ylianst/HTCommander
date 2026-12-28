@@ -166,7 +166,16 @@ class MorseBeaconHandler {
         ? _readTarget(selected)
         : null;
     if (settings == null || selected == null || target == null) {
-      _broker.logError('[MorseBeacon] Cannot arm: invalid settings or target.');
+      final reason = settings == null
+          ? 'invalid settings'
+          : !_allowTransmit
+          ? 'transmit is not allowed in settings'
+          : selected == null || selected != requested
+          ? 'the selected radio changed'
+          : _readTarget == _physicalTarget
+          ? _physicalUnavailableReason(selected) ?? 'radio not ready'
+          : 'radio not ready';
+      _broker.logError('[MorseBeacon] Cannot arm: $reason.');
       _publish(MorseBeaconPhase.unavailable, '', 0);
       return;
     }
@@ -305,41 +314,72 @@ class MorseBeaconHandler {
     _broker.dispose();
   }
 
-  static MorseBeaconTarget? _physicalTarget(int id) {
+  static MorseBeaconTarget? _physicalTarget(int id) => _inspectPhysical(id).$1;
+
+  static String? _physicalUnavailableReason(int id) => _inspectPhysical(id).$2;
+
+  /// Returns the channel the radio will transmit on, or why it is unknown.
+  /// In dual watch, currChId follows the last reception (possibly the other
+  /// VFO), so the selected VFO decides. In single-channel mode, currChId must
+  /// confirm channel A.
+  static (int?, String?) transmitChannel(
+    RadioHtStatus status,
+    RadioSettings settings,
+  ) => switch (status.doubleChannel) {
+    RadioChannelType.a => (settings.channelA, null),
+    RadioChannelType.b => (settings.channelB, null),
+    RadioChannelType.c => (null, 'VFO C is selected'),
+    RadioChannelType.off =>
+      status.currChId == settings.channelA
+          ? (settings.channelA, null)
+          : (null, 'the active channel could not be confirmed'),
+  };
+
+  /// Returns the beacon target for a physical radio, or the reason it cannot
+  /// be used.
+  static (MorseBeaconTarget?, String?) _inspectPhysical(int id) {
     final audio = BluetoothService().radioAudioForDevice(id);
-    if (audio == null || !audio.isAudioEnabled) return null;
+    if (audio == null) return (null, 'radio audio is not available');
+    if (!audio.isAudioEnabled) return (null, 'radio audio is disabled');
     final radio = audio.radio;
     final status = radio.htStatus;
     final settings = radio.settings;
-    if (radio.state != RadioState.connected ||
-        status == null ||
-        !status.isPowerOn ||
-        status.isScan ||
-        status.isRadio ||
-        settings == null ||
-        settings.scan ||
-        settings.pttLock ||
-        (radio.lockUsage != null && radio.lockUsage != kAudioRelayLockUsage) ||
-        DataBroker.getValue<bool>(id, 'FreqModeActive') == true) {
-      return null;
-    }
+    final String? reason = radio.state != RadioState.connected
+        ? 'radio is not connected'
+        : status == null || settings == null
+        ? 'radio status is not loaded'
+        : !status.isPowerOn
+        ? 'radio is powered off'
+        : status.isScan || settings.scan
+        ? 'radio is scanning'
+        : status.isRadio
+        ? 'FM broadcast radio is on'
+        : settings.pttLock
+        ? 'PTT is locked'
+        : radio.lockUsage != null && radio.lockUsage != kAudioRelayLockUsage
+        ? 'radio is locked by ${radio.lockUsage}'
+        : DataBroker.getValue<bool>(id, 'FreqModeActive') == true
+        ? 'radio is in frequency (VFO) mode'
+        : null;
+    if (reason != null) return (null, reason);
+    final (selectedId, vfoReason) = transmitChannel(status!, settings!);
+    if (vfoReason != null) return (null, vfoReason);
     final vfo = status.doubleChannel;
-    final channelId = vfo == RadioChannelType.b
-        ? settings.channelB
-        : settings.channelA;
+    final channelId = selectedId!;
     final channel = radio.channelById(channelId);
-    if (vfo == RadioChannelType.c ||
-        (status.currChId != channelId &&
-            (!status.isInRx || vfo == RadioChannelType.off)) ||
-        channel == null ||
-        channel.txDisable ||
-        channel.txMod != RadioModulationType.fm ||
-        channel.rxFreq <= 0 ||
-        channel.txFreq <= 0) {
-      return null;
-    }
+    final String? channelReason = channel == null
+        ? 'channel ${channelId + 1} is not loaded'
+        : channel.txDisable
+        ? 'channel "${channel.name}" has transmit disabled'
+        : channel.txMod != RadioModulationType.fm
+        ? 'channel "${channel.name}" is not FM'
+        : channel.rxFreq <= 0 || channel.txFreq <= 0
+        ? 'channel "${channel.name}" has no frequency'
+        : null;
+    if (channelReason != null) return (null, channelReason);
+    channel!;
     final txHz = channel.talkAround ? channel.rxFreq : channel.txFreq;
-    return MorseBeaconTarget(
+    final target = MorseBeaconTarget(
       tuning: (
         region: status.currRegion,
         vfo: vfo.index,
@@ -351,13 +391,11 @@ class MorseBeaconHandler {
       label: channel.name.isNotEmpty
           ? channel.name
           : (txHz / 1000000).toStringAsFixed(5),
-      clear:
-          status.currChId == channelId &&
-          status.isClearForBeacon &&
-          radio.transmitQueueLength == 0,
+      clear: status.isClearForBeacon && radio.transmitQueueLength == 0,
       transmit: audio.transmitExclusive,
       cancel: audio.cancelExclusive,
     );
+    return (target, null);
   }
 }
 

@@ -147,4 +147,55 @@ void main() {
       expect(beacon.sends, hasLength(2));
     },
   );
+
+  group('transmitChannel', () {
+    // Settings: channel A = 3, channel B = 7 (APRS).
+    final settings = RadioSettings.fromBytes(Uint8List(16)..[5] = 0x37);
+    RadioHtStatus status(RadioChannelType vfo, int currChId) =>
+        RadioHtStatus.fromBytes(
+          Uint8List(9)
+            ..[5] = 0x80 | (vfo.index << 2)
+            ..[6] = currChId << 4,
+        );
+
+    test('dual watch uses the selected VFO, not the last RX channel', () {
+      expect(
+        MorseBeaconHandler.transmitChannel(
+          status(RadioChannelType.a, 7),
+          settings,
+        ),
+        (3, null),
+      );
+      expect(
+        MorseBeaconHandler.transmitChannel(
+          status(RadioChannelType.b, 3),
+          settings,
+        ),
+        (7, null),
+      );
+      expect(
+        MorseBeaconHandler.transmitChannel(
+          status(RadioChannelType.c, 3),
+          settings,
+        ).$1,
+        isNull,
+      );
+    });
+
+    test('single-channel mode requires currChId to confirm channel A', () {
+      expect(
+        MorseBeaconHandler.transmitChannel(
+          status(RadioChannelType.off, 3),
+          settings,
+        ),
+        (3, null),
+      );
+      final (id, reason) = MorseBeaconHandler.transmitChannel(
+        status(RadioChannelType.off, 7),
+        settings,
+      );
+      expect(id, isNull);
+      expect(reason, isNotNull);
+    });
+  });
 }
