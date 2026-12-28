@@ -1465,20 +1465,21 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     return _inactiveColor;
   }
 
-  void _showChannelDetails(RadioChannelInfo channel) {
+  void _showChannelDetails(int channelId) {
     if (widget.deviceId <= 0) return;
     showRadioChannelDialog(
       context,
       deviceId: widget.deviceId,
-      channelId: channel.channelId,
+      channelId: channelId,
       radioName: _friendlyName,
     );
   }
 
   Future<void> _showChannelContextMenu(
     Offset position,
-    RadioChannelInfo channel,
-  ) async {
+    radio.RadioChannelInfo channel, {
+    bool isVfo = false,
+  }) async {
     final RenderBox overlay =
         Overlay.of(context).context.findRenderObject() as RenderBox;
 
@@ -1491,21 +1492,22 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     // showMenu is called.
     radio.RadioChannelInfo? clipboardChannel;
     String? clipboardUrl;
-    try {
-      final data = await Clipboard.getData(Clipboard.kTextPlain);
-      final text = data?.text;
-      if (text != null) {
-        final matches = ChannelShare.findAll(text);
-        if (matches.isNotEmpty) {
-          clipboardChannel = matches.first.channel;
-        } else if (WebChannelImport.isSupportedUrl(text.trim())) {
-          // A URL from a supported site (e.g. a repeater details page): paste
-          // imports it exactly like dropping the URL onto the channel.
-          clipboardUrl = text.trim();
+    if (!isVfo) {
+      try {
+        final data = await Clipboard.getData(Clipboard.kTextPlain);
+        final text = data?.text;
+        if (text != null) {
+          final matches = ChannelShare.findAll(text);
+          if (matches.isNotEmpty) {
+            clipboardChannel = matches.first.channel;
+          } else if (WebChannelImport.isSupportedUrl(text.trim())) {
+            // A supported URL is imported just like a dropped URL.
+            clipboardUrl = text.trim();
+          }
         }
+      } catch (_) {
+        // Clipboard may be unavailable on some platforms; just omit "Paste".
       }
-    } catch (_) {
-      // Clipboard may be unavailable on some platforms; just omit "Paste".
     }
     if (!mounted) return;
 
@@ -1517,10 +1519,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     bool pasteEnabled = widget.deviceId > 0 &&
         (clipboardChannel != null || clipboardUrl != null);
     if (pasteEnabled && clipboardChannel != null) {
-      final currentFull =
-          _fullChannels[channel.channelId] ?? _asFullChannel(channel);
       if (ChannelShare.encode(clipboardChannel) ==
-          ChannelShare.encode(currentFull)) {
+          ChannelShare.encode(channel)) {
         pasteEnabled = false;
       }
     }
@@ -1535,17 +1535,22 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         const PopupMenuItem<String>(value: 'show', child: Text('Edit...')),
         PopupMenuItem<String>(
           value: 'setA',
-          enabled: channel.channelId != selectedChannelA,
+          enabled: isVfo
+              ? !_isKeypadVfoActive && _canOpenVfoDialog
+              : channel.channelId != selectedChannelA,
           child: const Text('Set VFO A'),
         ),
         PopupMenuItem<String>(
           value: 'setB',
-          enabled: channel.channelId != selectedChannelB,
+          enabled: !isVfo && channel.channelId != selectedChannelB,
           child: const Text('Set VFO B'),
         ),
-        if (_isConnected && channel.rxFreq > 0 && widget.sdrTuner?.call() != null)
+        if (_isConnected &&
+            (isVfo || channel.rxFreq > 0) &&
+            widget.sdrTuner?.call() != null)
           PopupMenuItem<String>(
             value: 'showInSdr',
+            enabled: channel.rxFreq > 0,
             child: Text(AppLocalizations.of(context).sdrShowChannel),
           ),
         const PopupMenuDivider(),
@@ -1580,16 +1585,28 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     if (value == null || !mounted) return;
     switch (value) {
       case 'show':
-        _showChannelDetails(channel);
+        if (isVfo) {
+          showVfoFrequencyDialog(
+            context,
+            deviceId: widget.deviceId,
+            preferVfoSlot: true,
+          );
+        } else {
+          _showChannelDetails(channel.channelId);
+        }
         break;
       case 'setA':
-        _setChannelA(channel.channelId);
+        if (isVfo) {
+          _enterKeypadVfo();
+        } else {
+          _setChannelA(channel.channelId);
+        }
         break;
       case 'setB':
         _setChannelB(channel.channelId);
         break;
       case 'showInSdr':
-        final frequency = !channel.txDisable && channel.txFreq > 0
+        final frequency = !isVfo && !channel.txDisable && channel.txFreq > 0
             ? (channel.rxFreq + channel.txFreq) ~/ 2
             : channel.rxFreq;
         if (_isConnected) widget.sdrTuner?.call()?.call(frequency);
@@ -1620,9 +1637,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
 
   /// Encodes [channel] as a channel-share token and copies it to the clipboard
   /// so it can be pasted into another radio slot or into a chat message.
-  void _copyChannel(RadioChannelInfo channel) {
-    final full = _fullChannels[channel.channelId] ?? _asFullChannel(channel);
-    final token = ChannelShare.encode(full);
+  void _copyChannel(radio.RadioChannelInfo channel) {
+    final token = ChannelShare.encode(channel);
     Clipboard.setData(ClipboardData(text: token));
     if (!mounted) return;
     final name = channel.name.isNotEmpty
@@ -3583,6 +3599,144 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   /// Whether there are any channels to display.
   bool get _hasVisibleChannels => _visibleChannels.isNotEmpty;
 
+  /// Whether the extra "VFO" tile (enters frequency mode) ends the channel grid.
+  bool get _showVfoTile => widget.deviceId > 0 && _isConnected;
+
+  /// Number of tiles in the channel grid, including the trailing VFO tile.
+  int _channelTileCount(List<RadioChannelInfo> visibleChannels) =>
+      visibleChannels.length + (_showVfoTile ? 1 : 0);
+
+  /// True while channel A is the keypad VFO slot (frequency mode).
+  bool get _isKeypadVfoActive =>
+      _currentSettings != null && _isVfoSlot(_currentSettings!.channelA);
+
+  Widget _buildChannelGridItem(
+    List<RadioChannelInfo> visibleChannels,
+    int index,
+    int selectedChannelA,
+    int selectedChannelB,
+  ) {
+    if (index >= visibleChannels.length) return _buildVfoTile();
+    return _buildChannelTile(
+      visibleChannels[index],
+      selectedChannelA,
+      selectedChannelB,
+    );
+  }
+
+  void _onVfoTileTap() {
+    if (widget.deviceId <= 0) return;
+    if (_freqModeActive || _isKeypadVfoActive) {
+      if (!(_lockState?.isLocked ?? false)) {
+        showVfoFrequencyDialog(context, deviceId: widget.deviceId);
+      }
+      return;
+    }
+    _enterKeypadVfo();
+  }
+
+  void _enterKeypadVfo() {
+    _broker.dispatch(
+      deviceId: widget.deviceId,
+      name: 'VfoEnter',
+      data: null,
+      store: false,
+    );
+  }
+
+  void _showVfoContextMenu(Offset position) {
+    final slotId = _isKeypadVfoActive
+        ? _currentSettings!.channelA
+        : radio.kKeypadVfoChannelId;
+    final slots = _broker.getJsonListValue<radio.RadioChannelInfo>(
+      widget.deviceId,
+      'VfoChannels',
+      radio.RadioChannelInfo.fromJson,
+    );
+    final slot = slots
+        ?.where((channel) => channel.channelId == slotId)
+        .firstOrNull;
+    _showChannelContextMenu(
+      position,
+      (slot ?? radio.RadioChannelInfo(channelId: slotId)).copyWith(
+        name: AppLocalizations.of(context).riVfo,
+      ),
+      isVfo: true,
+    );
+  }
+
+  /// The trailing channel tile that puts the radio into frequency (VFO) mode.
+  /// Always labelled "VFO", whatever name the radio stores for the slot.
+  Widget _buildVfoTile() {
+    final palette = ChannelPalette.of(context);
+    final active = _freqModeActive || _isKeypadVfoActive;
+    final slot = _isKeypadVfoActive
+        ? _vfoChannels[_currentSettings!.channelA]
+        : null;
+    final label = AppLocalizations.of(context).riVfo;
+    return GestureDetector(
+      key: const ValueKey('radio-panel-vfo-tile'),
+      onTap: _onVfoTileTap,
+      onSecondaryTapDown: (details) =>
+          _showVfoContextMenu(details.globalPosition),
+      onLongPressStart: (details) => _showVfoContextMenu(details.globalPosition),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: active ? palette.selected : palette.base,
+          borderRadius: BorderRadius.circular(2),
+          border: Border.all(color: palette.border, width: 0.5),
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool showFrequency =
+                _showChannelFrequency &&
+                slot != null &&
+                slot.rxFreq > 0 &&
+                constraints.maxHeight >= 28;
+            if (!showFrequency) {
+              return Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: palette.onChannel,
+                    ),
+                  ),
+                ),
+              );
+            }
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: palette.onChannel,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  '${slot.frequencyDisplay} MHz',
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: palette.onChannelSecondary,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildChannelsPanel(double panelWidth, double maxHeight) {
     final visibleChannels = _visibleChannels;
     if (visibleChannels.isEmpty) {
@@ -3591,11 +3745,12 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
 
     final selectedChannelA = _channelA?.channelId ?? -1;
     final selectedChannelB = _channelB?.channelId ?? -1;
+    final tileCount = _channelTileCount(visibleChannels);
 
     // Calculate panel height based on number of visible channels (3 per row)
     // Similar to C# implementation
     final int rowCount =
-        ((visibleChannels.length + 2) ~/ 3); // Integer division rounds down
+        ((tileCount + 2) ~/ 3); // Integer division rounds down
 
     // Calculate block height, cap at 50
     double blockHeight = maxHeight / rowCount;
@@ -3626,9 +3781,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             crossAxisSpacing: 0,
             mainAxisSpacing: 0,
           ),
-          itemCount: visibleChannels.length,
-          itemBuilder: (context, index) => _buildChannelTile(
-            visibleChannels[index],
+          itemCount: _channelTileCount(visibleChannels),
+          itemBuilder: (context, index) => _buildChannelGridItem(
+            visibleChannels,
+            index,
             selectedChannelA,
             selectedChannelB,
           ),
@@ -3660,9 +3816,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             crossAxisSpacing: 0,
             mainAxisSpacing: 0,
           ),
-          itemCount: visibleChannels.length,
-          itemBuilder: (context, index) => _buildChannelTile(
-            visibleChannels[index],
+          itemCount: _channelTileCount(visibleChannels),
+          itemBuilder: (context, index) => _buildChannelGridItem(
+            visibleChannels,
+            index,
             selectedChannelA,
             selectedChannelB,
           ),
@@ -3697,14 +3854,15 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       bgColor = palette.base;
     }
 
+    final full = _fullChannels[channel.channelId] ?? _asFullChannel(channel);
     final tile = GestureDetector(
       onTap: () => _onChannelTap(channel.channelId),
-      onDoubleTap: () => _showChannelDetails(channel),
+      onDoubleTap: () => _showChannelDetails(channel.channelId),
       onSecondaryTapDown: (details) {
-        _showChannelContextMenu(details.globalPosition, channel);
+        _showChannelContextMenu(details.globalPosition, full);
       },
       onLongPressStart: (details) {
-        _showChannelContextMenu(details.globalPosition, channel);
+        _showChannelContextMenu(details.globalPosition, full);
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -3799,7 +3957,6 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     // Make the channel draggable so it can be dropped into the Comms/APRS tabs
     // to be shared with another operator. The payload is the full channel
     // (tones, de-emphasis, power, ...) so nothing is lost when it is encoded.
-    final full = _fullChannels[channel.channelId] ?? _asFullChannel(channel);
     final draggable = Draggable<radio.RadioChannelInfo>(
       data: full,
       dragAnchorStrategy: pointerDragAnchorStrategy,

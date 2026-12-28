@@ -346,6 +346,30 @@ void main() {
       expect(sentMatching(writeChannel), hasLength(1));
     });
 
+    test('VfoEnter selects the VFO slot as channel A', () async {
+      await ready();
+      transport.sent.clear();
+      broker.dispatch(
+        deviceId: radio.deviceId,
+        name: 'VfoEnter',
+        data: null,
+        store: false,
+      );
+      final frame = RadioUtils.hexStringToByteArray(
+        sentMatching(writeSettings).single,
+      )!;
+      final written = RadioSettings.fromBytes(
+        Uint8List.fromList([0, 0, 0, 0, 0, ...frame.sublist(8)]),
+      );
+      expect(written.channelA, 252);
+      expect(sentMatching(writeChannel), isEmpty);
+
+      await receive(_enterVfoSettings);
+      transport.sent.clear();
+      expect(radio.enterKeypadVfo(), isFalse);
+      expect(sentMatching(writeSettings), isEmpty);
+    });
+
     test('exit restores the last regular channel A', () async {
       await ready();
       expect(radio.exitKeypadVfo(), isFalse);

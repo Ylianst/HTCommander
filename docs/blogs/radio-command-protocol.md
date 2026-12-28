@@ -973,6 +973,17 @@ inside the `READ_FREQ_RANGE` bands for the chosen modulation (AM only in AM RX
 bands, FM in FM RX or FM TX/RX bands), using the channel editor's fallback
 limits until the radio reports them.
 
+The channel grid also ends with a "VFO" tile. Tapping it while in channel
+mode writes settings with channel A = 252, so the radio resumes the frequency
+already in the slot (if the slot is known to be empty, it is first tuned to the
+current channel A frequency). Tapping it while in frequency mode opens the
+Frequency Mode dialog.
+
+Right-click the VFO tile to edit it in the Frequency Mode dialog, select it
+with **Set VFO A**, copy its settings under the name **VFO**, or show its
+tuned frequency in SDR when a frequency is available. **Set VFO B** and
+**Paste** are disabled, and **Show All Channels** works as on other channels.
+
 The keypad frequency mode does not support separate RX/TX frequencies
 (repeater shift) or CTCSS/DCS tones. The experimental shift and tone controls
 were removed after testing showed they did not work. Tuning clears any stale

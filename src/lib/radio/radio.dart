@@ -390,7 +390,7 @@ class Radio implements FirmwareRadio {
 
     _broker.subscribeMultiple(
       deviceId: deviceId,
-      names: ['VfoTune', 'VfoExit'],
+      names: ['VfoTune', 'VfoExit', 'VfoEnter'],
       callback: _onKeypadVfoEvent,
     );
 
@@ -807,6 +807,10 @@ class Radio implements FirmwareRadio {
       exitKeypadVfo();
       return;
     }
+    if (name == 'VfoEnter') {
+      enterKeypadVfo();
+      return;
+    }
     if (data is! Map) return;
     final freqHz = (data['freqHz'] as num?)?.toInt();
     if (freqHz == null) return;
@@ -869,6 +873,35 @@ class Radio implements FirmwareRadio {
     if (settings!.channelA != slot) {
       _selectKeypadChannelA(slot);
     }
+    return true;
+  }
+
+  /// Enters keypad VFO mode by selecting the VFO slot as channel A, keeping the
+  /// frequency the radio last held there. When the slot is known to be empty,
+  /// it is first tuned to the current channel A frequency instead.
+  bool enterKeypadVfo() {
+    if (_state != RadioState.connected || settings == null) return false;
+    if (isKeypadVfoActive) return false;
+    if (_lockState?.isLocked == true) {
+      _debug('Ignoring VFO enter - radio is locked');
+      return false;
+    }
+    const slot = kKeypadVfoChannelId;
+    if (!_isVfoChannelId(slot)) return false;
+    final cached = vfoChannels[slot];
+    if (cached != null && cached.rxFreq <= 0) {
+      final current = channelById(settings!.channelA);
+      if (current != null &&
+          current.rxFreq > 0 &&
+          tuneKeypadVfo(
+            freqHz: current.rxFreq,
+            mod: current.rxMod,
+            bandwidth: current.bandwidth,
+          )) {
+        return true;
+      }
+    }
+    _selectKeypadChannelA(slot);
     return true;
   }
 
@@ -2245,17 +2278,19 @@ class Radio implements FirmwareRadio {
   bool _isVfoChannelId(int channelId) =>
       isVfoChannelId(channelId, channels?.length ?? info?.channelCount ?? 0);
 
-  /// Reads the keypad VFO slot(s) selected by the current settings. Entering
-  /// the radio's "any frequency" mode only pushes htSettingsChanged (channel A
-  /// becomes e.g. 252), so the slot is read when it becomes selected (or when
-  /// [force] is set / it is not cached yet). Later edits arrive as htChChanged.
+  /// Reads the keypad VFO slots selected by the current settings. A full
+  /// refresh also reads the default slot for the VFO tile in channel mode.
   void _syncVfoChannels(RadioSettings? previous, {bool force = false}) {
     final s = settings;
-    if (s == null) return;
-    if (s.channelA < kVfoChannelIdLimit && !_isVfoChannelId(s.channelA)) {
+    if (s != null &&
+        s.channelA < kVfoChannelIdLimit &&
+        !_isVfoChannelId(s.channelA)) {
       _lastRegularChannelA = s.channelA;
     }
-    for (final id in {s.channelA, s.channelB}) {
+    for (final id in {
+      if (s != null) ...[s.channelA, s.channelB],
+      if (force) kKeypadVfoChannelId,
+    }) {
       if (!_isVfoChannelId(id)) continue;
       final wasSelected =
           previous != null &&
