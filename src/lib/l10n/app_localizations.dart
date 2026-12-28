@@ -172,6 +172,12 @@ abstract class AppLocalizations {
   /// **'SDR Settings'**
   String get sdrSettings;
 
+  /// No description provided for @sdrVfoTracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Track SDR Center'**
+  String get sdrVfoTracking;
+
   /// No description provided for @sdrShowChannel.
   ///
   /// In en, this message translates to:

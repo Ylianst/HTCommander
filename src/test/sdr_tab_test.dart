@@ -82,6 +82,7 @@ void main() {
   Future<void> pumpTab(
     WidgetTester tester, {
     Size size = const Size(390, 800),
+    int? adjacentRadioDeviceId,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -91,7 +92,12 @@ void main() {
         theme: ThemeData(platform: TargetPlatform.windows),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: SdrTab(receiver: receiver)),
+        home: Scaffold(
+          body: SdrTab(
+            receiver: receiver,
+            adjacentRadioDeviceId: adjacentRadioDeviceId,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -839,7 +845,7 @@ void main() {
     final edgeStart = pan();
     await edge.moveBy(Offset(-width / 2, 0));
     await tester.pump();
-    expect(pan(), closeTo(512000, 1));
+    expect(pan(), closeTo(edgeStart + 512000, 1));
     expect(receiver.tuning, isEmpty);
     await edge.up();
     await tester.pump();
@@ -850,16 +856,125 @@ void main() {
     await tester.tap(find.widgetWithIcon(IconButton, Icons.zoom_out));
     await tester.pump();
     expect(pan(), 0);
+
+    final trace = find
+        .descendant(of: spectrum, matching: find.byType(CustomPaint))
+        .at(1);
+    Path? traceFill() {
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(trace)
+          .painter!
+          .paint(canvas, tester.getSize(trace));
+      final paths = canvas.invocations.where(
+        (call) => call.invocation.memberName == #drawPath,
+      );
+      return paths.isEmpty
+          ? null
+          : paths.first.invocation.positionalArguments.first as Path;
+    }
+
+    receiver.waterfallRows.add(Uint8List(sdrFftSize)..[sdrFftSize ~/ 2] = 255);
+    await tester.pump();
+    final peak = Offset(width * (0.5 + 0.5 / sdrFftSize), 10);
+    expect(traceFill()!.contains(peak), isTrue);
+
     final full = await tester.startGesture(
       tester.getCenter(spectrum),
       kind: PointerDeviceKind.mouse,
     );
     await full.moveBy(Offset(width / 8, 0));
+    await tester.pump();
+    expect(traceFill()!.contains(peak + Offset(width / 8, 0)), isTrue);
+    expect(traceFill()!.contains(peak), isFalse);
+    expect(receiver.tuning, hasLength(1));
+
+    await full.moveBy(Offset(width, 0));
+    await tester.pump();
+    expect(traceFill(), isNull);
+    expect(receiver.tuning, hasLength(1));
+
+    await full.moveBy(Offset(-width, 0));
     await full.up();
     await tester.pump();
     expect(receiver.tuning, hasLength(2));
     expect(receiver.settings.frequency, tuned - 256000);
     expect(pan(), 0);
+  });
+
+  testWidgets('spectrum pan skips radio range gaps and stops at both ends', (
+    tester,
+  ) async {
+    const low = 144800000;
+    const lowerEnd = 145100000;
+    const upperStart = 146000000;
+    const high = 146400000;
+    addTearDown(() {
+      DataBroker.clearDevice(1);
+      DataBroker.clearDevice(100);
+    });
+    DataBroker.dispatch(
+      deviceId: 1,
+      name: 'ConnectedRadios',
+      data: [
+        {'DeviceId': 100, 'State': 'connected'},
+      ],
+    );
+    DataBroker.dispatch(
+      deviceId: 100,
+      name: 'FreqRanges',
+      data: [
+        {'lowHz': upperStart, 'highHz': high, 'mod': 2},
+        {'lowHz': low, 'highHz': lowerEnd, 'mod': 0},
+      ],
+    );
+    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await pumpTab(tester, size: const Size(1200, 620));
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.zoom_in));
+    await tester.pump();
+
+    final spectrum = find.byType(SdrSpectrum);
+    final width = tester.getSize(spectrum).width;
+    double centerFrequency() =>
+        receiver.settings.frequency +
+        tester.widget<SdrSpectrum>(spectrum).viewport.offsetHz;
+    Future<TestGesture> startDrag() async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(spectrum),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(-24, 0));
+      return gesture;
+    }
+
+    final drag = await startDrag();
+    await drag.moveBy(Offset(-width / 4, 0));
+    await tester.pump();
+    expect(centerFrequency(), upperStart);
+    await drag.moveBy(Offset(-width / 2, 0));
+    await tester.pump();
+    expect(centerFrequency(), high);
+    await drag.moveBy(Offset(width / 2, 0));
+    await tester.pump();
+    expect(centerFrequency(), lowerEnd);
+    await drag.moveBy(Offset(width / 2, 0));
+    await tester.pump();
+    expect(centerFrequency(), low);
+    expect(receiver.tuning, isEmpty);
+    await drag.cancel();
+    await tester.pump();
+    expect(centerFrequency(), sdrDefaultSettings.frequency);
+    expect(receiver.tuning, isEmpty);
+
+    final jump = await startDrag();
+    await jump.moveBy(Offset(-width / 4, 0));
+    await tester.pump();
+    expect(centerFrequency(), upperStart);
+    expect(receiver.tuning, isEmpty);
+    await jump.up();
+    await tester.pump();
+    expect(receiver.tuning.single.frequency, upperStart);
+    expect(centerFrequency(), upperStart);
   });
 
   testWidgets('SDR settings are available from the gear and tab menu', (
@@ -1409,6 +1524,155 @@ void main() {
     await tester.pump();
     expect(vfoLabel(), isNull);
     expect(enter, findsOneWidget);
+  });
+
+  testWidgets('VFO tracks the SDR center on release and switches modulation', (
+    tester,
+  ) async {
+    const id = 100;
+    const slot = 252;
+    const fm = 146000000;
+    const am = 145000000;
+    addTearDown(() {
+      DataBroker.clearDevice(id);
+      DataBroker.clearDevice(1);
+    });
+    void report(String name, Object? data) =>
+        DataBroker.dispatch(deviceId: id, name: name, data: data);
+    void reportVfo(int frequency, RadioModulationType modulation) =>
+        report('VfoChannels', [
+          RadioChannelInfo(
+            channelId: slot,
+            rxFreq: frequency,
+            rxMod: modulation,
+            bandwidth: RadioBandwidthType.wide,
+          ).toJson(),
+        ]);
+    DataBroker.dispatch(
+      deviceId: 1,
+      name: 'ConnectedRadios',
+      data: [
+        {'DeviceId': id},
+      ],
+    );
+    report('Info', {'channelCount': 16});
+    report('FreqRanges', [
+      {'lowHz': 144000000, 'highHz': am, 'mod': 1},
+      {'lowHz': fm, 'highHz': 147000000, 'mod': 2},
+    ]);
+    report('Settings', {'channelA': 0});
+    reportVfo(fm, RadioModulationType.fm);
+    final requests = <Object?>[];
+    final client = DataBrokerClient();
+    addTearDown(client.dispose);
+    client.subscribe(
+      deviceId: id,
+      name: 'VfoTune',
+      callback: (_, _, payload) => requests.add(payload),
+    );
+    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await pumpTab(tester, size: const Size(1200, 620));
+    final button = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Track SDR Center',
+    );
+    final spectrum = find.byType(SdrSpectrum);
+    expect(button, findsNothing);
+    report('Settings', {'channelA': slot});
+    await tester.pump();
+    expect(
+      tester.getCenter(button).dx,
+      greaterThan(tester.getCenter(find.byTooltip('Exit Frequency Mode')).dx),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    expect(tester.widget<IconButton>(button).isSelected, isTrue);
+    expect(receiver.settings.frequency, fm);
+    expect(requests, isEmpty);
+    final fmReadout = find.text('146.000 MHz');
+    final amReadout = find.text('145.000 MHz');
+    final readoutStyle = tester.widget<Text>(fmReadout).style!;
+    expect(readoutStyle.fontSize, 22);
+    expect(readoutStyle.fontWeight, FontWeight.w400);
+    final spectrumRect = tester.getRect(spectrum);
+    expect(
+      tester.getTopRight(fmReadout).dx,
+      greaterThan(spectrumRect.center.dx),
+    );
+    expect(
+      tester.getTopRight(fmReadout).dy,
+      closeTo(spectrumRect.bottom + 8, 1),
+    );
+
+    final width = tester.getSize(spectrum).width;
+    Future<TestGesture> drag(double dx) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(spectrum),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(Offset(dx, 0));
+      await tester.pump();
+      return gesture;
+    }
+
+    final toAm = await drag(width / 8);
+    expect(receiver.settings.frequency, fm);
+    expect(requests, isEmpty);
+    expect(amReadout, findsOneWidget);
+    expect(fmReadout, findsNothing);
+    await toAm.up();
+    await tester.pump();
+    expect(receiver.settings.frequency, am);
+    expect(requests.single, {
+      'freqHz': am,
+      'am': true,
+      'wide': true,
+      'activeSlot': slot,
+    });
+    reportVfo(am, RadioModulationType.am);
+    await tester.pump();
+    expect(amReadout, findsOneWidget);
+
+    await pumpTab(
+      tester,
+      size: const Size(1200, 620),
+      adjacentRadioDeviceId: id,
+    );
+    expect(amReadout, findsNothing);
+
+    final toFm = await drag(-width / 8);
+    expect(fmReadout, findsOneWidget);
+    await toFm.up();
+    await tester.pump();
+    expect(receiver.settings.frequency, fm);
+    expect(requests.last, {
+      'freqHz': fm,
+      'am': false,
+      'wide': true,
+      'activeSlot': slot,
+    });
+    expect(requests, hasLength(2));
+    reportVfo(fm, RadioModulationType.fm);
+    await tester.pump();
+    expect(fmReadout, findsNothing);
+
+    await tester.tap(button);
+    await tester.pump();
+    expect(tester.widget<IconButton>(button).isSelected, isFalse);
+    final untracked = await drag(width / 8);
+    await untracked.up();
+    await tester.pump();
+    expect(receiver.settings.frequency, am);
+    expect(requests, hasLength(2));
+
+    await tester.tap(button);
+    await tester.pump();
+    expect(receiver.settings.frequency, fm);
+    report('Settings', {'channelA': 0});
+    await tester.pump();
+    expect(button, findsNothing);
+    report('Settings', {'channelA': slot});
+    await tester.pump();
+    expect(tester.widget<IconButton>(button).isSelected, isFalse);
   });
 
   testWidgets('channel block or label: tap sets VFO A, right-click menu', (

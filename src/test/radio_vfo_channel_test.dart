@@ -490,6 +490,28 @@ void main() {
       expect(sentMatching(writeSettings), isEmpty);
     });
 
+    test('tracking tunes only the specified active VFO slot', () async {
+      await ready();
+      void track(int slot) => broker.dispatch(
+        deviceId: radio.deviceId,
+        name: 'VfoTune',
+        data: {'freqHz': 145500000, 'activeSlot': slot},
+        store: false,
+      );
+
+      track(252);
+      expect(sentMatching(writeChannel), isEmpty);
+      expect(sentMatching(writeSettings), isEmpty);
+
+      await receive(_enterVfoSettings);
+      transport.sent.clear();
+      track(253);
+      expect(sentMatching(writeChannel), isEmpty);
+      track(252);
+      expect(sentMatching(writeChannel), hasLength(1));
+      expect(sentMatching(writeSettings), isEmpty);
+    });
+
     test('broker VfoTune and VfoExit drive the radio', () async {
       await ready();
       broker.dispatch(

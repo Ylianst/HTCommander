@@ -4261,7 +4261,7 @@ class _MainFormState extends State<MainForm>
                   child: Row(
                     children: [
                       // Left: Radio panel (hidden in compact mode - Radio becomes a tab)
-                      if (_radioVisible && !_isCompactMode) _buildRadioPanel(),
+                      if (_hasAdjacentRadioPanel) _buildRadioPanel(),
                       // Right: Tab control
                       Expanded(child: _buildTabPanel()),
                     ],
@@ -4571,6 +4571,8 @@ class _MainFormState extends State<MainForm>
   // ============================================================================
   // Other UI Components
   // ============================================================================
+
+  bool get _hasAdjacentRadioPanel => _radioVisible && !_isCompactMode;
 
   Widget _buildRadioPanel() {
     final scheme = Theme.of(context).colorScheme;
@@ -5020,7 +5022,13 @@ class _MainFormState extends State<MainForm>
         return const SatelliteTab();
       case 'SDR':
         if (_sdrWindowId != null) return const SdrDetachedPlaceholder();
-        return SdrTab(key: _sdrTabKey, receiver: _sdr);
+        return SdrTab(
+          key: _sdrTabKey,
+          receiver: _sdr,
+          adjacentRadioDeviceId: _hasAdjacentRadioPanel
+              ? _currentRadioDeviceId
+              : null,
+        );
       case 'Mail':
         return const MailTab();
       case 'Terminal':

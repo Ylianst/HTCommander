@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 
 import '../dialogs/dialog_utils.dart';
 import '../l10n/app_localizations.dart';
+import '../radio/radio_models.dart';
 import '../sdr/rtl_tcp_receiver.dart';
 import '../sdr/sdr_connection_preferences.dart';
 import '../sdr/sdr_handoff.dart';
@@ -17,15 +18,17 @@ import '../sdr/sdr_viewport.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/window_service.dart';
+import 'radio_panel.dart' show vfoLabelTextStyle;
 import 'spectrogram/spectrogram_colormap.dart';
 import 'sdr_spectrum.dart';
 import 'tab_menu_icon.dart';
 import 'tab_visibility.dart';
 
 class SdrTab extends StatefulWidget {
-  const SdrTab({super.key, required this.receiver});
+  const SdrTab({super.key, required this.receiver, this.adjacentRadioDeviceId});
 
   final RtlTcpReceiver receiver;
+  final int? adjacentRadioDeviceId;
 
   @override
   SdrTabState createState() => SdrTabState();
@@ -102,15 +105,69 @@ class SdrDetachedPlaceholder extends StatelessWidget {
   );
 }
 
+typedef _VfoTarget = ({int deviceId, int slot});
+
 class SdrTabState extends State<SdrTab>
     with AutomaticKeepAliveClientMixin<SdrTab> {
+  final _broker = DataBrokerClient();
   bool _connectionDialogOpen = false;
   static const _maxZoom = 16;
   int _zoom = 1;
   double _panHz = 0;
   double? _panBeforeDrag;
+  _VfoTarget? _trackedVfo;
+
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _broker.subscribeMultiple(
+      deviceId: 1,
+      names: ['ConnectedRadios', 'SelectedRadioDeviceId'],
+      callback: _radioChanged,
+    );
+    _broker.subscribeMultiple(
+      deviceId: DataBroker.allDevices,
+      names: [
+        'Settings',
+        'Info',
+        'Channels',
+        'VfoChannels',
+        'FreqRanges',
+        'LockState',
+      ],
+      callback: _radioChanged,
+    );
+  }
+
+  @override
+  void dispose() {
+    _broker.dispose();
+    super.dispose();
+  }
+
+  bool _isRadioLocked(int id) {
+    final lock = _broker.getValueDynamic(id, 'LockState');
+    return lock is Map && lock['isLocked'] == true;
+  }
+
+  void _radioChanged(int deviceId, String name, Object? data) {
+    final activeId = sdrActiveBluetoothRadio();
+    if (!mounted || (deviceId != 1 && deviceId != activeId)) return;
+    setState(() {
+      if (_trackedVfo case final target?) {
+        final settings = _broker.getValueDynamic(target.deviceId, 'Settings');
+        if (target.deviceId != activeId ||
+            settings is! Map ||
+            settings['channelA'] != target.slot ||
+            _isRadioLocked(target.deviceId)) {
+          _trackedVfo = null;
+        }
+      }
+    });
+  }
 
   Future<void> _openSettings() async {
     final receiver = widget.receiver;
@@ -153,9 +210,10 @@ class SdrTabState extends State<SdrTab>
     final sampleRate = widget.receiver.settings.sampleRate;
     final offset = _panHz.clamp(-_panLimit, _panLimit);
     final spanChange = sampleRate / _zoom - sampleRate / next;
+    final zoomAnchor = _trackedVfo == null ? anchor : 0.5;
     setState(() {
       _zoom = next;
-      _panHz = (offset + (anchor - 0.5) * spanChange).clamp(
+      _panHz = (offset + (zoomAnchor - 0.5) * spanChange).clamp(
         -_panLimit,
         _panLimit,
       );
@@ -163,22 +221,91 @@ class SdrTabState extends State<SdrTab>
     });
   }
 
+  List<RadioFreqBand> get _trackedBands {
+    final bands = sdrRadioFrequencyBands();
+    return bands == null || bands.isEmpty ? kDefaultFreqBands : bands;
+  }
+
   void _dragPan(double dx, double width) {
-    if (_panBeforeDrag == null || width <= 0) return;
-    final span = widget.receiver.settings.sampleRate / _zoom;
-    setState(() => _panHz -= dx * span / width);
+    if (_panBeforeDrag == null || width <= 0 || dx == 0) return;
+    final settings = widget.receiver.settings;
+    final span = settings.sampleRate / _zoom;
+    final center = _panFrequency(
+      settings.frequency + _panHz - dx * span / width,
+      _trackedVfo == null ? sdrRadioFrequencyBands() : _trackedBands,
+      increasing: dx < 0,
+    );
+    setState(() => _panHz = center - settings.frequency);
+  }
+
+  double _panFrequency(
+    double frequency,
+    List<RadioFreqBand>? bands, {
+    required bool increasing,
+  }) {
+    if (bands == null) return frequency;
+    int? below;
+    int? above;
+    for (final band in bands) {
+      if (frequency < band.lowHz) {
+        above = math.min(above ?? band.lowHz, band.lowHz);
+      } else if (frequency > band.highHz) {
+        below = math.max(below ?? band.highHz, band.highHz);
+      } else {
+        return frequency;
+      }
+    }
+    return (increasing ? above ?? below : below ?? above)?.toDouble() ??
+        frequency;
+  }
+
+  double _pendingPanCenter(double before, List<RadioFreqBand>? bands) =>
+      _panFrequency(
+        widget.receiver.settings.frequency + _panHz,
+        bands,
+        increasing: _panHz >= before,
+      );
+
+  int? get _waterfallVfoFrequency {
+    final tracked = _trackedVfo;
+    if (tracked == null) return null;
+    if (_panBeforeDrag case final before?) {
+      return _pendingPanCenter(before, _trackedBands).round();
+    }
+    if (tracked.deviceId == widget.adjacentRadioDeviceId) return null;
+    return sdrCurrentVfoChannel(tracked.deviceId)?.rxFreq;
   }
 
   void _finishPan({bool cancel = false}) {
     final before = _panBeforeDrag;
     if (before == null) return;
+    if (cancel) {
+      setState(() {
+        _panBeforeDrag = null;
+        _panHz = before;
+      });
+      return;
+    }
     final settings = widget.receiver.settings;
     final limit = _panLimit;
-    final desired = cancel ? before : _panHz;
+    final tracked = _trackedVfo;
+    final bands = tracked == null ? sdrRadioFrequencyBands() : _trackedBands;
+    final center = _pendingPanCenter(before, bands);
+    if (tracked != null) {
+      _followSdrCenter(tracked, center.round(), zoom: _zoom);
+      return;
+    }
+    final desired = center - settings.frequency;
     final inside = desired.clamp(-limit, limit);
     final excess = desired - inside;
     final shift = excess.round();
-    final tuned = (settings.frequency + shift).clamp(1, 0xffffffff);
+    final target = (settings.frequency + shift).clamp(1, 0xffffffff);
+    // At higher zoom, the minimum retune can land in a gap behind the view.
+    final tuned = _panFrequency(
+      target.toDouble(),
+      bands,
+      increasing: target <= center,
+    ).round();
     setState(() {
       _panBeforeDrag = null;
       _panHz = (desired - (tuned - settings.frequency)).clamp(-limit, limit);
@@ -198,6 +325,10 @@ class SdrTabState extends State<SdrTab>
         zoom *= 2;
       }
     }
+    if (_trackedVfo case final tracked?) {
+      _followSdrCenter(tracked, frequency, zoom: zoom);
+      return;
+    }
     final offset = (frequency - settings.frequency).toDouble();
     final limit = SdrViewport.panLimit(settings.sampleRate, zoom);
     final withinCapture = offset.abs() <= limit;
@@ -207,6 +338,66 @@ class SdrTabState extends State<SdrTab>
       _panHz = withinCapture ? offset : 0;
     });
     if (!withinCapture) _retune(frequency);
+  }
+
+  void _centerSdr(int frequency, {required int zoom}) {
+    setState(() {
+      _zoom = zoom;
+      _panBeforeDrag = null;
+      _panHz = 0;
+    });
+    _retune(frequency);
+  }
+
+  void _followSdrCenter(_VfoTarget target, int frequency, {required int zoom}) {
+    final channel = sdrCurrentVfoChannel(target.deviceId);
+    final bands = _trackedBands;
+    final preferred = channel?.rxMod == RadioModulationType.am
+        ? RadioModulationType.am
+        : RadioModulationType.fm;
+    final alternate = preferred == RadioModulationType.am
+        ? RadioModulationType.fm
+        : RadioModulationType.am;
+    final modulation = isFreqAllowed(bands, frequency, preferred)
+        ? preferred
+        : isFreqAllowed(bands, frequency, alternate)
+        ? alternate
+        : null;
+    if (channel == null || modulation == null) {
+      _broker.logError('[SDR] Cannot track VFO to $frequency Hz.');
+      _finishPan(cancel: true);
+      return;
+    }
+    _centerSdr(frequency, zoom: zoom);
+    if (channel.rxFreq != frequency || channel.rxMod != modulation) {
+      _sendVfoTune(
+        target.deviceId,
+        channel,
+        frequency,
+        modulation,
+        activeSlot: target.slot,
+      );
+    }
+  }
+
+  void _sendVfoTune(
+    int deviceId,
+    RadioChannelInfo channel,
+    int frequency,
+    RadioModulationType modulation, {
+    int? activeSlot,
+  }) {
+    _broker.dispatch(
+      deviceId: deviceId,
+      name: 'VfoTune',
+      data: {
+        'freqHz': frequency,
+        'am': modulation == RadioModulationType.am,
+        'wide': channel.bandwidth == RadioBandwidthType.wide,
+        'activeSlot': ?activeSlot,
+      },
+      store: false,
+    );
   }
 
   void _retune(int frequency) {
@@ -243,6 +434,88 @@ class SdrTabState extends State<SdrTab>
     child: child,
   );
 
+  List<Widget> _vfoControls(AppLocalizations l10n) {
+    final id = sdrActiveBluetoothRadio();
+    _VfoTarget? active;
+    RadioChannelInfo? vfoChannel;
+    var locked = false;
+    VoidCallback? toggle;
+    if (id != null) {
+      final settings = _broker.getValueDynamic(id, 'Settings');
+      final info = _broker.getValueDynamic(id, 'Info');
+      final channels = _broker.getValueDynamic(id, 'Channels');
+      locked = _isRadioLocked(id);
+      if (settings is Map && settings['channelA'] is int) {
+        final channelA = settings['channelA'] as int;
+        final count = info is Map && info['channelCount'] is int
+            ? info['channelCount'] as int
+            : channels is List
+            ? channels.length
+            : 0;
+        if (isVfoChannelId(channelA, count)) {
+          active = (deviceId: id, slot: channelA);
+          vfoChannel = sdrCurrentVfoChannel(id);
+          if (!locked) {
+            toggle = () => _broker.dispatch(
+              deviceId: id,
+              name: 'VfoExit',
+              data: null,
+              store: false,
+            );
+          }
+        } else if (!locked &&
+            isVfoChannelId(kKeypadVfoChannelId, count) &&
+            channels is List) {
+          final entry = channels
+              .whereType<Map>()
+              .where((channel) => channel['channelId'] == channelA)
+              .firstOrNull;
+          if (entry != null) {
+            final channel = RadioChannelInfo.fromJson(
+              entry.cast<String, dynamic>(),
+            );
+            final bands = parseFreqBands(
+              _broker.getValueDynamic(id, 'FreqRanges'),
+            );
+            if (isFreqAllowed(bands, channel.rxFreq, channel.rxMod)) {
+              toggle = () =>
+                  _sendVfoTune(id, channel, channel.rxFreq, channel.rxMod);
+            }
+          }
+        }
+      }
+    }
+    final target = active;
+    final channel = vfoChannel;
+    final tracking = target != null && target == _trackedVfo;
+    return [
+      IconButton.filledTonal(
+        tooltip: target != null ? l10n.vfoDialogExit : l10n.vfoDialogTitle,
+        isSelected: target != null,
+        onPressed: toggle,
+        icon: const Icon(Icons.tune),
+      ),
+      if (target != null) ...[
+        const SizedBox(width: 4),
+        IconButton.filledTonal(
+          tooltip: l10n.sdrVfoTracking,
+          isSelected: tracking,
+          onPressed: tracking
+              ? () => setState(() => _trackedVfo = null)
+              : locked ||
+                    channel == null ||
+                    widget.receiver.status == SdrStatus.connecting
+              ? null
+              : () {
+                  setState(() => _trackedVfo = target);
+                  _centerSdr(channel.rxFreq, zoom: _zoom);
+                },
+          icon: const Icon(Icons.link),
+        ),
+      ],
+    ];
+  }
+
   Widget _withPlotControls(AppLocalizations l10n, Widget child) => Stack(
     fit: StackFit.expand,
     children: [
@@ -261,7 +534,7 @@ class SdrTabState extends State<SdrTab>
               icon: const Icon(Icons.settings),
             ),
             const SizedBox(width: 4),
-            const SdrVfoToggle(),
+            ..._vfoControls(l10n),
           ],
         ),
       ),
@@ -285,6 +558,33 @@ class SdrTabState extends State<SdrTab>
           ],
         ),
       ),
+    ],
+  );
+
+  Widget _withWaterfallReadout(Widget waterfall) => Stack(
+    fit: StackFit.expand,
+    children: [
+      waterfall,
+      if (_waterfallVfoFrequency case final frequency?)
+        Positioned(
+          top: 8,
+          right: 8,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black87,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  '${(frequency / 1000000).toStringAsFixed(3)} MHz',
+                  style: vfoLabelTextStyle.copyWith(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
     ],
   );
 
@@ -469,7 +769,9 @@ class SdrTabState extends State<SdrTab>
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   onHorizontalDragStart: canNavigate
-                                      ? (_) => _panBeforeDrag = _panHz
+                                      ? (_) => setState(
+                                          () => _panBeforeDrag = _panHz,
+                                        )
                                       : null,
                                   onHorizontalDragUpdate: canNavigate
                                       ? (details) => _dragPan(
@@ -484,24 +786,30 @@ class SdrTabState extends State<SdrTab>
                                           height: spectrumHeight,
                                           child: SdrSpectrum(
                                             receiver: receiver,
-                                            viewport: viewport,
+                                            viewport: SdrViewport(
+                                              zoom: _zoom,
+                                              offsetHz: _panHz,
+                                            ),
                                           ),
                                         ),
                                       Expanded(
-                                        child: _Waterfall(
-                                          receiver: receiver,
-                                          viewport: viewport,
-                                          emptyLabel: switch (receiver.status) {
-                                            SdrStatus.connected =>
-                                              l10n.sdrWaitingForIq,
-                                            SdrStatus.connecting =>
-                                              l10n.stateConnecting,
-                                            SdrStatus.disconnected =>
-                                              l10n.sdrWaterfallHint,
-                                          },
-                                          onConnect: disconnected
-                                              ? _connect
-                                              : null,
+                                        child: _withWaterfallReadout(
+                                          _Waterfall(
+                                            receiver: receiver,
+                                            viewport: viewport,
+                                            emptyLabel:
+                                                switch (receiver.status) {
+                                                  SdrStatus.connected =>
+                                                    l10n.sdrWaitingForIq,
+                                                  SdrStatus.connecting =>
+                                                    l10n.stateConnecting,
+                                                  SdrStatus.disconnected =>
+                                                    l10n.sdrWaterfallHint,
+                                                },
+                                            onConnect: disconnected
+                                                ? _connect
+                                                : null,
+                                          ),
                                         ),
                                       ),
                                     ],

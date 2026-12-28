@@ -812,6 +812,12 @@ class Radio implements FirmwareRadio {
       return;
     }
     if (data is! Map) return;
+    if (data['activeSlot'] case final int slot) {
+      if (!isKeypadVfoActive || settings?.channelA != slot) {
+        _debug('Ignoring VFO tracking tune - VFO slot is no longer active');
+        return;
+      }
+    }
     final freqHz = (data['freqHz'] as num?)?.toInt();
     if (freqHz == null) return;
     tuneKeypadVfo(

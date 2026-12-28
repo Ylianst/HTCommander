@@ -26,6 +26,8 @@ import '../allstar/allstar_client.dart' show allStarDeviceId;
 import '../allstar/allstar_node.dart';
 import '../satellite/satellite_models.dart' show SatelliteTrackParams;
 
+const vfoLabelTextStyle = TextStyle(fontSize: 22, fontWeight: FontWeight.w400);
+
 /// Radio panel control widget - displays radio image, VFO frequencies, and status
 class RadioPanelControl extends StatefulWidget {
   /// The device ID to display. Set to -1 for disconnected state.
@@ -1942,11 +1944,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
                 fit: BoxFit.scaleDown,
                 child: Text(
                   label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w400,
-                  ),
+                  style: vfoLabelTextStyle.copyWith(color: color),
                 ),
               ),
             ),
@@ -2423,11 +2421,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
                 fit: BoxFit.scaleDown,
                 child: Text(
                   label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w400,
-                  ),
+                  style: vfoLabelTextStyle.copyWith(color: color),
                 ),
               ),
             ),
@@ -3201,11 +3195,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
                 fit: BoxFit.scaleDown,
                 child: Text(
                   label,
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w400,
-                  ),
+                  style: vfoLabelTextStyle.copyWith(color: color),
                 ),
               ),
             ),

@@ -9,6 +9,7 @@
   "sdrConnectionError": "Błąd połączenia SDR: {details}",
   "sdrInvalidValue": "Wprowadź prawidłową wartość.",
   "sdrSettings": "Ustawienia SDR",
+  "sdrVfoTracking": "Śledź częstotliwość środkową SDR",
   "sdrShowChannel": "Pokaż w SDR",
   "sdrFrequencyCorrection": "Korekcja (PPM)",
   "sdrManualGain": "Ręczne wzmocnienie tunera",

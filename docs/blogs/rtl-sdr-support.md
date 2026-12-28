@@ -80,13 +80,28 @@ mode. The **VFO** marker follows the radio's frequency whenever it is in view,
 including when you tune from the radio or its Frequency Mode dialog. Toggle
 the button off to return to the previous preset.
 
+In **Frequency Mode**, select **Track SDR Center** next to the mode button
+to center the SDR on the radio's current VFO frequency. After that, the radio
+follows the SDR center when you release a drag or select a frequency from the
+band overview. It switches between AM and FM when the destination range
+requires it. Zoom stays centered while tracking. Turn tracking off to pan
+without changing the radio, or exit Frequency Mode to stop tracking.
+The top-right of the waterfall previews the frequency while you drag. When
+the tracked radio is not shown beside the SDR, it displays the radio's
+current VFO frequency between drags.
+
 Scroll the mouse wheel over the spectrum or waterfall to zoom around the
 frequency under the cursor, within the captured bandwidth. The bottom-right
 zoom buttons zoom around the center of the view. Zoom changes only the
 display, not the receiver's tuning or sample rate.
 Drag the spectrum or waterfall horizontally to move through frequencies.
-While zoomed in, this pans within the captured bandwidth without retuning.
-If you drag beyond that bandwidth, the receiver retunes when you release.
+With tracking off, zoomed-in drags pan within the captured bandwidth without
+retuning.
+If you drag beyond that bandwidth, the spectrum keeps moving and leaves the
+uncaptured part blank. The receiver retunes only when you release.
+When the active Bluetooth radio reports its frequency ranges, horizontal
+dragging skips gaps between them in the direction of travel and stops at
+the lowest and highest allowed center frequencies.
 
 Switching tabs keeps the session open but pauses waterfall processing.
 **Disconnect** or disabling the SDR feature closes the session. A failed

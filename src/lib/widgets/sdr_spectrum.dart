@@ -199,7 +199,7 @@ const _bandOverviewColors = [
 Color _bandOverviewColor(int index) =>
     _bandOverviewColors[index % _bandOverviewColors.length];
 
-int? _activeBluetoothRadio() {
+int? sdrActiveBluetoothRadio() {
   final connected = DataBroker.getValueDynamic(1, 'ConnectedRadios');
   final ids = <int>[
     if (connected is List)
@@ -211,6 +211,31 @@ int? _activeBluetoothRadio() {
   ];
   final selected = DataBroker.getValue<int>(1, 'SelectedRadioDeviceId', -1);
   return ids.contains(selected) ? selected : ids.firstOrNull;
+}
+
+List<RadioFreqBand>? sdrRadioFrequencyBands() {
+  final id = sdrActiveBluetoothRadio();
+  if (id == null) return null;
+  return parseFreqBands(DataBroker.getValueDynamic(id, 'FreqRanges'))
+      .where(
+        (band) =>
+            band.lowHz > 0 &&
+            band.highHz > band.lowHz &&
+            band.highHz <= 0xffffffff,
+      )
+      .toList();
+}
+
+RadioChannelInfo? sdrCurrentVfoChannel(int id) {
+  final settings = DataBroker.getValueDynamic(id, 'Settings');
+  final slots = DataBroker.getValueDynamic(id, 'VfoChannels');
+  if (settings is! Map || slots is! List) return null;
+  for (final entry in slots.whereType<Map>()) {
+    if (entry['channelId'] != settings['channelA']) continue;
+    final channel = RadioChannelInfo.fromJson(entry.cast<String, dynamic>());
+    if (channel.isConfigured) return channel;
+  }
+  return null;
 }
 
 typedef _OverviewRange = ({int low, int high});
@@ -331,7 +356,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
   }
 
   void _radioChanged(int deviceId, String name, Object? data) {
-    if (mounted && (deviceId == 1 || deviceId == _activeBluetoothRadio())) {
+    if (mounted && (deviceId == 1 || deviceId == sdrActiveBluetoothRadio())) {
       setState(() {});
     }
   }
@@ -344,26 +369,21 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
 
   @override
   Widget build(BuildContext context) {
-    final id = _activeBluetoothRadio();
+    final freqBands = sdrRadioFrequencyBands();
     final radioBands = <({_OverviewRange range, _OverviewMode mode})>{
-      if (id == null)
+      if (freqBands == null)
         for (final band in _defaultBands)
           (range: (low: band.low, high: band.high), mode: _OverviewMode.fmRx)
       else
-        for (final band in parseFreqBands(
-          DataBroker.getValueDynamic(id, 'FreqRanges'),
-        ))
-          if (band.lowHz > 0 &&
-              band.highHz > band.lowHz &&
-              band.highHz <= 0xffffffff)
-            (
-              range: (low: band.lowHz, high: band.highHz),
-              mode: switch (band.mod) {
-                1 => _OverviewMode.amRx,
-                2 => _OverviewMode.fmRxTx,
-                _ => _OverviewMode.fmRx,
-              },
-            ),
+        for (final band in freqBands)
+          (
+            range: (low: band.lowHz, high: band.highHz),
+            mode: switch (band.mod) {
+              1 => _OverviewMode.amRx,
+              2 => _OverviewMode.fmRxTx,
+              _ => _OverviewMode.fmRx,
+            },
+          ),
     }.toList()..sort((a, b) => _compareRanges(a.range, b.range));
     if (radioBands.isEmpty) return const SizedBox.shrink();
 
@@ -371,7 +391,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     final bands = _flattenBands(radioBands);
     final useful = [
       for (final (index, band) in _bands.indexed)
-        if (id != null || _defaultBands.contains(band))
+        if (freqBands != null || _defaultBands.contains(band))
           (
             range: (low: band.low, high: band.high),
             isFrsGmrs: band == _frsGmrs,
@@ -672,109 +692,6 @@ class _FrequencyScale {
   double x(num hz) => (hz - low) / span * width;
 }
 
-class SdrVfoToggle extends StatefulWidget {
-  const SdrVfoToggle({super.key});
-
-  @override
-  State<SdrVfoToggle> createState() => _SdrVfoToggleState();
-}
-
-class _SdrVfoToggleState extends State<SdrVfoToggle> {
-  final _broker = DataBrokerClient();
-
-  @override
-  void initState() {
-    super.initState();
-    _broker.subscribeMultiple(
-      deviceId: 1,
-      names: ['ConnectedRadios', 'SelectedRadioDeviceId'],
-      callback: _radioChanged,
-    );
-    _broker.subscribeMultiple(
-      deviceId: DataBroker.allDevices,
-      names: ['Settings', 'Info', 'Channels', 'FreqRanges', 'LockState'],
-      callback: _radioChanged,
-    );
-  }
-
-  void _radioChanged(int deviceId, String name, Object? data) {
-    if (mounted && (deviceId == 1 || deviceId == _activeBluetoothRadio())) {
-      setState(() {});
-    }
-  }
-
-  @override
-  void dispose() {
-    _broker.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final id = _activeBluetoothRadio();
-    var active = false;
-    VoidCallback? toggle;
-    if (id != null) {
-      final settings = _broker.getValueDynamic(id, 'Settings');
-      final info = _broker.getValueDynamic(id, 'Info');
-      final lock = _broker.getValueDynamic(id, 'LockState');
-      final channels = _broker.getValueDynamic(id, 'Channels');
-      if (settings is Map && settings['channelA'] is int) {
-        final channelA = settings['channelA'] as int;
-        final count = info is Map && info['channelCount'] is int
-            ? info['channelCount'] as int
-            : channels is List
-            ? channels.length
-            : 0;
-        active = isVfoChannelId(channelA, count);
-        if (lock is! Map || lock['isLocked'] != true) {
-          if (active) {
-            toggle = () => _broker.dispatch(
-              deviceId: id,
-              name: 'VfoExit',
-              data: null,
-              store: false,
-            );
-          } else if (isVfoChannelId(kKeypadVfoChannelId, count) &&
-              channels is List) {
-            final entry = channels
-                .whereType<Map>()
-                .where((channel) => channel['channelId'] == channelA)
-                .firstOrNull;
-            if (entry != null) {
-              final channel = RadioChannelInfo.fromJson(
-                entry.cast<String, dynamic>(),
-              );
-              final bands = parseFreqBands(
-                _broker.getValueDynamic(id, 'FreqRanges'),
-              );
-              if (isFreqAllowed(bands, channel.rxFreq, channel.rxMod)) {
-                toggle = () => _broker.dispatch(
-                  deviceId: id,
-                  name: 'VfoTune',
-                  data: {
-                    'freqHz': channel.rxFreq,
-                    'am': channel.rxMod == RadioModulationType.am,
-                    'wide': channel.bandwidth == RadioBandwidthType.wide,
-                  },
-                  store: false,
-                );
-              }
-            }
-          }
-        }
-      }
-    }
-    return IconButton.filledTonal(
-      tooltip: active ? l10n.vfoDialogExit : l10n.vfoDialogTitle,
-      isSelected: active,
-      onPressed: toggle,
-      icon: const Icon(Icons.tune),
-    );
-  }
-}
-
 class SdrSpectrum extends StatefulWidget {
   const SdrSpectrum({
     super.key,
@@ -826,21 +743,21 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
       name: 'SelectedRadioDeviceId',
       callback: _radioChanged,
     );
-    final id = _activeBluetoothRadio();
+    final id = sdrActiveBluetoothRadio();
     _channels = _readChannels(id);
-    _vfoChannel = _readVfoChannel(id);
+    _vfoChannel = id == null ? null : sdrCurrentVfoChannel(id);
     _selectedChannels = _readSelectedChannels(id);
   }
 
   void _radioChanged(int deviceId, String name, Object? data) {
-    final id = _activeBluetoothRadio();
+    final id = sdrActiveBluetoothRadio();
     if (!mounted || (deviceId != 1 && deviceId != id)) return;
     setState(() {
       if (name != 'Settings' && name != 'VfoChannels') {
         _channels = _readChannels(id);
       }
       if (name != 'Channels') {
-        _vfoChannel = _readVfoChannel(id);
+        _vfoChannel = id == null ? null : sdrCurrentVfoChannel(id);
         if (name != 'VfoChannels') {
           _selectedChannels = _readSelectedChannels(id);
         }
@@ -867,19 +784,6 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
       if (settings['channelA'] case final int channel) channel,
       if (settings['channelB'] case final int channel) channel,
     };
-  }
-
-  RadioChannelInfo? _readVfoChannel(int? id) {
-    if (id == null) return null;
-    final settings = DataBroker.getValueDynamic(id, 'Settings');
-    final slots = DataBroker.getValueDynamic(id, 'VfoChannels');
-    if (settings is! Map || slots is! List) return null;
-    for (final entry in slots.whereType<Map>()) {
-      if (entry['channelId'] != settings['channelA']) continue;
-      final channel = RadioChannelInfo.fromJson(entry.cast<String, dynamic>());
-      if (channel.isConfigured) return channel;
-    }
-    return null;
   }
 
   void _receiverChanged() {
@@ -947,7 +851,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   }
 
   void _selectChannel(int channelId, {bool vfoB = false}) {
-    final id = _activeBluetoothRadio();
+    final id = sdrActiveBluetoothRadio();
     if (id == null) return;
     _broker.dispatch(
       deviceId: id,
@@ -1181,6 +1085,7 @@ class _SpectrumTracePainter extends CustomPainter {
     final leftBin = viewport.firstBin(settings.sampleRate);
     final start = math.max(0, leftBin.floor() - 1);
     final end = math.min(values.length, (leftBin + visibleBins).ceil() + 1);
+    if (start >= end) return;
     for (var i = start; i < end; i++) {
       final x = (i - leftBin + 0.5) * size.width / visibleBins;
       final y = plot.bottom - plot.height * values[i] / 255;

@@ -42,6 +42,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sdrSettings => 'SDR सेटिंग्स';
 
   @override
+  String get sdrVfoTracking => 'SDR की केंद्र आवृत्ति का अनुसरण करें';
+
+  @override
   String get sdrShowChannel => 'SDR में दिखाएँ';
 
   @override

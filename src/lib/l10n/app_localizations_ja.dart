@@ -42,6 +42,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sdrSettings => 'SDR 設定';
 
   @override
+  String get sdrVfoTracking => 'SDR の中心周波数に追従';
+
+  @override
   String get sdrShowChannel => 'SDR に表示';
 
   @override

@@ -42,6 +42,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get sdrSettings => 'Impostazioni SDR';
 
   @override
+  String get sdrVfoTracking => 'Segui la frequenza centrale dell\'SDR';
+
+  @override
   String get sdrShowChannel => 'Mostra in SDR';
 
   @override
