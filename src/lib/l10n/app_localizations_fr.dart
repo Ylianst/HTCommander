@@ -73,7 +73,40 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get sdrWaterfallHint =>
-      'Connectez-vous à un serveur rtl_tcp pour démarrer le spectrogramme.';
+      'Connectez une cl? RTL-SDR ou un serveur rtl_tcp pour d?marrer le spectrogramme.';
+
+  @override
+  String get sdrSourceUsb => 'Cl? USB';
+
+  @override
+  String get sdrSourceNetwork => 'Serveur rtl_tcp';
+
+  @override
+  String get sdrUsbDevice => 'Cl?';
+
+  @override
+  String get sdrUsbRefresh => 'Actualiser';
+
+  @override
+  String get sdrUsbNoDevices =>
+      'Aucune cl? RTL-SDR trouv?e. Branchez-la, puis s?lectionnez Actualiser.';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows a besoin du pilote WinUSB pour cette cl?. Ex?cutez Zadig une fois, s?lectionnez \"Bulk-In, Interface (Interface 0)\", choisissez WinUSB puis Replace Driver.';
+
+  @override
+  String get sdrUsbDownloadZadig => 'T?l?charger Zadig';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      'Pas l\'autorisation d\'ouvrir la cl?. Installez le paquet deb ou rpm de HTCommander (ou ajoutez une r?gle udev pour l\'ID USB 0bda:2838), puis rebranchez la cl?.';
+
+  @override
+  String get sdrUsbBusy => 'La cl? est utilis?e par une autre application.';
+
+  @override
+  String get sdrUsbDisconnected => 'La cl? a ?t? d?connect?e.';
 
   @override
   String get sdrOpenInSeparateWindow =>

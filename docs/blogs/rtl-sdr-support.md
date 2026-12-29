@@ -1,7 +1,8 @@
 # A $40 Receiver for the Whole Band: Planning RTL-SDR Support in HTCommander
 
 *HTCommander's first RTL-SDR feature is a receive-only **SDR** tab that shows
-a live waterfall for one **`rtl_tcp`** receiver on Windows, Linux, or macOS.
+a live waterfall for one RTL-SDR receiver on Windows, Linux, or macOS, either
+plugged in over **USB** or served by **`rtl_tcp`**.
 This post explains how to use it and outlines future work: FM demodulation,
 integration with the existing audio decoders, and listening to several channels
 within the displayed bandwidth.*
@@ -10,16 +11,35 @@ within the displayed bandwidth.*
 
 ## Using the SDR tab
 
-1. Install a driver and `rtl_tcp` for your dongle. For local use, start
-   `rtl_tcp -a 127.0.0.1`. For a dongle on another computer, bind the server
-   to an address on a trusted LAN. Do not expose the port to the internet:
-   `rtl_tcp` has no authentication or encryption.
+1. Prepare the dongle. For a dongle plugged into this computer, HTCommander
+   talks to it directly over USB (RTL-SDR Blog V3, V4, and other RTL2832U
+   dongles with an R820T/R820T2/R828D tuner):
+   - **Windows:** once per dongle, run [Zadig](https://zadig.akeo.ie/), select
+     **Options ? List All Devices**, pick **Bulk-In, Interface (Interface 0)**
+     (USB ID `0BDA 2838`), and install the **WinUSB** driver. Tools such as
+     SDR# and SDR++ use the same driver, so this may already be done.
+   - **Linux:** the `.deb` and `.rpm` packages install a udev rule that gives
+     the logged-in user access to the dongle. Replug it after installing. For
+     other builds, copy
+     [`60-htcommander-rtl-sdr.rules`](../../src/linux/packaging/60-htcommander-rtl-sdr.rules)
+     to `/etc/udev/rules.d/`. HTCommander detaches the kernel DVB-T driver
+     itself, so no module blacklist is needed.
+   - **macOS:** nothing to install.
+
+   For a dongle on another computer, run `rtl_tcp` there and bind it to an
+   address on a trusted LAN (V4 owners need the
+   [rtl-sdr-blog](https://github.com/rtlsdrblog/rtl-sdr-blog) build). Do not
+   expose the port to the internet: `rtl_tcp` has no authentication or
+   encryption.
 2. In **Settings → Application → Features**, enable **SDR (RTL-SDR)** and save.
    The feature is off by default and is not available on mobile or web.
 3. Open **SDR** and select **Connect** in the title bar or below the waterfall
-   hint. In the connection
-   dialog, enter the host and TCP port (defaults: `127.0.0.1`, `1234`) and select
-   **Connect**. The dialog remembers the last submitted host and port after an
+   hint. In the connection dialog, choose **USB** and pick the dongle from the
+   list (use the refresh button after plugging one in), or choose
+   **rtl_tcp server** and enter the host and TCP port (defaults: `127.0.0.1`,
+   `1234`). Select **Connect**. If the dongle can't be opened, the error tells
+   you whether it needs the WinUSB driver or a udev rule, or is in use by
+   another program. The dialog remembers the last submitted source after an
    app restart. To make one connection attempt at startup, check
    **Reconnect on startup** before selecting **Connect**.
    The title bar also provides **Disconnect**. The waterfall shows newest
@@ -30,7 +50,9 @@ within the displayed bandwidth.*
    or manual dB), and RTL digital AGC. **Apply** updates the connected receiver
    or sets the options for the next connection if disconnected. `rtl_tcp` does
    not acknowledge settings; actual tuning and available gain steps depend on
-   the hardware and server. Bias-tee control and audio are not included.
+   the hardware and server. Over USB, the title bar shows the detected tuner
+   (for example **R828D (RTL-SDR Blog V4)**). Bias-tee control and audio are
+   not included.
 
 The band overview above the spectrum places 2 m, NOAA Weather, and 70 cm side
 by side, with no gaps for frequencies between them. Each block is at least
@@ -167,7 +189,7 @@ USB 2.0. The main difference is the RF tuner in front of it.
 | Reference | 28.8 MHz, 1 PPM TCXO | 28.8 MHz, 1 PPM TCXO |
 | Front-end filtering | Basic | Switched HF/VHF/UHF input filters, broadcast-FM notch |
 | Bias tee | Yes (software switchable) | Yes (software switchable) |
-| Driver | Works with stock `librtlsdr` | **Needs the RTL-SDR Blog driver fork** |
+| `librtlsdr` driver | Works with stock `librtlsdr` | **Needs the RTL-SDR Blog driver fork** |
 
 For 2 m and 70 cm, the two dongles perform about the same. The V4's better
 filtering helps near strong broadcast FM and paging transmitters, which can
@@ -182,7 +204,9 @@ off by a factor of 1.8. Stock Osmocom `librtlsdr` and many older bundled copies
 don't handle this. Only the
 [rtl-sdr-blog fork](https://github.com/rtlsdrblog/rtl-sdr-blog) does. So
 whatever we use to talk to the dongle has to identify a V4 and handle it
-correctly.
+correctly. HTCommander's own USB driver (see
+[Path B](#path-b-direct-usb-on-desktop)) detects the V4 from its USB strings
+and switches the HF upconverter and input banks itself.
 
 Limits that apply to both dongles:
 
@@ -210,7 +234,7 @@ So "monitor a large part of the band" really means **monitor a chosen 2 MHz
 window**. With two dongles you can cover all of 2 m. Band plans differ by
 region, so the window should be a user setting, not a hard-coded value.
 
-## Scope: desktop only, `rtl_tcp` first
+## Scope: desktop only
 
 An SDR moves a lot of data and does a lot of math before any audio comes out.
 The dongle delivers about 4 MB/s of IQ samples, and turning that into one FM
@@ -223,10 +247,9 @@ So SDR support is **desktop-only: Windows, Linux, and macOS**. The SDR options
 are hidden on Android, iOS, and the standalone web app, using the existing
 [`isDesktop`](../../src/lib/services/window_service.dart) check.
 
-The first version also supports **only `rtl_tcp`** ([Path A](#path-a-rtl_tcp-the-only-transport-for-now)).
-It needs no USB code, no driver packaging, and no GPL code in the app, and it
-works the same way on all three desktop systems. Direct USB is a possible later
-step, not part of the plan for now.
+The first version supported **only `rtl_tcp`** ([Path A](#path-a-rtl_tcp)).
+Direct USB ([Path B](#path-b-direct-usb-on-desktop)) has since been added,
+and both transports remain supported.
 
 ## Getting IQ samples into the app
 
@@ -260,7 +283,7 @@ Three options remain:
    working only from datasheets and public register documentation (clean-room).
    This is the most work, and the R82xx tuners are poorly documented.
 
-### Path A: `rtl_tcp` (the only transport for now)
+### Path A: `rtl_tcp`
 
 `rtl_tcp` ships with every RTL-SDR driver package, including the rtl-sdr-blog
 release that supports the V4. It opens the dongle and serves raw samples over
@@ -291,7 +314,8 @@ same code runs on Windows, Linux, and macOS. Two setups are supported:
 
 - **Local dongle:** the user plugs the dongle into the PC, runs
   `rtl_tcp -a 127.0.0.1`, and HTCommander connects to `127.0.0.1:1234`.
-  The user still has to install the dongle's driver for `rtl_tcp` itself
+  Direct USB now covers this case without `rtl_tcp`, but it still works.
+  The user has to install the dongle's driver for `rtl_tcp` itself
   (WinUSB via [Zadig](https://zadig.akeo.ie/) on Windows, blacklisting
   `dvb_usb_rtl28xxu` on Linux, nothing on macOS). V4 owners need the
   [rtl-sdr-blog](https://github.com/rtlsdrblog/rtl-sdr-blog) build of
@@ -314,18 +338,40 @@ Two cautions:
   thread (see [Where the DSP runs](#where-the-dsp-runs)), and it should detect
   falling behind and drop whole blocks. Slowly drifting behind is worse.
 
-### Path B: direct USB on desktop (deferred)
+### Path B: direct USB on desktop
 
-A native USB path would remove the extra program, but it is **not planned for
-now**. The desktop platform details are well understood (WinUSB via Zadig on
-Windows, a kernel-module blacklist and udev rule on Linux, nothing on macOS),
-but Path B still needs the driver itself, which brings back the licensing
-options above (runtime-loaded `librtlsdr` vs. a clean-room driver). We will
-revisit it only if users find running `rtl_tcp` to be a real barrier.
+HTCommander also talks to a locally attached dongle directly, so most users
+never need `rtl_tcp`. The licensing problem above is solved by not using
+`librtlsdr` at all:
+
+- **The driver is a Dart port of [webrtlsdr](https://github.com/jtarrio/webrtlsdr)**
+  (Apache-2.0), a TypeScript RTL2832U + R820T/R828D driver for WebUSB. It
+  descends from Google's radioreceiver, whose register values credit the
+  Osmocom project. The port lives in
+  [`src/lib/sdr/usb`](../../src/lib/sdr/usb) and keeps the upstream copyright
+  notices. It handles the V4: the 28.8 MHz crystal, the HF upconverter, and
+  the GPIO-switched HF/VHF/UHF inputs.
+- **USB access goes through libusb 1.0** (LGPL-2.1), vendored in
+  [`src/native/third_party/libusb`](../../src/native/third_party/libusb) and
+  built by the native-assets hook into its own shared library, `ht_sdr_usb`,
+  so it stays replaceable. A small C helper
+  ([`sdr_usb.c`](../../src/native/sdr_usb.c)) runs libusb's asynchronous
+  bulk transfers on a native thread and hands complete blocks to Dart, so the
+  4 MB/s stream never waits on the Dart event loop.
+
+The receiver isolate takes an `SdrSource`: `SdrTcpSource(host, port)` or
+`SdrUsbSource(path, serial)`. Both feed the same FFT and waterfall. The USB
+path remembers the dongle by serial number and USB port, so it finds the same
+dongle after a replug.
+
+What the user still has to do is set by the operating system, not by the
+driver code: Windows needs the WinUSB driver bound once (Zadig), Linux needs
+device permission (the packaged udev rule), and macOS needs nothing. The Mac
+App Store build carries the `com.apple.security.device.usb` entitlement.
 
 If another transport or recorded IQ replay becomes useful, extract a small
 **`IqSource` interface**: start/stop, set frequency, sample rate, gain, PPM, and bias tee,
-plus a stream of IQ blocks. The DSP and the radio model then never know where
+plus a stream of IQ blocks (`SdrSource` is the first step toward this). The DSP and the radio model then never know where
 the samples came from. That keeps the door open for direct USB later, and it
 lets tests replay recorded IQ files through the same path. It is the same idea
 as [`RadioTransport`](../../src/lib/radio/radio_transport.dart) for Bluetooth
@@ -335,11 +381,13 @@ radios.
 flowchart LR
   subgraph Sources["IqSource implementations"]
     TCP["RtlTcpSource<br/>(dart:io socket)"]
+    USB["RtlUsbSource<br/>(libusb + Dart driver)"]
     FILE["IqFileSource<br/>(.cu8 replay, tests)"]
   end
   DSP["SDR DSP<br/>(native C++ + Dart reference)"]
   RADIO["SdrRadio<br/>(virtual radio on the Data Broker)"]
   TCP --> DSP
+  USB --> DSP
   FILE --> DSP
   DSP --> RADIO
 ```
@@ -569,13 +617,12 @@ doesn't play three QSOs at once.
 
 | Phase | Deliverable | Notes |
 |---|---|---|
-| **0: SDR tab** | **Implemented:** one `rtl_tcp` receiver with TCP connection controls, live tuning, and a complex FFT waterfall. | Desktop only, off by default. Uses an isolate and the shared spectrogram FFT and color palette. |
-| **1: One FM channel** | `SdrRadio` as a virtual device: channel list, NCO tuning, keypad VFO, NFM/WFM filters, noise squelch, volume, RSSI, receive-only refusal. Audio flows into the existing decoders. | `rtl_tcp` only (local or remote). Windows, Linux, and macOS; hidden on mobile and web. |
+| **0: SDR tab** | **Implemented:** one receiver over USB or `rtl_tcp`, with connection controls, live tuning, and a complex FFT waterfall. | Desktop only, off by default. Uses an isolate and the shared spectrogram FFT and color palette. |
+| **1: One FM channel** | `SdrRadio` as a virtual device: channel list, NCO tuning, keypad VFO, NFM/WFM filters, noise squelch, volume, RSSI, receive-only refusal. Audio flows into the existing decoders. | USB or `rtl_tcp` (local or remote). Windows, Linux, and macOS; hidden on mobile and web. |
 | **2: Native DSP** | `ht_sdr_dsp` with SIMD halfband/FIR kernels and Dart parity tests. | Can be done alongside Phase 1. Dart first, native once the numbers match. |
 | **3: Waterfall refinements** | Click to tune, ADC clipping meter. | Builds on the SDR tab. |
 | **4: Multi-channel** | FFT channelizer, activity list, pinned channels, audio output policy. | This is where "monitor the band" happens. |
 | **Later** | CTCSS/DCS tone squelch, 9600-baud packet from the flat discriminator, satellite Doppler from the [satellite tracker](satellite-tracking.md), two-dongle full 2 m coverage. | Each is small once the core exists. |
-| **Maybe** | Direct USB on desktop (`RtlUsbSource`), only if `rtl_tcp` proves to be a real barrier and after a licensing decision. | Would need V4 detection and R828D input switching. |
 
 ## Testing
 
@@ -601,9 +648,6 @@ while the agent checks that the SDR decoded them, all on real hardware.
 
 ## Open questions
 
-- **Licensing of Path B, if we ever do it.** Is runtime-loading a
-  user-installed `librtlsdr` acceptable for an Apache-2.0 app, or would we
-  write a clean-room driver?
 - **`ConnectedRadios` membership.** Option 1 for the first release. Do we ever
   need Option 2?
 - **Audio policy for multiple channels.** Priority vs. loudest vs. "only the
@@ -619,3 +663,5 @@ while the agent checks that the SDR decoded them, all on real hardware.
 - RTL-SDR Blog driver fork (V4 support): <https://github.com/rtlsdrblog/rtl-sdr-blog>
 - Osmocom rtl-sdr project and `rtl_tcp`: <https://osmocom.org/projects/rtl-sdr/wiki>
 - Zadig (WinUSB driver installer for Windows): <https://zadig.akeo.ie/>
+- webrtlsdr (Apache-2.0 RTL-SDR driver for WebUSB): <https://github.com/jtarrio/webrtlsdr>
+- libusb: <https://libusb.info/>

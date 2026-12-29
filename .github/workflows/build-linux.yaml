@@ -106,6 +106,7 @@ jobs:
           mkdir -p "$PKG_DIR/usr/bin"
           mkdir -p "$PKG_DIR/usr/share/applications"
           mkdir -p "$PKG_DIR/usr/share/icons/hicolor/256x256/apps"
+          mkdir -p "$PKG_DIR/usr/lib/udev/rules.d"
 
           # Copy build output
           cp -r src/build/linux/${{ matrix.arch }}/release/bundle/* "$PKG_DIR/usr/lib/htcommander/"
@@ -146,6 +147,19 @@ jobs:
           EOF
           sed -i 's/^          //' "$PKG_DIR/DEBIAN/control"
 
+          # Lets the desktop user open RTL-SDR dongles over USB.
+          cp src/linux/packaging/60-htcommander-rtl-sdr.rules "$PKG_DIR/usr/lib/udev/rules.d/"
+          cat > "$PKG_DIR/DEBIAN/postinst" <<'EOF'
+          #!/bin/sh
+          if command -v udevadm >/dev/null 2>&1; then
+            udevadm control --reload-rules || true
+            udevadm trigger --subsystem-match=usb --attr-match=idVendor=0bda || true
+          fi
+          exit 0
+          EOF
+          sed -i 's/^          //' "$PKG_DIR/DEBIAN/postinst"
+          chmod 755 "$PKG_DIR/DEBIAN/postinst"
+
           dpkg-deb --build "$PKG_DIR" "htcommander-linux-${{ matrix.arch }}.deb"
 
       - name: Package .rpm
@@ -160,6 +174,8 @@ jobs:
           mkdir -p "$STAGING/usr/bin"
           mkdir -p "$STAGING/usr/share/applications"
           mkdir -p "$STAGING/usr/share/icons/hicolor/256x256/apps"
+          mkdir -p "$STAGING/usr/lib/udev/rules.d"
+          cp src/linux/packaging/60-htcommander-rtl-sdr.rules "$STAGING/usr/lib/udev/rules.d/"
 
           cp -r src/build/linux/${{ matrix.arch }}/release/bundle/* "$STAGING/usr/lib/htcommander/"
           ln -sf /usr/lib/htcommander/htcommander "$STAGING/usr/bin/htcommander"
@@ -200,6 +216,13 @@ jobs:
           /usr/bin/htcommander
           /usr/share/applications/htcommander.desktop
           /usr/share/icons/hicolor/256x256/apps/htcommander.png
+          /usr/lib/udev/rules.d/60-htcommander-rtl-sdr.rules
+
+          %post
+          if command -v udevadm >/dev/null 2>&1; then
+            udevadm control --reload-rules || true
+            udevadm trigger --subsystem-match=usb --attr-match=idVendor=0bda || true
+          fi
           EOF
           sed -i 's/^          //' rpmbuild/SPECS/htcommander.spec
 

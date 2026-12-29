@@ -73,7 +73,40 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sdrWaterfallHint =>
-      'Conéctate a un servidor rtl_tcp para iniciar el espectrograma.';
+      'Conecta un dongle RTL-SDR o un servidor rtl_tcp para iniciar el espectrograma.';
+
+  @override
+  String get sdrSourceUsb => 'Dongle USB';
+
+  @override
+  String get sdrSourceNetwork => 'Servidor rtl_tcp';
+
+  @override
+  String get sdrUsbDevice => 'Dongle';
+
+  @override
+  String get sdrUsbRefresh => 'Actualizar';
+
+  @override
+  String get sdrUsbNoDevices =>
+      'No se encontr? ning?n dongle RTL-SDR. Con?ctalo y selecciona Actualizar.';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows necesita el controlador WinUSB para este dongle. Ejecuta Zadig una vez, selecciona \"Bulk-In, Interface (Interface 0)\", elige WinUSB y selecciona Replace Driver.';
+
+  @override
+  String get sdrUsbDownloadZadig => 'Descargar Zadig';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      'Sin permiso para abrir el dongle. Instala el paquete deb o rpm de HTCommander (o a?ade una regla udev para el ID USB 0bda:2838) y vuelve a conectar el dongle.';
+
+  @override
+  String get sdrUsbBusy => 'Otra aplicaci?n est? usando el dongle.';
+
+  @override
+  String get sdrUsbDisconnected => 'El dongle se desconect?.';
 
   @override
   String get sdrOpenInSeparateWindow =>

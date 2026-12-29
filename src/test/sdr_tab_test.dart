@@ -1,24 +1,25 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/radio/radio_models.dart';
-import 'package:htcommander/sdr/rtl_tcp_receiver.dart';
+import 'package:htcommander/sdr/sdr_receiver.dart';
 import 'package:htcommander/sdr/sdr_viewport.dart';
+import 'package:htcommander/sdr/usb/sdr_usb_device.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/widgets/sdr_spectrum.dart';
 import 'package:htcommander/widgets/sdr_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _Receiver extends RtlTcpReceiver {
+class _Receiver extends SdrReceiver {
   SdrStatus _status = SdrStatus.disconnected;
-  final targets = <({String host, int port})>[];
+  final targets = <SdrSource>[];
   int disconnects = 0;
   SdrSettings _settings = sdrDefaultSettings;
   final tuning = <SdrSettings>[];
@@ -39,8 +40,8 @@ class _Receiver extends RtlTcpReceiver {
   SdrSettings get settings => _settings;
 
   @override
-  Future<void> connect(String host, int port, SdrSettings settings) async {
-    targets.add((host: host, port: port));
+  Future<void> connect(SdrSource source, SdrSettings settings) async {
+    targets.add(source);
     _settings = settings;
     _status = SdrStatus.connected;
     notifyListeners();
@@ -69,12 +70,24 @@ class _Receiver extends RtlTcpReceiver {
   void requestRow() => onRequestRow?.call();
 }
 
+const _dongle = SdrUsbDeviceInfo(
+  path: '1-4',
+  vendorId: 0x0bda,
+  productId: 0x2838,
+  status: 0,
+  manufacturer: 'RTLSDRBlog',
+  product: 'Blog V4',
+  serial: '00000001',
+);
+
 void main() {
   late _Receiver receiver;
+  var usbDevices = <SdrUsbDeviceInfo>[_dongle];
   final tabMenu = find.image(const AssetImage('assets/images/MenuIcon.png'));
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    usbDevices = [_dongle];
     receiver = _Receiver();
   });
   tearDown(() => receiver.dispose());
@@ -96,6 +109,7 @@ void main() {
           body: SdrTab(
             receiver: receiver,
             adjacentRadioDeviceId: adjacentRadioDeviceId,
+            usbDevices: () async => usbDevices,
           ),
         ),
       ),
@@ -108,7 +122,10 @@ void main() {
       find.byKey(ValueKey((low: low, high: high)));
 
   testWidgets('spectrum rows repaint only the trace layer', (tester) async {
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -251,7 +268,10 @@ void main() {
   testWidgets('dragging the band overview tunes only on release', (
     tester,
   ) async {
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await pumpTab(tester, size: const Size(900, 420));
     final seventyCm = tester.getRect(overviewBand(420000000, 450000000));
     final marker = find.byKey(const ValueKey('sdr-band-window'));
@@ -275,7 +295,10 @@ void main() {
   testWidgets('band overview compresses gaps and tunes to the clicked spot', (
     tester,
   ) async {
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await pumpTab(tester, size: const Size(900, 420));
     final twoMeters = tester.getRect(overviewBand(144000000, 148000000));
     final weather = tester.getRect(overviewBand(162400000, 162550000));
@@ -362,7 +385,10 @@ void main() {
         DataBroker.clearDevice(id);
       }
     });
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await pumpTab(tester, size: const Size(900, 420));
     DataBroker.dispatch(
       deviceId: 1,
@@ -584,7 +610,7 @@ void main() {
 
     final spectrum = find.byType(SdrSpectrum);
     final waterfallHint = find.text(
-      'Connect to an rtl_tcp server to start the waterfall.',
+      'Connect an RTL-SDR dongle or an rtl_tcp server to start the waterfall.',
     );
     expect(tester.getSize(spectrum).height, lessThan(220));
     expect(
@@ -759,7 +785,10 @@ void main() {
   testWidgets(
     'wheel zoom keeps the cursor frequency in view without retuning',
     (tester) async {
-      await receiver.connect('localhost', 1234, sdrDefaultSettings);
+      await receiver.connect(
+        const SdrTcpSource('localhost', 1234),
+        sdrDefaultSettings,
+      );
       await pumpTab(tester, size: const Size(900, 420));
       final spectrum = find.byType(SdrSpectrum);
       final plot = tester.getRect(spectrum);
@@ -808,7 +837,10 @@ void main() {
   testWidgets('drag pans locally and retunes only beyond the capture edge', (
     tester,
   ) async {
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await pumpTab(tester, size: const Size(1200, 620));
     final spectrum = find.byType(SdrSpectrum);
     final width = tester.getSize(spectrum).width;
@@ -928,7 +960,10 @@ void main() {
         {'lowHz': low, 'highHz': lowerEnd, 'mod': 0},
       ],
     );
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await pumpTab(tester, size: const Size(1200, 620));
     await tester.tap(find.widgetWithIcon(IconButton, Icons.zoom_in));
     await tester.pump();
@@ -981,7 +1016,7 @@ void main() {
     tester,
   ) async {
     const tunedFrequency = 146520000;
-    await receiver.connect('localhost', 1234, (
+    await receiver.connect(const SdrTcpSource('localhost', 1234), (
       frequency: tunedFrequency,
       sampleRate: sdrDefaultSettings.sampleRate,
       gain: sdrDefaultSettings.gain,
@@ -1094,7 +1129,10 @@ void main() {
   testWidgets(
     'waterfall updates one image and scrolls across tile boundaries',
     (tester) async {
-      await receiver.connect('localhost', 1234, sdrDefaultSettings);
+      await receiver.connect(
+        const SdrTcpSource('localhost', 1234),
+        sdrDefaultSettings,
+      );
       await pumpTab(tester, size: const Size(900, 420));
       Future<void> addRows(int count) => updateWaterfall(tester, () {
         for (var i = 0; i < count; i++) {
@@ -1133,10 +1171,13 @@ void main() {
   testWidgets('retuning keeps waterfall history until disconnect', (
     tester,
   ) async {
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await pumpTab(tester, size: const Size(900, 420));
     final hint = find.text(
-      'Connect to an rtl_tcp server to start the waterfall.',
+      'Connect an RTL-SDR dongle or an rtl_tcp server to start the waterfall.',
     );
     await updateWaterfall(tester, () {
       for (var i = 0; i < 33; i++) {
@@ -1570,7 +1611,10 @@ void main() {
       name: 'VfoTune',
       callback: (_, _, payload) => requests.add(payload),
     );
-    await receiver.connect('localhost', 1234, sdrDefaultSettings);
+    await receiver.connect(
+      const SdrTcpSource('localhost', 1234),
+      sdrDefaultSettings,
+    );
     await pumpTab(tester, size: const Size(1200, 620));
     final button = find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'Track SDR Center',
@@ -1755,6 +1799,8 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(find.text('rtl_tcp server'));
+      await tester.pumpAndSettle();
       final host = field('rtl_tcp host');
       final port = field('TCP port');
       expect(tester.widget<TextFormField>(host).controller!.text, '127.0.0.1');
@@ -1775,7 +1821,7 @@ void main() {
       await tester.tap(connect);
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
-      expect(receiver.targets, [(host: '192.168.1.20', port: 2345)]);
+      expect(receiver.targets, [const SdrTcpSource('192.168.1.20', 2345)]);
       expect(tester.getTopLeft(find.text('SDR - Connected')).dy, lessThan(40));
       expect(find.text('Connected'), findsNothing);
       await tester.tap(find.widgetWithText(ElevatedButton, 'Disconnect'));
@@ -1797,6 +1843,8 @@ void main() {
     await pumpTab(tester);
     await tester.tap(connectButton);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('rtl_tcp server'));
+    await tester.pumpAndSettle();
     await tester.enterText(host, ' receiver.local ');
     await tester.enterText(port, '2345');
     final autoConnect = find.widgetWithText(
@@ -1809,7 +1857,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(receiver.targets, [(host: 'receiver.local', port: 2345)]);
+    expect(receiver.targets, [const SdrTcpSource('receiver.local', 2345)]);
 
     await tester.pumpWidget(const SizedBox.shrink());
     receiver.dispose();
@@ -1841,7 +1889,7 @@ void main() {
     expect(tester.widget<CheckboxListTile>(autoConnect).value, isTrue);
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(receiver.targets, [(host: 'receiver.local', port: 2345)]);
+    expect(receiver.targets, [const SdrTcpSource('receiver.local', 2345)]);
   });
 
   testWidgets('title bar menu opens the dialog and cancel does not connect', (
@@ -1857,5 +1905,107 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(receiver.targets, isEmpty);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('connects to a USB dongle and remembers it', (tester) async {
+    const other = SdrUsbDeviceInfo(
+      path: '2-1',
+      vendorId: 0x0bda,
+      productId: 0x2838,
+      status: 0,
+      serial: '00000002',
+    );
+    usbDevices = [_dongle, other];
+    final connectButton = find.widgetWithText(ElevatedButton, 'Connect');
+    final submit = find.widgetWithText(FilledButton, 'Connect');
+    await pumpTab(tester);
+    await tester.tap(connectButton);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'rtl_tcp is not authenticated or encrypted. Use '
+        'localhost or a trusted LAN.',
+      ),
+      findsNothing,
+    );
+    expect(field('rtl_tcp host'), findsNothing);
+    await tester.tap(find.text('RTLSDRBlog Blog V4 · SN 00000001'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(other.displayName).last);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(receiver.targets, [
+      const SdrUsbSource(path: '2-1', serial: '00000002'),
+    ]);
+
+    // After a restart the dongle is found by serial on another port, and the
+    // rtl_tcp address is still the default.
+    await tester.pumpWidget(const SizedBox.shrink());
+    receiver.dispose();
+    receiver = _Receiver();
+    SharedPreferences.resetStatic();
+    usbDevices = [
+      _dongle,
+      const SdrUsbDeviceInfo(
+        path: '3-2',
+        vendorId: 0x0bda,
+        productId: 0x2838,
+        status: 0,
+        serial: '00000002',
+      ),
+    ];
+    await pumpTab(tester);
+    await tester.tap(connectButton);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(receiver.targets, [
+      const SdrUsbSource(path: '3-2', serial: '00000002'),
+    ]);
+
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Disconnect'));
+    await tester.pumpAndSettle();
+    await tester.tap(connectButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('rtl_tcp server'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextFormField>(field('rtl_tcp host')).controller!.text,
+      '127.0.0.1',
+    );
+  });
+
+  testWidgets('explains missing and unusable USB dongles', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    usbDevices = [];
+    await pumpTab(tester);
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Connect'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('No RTL-SDR dongle found. Plug it in, then select Refresh.'),
+      findsOneWidget,
+    );
+    final submit = find.widgetWithText(FilledButton, 'Connect');
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    expect(find.text('Download Zadig'), findsNothing);
+
+    usbDevices = [
+      const SdrUsbDeviceInfo(
+        path: '1-4',
+        vendorId: 0x0bda,
+        productId: 0x2838,
+        status: sdrUsbErrorNotSupported,
+      ),
+    ];
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('WinUSB driver'), findsOneWidget);
+    expect(find.text('Download Zadig'), findsOneWidget);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    debugDefaultTargetPlatformOverride = null;
   });
 }

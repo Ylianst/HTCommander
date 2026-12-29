@@ -5,9 +5,20 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:htcommander/sdr/rtl_tcp_receiver.dart';
+import 'package:htcommander/sdr/sdr_receiver.dart';
+import 'package:htcommander/sdr/usb/sdr_usb_device.dart';
+
+import 'helpers/fake_rtl_sdr.dart';
 
 const _timeout = Duration(seconds: 5);
+
+// Runs in the receiver isolate.
+SdrUsbDevice _openFakeDongle(SdrUsbSource source) {
+  if (source.serial == 'missing') {
+    throw const SdrUsbException(sdrUsbErrorNotSupported, 'open');
+  }
+  return FakeRtlDongle(rtlTone(103, sdrFftSize, blocks: 8));
+}
 
 Uint8List _tone(int bin) {
   final block = Uint8List(sdrFftSize * 2 * 16);
@@ -19,7 +30,7 @@ Uint8List _tone(int bin) {
   return block;
 }
 
-Future<void> _waitFor(RtlTcpReceiver receiver, SdrStatus status) async {
+Future<void> _waitFor(SdrReceiver receiver, SdrStatus status) async {
   if (receiver.status == status) return;
   final ready = Completer<void>();
   void update() {
@@ -54,12 +65,12 @@ Future<List<(int, int)>> _commands(StreamIterator<int> input, int count) async {
 }
 
 void main() {
-  late RtlTcpReceiver receiver;
+  late SdrReceiver receiver;
   late ServerSocket server;
   late StreamIterator<Socket> peers;
 
   setUp(() async {
-    receiver = RtlTcpReceiver();
+    receiver = SdrReceiver();
     server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     peers = StreamIterator(server);
   });
@@ -72,7 +83,10 @@ void main() {
 
   Future<Socket> connect() async {
     final ready = peers.moveNext().timeout(_timeout);
-    await receiver.connect('127.0.0.1', server.port, sdrDefaultSettings);
+    await receiver.connect(
+      SdrTcpSource('127.0.0.1', server.port),
+      sdrDefaultSettings,
+    );
     expect(await ready, isTrue);
     final peer = peers.current;
     addTearDown(peer.destroy);
@@ -192,4 +206,56 @@ void main() {
       expect(receiver.error, contains('closed the connection'));
     },
   );
+
+  group('USB', () {
+    late SdrReceiver usb;
+    setUp(() => usb = SdrReceiver(usbOpener: _openFakeDongle));
+    tearDown(() => usb.dispose());
+
+    test('streams FFT rows from a dongle and applies new settings', () async {
+      await usb.connect(const SdrUsbSource(), sdrDefaultSettings);
+      await _waitFor(usb, SdrStatus.connected);
+      expect(usb.tunerType, 5);
+      expect(usb.tunerName, 'R820T/R820T2');
+      expect(usb.source, const SdrUsbSource());
+
+      Future<Uint8List> row() {
+        final next = usb.rows.first.timeout(
+          _timeout,
+          onTimeout: () => fail('No USB waterfall row: ${usb.error}'),
+        );
+        usb.requestRow();
+        return next;
+      }
+
+      var levels = await row();
+      var peak = levels.reduce(math.max);
+      expect(levels.indexOf(peak), sdrFftSize ~/ 2 + 103);
+
+      usb.configure((
+        frequency: 7100000,
+        sampleRate: 1024000,
+        gain: 200,
+        ppm: 5,
+        digitalAgc: true,
+      ));
+      levels = await row();
+      peak = levels.reduce(math.max);
+      expect(levels.indexOf(peak), sdrFftSize ~/ 2 + 103);
+      expect(usb.error, isNull);
+
+      usb.disconnect();
+      expect(usb.status, SdrStatus.disconnected);
+    });
+
+    test('reports libusb errors with their code', () async {
+      await usb.connect(
+        const SdrUsbSource(serial: 'missing'),
+        sdrDefaultSettings,
+      );
+      await _waitFor(usb, SdrStatus.disconnected);
+      expect(usb.usbErrorCode, sdrUsbErrorNotSupported);
+      expect(usb.error, contains('open failed'));
+    });
+  });
 }

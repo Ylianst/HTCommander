@@ -1,20 +1,23 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:async';
+import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../dialogs/dialog_utils.dart';
 import '../l10n/app_localizations.dart';
 import '../radio/radio_models.dart';
-import '../sdr/rtl_tcp_receiver.dart';
+import '../sdr/sdr_receiver.dart';
 import '../sdr/sdr_connection_preferences.dart';
 import '../sdr/sdr_handoff.dart';
 import '../sdr/sdr_viewport.dart';
+import '../sdr/usb/sdr_usb_device.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/window_service.dart';
@@ -24,17 +27,66 @@ import 'sdr_spectrum.dart';
 import 'tab_menu_icon.dart';
 import 'tab_visibility.dart';
 
-class SdrTab extends StatefulWidget {
-  const SdrTab({super.key, required this.receiver, this.adjacentRadioDeviceId});
+typedef SdrUsbDeviceLister = Future<List<SdrUsbDeviceInfo>> Function();
 
-  final RtlTcpReceiver receiver;
+Future<List<SdrUsbDeviceInfo>> _listUsbDevices() =>
+    Isolate.run(listSdrUsbDevices);
+
+const sdrZadigUrl = 'https://www.rtl-sdr.com/tag/zadig/';
+
+/// Whether a libusb error means Windows has no WinUSB driver bound (Zadig).
+bool sdrUsbNeedsZadig(int code) =>
+    defaultTargetPlatform == TargetPlatform.windows &&
+    (code == sdrUsbErrorNotSupported || code == sdrUsbErrorNotFoundLibusb);
+
+/// Platform specific advice for a libusb error, or null when there is none.
+String? sdrUsbErrorHint(AppLocalizations l10n, int code) {
+  final windows = defaultTargetPlatform == TargetPlatform.windows;
+  return switch (code) {
+    sdrUsbErrorNotFound => l10n.sdrUsbNoDevices,
+    _ when sdrUsbNeedsZadig(code) => l10n.sdrUsbNeedsDriverWindows,
+    // WinUSB reports a device opened by another process as access denied.
+    sdrUsbErrorAccess when windows => l10n.sdrUsbBusy,
+    sdrUsbErrorAccess => l10n.sdrUsbNeedsPermission,
+    sdrUsbErrorBusy => l10n.sdrUsbBusy,
+    sdrUsbErrorNoDevice => l10n.sdrUsbDisconnected,
+    _ => null,
+  };
+}
+
+class _ZadigLink extends StatelessWidget {
+  const _ZadigLink();
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: () =>
+        launchUrl(Uri.parse(sdrZadigUrl), mode: LaunchMode.externalApplication),
+    child: Text(
+      AppLocalizations.of(context).sdrUsbDownloadZadig,
+      style: DialogStyles.linkStyle,
+    ),
+  );
+}
+
+class SdrTab extends StatefulWidget {
+  const SdrTab({
+    super.key,
+    required this.receiver,
+    this.adjacentRadioDeviceId,
+    @visibleForTesting this.usbDevices,
+  });
+
+  final SdrReceiver receiver;
   final int? adjacentRadioDeviceId;
+
+  /// Lists local USB dongles; null uses libusb when this build supports it.
+  final SdrUsbDeviceLister? usbDevices;
 
   @override
   SdrTabState createState() => SdrTabState();
 }
 
-/// The SDR tab in a detached window. It owns the rtl_tcp session while the
+/// The SDR tab in a detached window. It owns the SDR session while the
 /// window is open and hands it back to the main window when it closes.
 class DetachedSdrTab extends StatefulWidget {
   const DetachedSdrTab({super.key});
@@ -44,7 +96,7 @@ class DetachedSdrTab extends StatefulWidget {
 }
 
 class _DetachedSdrTabState extends State<DetachedSdrTab> {
-  final _receiver = RtlTcpReceiver();
+  final _receiver = SdrReceiver();
   final _tabKey = GlobalKey<SdrTabState>();
   final _broker = DataBrokerClient();
   late final DetachedSdrSession _session;
@@ -594,16 +646,29 @@ class SdrTabState extends State<SdrTab>
     try {
       final saved = await SdrConnectionPreferences.load();
       if (!mounted) return;
+      final usbDevices =
+          widget.usbDevices ?? (sdrUsbSupported ? _listUsbDevices : null);
+      final source = widget.receiver.source;
       final initialTarget =
           saved ??
-          (
-            host: widget.receiver.host,
-            port: widget.receiver.port,
-            autoConnect: false,
-          );
+          switch (source) {
+            SdrTcpSource(:final host, :final port) => (
+              host: host,
+              port: port,
+              autoConnect: false,
+              usb: usbDevices == null ? null : const SdrUsbSource(),
+            ),
+            final SdrUsbSource usb => (
+              host: '127.0.0.1',
+              port: 1234,
+              autoConnect: false,
+              usb: usb,
+            ),
+          };
       final target = await showDialog<SdrConnectionTarget>(
         context: context,
-        builder: (_) => _SdrConnectionDialog(target: initialTarget),
+        builder: (_) =>
+            _SdrConnectionDialog(target: initialTarget, usbDevices: usbDevices),
       );
       if (!mounted || target == null) return;
       await SdrConnectionPreferences.save(target);
@@ -611,7 +676,7 @@ class SdrTabState extends State<SdrTab>
       final receiver = widget.receiver;
       if (receiver.status != SdrStatus.disconnected) return;
       _finishPan(cancel: true);
-      await receiver.connect(target.host, target.port, receiver.settings);
+      await receiver.connect(target.source, receiver.settings);
     } finally {
       _connectionDialogOpen = false;
     }
@@ -626,15 +691,17 @@ class SdrTabState extends State<SdrTab>
       SdrStatus.connected => l10n.stateConnected,
       SdrStatus.disconnected => l10n.commonDisconnect,
     };
-    final tuner = switch (receiver.tunerType) {
-      1 => 'E4000',
-      2 => 'FC0012',
-      3 => 'FC0013',
-      4 => 'FC2580',
-      5 => 'R820T/R820T2',
-      6 => 'R828D',
-      _ => null,
-    };
+    final tuner =
+        receiver.tunerName ??
+        switch (receiver.tunerType) {
+          1 => 'E4000',
+          2 => 'FC0012',
+          3 => 'FC0013',
+          4 => 'FC2580',
+          5 => 'R820T/R820T2',
+          6 => 'R828D',
+          _ => null,
+        };
     void connectionAction() {
       if (disconnected) {
         unawaited(_connect());
@@ -722,11 +789,25 @@ class SdrTabState extends State<SdrTab>
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
-                          child: SelectableText(
-                            l10n.sdrConnectionError(error),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SelectableText(
+                                [
+                                  l10n.sdrConnectionError(error),
+                                  if (receiver.usbErrorCode case final code?)
+                                    ?sdrUsbErrorHint(l10n, code),
+                                ].join('\n'),
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                              if (receiver.usbErrorCode case final code?
+                                  when sdrUsbNeedsZadig(code)) ...[
+                                const SizedBox(height: 4),
+                                const _ZadigLink(),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -984,9 +1065,12 @@ class _SdrSettingsDialogState extends State<_SdrSettingsDialog> {
 }
 
 class _SdrConnectionDialog extends StatefulWidget {
-  const _SdrConnectionDialog({required this.target});
+  const _SdrConnectionDialog({required this.target, this.usbDevices});
 
   final SdrConnectionTarget target;
+
+  /// Null when this build cannot open USB dongles (only rtl_tcp is offered).
+  final SdrUsbDeviceLister? usbDevices;
 
   @override
   State<_SdrConnectionDialog> createState() => _SdrConnectionDialogState();
@@ -997,22 +1081,192 @@ class _SdrConnectionDialogState extends State<_SdrConnectionDialog> {
   late final _host = TextEditingController(text: widget.target.host);
   late final _port = TextEditingController(text: '${widget.target.port}');
   late bool _autoConnect = widget.target.autoConnect;
+  late bool _usb = widget.usbDevices != null && widget.target.usb != null;
+  List<SdrUsbDeviceInfo>? _devices;
+  SdrUsbDeviceInfo? _device;
+  String? _listError;
+  int _listing = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.usbDevices != null) unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final lister = widget.usbDevices;
+    if (lister == null) return;
+    final listing = ++_listing;
+    setState(() {
+      _devices = null;
+      _listError = null;
+    });
+    List<SdrUsbDeviceInfo> devices;
+    String? error;
+    try {
+      devices = await lister();
+    } catch (e) {
+      devices = const [];
+      error = '$e';
+    }
+    if (!mounted || listing != _listing) return;
+    final previous = _device == null
+        ? widget.target.usb
+        : SdrUsbSource(path: _device!.path, serial: _device!.serial);
+    setState(() {
+      _devices = devices;
+      _listError = error;
+      _device = _match(devices, previous);
+    });
+  }
+
+  static SdrUsbDeviceInfo? _match(
+    List<SdrUsbDeviceInfo> devices,
+    SdrUsbSource? wanted,
+  ) {
+    if (devices.isEmpty) return null;
+    if (wanted != null) {
+      for (final device in devices) {
+        if (device.path == wanted.path && device.serial == wanted.serial) {
+          return device;
+        }
+      }
+      if (wanted.serial.isNotEmpty) {
+        for (final device in devices) {
+          if (device.serial == wanted.serial) return device;
+        }
+      }
+    }
+    return devices.firstWhere(
+      (device) => device.accessible,
+      orElse: () => devices.first,
+    );
+  }
 
   void _connect() {
+    final device = _device;
+    if (_usb && device == null) return;
     if (!_form.currentState!.validate()) return;
+    // The rtl_tcp address is kept while USB is selected, even if edited to an
+    // invalid value.
+    final port = int.tryParse(_port.text.trim());
+    final validTcp =
+        _host.text.trim().isNotEmpty &&
+        port != null &&
+        port >= 1 &&
+        port <= 65535;
     Navigator.of(context).pop((
-      host: _host.text.trim(),
-      port: int.parse(_port.text.trim()),
+      host: validTcp ? _host.text.trim() : widget.target.host,
+      port: validTcp ? port : widget.target.port,
       autoConnect: _autoConnect,
+      usb: _usb
+          ? SdrUsbSource(path: device!.path, serial: device.serial)
+          : null,
     ));
   }
 
   @override
   void dispose() {
+    _listing++;
     _host.dispose();
     _port.dispose();
     super.dispose();
   }
+
+  List<Widget> _buildUsb(AppLocalizations l10n) {
+    final devices = _devices;
+    final device = _device;
+    final hint = switch (device) {
+      _ when _listError != null => l10n.sdrConnectionError(_listError!),
+      _ when devices != null && devices.isEmpty => l10n.sdrUsbNoDevices,
+      final SdrUsbDeviceInfo device when !device.accessible =>
+        sdrUsbErrorHint(l10n, device.status) ??
+            l10n.sdrConnectionError('${device.status}'),
+      _ => null,
+    };
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: devices == null
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: LinearProgressIndicator(),
+                  )
+                : DropdownButtonFormField<SdrUsbDeviceInfo>(
+                    key: ValueKey(devices),
+                    initialValue: device,
+                    isExpanded: true,
+                    decoration: DialogStyles.inputDecoration(
+                      context,
+                      labelText: l10n.sdrUsbDevice,
+                    ),
+                    items: [
+                      for (final device in devices)
+                        DropdownMenuItem(
+                          value: device,
+                          child: Text(
+                            device.displayName,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _device = value),
+                  ),
+          ),
+          IconButton(
+            tooltip: l10n.sdrUsbRefresh,
+            onPressed: devices == null ? null : _refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      if (hint != null) ...[
+        const SizedBox(height: 8),
+        Text(
+          hint,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        if (device != null &&
+            !device.accessible &&
+            sdrUsbNeedsZadig(device.status)) ...[
+          const SizedBox(height: 4),
+          const _ZadigLink(),
+        ],
+      ],
+    ];
+  }
+
+  List<Widget> _buildTcp(AppLocalizations l10n) => [
+    TextFormField(
+      controller: _host,
+      autofocus: !_usb,
+      keyboardType: TextInputType.url,
+      textInputAction: TextInputAction.next,
+      decoration: DialogStyles.inputDecoration(
+        context,
+        labelText: l10n.sdrHost,
+      ),
+      validator: (value) =>
+          value == null || value.trim().isEmpty ? l10n.sdrInvalidValue : null,
+    ),
+    const SizedBox(height: 12),
+    TextFormField(
+      controller: _port,
+      keyboardType: TextInputType.number,
+      onFieldSubmitted: (_) => _connect(),
+      decoration: DialogStyles.inputDecoration(
+        context,
+        labelText: l10n.sdrPort,
+      ),
+      validator: (text) {
+        final port = int.tryParse(text?.trim() ?? '');
+        return port == null || port < 1 || port > 65535
+            ? l10n.sdrInvalidValue
+            : null;
+      },
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -1028,35 +1282,27 @@ class _SdrConnectionDialogState extends State<_SdrConnectionDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
-                  controller: _host,
-                  autofocus: true,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.next,
-                  decoration: DialogStyles.inputDecoration(
-                    context,
-                    labelText: l10n.sdrHost,
+                if (widget.usbDevices != null) ...[
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(
+                        value: true,
+                        icon: const Icon(Icons.usb),
+                        label: Text(l10n.sdrSourceUsb),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        icon: const Icon(Icons.lan_outlined),
+                        label: Text(l10n.sdrSourceNetwork),
+                      ),
+                    ],
+                    selected: {_usb},
+                    onSelectionChanged: (value) =>
+                        setState(() => _usb = value.first),
                   ),
-                  validator: (value) => value == null || value.trim().isEmpty
-                      ? l10n.sdrInvalidValue
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _port,
-                  keyboardType: TextInputType.number,
-                  onFieldSubmitted: (_) => _connect(),
-                  decoration: DialogStyles.inputDecoration(
-                    context,
-                    labelText: l10n.sdrPort,
-                  ),
-                  validator: (text) {
-                    final port = int.tryParse(text?.trim() ?? '');
-                    return port == null || port < 1 || port > 65535
-                        ? l10n.sdrInvalidValue
-                        : null;
-                  },
-                ),
+                  const SizedBox(height: 16),
+                ],
+                ...(_usb ? _buildUsb(l10n) : _buildTcp(l10n)),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.sdrReconnectOnStartup),
@@ -1064,7 +1310,7 @@ class _SdrConnectionDialogState extends State<_SdrConnectionDialog> {
                   onChanged: (value) =>
                       setState(() => _autoConnect = value == true),
                 ),
-                Text(l10n.sdrTrustedNetwork),
+                if (!_usb) Text(l10n.sdrTrustedNetwork),
               ],
             ),
           ),
@@ -1075,7 +1321,10 @@ class _SdrConnectionDialogState extends State<_SdrConnectionDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.commonCancel),
         ),
-        FilledButton(onPressed: _connect, child: Text(l10n.commonConnect)),
+        FilledButton(
+          onPressed: _usb && _device == null ? null : _connect,
+          child: Text(l10n.commonConnect),
+        ),
       ],
     );
   }
@@ -1089,7 +1338,7 @@ class _Waterfall extends StatefulWidget {
     this.onConnect,
   });
 
-  final RtlTcpReceiver receiver;
+  final SdrReceiver receiver;
   final String emptyLabel;
   final SdrViewport viewport;
   final VoidCallback? onConnect;

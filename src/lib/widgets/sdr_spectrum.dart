@@ -12,7 +12,7 @@ import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
 import '../radio/radio_models.dart';
-import '../sdr/rtl_tcp_receiver.dart';
+import '../sdr/sdr_receiver.dart';
 import '../sdr/sdr_viewport.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
@@ -699,7 +699,7 @@ class SdrSpectrum extends StatefulWidget {
     required this.viewport,
   });
 
-  final RtlTcpReceiver receiver;
+  final SdrReceiver receiver;
   final SdrViewport viewport;
 
   @override

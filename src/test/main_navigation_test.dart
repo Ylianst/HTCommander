@@ -10,7 +10,7 @@ import 'package:htcommander/dialogs/tips_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/main.dart';
 import 'package:htcommander/radio/radio_models.dart';
-import 'package:htcommander/sdr/rtl_tcp_receiver.dart';
+import 'package:htcommander/sdr/sdr_receiver.dart';
 import 'package:htcommander/sdr/sdr_connection_preferences.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
@@ -546,7 +546,9 @@ void main() {
     expect(labels(), contains('SDR'));
     expect(find.byType(SdrTab), findsOneWidget);
     expect(
-      find.text('Connect to an rtl_tcp server to start the waterfall.'),
+      find.text(
+        'Connect an RTL-SDR dongle or an rtl_tcp server to start the waterfall.',
+      ),
       findsOneWidget,
     );
 
@@ -645,7 +647,10 @@ void main() {
     expect(receiver.status, SdrStatus.disconnected);
 
     await tester.runAsync(() async {
-      await receiver.connect('127.0.0.1', server.port, sdrDefaultSettings);
+      await receiver.connect(
+        SdrTcpSource('127.0.0.1', server.port),
+        sdrDefaultSettings,
+      );
       for (var i = 0; i < 50 && receiver.status == SdrStatus.connecting; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
@@ -698,6 +703,7 @@ void main() {
       host: '127.0.0.1',
       port: server.port,
       autoConnect: true,
+      usb: null,
     ));
     broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 1);
     await pumpMain(tester);

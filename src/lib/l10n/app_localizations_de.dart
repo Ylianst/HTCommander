@@ -73,7 +73,41 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get sdrWaterfallHint =>
-      'Verbinden Sie sich mit einem rtl_tcp-Server, um das Wasserfalldiagramm zu starten.';
+      'Verbinden Sie einen RTL-SDR-Stick oder einen rtl_tcp-Server, um das Wasserfalldiagramm zu starten.';
+
+  @override
+  String get sdrSourceUsb => 'USB-Stick';
+
+  @override
+  String get sdrSourceNetwork => 'rtl_tcp-Server';
+
+  @override
+  String get sdrUsbDevice => 'Stick';
+
+  @override
+  String get sdrUsbRefresh => 'Aktualisieren';
+
+  @override
+  String get sdrUsbNoDevices =>
+      'Kein RTL-SDR-Stick gefunden. Stecken Sie ihn ein und w?hlen Sie Aktualisieren.';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows ben?tigt f?r diesen Stick den WinUSB-Treiber. F?hren Sie Zadig einmal aus, w?hlen Sie \"Bulk-In, Interface (Interface 0)\", dann WinUSB und Replace Driver.';
+
+  @override
+  String get sdrUsbDownloadZadig => 'Zadig herunterladen';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      'Keine Berechtigung zum ?ffnen des Sticks. Installieren Sie das HTCommander-deb- oder -rpm-Paket (oder f?gen Sie eine udev-Regel f?r die USB-ID 0bda:2838 hinzu) und stecken Sie den Stick neu ein.';
+
+  @override
+  String get sdrUsbBusy =>
+      'Der Stick wird von einer anderen Anwendung verwendet.';
+
+  @override
+  String get sdrUsbDisconnected => 'Der Stick wurde getrennt.';
 
   @override
   String get sdrOpenInSeparateWindow =>

@@ -235,8 +235,68 @@ abstract class AppLocalizations {
   /// No description provided for @sdrWaterfallHint.
   ///
   /// In en, this message translates to:
-  /// **'Connect to an rtl_tcp server to start the waterfall.'**
+  /// **'Connect an RTL-SDR dongle or an rtl_tcp server to start the waterfall.'**
   String get sdrWaterfallHint;
+
+  /// No description provided for @sdrSourceUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'USB dongle'**
+  String get sdrSourceUsb;
+
+  /// No description provided for @sdrSourceNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'rtl_tcp server'**
+  String get sdrSourceNetwork;
+
+  /// No description provided for @sdrUsbDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Dongle'**
+  String get sdrUsbDevice;
+
+  /// No description provided for @sdrUsbRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get sdrUsbRefresh;
+
+  /// No description provided for @sdrUsbNoDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No RTL-SDR dongle found. Plug it in, then select Refresh.'**
+  String get sdrUsbNoDevices;
+
+  /// No description provided for @sdrUsbNeedsDriverWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows needs the WinUSB driver for this dongle. Run Zadig once, select \"Bulk-In, Interface (Interface 0)\", choose WinUSB and select Replace Driver.'**
+  String get sdrUsbNeedsDriverWindows;
+
+  /// No description provided for @sdrUsbDownloadZadig.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Zadig'**
+  String get sdrUsbDownloadZadig;
+
+  /// No description provided for @sdrUsbNeedsPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'No permission to open the dongle. Install the HTCommander deb or rpm package (or add a udev rule for USB ID 0bda:2838), then reconnect the dongle.'**
+  String get sdrUsbNeedsPermission;
+
+  /// No description provided for @sdrUsbBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The dongle is in use by another application.'**
+  String get sdrUsbBusy;
+
+  /// No description provided for @sdrUsbDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'The dongle was disconnected.'**
+  String get sdrUsbDisconnected;
 
   /// No description provided for @sdrOpenInSeparateWindow.
   ///

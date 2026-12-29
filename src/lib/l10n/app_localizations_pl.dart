@@ -73,7 +73,40 @@ class AppLocalizationsPl extends AppLocalizations {
 
   @override
   String get sdrWaterfallHint =>
-      'Połącz się z serwerem rtl_tcp, aby uruchomić wykres wodospadowy.';
+      'Pod??cz klucz RTL-SDR lub serwer rtl_tcp, aby uruchomi? wykres wodospadowy.';
+
+  @override
+  String get sdrSourceUsb => 'Klucz USB';
+
+  @override
+  String get sdrSourceNetwork => 'Serwer rtl_tcp';
+
+  @override
+  String get sdrUsbDevice => 'Klucz';
+
+  @override
+  String get sdrUsbRefresh => 'Od?wie?';
+
+  @override
+  String get sdrUsbNoDevices =>
+      'Nie znaleziono klucza RTL-SDR. Pod??cz go, a nast?pnie wybierz Od?wie?.';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows wymaga sterownika WinUSB dla tego klucza. Uruchom raz Zadig, wybierz \"Bulk-In, Interface (Interface 0)\", wybierz WinUSB i kliknij Replace Driver.';
+
+  @override
+  String get sdrUsbDownloadZadig => 'Pobierz Zadig';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      'Brak uprawnie? do otwarcia klucza. Zainstaluj pakiet deb lub rpm HTCommander (albo dodaj regu?? udev dla USB ID 0bda:2838), a nast?pnie pod??cz klucz ponownie.';
+
+  @override
+  String get sdrUsbBusy => 'Klucz jest u?ywany przez inn? aplikacj?.';
+
+  @override
+  String get sdrUsbDisconnected => 'Klucz zosta? od??czony.';
 
   @override
   String get sdrOpenInSeparateWindow => 'SDR jest otwarty w osobnym oknie.';

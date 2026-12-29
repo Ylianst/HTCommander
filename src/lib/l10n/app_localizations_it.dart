@@ -73,7 +73,40 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get sdrWaterfallHint =>
-      'Connettiti a un server rtl_tcp per avviare lo spettrogramma.';
+      'Collega una chiavetta RTL-SDR o un server rtl_tcp per avviare lo spettrogramma.';
+
+  @override
+  String get sdrSourceUsb => 'Chiavetta USB';
+
+  @override
+  String get sdrSourceNetwork => 'Server rtl_tcp';
+
+  @override
+  String get sdrUsbDevice => 'Chiavetta';
+
+  @override
+  String get sdrUsbRefresh => 'Aggiorna';
+
+  @override
+  String get sdrUsbNoDevices =>
+      'Nessuna chiavetta RTL-SDR trovata. Collegala, quindi seleziona Aggiorna.';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows richiede il driver WinUSB per questa chiavetta. Esegui Zadig una volta, seleziona \"Bulk-In, Interface (Interface 0)\", scegli WinUSB e seleziona Replace Driver.';
+
+  @override
+  String get sdrUsbDownloadZadig => 'Scarica Zadig';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      'Nessuna autorizzazione per aprire la chiavetta. Installa il pacchetto deb o rpm di HTCommander (o aggiungi una regola udev per l\'ID USB 0bda:2838), quindi ricollega la chiavetta.';
+
+  @override
+  String get sdrUsbBusy => 'La chiavetta ? in uso da un\'altra applicazione.';
+
+  @override
+  String get sdrUsbDisconnected => 'La chiavetta ? stata scollegata.';
 
   @override
   String get sdrOpenInSeparateWindow =>

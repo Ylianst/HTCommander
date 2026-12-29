@@ -3,7 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:htcommander/sdr/rtl_tcp_receiver.dart';
+import 'package:htcommander/sdr/sdr_receiver.dart';
 import 'package:htcommander/sdr/sdr_handoff.dart';
 import 'package:htcommander/services/data_broker.dart';
 
@@ -41,15 +41,15 @@ void main() {
   }
 
   test('the SDR session moves to a detached window and back', () async {
-    final main = RtlTcpReceiver();
-    final detached = RtlTcpReceiver();
+    final main = SdrReceiver();
+    final detached = SdrReceiver();
     addTearDown(() {
       main.dispose();
       detached.dispose();
     });
 
     // The main window hands its session over and disconnects.
-    unawaited(main.connect('127.0.0.1', server.port, _tuned));
+    unawaited(main.connect(SdrTcpSource('127.0.0.1', server.port), _tuned));
     final mainPeer = await nextPeer();
     publishSdrSession(sdrSessionOf(main));
     main.disconnect();
@@ -58,7 +58,7 @@ void main() {
     final session = DetachedSdrSession(detached, allowConnect: true);
     addTearDown(session.dispose);
     final detachedPeer = await nextPeer();
-    expect(detached.port, server.port);
+    expect(detached.source, SdrTcpSource('127.0.0.1', server.port));
     expect(detached.settings, _tuned);
 
     // Closing the window releases the server and records the live session.
@@ -77,11 +77,10 @@ void main() {
   test('a session disconnected in the detached window stays closed', () async {
     publishSdrSession((
       connected: true,
-      host: '127.0.0.1',
-      port: server.port,
+      source: SdrTcpSource('127.0.0.1', server.port),
       settings: _tuned,
     ));
-    final detached = RtlTcpReceiver();
+    final detached = SdrReceiver();
     addTearDown(detached.dispose);
     final session = DetachedSdrSession(detached, allowConnect: true);
     addTearDown(session.dispose);
@@ -90,10 +89,19 @@ void main() {
     detached.disconnect();
     session.release();
 
-    final main = RtlTcpReceiver();
+    final main = SdrReceiver();
     addTearDown(main.dispose);
     await resumeSdrSession(main, readSdrSession(), allowConnect: true);
     expect(main.status, SdrStatus.disconnected);
     expect(main.settings, _tuned);
+  });
+
+  test('a USB session is handed over by path and serial', () {
+    const source = SdrUsbSource(path: '1-4', serial: '00000001');
+    publishSdrSession((connected: true, source: source, settings: _tuned));
+    final session = readSdrSession();
+    expect(session?.source, source);
+    expect(session?.connected, isTrue);
+    expect(session?.settings, _tuned);
   });
 }

@@ -4,8 +4,20 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/data_broker.dart';
+import 'sdr_receiver.dart';
 
-typedef SdrConnectionTarget = ({String host, int port, bool autoConnect});
+/// The rtl_tcp address is kept even while a USB dongle ([usb] non-null) is
+/// selected, so switching back does not lose it.
+typedef SdrConnectionTarget = ({
+  String host,
+  int port,
+  bool autoConnect,
+  SdrUsbSource? usb,
+});
+
+extension SdrConnectionTargetSource on SdrConnectionTarget {
+  SdrSource get source => usb ?? SdrTcpSource(host, port);
+}
 
 // Detached windows must not write SharedPreferences themselves: the desktop
 // store rewrites its whole file from each engine's own stale cache. They read
@@ -63,6 +75,8 @@ class SdrConnectionPreferences {
     }
   }
 
+  /// Saved as [host, port, autoConnect, 'tcp' | 'usb', usbPath, usbSerial];
+  /// older three-entry lists are rtl_tcp targets.
   static SdrConnectionTarget? decode(Object? saved) {
     if (saved case [final String host, final String portText, ...]) {
       final port = int.tryParse(portText, radix: 10);
@@ -70,10 +84,14 @@ class SdrConnectionPreferences {
           port != null &&
           port >= 1 &&
           port <= 65535) {
+        final usb = saved.length >= 6 && saved[3] == 'usb'
+            ? SdrUsbSource(path: '${saved[4]}', serial: '${saved[5]}')
+            : null;
         return (
           host: host.trim(),
           port: port,
-          autoConnect: saved.length == 3 && saved[2] == 'true',
+          autoConnect: saved.length >= 3 && saved[2] == 'true',
+          usb: usb,
         );
       }
     }
@@ -84,6 +102,7 @@ class SdrConnectionPreferences {
     target.host,
     '${target.port}',
     '${target.autoConnect}',
+    if (target.usb case final usb?) ...['usb', usb.path, usb.serial],
   ];
 
   static void _publish(SdrConnectionTarget target) => DataBroker.dispatch(

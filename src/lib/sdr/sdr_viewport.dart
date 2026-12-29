@@ -1,5 +1,5 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
-import 'rtl_tcp_receiver.dart';
+import 'sdr_receiver.dart';
 
 /// Visible frequency range, which can extend beyond the FFT during a preview.
 class SdrViewport {

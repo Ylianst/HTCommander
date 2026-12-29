@@ -73,7 +73,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sdrWaterfallHint =>
-      'Connect to an rtl_tcp server to start the waterfall.';
+      'Connect an RTL-SDR dongle or an rtl_tcp server to start the waterfall.';
+
+  @override
+  String get sdrSourceUsb => 'USB dongle';
+
+  @override
+  String get sdrSourceNetwork => 'rtl_tcp server';
+
+  @override
+  String get sdrUsbDevice => 'Dongle';
+
+  @override
+  String get sdrUsbRefresh => 'Refresh';
+
+  @override
+  String get sdrUsbNoDevices =>
+      'No RTL-SDR dongle found. Plug it in, then select Refresh.';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows needs the WinUSB driver for this dongle. Run Zadig once, select \"Bulk-In, Interface (Interface 0)\", choose WinUSB and select Replace Driver.';
+
+  @override
+  String get sdrUsbDownloadZadig => 'Download Zadig';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      'No permission to open the dongle. Install the HTCommander deb or rpm package (or add a udev rule for USB ID 0bda:2838), then reconnect the dongle.';
+
+  @override
+  String get sdrUsbBusy => 'The dongle is in use by another application.';
+
+  @override
+  String get sdrUsbDisconnected => 'The dongle was disconnected.';
 
   @override
   String get sdrOpenInSeparateWindow => 'The SDR is open in a separate window.';

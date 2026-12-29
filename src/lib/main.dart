@@ -77,7 +77,7 @@ import 'allstar/allstar_manager_stub.dart'
 import 'handlers/allstar_node_handler_stub.dart'
     if (dart.library.io) 'handlers/allstar_node_handler.dart';
 import 'meshcore/meshcore_manager.dart';
-import 'sdr/rtl_tcp_receiver.dart';
+import 'sdr/sdr_receiver.dart';
 import 'sdr/sdr_handoff.dart';
 import 'sdr/sdr_connection_preferences.dart';
 import 'radio/radio_transport.dart';
@@ -1223,7 +1223,7 @@ class _MainFormState extends State<MainForm>
   bool _satelliteSupport = false;
   bool _meshCoreSupport = false;
   bool _sdrSupport = false;
-  RtlTcpReceiver? _sdrReceiver;
+  SdrReceiver? _sdrReceiver;
   // Set while a detached window owns the SDR session; empty while it opens.
   String? _sdrWindowId;
   StreamSubscription<String>? _childClosedSub;
@@ -1750,14 +1750,14 @@ class _MainFormState extends State<MainForm>
       return;
     }
     final receiver = _sdr;
-    await receiver.connect(target.host, target.port, receiver.settings);
+    await receiver.connect(target.source, receiver.settings);
   }
 
-  RtlTcpReceiver get _sdr => _sdrReceiver ??= RtlTcpReceiver();
+  SdrReceiver get _sdr => _sdrReceiver ??= SdrReceiver();
 
-  /// Hands the rtl_tcp session to a new detached SDR window. rtl_tcp accepts
-  /// one client, so this window disconnects and the detached window reconnects
-  /// with the same address and settings.
+  /// Hands the SDR session to a new detached SDR window. rtl_tcp accepts one
+  /// client and a USB dongle one process, so this window disconnects and the
+  /// detached window reconnects with the same source and settings.
   Future<void> _detachSdr() async {
     if (_sdrWindowId != null) return;
     setState(() => _sdrWindowId = '');
