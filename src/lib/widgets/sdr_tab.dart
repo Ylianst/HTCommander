@@ -812,13 +812,10 @@ class SdrTabState extends State<SdrTab>
                         ),
                       ),
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: SdrBandOverview(
-                          settings: receiver.settings,
-                          viewport: viewport,
-                          onTune: canNavigate ? showFrequency : null,
-                        ),
+                      child: SdrBandOverview(
+                        settings: receiver.settings,
+                        viewport: viewport,
+                        onTune: canNavigate ? showFrequency : null,
                       ),
                     ),
                     SliverLayoutBuilder(
@@ -828,81 +825,61 @@ class SdrTabState extends State<SdrTab>
                           constraints.viewportMainAxisExtent -
                               constraints.precedingScrollExtent,
                         );
-                        final bottomPadding = math.min(12.0, height);
-                        final padding = EdgeInsets.fromLTRB(
-                          12,
-                          0,
-                          12,
-                          bottomPadding,
-                        );
-                        final plotWidth =
-                            constraints.crossAxisExtent - padding.horizontal;
-                        final spectrumHeight = math.min(
-                          220.0,
-                          (height - bottomPadding) / 2,
-                        );
+                        final plotWidth = constraints.crossAxisExtent;
+                        final spectrumHeight = math.min(220.0, height / 2);
                         return SliverToBoxAdapter(
                           child: SizedBox(
                             height: height,
                             child: _zoomOnScroll(
-                              Padding(
-                                padding: padding,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onHorizontalDragStart: canNavigate
-                                      ? (_) => setState(
-                                          () => _panBeforeDrag = _panHz,
-                                        )
-                                      : null,
-                                  onHorizontalDragUpdate: canNavigate
-                                      ? (details) => _dragPan(
-                                          details.delta.dx,
-                                          plotWidth,
-                                        )
-                                      : null,
-                                  child: Column(
-                                    children: [
-                                      if (spectrumHeight >= 72)
-                                        SizedBox(
-                                          height: spectrumHeight,
-                                          child: SdrSpectrum(
-                                            receiver: receiver,
-                                            viewport: SdrViewport(
-                                              zoom: _zoom,
-                                              offsetHz: _panHz,
-                                            ),
-                                          ),
-                                        ),
-                                      Expanded(
-                                        child: _withWaterfallReadout(
-                                          _Waterfall(
-                                            receiver: receiver,
-                                            viewport: viewport,
-                                            emptyLabel:
-                                                switch (receiver.status) {
-                                                  SdrStatus.connected =>
-                                                    l10n.sdrWaitingForIq,
-                                                  SdrStatus.connecting =>
-                                                    l10n.stateConnecting,
-                                                  SdrStatus.disconnected =>
-                                                    l10n.sdrWaterfallHint,
-                                                },
-                                            onConnect: disconnected
-                                                ? _connect
-                                                : null,
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onHorizontalDragStart: canNavigate
+                                    ? (_) => setState(
+                                        () => _panBeforeDrag = _panHz,
+                                      )
+                                    : null,
+                                onHorizontalDragUpdate: canNavigate
+                                    ? (details) =>
+                                          _dragPan(details.delta.dx, plotWidth)
+                                    : null,
+                                child: Column(
+                                  children: [
+                                    if (spectrumHeight >= 72)
+                                      SizedBox(
+                                        height: spectrumHeight,
+                                        child: SdrSpectrum(
+                                          receiver: receiver,
+                                          viewport: SdrViewport(
+                                            zoom: _zoom,
+                                            offsetHz: _panHz,
                                           ),
                                         ),
                                       ),
-                                    ],
-                                  ),
+                                    Expanded(
+                                      child: _withWaterfallReadout(
+                                        _Waterfall(
+                                          receiver: receiver,
+                                          viewport: viewport,
+                                          emptyLabel: switch (receiver.status) {
+                                            SdrStatus.connected =>
+                                              l10n.sdrWaitingForIq,
+                                            SdrStatus.connecting =>
+                                              l10n.stateConnecting,
+                                            SdrStatus.disconnected =>
+                                              l10n.sdrWaterfallHint,
+                                          },
+                                          onConnect: disconnected
+                                              ? _connect
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               finishPan: true,
                               anchorAt: (x) => plotWidth > 0
-                                  ? ((x - padding.left) / plotWidth).clamp(
-                                      0.0,
-                                      1.0,
-                                    )
+                                  ? (x / plotWidth).clamp(0.0, 1.0)
                                   : 0.5,
                             ),
                           ),

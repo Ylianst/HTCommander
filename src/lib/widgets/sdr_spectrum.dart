@@ -19,6 +19,12 @@ import '../services/data_broker_client.dart';
 
 typedef _Band = ({String name, int low, int high, Color color});
 
+const _airband = (
+  name: 'Airband',
+  low: 108000000,
+  high: 137000000,
+  color: Color(0xFF7A5A1E),
+);
 const _twoMeters = (
   name: '2m Ham Band',
   low: 144000000,
@@ -160,7 +166,7 @@ const _bands = <_Band>[
     high: 108000000,
     color: Color(0xFF1E4D8B),
   ),
-  (name: 'Airband', low: 108000000, high: 137000000, color: Color(0xFF7A5A1E)),
+  _airband,
   _twoMeters,
   _marineVhf,
   _weather,
@@ -318,7 +324,14 @@ class SdrBandOverview extends StatefulWidget {
 
 class _SdrBandOverviewState extends State<SdrBandOverview> {
   static const _minBandWidth = 20.0;
-  static const _defaultBands = [_twoMeters, _weather, _seventyCentimeters];
+  static const _defaultBands = [
+    _airband,
+    _twoMeters,
+    _marineVhf,
+    _weather,
+    _seventyCentimeters,
+    _frsGmrs,
+  ];
   final _broker = DataBrokerClient();
   int? _dragFrequency;
 
@@ -373,7 +386,10 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     final radioBands = <({_OverviewRange range, _OverviewMode mode})>{
       if (freqBands == null)
         for (final band in _defaultBands)
-          (range: (low: band.low, high: band.high), mode: _OverviewMode.fmRx)
+          (
+            range: (low: band.low, high: band.high),
+            mode: band == _airband ? _OverviewMode.amRx : _OverviewMode.fmRx,
+          )
       else
         for (final band in freqBands)
           (

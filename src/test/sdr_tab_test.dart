@@ -301,9 +301,11 @@ void main() {
     );
     await pumpTab(tester, size: const Size(900, 420));
     final twoMeters = tester.getRect(overviewBand(144000000, 148000000));
+    final marine = tester.getRect(overviewBand(156000000, 162025000));
     final weather = tester.getRect(overviewBand(162400000, 162550000));
     final seventyCm = tester.getRect(overviewBand(420000000, 450000000));
-    expect(weather.left, closeTo(twoMeters.right, 0.001));
+    expect(marine.left, closeTo(twoMeters.right, 0.001));
+    expect(weather.left, closeTo(marine.right, 0.001));
     expect(seventyCm.left, closeTo(weather.right, 0.001));
     expect(seventyCm.width / twoMeters.width, closeTo(30 / 4, 0.001));
     expect(weather.width, closeTo(20, 0.001));
@@ -354,26 +356,33 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 50,
-                child: SdrBandOverview(
-                  settings: sdrDefaultSettings,
-                  viewport: SdrViewport(zoom: 1, offsetHz: 0),
-                  onTune: null,
+            body: SingleChildScrollView(
+              child: Center(
+                child: SizedBox(
+                  width: 50,
+                  child: SdrBandOverview(
+                    settings: sdrDefaultSettings,
+                    viewport: SdrViewport(zoom: 1, offsetHz: 0),
+                    onTune: null,
+                  ),
                 ),
               ),
             ),
           ),
         ),
       );
-      final first = overviewBand(144000000, 148000000);
-      final last = overviewBand(420000000, 450000000);
+      final first = overviewBand(108000000, 137000000);
+      final last = overviewBand(462550000, 467725000);
       expect(tester.getSize(first).width, 20);
       expect(tester.getSize(overviewBand(162400000, 162550000)).width, 20);
       expect(tester.getSize(last).width, 20);
-      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
-      expect(scroll.position.maxScrollExtent, 10);
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(
+          of: find.byType(SdrBandOverview),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(scroll.position.maxScrollExtent, 70);
     },
   );
 
@@ -536,9 +545,12 @@ void main() {
 
     DataBroker.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
     await tester.pump();
+    expect(find.text('Airband'), findsOneWidget);
     expect(find.text('2 m'), findsOneWidget);
+    expect(find.text('Marine VHF'), findsOneWidget);
     expect(find.text('70 cm'), findsOneWidget);
     expect(find.text('Weather'), findsOneWidget);
+    expect(find.text('FRS/GMRS'), findsOneWidget);
   });
 
   testWidgets('overview base colors follow radio mode with transmit priority', (

@@ -54,8 +54,9 @@ within the displayed bandwidth.*
    (for example **R828D (RTL-SDR Blog V4)**). Bias-tee control and audio are
    not included.
 
-The band overview above the spectrum places 2 m, NOAA Weather, and 70 cm side
-by side, with no gaps for frequencies between them. Each block is at least
+The band overview above the spectrum places Airband, 2 m, Marine VHF, NOAA
+Weather, 70 cm, and FRS/GMRS side by side, with no gaps for frequencies between
+them. Airband is shown as an AM receive range. Each block is at least
 20 pixels wide; the rest of the width is allocated in proportion to bandwidth.
 With a Bluetooth radio connected, the blue blocks show the selected radio's
 advertised ranges, shaded by capability. Colored overlays mark the covered
