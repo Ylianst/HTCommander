@@ -37,37 +37,50 @@ const _weather = (
   high: 162550000,
   color: Color(0xFF4E1E8B),
 );
-const _frsGmrs = (
+const _frsGmrs462 = (
   name: 'FRS/GMRS',
   low: 462550000,
+  high: 462725000,
+  color: Color(0xFF2E6B1E),
+);
+const _frsGmrs467 = (
+  name: 'FRS/GMRS',
+  low: 467550000,
   high: 467725000,
   color: Color(0xFF2E6B1E),
 );
 const _frsChannel4Hz = 462637500;
 const _weatherHalfSlotHz = 12500;
 const _frsGmrsHalfSlotHz = 6250;
-final _frsGmrsLowerGroupSpanHz =
-    2 * (_frsChannel4Hz - _frsGmrs.low + _frsGmrsHalfSlotHz);
 final _weatherLabels = {
   for (final entry in noaaWeatherChannels.entries)
     entry.key: 'WX${entry.value}',
 };
 // Shared FRS/GMRS channel numbers (47 CFR 95.563) and their GMRS repeater inputs.
-final _frsGmrsLabels = {
+final _frsGmrs462Labels = {
   for (var i = 0; i < 7; i++) 462562500 + 25000 * i: '${i + 1}',
+  for (var i = 0; i < 8; i++) _frsGmrs462.low + 25000 * i: '${i + 15}',
+};
+final _frsGmrs467Labels = {
   for (var i = 0; i < 7; i++) 467562500 + 25000 * i: '${i + 8}',
-  for (var i = 0; i < 8; i++) 462550000 + 25000 * i: '${i + 15}',
-  for (var i = 0; i < 8; i++) 467550000 + 25000 * i: '${i + 15}R',
+  for (var i = 0; i < 8; i++) _frsGmrs467.low + 25000 * i: '${i + 15}R',
 };
 
-const _marineVhf = (
-  name: 'Marine VHF',
-  low: 156000000,
+const _marineShip = (
+  name: 'Marine',
+  low: 156025000,
+  high: 157425000,
+  color: Color(0xFF1E6B6B),
+);
+const _marineCoast = (
+  name: 'Marine',
+  low: 160625000,
   high: 162025000,
   color: Color(0xFF1E6B6B),
 );
 const _marineChannel16Hz = 156800000;
 const _marineHalfSlotHz = 12500;
+const _marineDuplexOffsetHz = 4600000;
 // ITU RR Appendix 18: ship stations transmit on the base frequency and coast
 // stations on duplex channels transmit 4.6 MHz higher.
 const _marineDuplexChannels = {
@@ -78,26 +91,35 @@ const _marineDuplexChannels = {
 };
 int _marineShipHz(int channel) => channel < 60
     ? 156000000 + 50000 * channel
-    : 156025000 + 50000 * (channel - 60);
-final _marineLabels = {
-  for (final channel in [
-    for (var i = 1; i <= 28; i++) i,
-    for (var i = 60; i <= 88; i++) i,
-  ]) ...{
+    : _marineShip.low + 50000 * (channel - 60);
+final _marineShipLabels = {
+  for (var channel = 1; channel <= 28; channel++)
     _marineShipHz(channel): '$channel',
-    if (_marineDuplexChannels.contains(channel))
-      _marineShipHz(channel) + 4600000: '$channel',
-  },
-  _marineShipHz(87) + 4600000: 'AIS1',
-  _marineShipHz(88) + 4600000: 'AIS2',
+  for (var channel = 60; channel <= 88; channel++)
+    _marineShipHz(channel): '$channel',
 };
-final _marineShipGroupSpanHz =
-    2 *
-    (math.max(
-          _marineChannel16Hz - _marineShipHz(60),
-          _marineShipHz(88) - _marineChannel16Hz,
-        ) +
-        _marineHalfSlotHz);
+final _marineCoastLabels = {
+  for (final channel in _marineDuplexChannels)
+    _marineShipHz(channel) + _marineDuplexOffsetHz: '$channel',
+  _marineShipHz(87) + _marineDuplexOffsetHz: 'AIS1',
+  _marineShipHz(88) + _marineDuplexOffsetHz: 'AIS2',
+};
+
+int _bandChannelHalfSlot(_Band band) => switch (band) {
+  _weather => _weatherHalfSlotHz,
+  _frsGmrs462 || _frsGmrs467 => _frsGmrsHalfSlotHz,
+  _marineShip || _marineCoast => _marineHalfSlotHz,
+  _ => 0,
+};
+
+Map<int, String> _bandLabels(_Band band) => switch (band) {
+  _weather => _weatherLabels,
+  _frsGmrs462 => _frsGmrs462Labels,
+  _frsGmrs467 => _frsGmrs467Labels,
+  _marineShip => _marineShipLabels,
+  _marineCoast => _marineCoastLabels,
+  _ => const {},
+};
 
 const _seventyCentimeters = (
   name: '70cm Ham Band',
@@ -168,7 +190,8 @@ const _bands = <_Band>[
   ),
   _airband,
   _twoMeters,
-  _marineVhf,
+  _marineShip,
+  _marineCoast,
   _weather,
   (
     name: '1.25m Ham Band',
@@ -177,7 +200,8 @@ const _bands = <_Band>[
     color: Color(0xFF8B1E1E),
   ),
   _seventyCentimeters,
-  _frsGmrs,
+  _frsGmrs462,
+  _frsGmrs467,
   (
     name: '33cm Ham Band',
     low: 902000000,
@@ -202,8 +226,18 @@ const _bandOverviewColors = [
   Color(0xFFE57373),
 ];
 
-Color _bandOverviewColor(int index) =>
-    _bandOverviewColors[index % _bandOverviewColors.length];
+_Band _bandService(_Band band) => switch (band) {
+  _marineCoast => _marineShip,
+  _frsGmrs467 => _frsGmrs462,
+  _ => band,
+};
+
+Color _bandOverviewColor(int index) {
+  final band = _bands[index];
+  final service = _bandService(band);
+  final colorIndex = service == band ? index : _bands.indexOf(service);
+  return _bandOverviewColors[colorIndex % _bandOverviewColors.length];
+}
 
 int? sdrActiveBluetoothRadio() {
   final connected = DataBroker.getValueDynamic(1, 'ConnectedRadios');
@@ -327,10 +361,12 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
   static const _defaultBands = [
     _airband,
     _twoMeters,
-    _marineVhf,
+    _marineShip,
+    _marineCoast,
     _weather,
     _seventyCentimeters,
-    _frsGmrs,
+    _frsGmrs462,
+    _frsGmrs467,
   ];
   final _broker = DataBrokerClient();
   int? _dragFrequency;
@@ -404,15 +440,14 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     if (radioBands.isEmpty) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context);
+    final mhzFormat = NumberFormat('0.###', l10n.localeName);
     final bands = _flattenBands(radioBands);
     final useful = [
       for (final (index, band) in _bands.indexed)
         if (freqBands != null || _defaultBands.contains(band))
           (
+            band: band,
             range: (low: band.low, high: band.high),
-            isFrsGmrs: band == _frsGmrs,
-            isMarine: band == _marineVhf,
-            isWeather: band == _weather,
             label: switch (band) {
               _twoMeters => '2 m',
               _seventyCentimeters => '70 cm',
@@ -424,14 +459,16 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     ];
     final legend =
         <
+          _Band,
           ({
             String label,
             Color color,
             int frequency,
             int? minSpanHz,
+            List<_OverviewRange> channelRanges,
             List<_OverviewRange> covered,
           })
-        >[];
+        >{};
     for (final band in useful) {
       _OverviewRange? widest;
       final covered = <_OverviewRange>[];
@@ -445,53 +482,56 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
         }
       }
       if (widest != null) {
+        final service = _bandService(band.band);
+        // Keep the first covered group's shortcut and add the other range.
+        if (legend[service] case final entry?) {
+          entry.channelRanges.add(band.range);
+          continue;
+        }
         final midpoint = (widest.low + widest.high) ~/ 2;
-        bool covers(int hz) =>
-            covered.any((range) => hz >= range.low && hz <= range.high);
-        final showLowerGroup = band.isFrsGmrs && covers(_frsChannel4Hz);
-        final showShipGroup = band.isMarine && covers(_marineChannel16Hz);
-        int? channel;
-        final channelCoverage = <_OverviewRange>[];
-        if ((band.isFrsGmrs && !showLowerGroup) ||
-            (band.isMarine && !showShipGroup)) {
-          final labels = band.isMarine ? _marineLabels : _frsGmrsLabels;
-          final halfSlot = band.isMarine
-              ? _marineHalfSlotHz
-              : _frsGmrsHalfSlotHz;
-          // The midpoint of the combined band can fall between channel groups.
-          for (final hz in labels.keys) {
-            for (final range in covered) {
-              final slot = _overlap(range, (
-                low: hz - halfSlot,
-                high: hz + halfSlot,
-              ));
-              if (slot != null) channelCoverage.add(slot);
-              if (hz >= range.low &&
-                  hz <= range.high &&
+        var frequency = midpoint;
+        int? minSpanHz;
+        final halfSlot = _bandChannelHalfSlot(band.band);
+        final splitService = halfSlot > 0 && band.band != _weather;
+        if (band.band == _weather) {
+          minSpanHz = widest.high - widest.low + 2 * halfSlot;
+        } else if (splitService) {
+          var fit = widest;
+          final preferred = switch (band.band) {
+            _frsGmrs462 => _frsChannel4Hz,
+            _marineShip => _marineChannel16Hz,
+            _ => null,
+          };
+          if (preferred != null &&
+              covered.any(
+                (range) => preferred >= range.low && preferred <= range.high,
+              )) {
+            frequency = preferred;
+            fit = band.range;
+          } else {
+            int? channel;
+            for (final hz in _bandLabels(band.band).keys) {
+              if (hz >= fit.low &&
+                  hz <= fit.high &&
                   (channel == null ||
                       (hz - midpoint).abs() < (channel - midpoint).abs())) {
                 channel = hz;
               }
             }
+            frequency = channel ?? midpoint;
           }
+          minSpanHz =
+              2 *
+              (math.max(frequency - fit.low, fit.high - frequency) + halfSlot);
         }
-        legend.add((
+        legend[service] = (
           label: band.label,
           color: band.color,
-          frequency: showLowerGroup
-              ? _frsChannel4Hz
-              : showShipGroup
-              ? _marineChannel16Hz
-              : channel ?? midpoint,
-          minSpanHz: showLowerGroup
-              ? _frsGmrsLowerGroupSpanHz
-              : showShipGroup
-              ? _marineShipGroupSpanHz
-              : band.isWeather
-              ? widest.high - widest.low + 2 * _weatherHalfSlotHz
-              : null,
-          covered: channelCoverage.isEmpty ? covered : channelCoverage,
-        ));
+          frequency: frequency,
+          minSpanHz: minSpanHz,
+          channelRanges: [if (splitService) band.range],
+          covered: covered,
+        );
       }
     }
     final tune = widget.onTune;
@@ -548,6 +588,10 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
                       center: center,
                       halfSpan: halfSpan,
                       tune: tune,
+                      showLeadingDivider:
+                          freqBands == null &&
+                          (band.range.low == _marineCoast.low ||
+                              band.range.low == _frsGmrs467.low),
                     ),
                 ],
               );
@@ -580,26 +624,54 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
         ),
         Wrap(
           spacing: 8,
-          children: [
-            for (final band in legend)
-              TextButton.icon(
-                onPressed: tune == null
-                    ? null
-                    : () {
-                        if (band.minSpanHz case final span?) {
-                          tune(band.frequency, minSpanHz: span);
-                          return;
-                        }
-                        final inBand = band.covered.any(
-                          (range) =>
-                              center >= range.low && center <= range.high,
-                        );
-                        if (!inBand) tune(band.frequency);
-                      },
-                icon: Icon(Icons.square, color: band.color, size: 12),
+          children: legend.values.map((band) {
+            final square = Icon(Icons.square, color: band.color, size: 12);
+            final onPressed = tune == null
+                ? null
+                : () {
+                    if (band.minSpanHz case final span?) {
+                      tune(band.frequency, minSpanHz: span);
+                      return;
+                    }
+                    final inBand = band.covered.any(
+                      (range) => center >= range.low && center <= range.high,
+                    );
+                    if (!inBand) tune(band.frequency);
+                  };
+            if (band.channelRanges.isEmpty) {
+              return TextButton.icon(
+                onPressed: onPressed,
+                icon: square,
                 label: Text(band.label),
+              );
+            }
+            final tooltip = band.channelRanges
+                .map(
+                  (range) =>
+                      '${mhzFormat.format(range.low / 1000000)}–'
+                      '${mhzFormat.format(range.high / 1000000)} MHz',
+                )
+                .join('\n');
+            return Tooltip(
+              message: tooltip,
+              child: TextButton(
+                onPressed: onPressed,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      square,
+                      const SizedBox(width: 2),
+                      square,
+                      const SizedBox(width: 8),
+                      Text(band.label),
+                    ],
+                  ),
+                ),
               ),
-          ],
+            );
+          }).toList(),
         ),
       ],
     );
@@ -613,6 +685,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     required double center,
     required double halfSpan,
     required ValueChanged<int>? tune,
+    required bool showLeadingDivider,
   }) {
     final span = range.high - range.low;
     double x(num frequency) =>
@@ -658,6 +731,14 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
                     top: 3,
                     bottom: 0,
                     child: const ColoredBox(color: Colors.white),
+                  ),
+                if (showLeadingDivider)
+                  const Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 1,
+                    child: ColoredBox(color: Colors.black54),
                   ),
               ],
             ),
@@ -1250,7 +1331,13 @@ class _SpectrumPainter extends CustomPainter {
     final labels = _layoutChannelLabels(markers, size.width);
     final scale = _FrequencyScale(settings, size.width, viewport);
     return [
-      for (final band in [_marineVhf, _weather, _frsGmrs])
+      for (final band in [
+        _marineShip,
+        _marineCoast,
+        _weather,
+        _frsGmrs462,
+        _frsGmrs467,
+      ])
         for (final (label, rect) in _bandChannelLabels(
           band,
           scale,
@@ -1537,20 +1624,6 @@ class _SpectrumPainter extends CustomPainter {
       );
     }
   }
-
-  static int _bandChannelHalfSlot(_Band band) => switch (band) {
-    _weather => _weatherHalfSlotHz,
-    _frsGmrs => _frsGmrsHalfSlotHz,
-    _marineVhf => _marineHalfSlotHz,
-    _ => 0,
-  };
-
-  static Map<int, String> _bandLabels(_Band band) => switch (band) {
-    _weather => _weatherLabels,
-    _frsGmrs => _frsGmrsLabels,
-    _marineVhf => _marineLabels,
-    _ => const {},
-  };
 
   static List<(String, Rect)> _bandChannelLabels(
     _Band band,

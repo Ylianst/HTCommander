@@ -157,7 +157,7 @@ void main() {
     expect(after[2].painter!.shouldRepaint(before[2].painter!), isFalse);
   });
 
-  testWidgets('spectrum band strip shows channel numbers when they fit', (
+  testWidgets('spectrum band strip labels channels and skips gaps', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(900, 420);
@@ -165,6 +165,8 @@ void main() {
     addTearDown(tester.view.reset);
 
     final dividers = <double>[];
+    final bandEdges = <double>[];
+    final bandFills = <Color>[];
     Future<Map<String, Rect>> showBand(int center, int zoom) async {
       receiver.configure((
         frequency: center,
@@ -191,12 +193,26 @@ void main() {
       final canvas = TestRecordingCanvas();
       painter.paint(canvas, tester.getSize(plot));
       dividers.clear();
+      bandEdges.clear();
+      bandFills.clear();
+      Rect? strip;
       for (final call in canvas.invocations) {
+        if (call.invocation.memberName == #drawRect) {
+          final [Rect rect, Paint paint] = call.invocation.positionalArguments;
+          if (paint.color.toARGB32() == 0xFF1C2B2E) {
+            strip = rect;
+          } else if (rect.top == strip?.top && rect.bottom == strip?.bottom) {
+            bandFills.add(paint.color);
+          }
+        }
         if (call.invocation.memberName != #drawLine) continue;
         final [Offset start, Offset end, Paint paint] =
             call.invocation.positionalArguments;
-        if (start.dx == end.dx && paint.color.toARGB32() == 0x66FFFFFF) {
+        if (start.dx != end.dx) continue;
+        if (paint.color.toARGB32() == 0x66FFFFFF) {
           dividers.add(start.dx);
+        } else if (paint.color.toARGB32() == 0xFFE53935) {
+          bandEdges.add(start.dx);
         }
       }
       return {
@@ -225,6 +241,7 @@ void main() {
     expect(await showBand(462637500, 1), isEmpty);
     expect(dividers, isEmpty);
     final shared = await showBand(462637500, 8);
+    final frsColor = bandFills.single;
     expect(
       shared.keys,
       unorderedEquals([
@@ -235,9 +252,10 @@ void main() {
     expect(shared['1']!.center.dx, greaterThan(shared['15']!.center.dx));
     expect(shared['1']!.center.dx, lessThan(shared['16']!.center.dx));
     expect(dividers, contains(closeTo(shared['1']!.right, 0.01)));
-    expect(dividers, contains(closeTo(shared['22']!.right, 0.01)));
+    expect(bandEdges, contains(closeTo(shared['22']!.right, 0.01)));
 
     final upper = await showBand(467637500, 8);
+    expect(bandFills, [frsColor]);
     expect(dividers, contains(closeTo(upper['15R']!.right, 0.01)));
     expect(
       upper.keys,
@@ -258,11 +276,18 @@ void main() {
     tester.view.physicalSize = const Size(900, 420);
     expect(await showBand(156800000, 1), isEmpty);
     final ship = await showBand(156800000, 16);
+    final marineColor = bandFills.single;
     expect(ship.keys, unorderedEquals(['15', '75', '16', '76', '17']));
     expect(ship['16']!.center.dx, greaterThan(ship['75']!.center.dx));
     expect(dividers, contains(closeTo(ship['16']!.right, 0.01)));
     final coast = await showBand(162000000, 16);
     expect(coast.keys, unorderedEquals(['27', 'AIS1', '28', 'AIS2']));
+    expect(bandFills, [marineColor]);
+
+    for (final gap in [159000000, 465000000]) {
+      await showBand(gap, 1);
+      expect(bandFills, isEmpty, reason: 'Band strip at $gap Hz');
+    }
   });
 
   testWidgets('dragging the band overview tunes only on release', (
@@ -301,12 +326,18 @@ void main() {
     );
     await pumpTab(tester, size: const Size(900, 420));
     final twoMeters = tester.getRect(overviewBand(144000000, 148000000));
-    final marine = tester.getRect(overviewBand(156000000, 162025000));
+    final ship = tester.getRect(overviewBand(156025000, 157425000));
+    final coast = tester.getRect(overviewBand(160625000, 162025000));
     final weather = tester.getRect(overviewBand(162400000, 162550000));
     final seventyCm = tester.getRect(overviewBand(420000000, 450000000));
-    expect(marine.left, closeTo(twoMeters.right, 0.001));
-    expect(weather.left, closeTo(marine.right, 0.001));
+    final frs462 = tester.getRect(overviewBand(462550000, 462725000));
+    final frs467 = tester.getRect(overviewBand(467550000, 467725000));
+    expect(ship.left, closeTo(twoMeters.right, 0.001));
+    expect(coast.left, closeTo(ship.right, 0.001));
+    expect(weather.left, closeTo(coast.right, 0.001));
     expect(seventyCm.left, closeTo(weather.right, 0.001));
+    expect(frs462.left, closeTo(seventyCm.right, 0.001));
+    expect(frs467.left, closeTo(frs462.right, 0.001));
     expect(seventyCm.width / twoMeters.width, closeTo(30 / 4, 0.001));
     expect(weather.width, closeTo(20, 0.001));
     final highlight = find.byKey(const ValueKey('sdr-band-window'));
@@ -346,6 +377,13 @@ void main() {
       closeTo(weather.left + weather.width * 48500 / 150000, 0.001),
     );
     expect(tester.getRect(highlight).right, closeTo(weather.right, 0.001));
+
+    await tester.tapAt(frs462.center);
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, 462637500);
+    await tester.tapAt(frs467.center);
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, 467637500);
   });
 
   testWidgets(
@@ -372,7 +410,7 @@ void main() {
         ),
       );
       final first = overviewBand(108000000, 137000000);
-      final last = overviewBand(462550000, 467725000);
+      final last = overviewBand(467550000, 467725000);
       expect(tester.getSize(first).width, 20);
       expect(tester.getSize(overviewBand(162400000, 162550000)).width, 20);
       expect(tester.getSize(last).width, 20);
@@ -382,7 +420,7 @@ void main() {
           matching: find.byType(Scrollable),
         ),
       );
-      expect(scroll.position.maxScrollExtent, 70);
+      expect(scroll.position.maxScrollExtent, 110);
     },
   );
 
@@ -422,15 +460,40 @@ void main() {
       ],
     );
     await tester.pump();
+    final marineLegend = find.text('Marine');
+    final frsLegend = find.text('FRS/GMRS');
     expect(find.text('136–174 MHz'), findsNothing);
     expect(find.text('2 m'), findsOneWidget);
-    expect(find.text('Marine VHF'), findsOneWidget);
+    expect(marineLegend, findsOneWidget);
+    expect(
+      find.byTooltip('156.025–157.425 MHz\n160.625–162.025 MHz'),
+      findsOneWidget,
+    );
     expect(find.text('70 cm'), findsNothing);
     expect(find.text('Weather'), findsOneWidget);
     expect(overviewBand(162400000, 162550000), findsNothing);
     final base = tester.getRect(overviewBand(136000000, 174000000));
     Finder overlay(int low, int high) =>
         find.byKey(ValueKey(('sdr-band-overlay', (low: low, high: high))));
+    Color overlayColor(int low, int high) => tester
+        .widget<ColoredBox>(
+          find.descendant(
+            of: overlay(low, high),
+            matching: find.byType(ColoredBox),
+          ),
+        )
+        .color;
+    void expectLegendSquares(Finder label, Color color) {
+      final button = find.ancestor(
+        of: label,
+        matching: find.byWidgetPredicate((widget) => widget is TextButton),
+      );
+      final squares = tester.widgetList<Icon>(
+        find.descendant(of: button, matching: find.byIcon(Icons.square)),
+      );
+      expect(squares.map((square) => square.color), [color, color]);
+    }
+
     final weather = tester.getRect(overlay(162400000, 162550000));
     expect(
       weather.center.dx,
@@ -438,17 +501,17 @@ void main() {
     );
     expect(weather.top, base.top);
     expect(weather.height, lessThan(base.height));
+    expect(
+      tester.getRect(overlay(156025000, 157425000)).right,
+      lessThan(tester.getRect(overlay(160625000, 162025000)).left),
+    );
+    final marineColor = overlayColor(156025000, 157425000);
+    expect(overlayColor(160625000, 162025000), marineColor);
+    expectLegendSquares(marineLegend, marineColor);
     expect(overlay(420000000, 450000000), findsNothing);
     expect(overlay(136000000, 137000000), findsOneWidget);
 
-    final overviewColor = tester
-        .widget<ColoredBox>(
-          find.descendant(
-            of: overlay(144000000, 148000000),
-            matching: find.byType(ColoredBox),
-          ),
-        )
-        .color;
+    final overviewColor = overlayColor(144000000, 148000000);
     final plot = find
         .descendant(
           of: find.byType(SdrSpectrum),
@@ -480,14 +543,13 @@ void main() {
     await tester.pump();
     expect(receiver.tuning, hasLength(tuneCount));
 
-    await tester.tap(find.text('Marine VHF'));
+    await tester.tap(marineLegend);
     await tester.pump();
     expect(receiver.tuning.last.frequency, 156800000);
     expect(
       tester.widget<SdrSpectrum>(find.byType(SdrSpectrum)).viewport.zoom,
       1,
     );
-
     await tester.tap(find.text('Weather'));
     await tester.pump();
     expect(receiver.tuning.last.frequency, 162475000);
@@ -511,10 +573,26 @@ void main() {
     expect(find.text('70 cm'), findsOneWidget);
     expect(find.text('Airband'), findsNothing);
     expect(find.text('Weather'), findsNothing);
+    expect(frsLegend, findsOneWidget);
+    expect(
+      find.byTooltip('462.55–462.725 MHz\n467.55–467.725 MHz'),
+      findsOneWidget,
+    );
+    expect(
+      tester.getRect(overlay(462550000, 462725000)).right,
+      lessThan(tester.getRect(overlay(467550000, 467725000)).left),
+    );
+    final frsColor = overlayColor(462550000, 462725000);
+    expect(overlayColor(467550000, 467725000), frsColor);
+    expectLegendSquares(frsLegend, frsColor);
 
-    tester.state<SdrTabState>(find.byType(SdrTab)).showFrequency(465000000);
+    final uhfBase = tester.getRect(overviewBand(400000000, 470000000));
+    await tester.tapAt(
+      Offset(uhfBase.left + uhfBase.width * 65 / 70, uhfBase.center.dy),
+    );
     await tester.pump();
-    await tester.tap(find.text('FRS/GMRS'));
+    expect(receiver.tuning.last.frequency, 465000000);
+    await tester.tap(frsLegend);
     await tester.pump();
     const channel4 = 462637500;
     expect(receiver.tuning.last.frequency, channel4);
@@ -538,19 +616,44 @@ void main() {
     await tester.pump();
     expect(viewport().zoom, 16);
     final tuningCount = receiver.tuning.length;
-    await tester.tap(find.text('FRS/GMRS'));
+    await tester.tap(frsLegend);
     await tester.pump();
     expect(viewport().zoom, 8);
     expect(receiver.tuning, hasLength(tuningCount));
+
+    DataBroker.dispatch(
+      deviceId: 101,
+      name: 'FreqRanges',
+      data: [
+        {'lowHz': 467550000, 'highHz': 467725000, 'mod': 2},
+      ],
+    );
+    await tester.pump();
+    expect(frsLegend, findsOneWidget);
+    expect(find.byTooltip('467.55–467.725 MHz'), findsOneWidget);
+    await tester.tap(frsLegend);
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, 467637500);
+    expect(viewport().zoom, 8);
+
+    DataBroker.dispatch(
+      deviceId: 101,
+      name: 'FreqRanges',
+      data: [
+        {'lowHz': 463000000, 'highHz': 467000000, 'mod': 2},
+      ],
+    );
+    await tester.pump();
+    expect(frsLegend, findsNothing);
 
     DataBroker.dispatch(deviceId: 1, name: 'ConnectedRadios', data: []);
     await tester.pump();
     expect(find.text('Airband'), findsOneWidget);
     expect(find.text('2 m'), findsOneWidget);
-    expect(find.text('Marine VHF'), findsOneWidget);
+    expect(marineLegend, findsOneWidget);
     expect(find.text('70 cm'), findsOneWidget);
     expect(find.text('Weather'), findsOneWidget);
-    expect(find.text('FRS/GMRS'), findsOneWidget);
+    expect(frsLegend, findsOneWidget);
   });
 
   testWidgets('overview base colors follow radio mode with transmit priority', (

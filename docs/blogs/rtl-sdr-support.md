@@ -70,17 +70,27 @@ with a tick at the center.
 The spectrum's band strip uses darker shades of the overview's band colors.
 When you zoom in far enough, the strip replaces **NOAA Weather**
 with seven slices labeled **WX1–WX7**. Clicking **Weather** in the overview
-legend centers on the covered weather channels and zooms to fit them all. The
-**FRS/GMRS** strip also shows
-individual slices labeled with the shared channel numbers **1–22**.
-GMRS repeater inputs use an **R** suffix when it fits. Clicking **FRS/GMRS**
-in the overview legend centers on channel 4 (462.6375 MHz) and fits the lower
-channel group (1–7 and 15–22) when channel 4 is within the radio's ranges.
-**Marine VHF** works the same way: zoomed in, each 25 kHz slot shows its
-international channel number (1–28 and 60–88). Duplex coast-station
-frequencies, 4.6 MHz above the ship side, use the same number, and the AIS
-channels are labeled **AIS1** and **AIS2**. Clicking **Marine VHF** in the
-legend centers on channel 16 (156.800 MHz) and fits the ship channel group.
+legend centers on the covered weather channels and zooms to fit them all.
+
+The overview and spectrum show **FRS/GMRS** as two separate groups:
+**462 MHz** (462.550–462.725 MHz) and **467 MHz** (467.550–467.725 MHz).
+Zoom in for the shared channel numbers **1–22** and the **R** suffix on
+GMRS repeater inputs when it fits. The **FRS/GMRS** legend shortcut centers on
+channel 4 (462.6375 MHz) when covered.
+
+**Marine** is also split: **Ship** (156.025–157.425 MHz) and
+**Coast/AIS** (160.625–162.025 MHz). Zoom in for international channel
+numbers. Duplex coast-station frequencies, 4.6 MHz above the ship side,
+use the same number, and the AIS channels are labeled **AIS1** and
+**AIS2**. The **Marine** legend shortcut centers on channel 16 (156.800 MHz)
+when covered.
+
+Each service uses one color for both groups and one legend entry with two
+squares. Hover over the entry to see the ranges. Clicking it tunes the lower
+group if covered, otherwise the upper group. You can also click either block
+directly. The spectrum doesn't color the frequencies between the groups.
+When using a connected radio's advertised ranges, those frequencies can
+still appear in the overview's blue base range without a service overlay.
 
 The channel strip beneath the spectrum stays visible even when empty. When a
 Bluetooth radio is connected, its in-range channels appear there as yellow
