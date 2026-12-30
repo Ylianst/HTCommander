@@ -279,6 +279,12 @@ RadioChannelInfo? sdrCurrentVfoChannel(int id) {
 }
 
 typedef _OverviewRange = ({int low, int high});
+typedef _LegendShortcut = ({
+  int frequency,
+  int? minSpanHz,
+  _OverviewRange? channelRange,
+  List<_OverviewRange> covered,
+});
 
 enum _OverviewMode {
   amRx(Color(0xFF183B66)),
@@ -460,14 +466,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     final legend =
         <
           _Band,
-          ({
-            String label,
-            Color color,
-            int frequency,
-            int? minSpanHz,
-            List<_OverviewRange> channelRanges,
-            List<_OverviewRange> covered,
-          })
+          ({String label, Color color, List<_LegendShortcut> shortcuts})
         >{};
     for (final band in useful) {
       _OverviewRange? widest;
@@ -483,11 +482,6 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
       }
       if (widest != null) {
         final service = _bandService(band.band);
-        // Keep the first covered group's shortcut and add the other range.
-        if (legend[service] case final entry?) {
-          entry.channelRanges.add(band.range);
-          continue;
-        }
         final midpoint = (widest.low + widest.high) ~/ 2;
         var frequency = midpoint;
         int? minSpanHz;
@@ -508,7 +502,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
               )) {
             frequency = preferred;
             fit = band.range;
-          } else {
+          } else if (band.band == service) {
             int? channel;
             for (final hz in _bandLabels(band.band).keys) {
               if (hz >= fit.low &&
@@ -524,21 +518,23 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
               2 *
               (math.max(frequency - fit.low, fit.high - frequency) + halfSlot);
         }
-        legend[service] = (
+        final entry = legend[service] ??= (
           label: band.label,
           color: band.color,
+          shortcuts: <_LegendShortcut>[],
+        );
+        entry.shortcuts.add((
           frequency: frequency,
           minSpanHz: minSpanHz,
-          channelRanges: [if (splitService) band.range],
+          channelRange: splitService ? band.range : null,
           covered: covered,
-        );
+        ));
       }
     }
     final tune = widget.onTune;
     if (tune == null) _dragFrequency = null;
-    final center =
-        (_dragFrequency ?? widget.settings.frequency + widget.viewport.offsetHz)
-            .toDouble();
+    final viewportCenter = widget.settings.frequency + widget.viewport.offsetHz;
+    final center = _dragFrequency?.toDouble() ?? viewportCenter;
     final halfSpan = widget.settings.sampleRate / widget.viewport.zoom / 2;
     return Column(
       children: [
@@ -625,52 +621,38 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
         Wrap(
           spacing: 8,
           children: legend.values.map((band) {
-            final square = Icon(Icons.square, color: band.color, size: 12);
-            final onPressed = tune == null
-                ? null
-                : () {
-                    if (band.minSpanHz case final span?) {
-                      tune(band.frequency, minSpanHz: span);
-                      return;
-                    }
-                    final inBand = band.covered.any(
-                      (range) => center >= range.low && center <= range.high,
-                    );
-                    if (!inBand) tune(band.frequency);
-                  };
-            if (band.channelRanges.isEmpty) {
-              return TextButton.icon(
-                onPressed: onPressed,
-                icon: square,
-                label: Text(band.label),
-              );
-            }
-            final tooltip = band.channelRanges
+            final first = band.shortcuts.first;
+            final shortcut =
+                band.shortcuts.length > 1 && viewportCenter == first.frequency
+                ? band.shortcuts[1]
+                : first;
+            final button = TextButton.icon(
+              onPressed: tune == null
+                  ? null
+                  : () {
+                      if (shortcut.minSpanHz case final span?) {
+                        tune(shortcut.frequency, minSpanHz: span);
+                        return;
+                      }
+                      final inBand = shortcut.covered.any(
+                        (range) => center >= range.low && center <= range.high,
+                      );
+                      if (!inBand) tune(shortcut.frequency);
+                    },
+              icon: Icon(Icons.square, color: band.color, size: 12),
+              label: Text(band.label),
+            );
+            if (first.channelRange == null) return button;
+            final tooltip = band.shortcuts
+                .map((shortcut) => shortcut.channelRange)
+                .nonNulls
                 .map(
                   (range) =>
                       '${mhzFormat.format(range.low / 1000000)}–'
                       '${mhzFormat.format(range.high / 1000000)} MHz',
                 )
                 .join('\n');
-            return Tooltip(
-              message: tooltip,
-              child: TextButton(
-                onPressed: onPressed,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      square,
-                      const SizedBox(width: 2),
-                      square,
-                      const SizedBox(width: 8),
-                      Text(band.label),
-                    ],
-                  ),
-                ),
-              ),
-            );
+            return Tooltip(message: tooltip, child: button);
           }).toList(),
         ),
       ],

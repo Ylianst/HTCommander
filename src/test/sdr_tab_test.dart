@@ -483,7 +483,7 @@ void main() {
           ),
         )
         .color;
-    void expectLegendSquares(Finder label, Color color) {
+    void expectLegendSquare(Finder label, Color color) {
       final button = find.ancestor(
         of: label,
         matching: find.byWidgetPredicate((widget) => widget is TextButton),
@@ -491,7 +491,7 @@ void main() {
       final squares = tester.widgetList<Icon>(
         find.descendant(of: button, matching: find.byIcon(Icons.square)),
       );
-      expect(squares.map((square) => square.color), [color, color]);
+      expect(squares.map((square) => square.color), [color]);
     }
 
     final weather = tester.getRect(overlay(162400000, 162550000));
@@ -507,7 +507,7 @@ void main() {
     );
     final marineColor = overlayColor(156025000, 157425000);
     expect(overlayColor(160625000, 162025000), marineColor);
-    expectLegendSquares(marineLegend, marineColor);
+    expectLegendSquare(marineLegend, marineColor);
     expect(overlay(420000000, 450000000), findsNothing);
     expect(overlay(136000000, 137000000), findsOneWidget);
 
@@ -550,6 +550,13 @@ void main() {
       tester.widget<SdrSpectrum>(find.byType(SdrSpectrum)).viewport.zoom,
       1,
     );
+    await tester.tap(marineLegend);
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, 161325000);
+    await tester.tap(marineLegend);
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, 156800000);
+
     await tester.tap(find.text('Weather'));
     await tester.pump();
     expect(receiver.tuning.last.frequency, 162475000);
@@ -584,21 +591,21 @@ void main() {
     );
     final frsColor = overlayColor(462550000, 462725000);
     expect(overlayColor(467550000, 467725000), frsColor);
-    expectLegendSquares(frsLegend, frsColor);
+    expectLegendSquare(frsLegend, frsColor);
 
     final uhfBase = tester.getRect(overviewBand(400000000, 470000000));
     await tester.tapAt(
-      Offset(uhfBase.left + uhfBase.width * 65 / 70, uhfBase.center.dy),
+      Offset(uhfBase.left + uhfBase.width * 62.5 / 70, uhfBase.center.dy),
     );
     await tester.pump();
-    expect(receiver.tuning.last.frequency, 465000000);
+    expect(receiver.tuning.last.frequency, 462500000);
     await tester.tap(frsLegend);
     await tester.pump();
     const channel4 = 462637500;
-    expect(receiver.tuning.last.frequency, channel4);
     final spectrum = find.byType(SdrSpectrum);
     SdrViewport viewport() => tester.widget<SdrSpectrum>(spectrum).viewport;
-    expect(viewport().offsetHz, 0);
+    expect(receiver.settings.frequency, 462500000);
+    expect(receiver.settings.frequency + viewport().offsetHz, channel4);
     expect(viewport().zoom, 8);
     final channels = tester
         .widget<CustomPaint>(plot)
@@ -615,11 +622,13 @@ void main() {
     await tester.tap(find.byTooltip('Zoom in'));
     await tester.pump();
     expect(viewport().zoom, 16);
-    final tuningCount = receiver.tuning.length;
     await tester.tap(frsLegend);
     await tester.pump();
+    expect(receiver.tuning.last.frequency, 467637500);
     expect(viewport().zoom, 8);
-    expect(receiver.tuning, hasLength(tuningCount));
+    await tester.tap(frsLegend);
+    await tester.pump();
+    expect(receiver.tuning.last.frequency, channel4);
 
     DataBroker.dispatch(
       deviceId: 101,
@@ -635,6 +644,13 @@ void main() {
     await tester.pump();
     expect(receiver.tuning.last.frequency, 467637500);
     expect(viewport().zoom, 8);
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pump();
+    final tuningCount = receiver.tuning.length;
+    await tester.tap(frsLegend);
+    await tester.pump();
+    expect(viewport().zoom, 8);
+    expect(receiver.tuning, hasLength(tuningCount));
 
     DataBroker.dispatch(
       deviceId: 101,

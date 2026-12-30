@@ -85,10 +85,13 @@ use the same number, and the AIS channels are labeled **AIS1** and
 **AIS2**. The **Marine** legend shortcut centers on channel 16 (156.800 MHz)
 when covered.
 
-Each service uses one color for both groups and one legend entry with two
-squares. Hover over the entry to see the ranges. Clicking it tunes the lower
-group if covered, otherwise the upper group. You can also click either block
-directly. The spectrum doesn't color the frequencies between the groups.
+Each service uses one color for both groups and one square in the legend.
+Hover over the entry to see the ranges. Clicking the entry tunes to the lower
+group's shortcut when both groups are covered. Click again while centered
+there to jump to the center of the upper group; clicking once more returns
+to the lower group. If only one group is covered, the entry tunes to that
+group. You can also click either block directly. The spectrum doesn't color
+the frequencies between the groups.
 When using a connected radio's advertised ranges, those frequencies can
 still appear in the overview's blue base range without a service overlay.
 
