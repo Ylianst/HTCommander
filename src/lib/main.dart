@@ -3830,7 +3830,9 @@ class _MainFormState extends State<MainForm>
             ),
             AppMenuAction(
               label: l10n.menuScan,
-              onPressed: _radioLocked ? null : _onToggleScan,
+              onPressed: _radioLocked || _dualWatchEnabled
+                  ? null
+                  : _onToggleScan,
               checked: _scanEnabled,
             ),
             AppMenuAction(

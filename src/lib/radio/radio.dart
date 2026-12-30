@@ -969,6 +969,10 @@ class Radio implements FirmwareRadio {
       case 'Scan':
         if (_lockState != null || settings == null) return;
         if (data is bool) {
+          if (data && settings!.doubleChannel != 0) {
+            _debug('Ignoring Scan enable - dual watch is on');
+            return;
+          }
           writeSettings(settings!.toByteArrayWith(scan: data));
         }
         break;

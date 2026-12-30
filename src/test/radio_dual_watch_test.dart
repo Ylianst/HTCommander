@@ -53,7 +53,6 @@ void main() {
       status(sq: false),
       status(tx: true),
       status(power: false),
-      status(scan: true),
       status(channel: 12),
       status(selected: 0),
     ]) {
@@ -62,11 +61,20 @@ void main() {
     for (final unchangedSettings in [
       null,
       RadioSettings(channelA: 14, channelB: 15),
-      RadioSettings(channelA: 14, channelB: 15, doubleChannel: 1, scan: true),
       RadioSettings(channelA: 15, channelB: 15, doubleChannel: 1),
     ]) {
       expect(status().displayedVfo(unchangedSettings), 1);
     }
+  });
+
+  test('scan flags do not suppress dual-watch receive highlighting', () {
+    final scanningSettings = RadioSettings(
+      channelA: 14,
+      channelB: 15,
+      doubleChannel: 1,
+      scan: true,
+    );
+    expect(status(scan: true).displayedVfo(scanningSettings), 2);
   });
 
   for (final compact in [false, true]) {
@@ -178,7 +186,7 @@ void main() {
 
         expectHighlight(1);
         for (final frame in [
-          'FF0100050002000901B4FB8000',
+          'FF0100050002000901B6FB8000',
           'FF0100050002000901B4FB7000',
           'FF010005000200090184FB0000',
           'FF0100050002000901B4FB8000',
@@ -190,6 +198,7 @@ void main() {
           );
           expect(decoded.currChId, 15);
           expect(decoded.doubleChannel.index, 1);
+          expect(decoded.isScan, isFalse);
           expectHighlight(decoded.isInRx ? 2 : 1);
         }
         expect(switches, isEmpty);

@@ -555,6 +555,10 @@ test wrongly reports single-channel and the UI hides VFO B. Test **`!= 0`**
 instead. Confirmed from live captures: switching A→B flipped settings byte 6
 `0x54`→`0x64` and the HT status flags byte `0x84`→`0x88` in lock-step.
 
+Dual watch takes precedence over scanning. While `doubleChannel` is nonzero,
+HTCommander ignores scan flags reported by the radio and clears the scan bit
+when writing dual-watch settings.
+
 Because the field is writable, this doubles as a **"select VFO"** control:
 writing settings with `doubleChannel` set to `1` (or `2`) selects VFO A (or B)
 directly — a deterministic alternative to the `TOGGLE_AB_CH` toggle. HTCommander

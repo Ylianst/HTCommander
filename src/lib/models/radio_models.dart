@@ -90,9 +90,7 @@ class RadioHtStatus {
         !isPowerOn ||
         isInTx ||
         !isInRx ||
-        !isSq ||
-        isScan ||
-        settings.scan) {
+        !isSq) {
       return selected;
     }
     final onA = currChId == settings.channelA;
