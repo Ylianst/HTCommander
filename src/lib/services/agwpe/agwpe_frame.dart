@@ -23,6 +23,7 @@ class AgwpeDataKind {
   static const int askPortCaps = 0x67; // 'g'
   static const int monitorToggle = 0x6D; // 'm'
   static const int rawMonitorToggle = 0x6B; // 'k'
+  static const int rawMonitorFrame = 0x4B; // 'K'
   static const int version = 0x52; // 'R'
   static const int callsignHeard = 0x48; // 'H'
   static const int sendUnproto = 0x4D; // 'M'

@@ -10,7 +10,7 @@ Flutter radio stack:
 
   * It starts / stops the TCP server based on the `agwpeServerEnabled` /
     `agwpeServerPort` settings (DataBroker device 0).
-  * It broadcasts received UI frames to monitoring clients (the `U` data kind).
+  * It broadcasts received UI (`U`) and raw (`K`) frames to monitoring clients.
   * It registers callsigns (`X` / `x`), toggles monitoring (`m`), answers port
     info (`G`), sends UNPROTO frames (`M`), and bridges connected-mode sessions
     (`C` / `d` / `D`) to an [AX25Session].
@@ -35,6 +35,9 @@ import '../services/data_broker_client.dart';
 class _AgwpeClientState {
   /// Callsigns this client has registered (via the `X` command).
   final Set<String> registeredCallsigns = <String>{};
+
+  bool monitoring = false;
+  bool rawMonitoring = false;
 
   /// Connected-mode session bridged to the radio, if a `C` connect is active.
   AX25Session? session;
@@ -189,7 +192,14 @@ class AgwpeHandler {
     if (_disposed) return;
     final server = _server;
     if (server == null || data is! TncDataFragment) return;
+    if (!data.incoming || data.frameType == FragmentFrameType.xara) return;
 
+    server.broadcastRawMonitorFrame(
+      AgwpeFrame(
+        dataKind: AgwpeDataKind.rawMonitorFrame,
+        data: Uint8List.fromList(data.data),
+      ),
+    );
     final packet = AX25Packet.decode(data);
     if (packet == null) return;
     if (packet.addresses.length < 2) return;
@@ -198,18 +208,24 @@ class AgwpeHandler {
     final src = packet.addresses[1];
     final dest = packet.addresses[0];
     final dataLen = packet.data?.length ?? 0;
+    final path = packet.path
+        .map((address) => '${address.toString()}${address.crBit1 ? '*' : ''}')
+        .join(',');
+    final via = path.isEmpty ? '' : ' Via $path';
     final now = DateTime.now();
     var str =
-        '1:Fm ${src.callSignWithId} To ${dest.callSignWithId} '
-        '<UI pid=${packet.pid} Len=$dataLen >[${_timestamp(now)}]\r'
+        '1:Fm ${src.toString()} To ${dest.toString()}$via '
+        '<UI pid=${packet.pid.toRadixString(16).toUpperCase().padLeft(2, '0')} '
+        'Len=$dataLen >[${_timestamp(now)}]\r'
         '${packet.dataStr ?? ''}';
     if (!str.endsWith('\r') && !str.endsWith('\n')) str += '\r';
 
     final frame = AgwpeFrame(
       port: 0,
       dataKind: AgwpeDataKind.monitorUnproto,
-      callFrom: src.callSignWithId,
-      callTo: dest.callSignWithId,
+      pid: packet.pid,
+      callFrom: src.toString(),
+      callTo: dest.toString(),
       data: _asciiBytes(str),
     );
     server.broadcastMonitorFrame(frame);
@@ -236,7 +252,10 @@ class AgwpeHandler {
         _handleUnregister(state, frame);
         break;
       case AgwpeDataKind.monitorToggle: // 'm'
-        _handleMonitorToggle(server, clientId);
+        _handleMonitorToggle(server, clientId, state);
+        break;
+      case AgwpeDataKind.rawMonitorToggle: // 'k'
+        _handleRawMonitorToggle(server, clientId, state);
         break;
       case AgwpeDataKind.sendUnproto: // 'M'
         _handleSendUnproto(server, clientId, frame);
@@ -302,20 +321,31 @@ class AgwpeHandler {
     }
   }
 
-  void _handleMonitorToggle(AgwpeServer server, int clientId) {
-    final state = _clients[clientId];
-    if (state == null) return;
-    final enabled = !_monitoring.contains(clientId);
-    if (enabled) {
-      _monitoring.add(clientId);
-    } else {
-      _monitoring.remove(clientId);
-    }
-    server.setClientMonitoring(clientId, enabled);
+  void _handleMonitorToggle(
+    AgwpeServer server,
+    int clientId,
+    _AgwpeClientState state,
+  ) {
+    state.monitoring = !state.monitoring;
+    server.setClientMonitoring(clientId, state.monitoring);
     _broker.logInfo(
-      enabled
+      state.monitoring
           ? '[AgwpeHandler] Enabled monitoring for client $clientId'
           : '[AgwpeHandler] Disabled monitoring for client $clientId',
+    );
+  }
+
+  void _handleRawMonitorToggle(
+    AgwpeServer server,
+    int clientId,
+    _AgwpeClientState state,
+  ) {
+    state.rawMonitoring = !state.rawMonitoring;
+    server.setClientRawMonitoring(clientId, state.rawMonitoring);
+    _broker.logInfo(
+      state.rawMonitoring
+          ? '[AgwpeHandler] Enabled raw monitoring for client $clientId'
+          : '[AgwpeHandler] Disabled raw monitoring for client $clientId',
     );
   }
 
@@ -488,9 +518,6 @@ class AgwpeHandler {
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
-
-  /// Client ids that currently have monitoring enabled.
-  final Set<int> _monitoring = <int>{};
 
   bool _isCallsignRegistered(String callsign) {
     for (final state in _clients.values) {

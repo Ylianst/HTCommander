@@ -13,3 +13,14 @@ You can try the following applications that are available on [this page](https:/
  - [chess10.zip](http://uz7.ho.ua/apps/chess10.zip)
  - [checkers6.zip](http://uz7.ho.ua/apps/checkers6.zip)
  - [easyterm49.zip](http://uz7.ho.ua/apps/easyterm49.zip)
+
+### Monitoring received packets
+
+AGWPE clients can independently enable decoded monitor frames (`m`) and raw
+monitor frames (`k`). Each command toggles that mode for the sending client.
+Decoded UI monitor frames (`U`) include the complete `Via` digipeater path;
+digipeaters whose AX.25 H bit is set are marked with `*`.
+
+Raw monitor frames are sent as AGWPE `K` frames. The payload is the complete
+received AX.25 frame, including its address path and H bits, without a KISS
+wrapper or FCS. Raw monitoring includes received AX.25 frame types beyond UI.
