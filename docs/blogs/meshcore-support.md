@@ -396,9 +396,22 @@ The group dialog supports three types:
 | Hashtag | Hashtag name, such as `#field-day` | First 16 bytes of `SHA-256("#field-day")`. | Encrypted on air, but anyone who knows or guesses the name can derive the key. |
 | Private | Name and an imported or generated 16-byte secret | User-supplied or cryptographically random. | Private to holders of the secret. |
 
-Private groups need explicit **Copy Secret** and **Import Secret** actions.
-HTCommander should not put private group secrets in normal logs, crash reports,
-APRS cloud sync, contact exports or plaintext settings.
+With the radio connected, open a group conversation and select the round
+**Channel actions** button at the top right of the chat pane. It offers **Copy link**,
+**Show QR code**, **Edit**, **Remove**, and **Flood scope** on supported firmware.
+The same options are available under **Contacts and channels → Group**.
+Recipients can paste the link into **Import link** in HTCommander or scan the QR
+code in the MeshCore mobile app. Both contain the channel key, so share private
+channel invites only with people you trust. HTCommander should not put private
+group secrets in normal logs, crash reports, APRS cloud sync, contact exports or
+plaintext settings.
+
+Direct-message conversations with a radio contact have a matching round
+**Contact actions** button next to the contact avatar. It offers **Show QR
+code**, **Copy link**, **Edit**, **Routing**, **Save to radio** or **Broadcast
+contact**, **Block station** or **Unblock station**, and **Remove** for contacts
+saved on the radio. The contact QR code holds the same `meshcore://contact/add`
+link as **Copy link**. It contains only the public key, name and type.
 
 ### Map
 

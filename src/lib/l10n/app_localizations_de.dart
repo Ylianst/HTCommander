@@ -269,6 +269,19 @@ class AppLocalizationsDe extends AppLocalizations {
   String get meshCopyLink => 'Link kopieren';
 
   @override
+  String get meshShowChannelQr => 'QR-Code anzeigen';
+
+  @override
+  String get meshChannelActions => 'Kanalaktionen';
+
+  @override
+  String get meshContactActions => 'Kontaktaktionen';
+
+  @override
+  String get meshChannelQrWarning =>
+      'Wer diesen Code hat, kann Nachrichten im Kanal lesen und senden.';
+
+  @override
   String get meshBroadcastContact => 'Kontakt senden';
 
   @override

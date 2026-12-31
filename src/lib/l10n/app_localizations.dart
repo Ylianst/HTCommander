@@ -604,6 +604,30 @@ abstract class AppLocalizations {
   /// **'Copy link'**
   String get meshCopyLink;
 
+  /// No description provided for @meshShowChannelQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR code'**
+  String get meshShowChannelQr;
+
+  /// No description provided for @meshChannelActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel actions'**
+  String get meshChannelActions;
+
+  /// No description provided for @meshContactActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact actions'**
+  String get meshContactActions;
+
+  /// No description provided for @meshChannelQrWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with this code can read and send messages on the channel.'**
+  String get meshChannelQrWarning;
+
   /// No description provided for @meshBroadcastContact.
   ///
   /// In en, this message translates to:

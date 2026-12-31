@@ -104,6 +104,7 @@ dependencies:
   bluez: ^0.8.3
   enough_mail: 3.0.0
   characters: ^1.4.1
+  qr_flutter: ^4.1.0
 
 dev_dependencies:
   flutter_test:

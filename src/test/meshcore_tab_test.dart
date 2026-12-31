@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/dialogs/meshcore_dialogs.dart';
@@ -14,6 +15,7 @@ import 'package:htcommander/widgets/meshcore_tab.dart';
 import 'package:htcommander/widgets/tab_visibility.dart';
 import 'package:htcommander/meshcore/meshcore_protocol.dart';
 import 'package:htcommander/meshcore/meshcore_reaction.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 void main() {
   const radioKey =
@@ -79,7 +81,10 @@ void main() {
       find.descendant(of: chat, matching: find.text('GIF')),
       findsOneWidget,
     );
-    expect(find.descendant(of: chat, matching: find.byType(Image)), findsNothing);
+    expect(
+      find.descendant(of: chat, matching: find.byType(Image)),
+      findsNothing,
+    );
 
     await tester.tap(find.descendant(of: chat, matching: find.text('GIF')));
     await tester.pump(const Duration(milliseconds: 400));
@@ -124,7 +129,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final picker = find.byType(DefaultTabController);
-    final more = find.widgetWithIcon(IconButton, Icons.more_horiz);
+    final more = find.byWidgetPredicate(
+      (widget) =>
+          widget is IconButton &&
+          widget.tooltip == 'React' &&
+          widget.icon is Icon &&
+          (widget.icon as Icon).icon == Icons.more_horiz,
+    );
     for (final (emoji, usePicker) in [('👍', false), ('😀', true)]) {
       await openMessageMenu(tester, 'Hello');
       final details = find.widgetWithText(PopupMenuItem<String>, 'Details...');
@@ -281,6 +292,251 @@ void main() {
       },
     );
   }
+
+  testWidgets('MeshCore channel QR encodes the copied invite link', (
+    tester,
+  ) async {
+    const channelName = 'Field & Team';
+    const secret = '0123456789abcdef0123456789abcdef';
+    dispatch('MeshCoreSupport', 1, deviceId: 0);
+    dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
+    dispatch('MeshCoreChannels', [
+      {'index': 3, 'key': 'private', 'name': channelName, 'kind': 'private'},
+    ]);
+    final broker = DataBrokerClient();
+    addTearDown(broker.dispose);
+    broker.subscribe(
+      deviceId: 204,
+      name: 'MeshCoreChannelDetails',
+      callback: (_, _, data) {
+        final request = data as Map;
+        expect(request['index'], 3);
+        expect(request['radioKey'], radioKey);
+        dispatch('MeshCoreReply:${request['requestId']}', {
+          'op': 'channelDetails',
+          'ok': true,
+          'data': {'name': channelName, 'secret': secret},
+        });
+      },
+    );
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await pumpTab(tester, const MeshCoreTab(), 390);
+    await tester.tap(tabMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Contacts and channels'));
+    await tester.pumpAndSettle();
+    final groupTab = find.widgetWithText(Tab, 'Group');
+    await tester.ensureVisible(groupTab);
+    await tester.pumpAndSettle();
+    await tester.tap(groupTab);
+    await tester.pumpAndSettle();
+
+    final menu = find.descendant(
+      of: find.widgetWithText(ListTile, channelName),
+      matching: find.byType(PopupMenuButton<String>),
+    );
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy link'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(channelName));
+    await tester.pumpAndSettle();
+    final actions = find.byTooltip('Channel actions');
+    expect(
+      tester.getTopRight(find.byType(ChatWidget)) - tester.getTopRight(actions),
+      const Offset(12, -12),
+    );
+    await tester.tap(actions);
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Copy link'), findsOneWidget);
+    await tester.tap(find.text('Show QR code'));
+    await tester.pumpAndSettle();
+
+    final link = copied!;
+    expect(parseMeshCoreChannelLink(link), (name: channelName, secret: secret));
+    final qr = find.byType(QrImageView);
+    final rendered =
+        tester
+                .widget<CustomPaint>(
+                  find.descendant(of: qr, matching: find.byType(CustomPaint)),
+                )
+                .painter!
+            as QrPainter;
+    final expected = QrPainter(
+      data: link,
+      version: QrVersions.auto,
+      gapless: true,
+    );
+    await tester.runAsync(() async {
+      final actualImage = await rendered.toImageData(200);
+      final expectedImage = await expected.toImageData(200);
+      expect(
+        actualImage!.buffer.asUint8List(),
+        expectedImage!.buffer.asUint8List(),
+      );
+    });
+    expect(
+      find.text(
+        'Anyone with this code can read and send messages on the channel.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QrImageView), findsNothing);
+  });
+
+  testWidgets('MeshCore channel actions respect flood scope support', (
+    tester,
+  ) async {
+    dispatch('MeshCoreSupport', 1, deviceId: 0);
+    dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
+    dispatch('MeshCoreChannels', [
+      {
+        'index': 3,
+        'key': 'private',
+        'name': 'Field Team',
+        'kind': 'private',
+        'floodScopeMode': 'region',
+        'floodScopeName': 'field',
+      },
+    ]);
+    dispatch('MeshCoreOpenConversation', 'group:private');
+    final broker = DataBrokerClient();
+    addTearDown(broker.dispose);
+    final requests = <Map>[];
+    broker.subscribe(
+      deviceId: 204,
+      name: 'MeshCoreSetChannelFloodScope',
+      callback: (_, _, data) {
+        final request = data as Map;
+        requests.add(request);
+        dispatch('MeshCoreReply:${request['requestId']}', {
+          'op': 'setChannelFloodScope',
+          'ok': true,
+        });
+      },
+    );
+    await pumpTab(tester, const MeshCoreTab(), 1000);
+    final actions = find.byTooltip('Channel actions');
+    expect(
+      tester.getTopRight(find.byType(ChatWidget)) - tester.getTopRight(actions),
+      const Offset(12, -12),
+    );
+    await tester.tap(actions);
+    await tester.pumpAndSettle();
+    expect(find.text('Flood scope'), findsNothing);
+    await tester.tapAt(const Offset(10, 400));
+    await tester.pumpAndSettle();
+
+    dispatch('MeshCoreInfo', {
+      'capabilities': {'firmwareVersionCode': 12},
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(actions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Flood scope'));
+    await tester.pumpAndSettle();
+    expect(find.text('field'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'new-region');
+    await tester.tap(find.widgetWithText(FilledButton, 'OK'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    expect(requests.single, containsPair('index', 3));
+    expect(requests.single, containsPair('radioKey', radioKey));
+    expect(requests.single, containsPair('mode', 'region'));
+    expect(requests.single, containsPair('name', 'new-region'));
+  });
+
+  testWidgets('MeshCore contact actions share and broadcast the contact', (
+    tester,
+  ) async {
+    final contact = MeshCoreContact(
+      publicKey: hexToBytes('02' * 32),
+      type: MeshCoreAdvType.chat,
+      name: 'Alice',
+    );
+    dispatch('MeshCoreSupport', 1, deviceId: 0);
+    dispatch('MeshCoreState', {'state': 'connected', 'radioKey': radioKey});
+    dispatch('MeshCoreContacts', [
+      {...contact.toJson(), 'onDevice': true},
+    ]);
+    dispatch('MeshCoreOpenConversation', 'user:${contact.prefixHex}');
+    final broker = DataBrokerClient();
+    addTearDown(broker.dispose);
+    final requests = <Map>[];
+    broker.subscribe(
+      deviceId: 204,
+      name: 'MeshCoreShareContact',
+      callback: (_, _, data) {
+        final request = data as Map;
+        requests.add(request);
+        dispatch('MeshCoreReply:${request['requestId']}', {
+          'op': 'shareContact',
+          'ok': true,
+        });
+      },
+    );
+    await pumpTab(tester, const MeshCoreTab(), 1000);
+    expect(find.byTooltip('Channel actions'), findsNothing);
+    final actions = find.byTooltip('Contact actions');
+    expect(
+      tester.getTopRight(find.byType(ChatWidget)) - tester.getTopRight(actions),
+      const Offset(84, -20),
+    );
+
+    await tester.tap(actions);
+    await tester.pumpAndSettle();
+    expect(find.text('Save to radio'), findsNothing);
+    await tester.tap(find.text('Show QR code'));
+    await tester.pumpAndSettle();
+    final rendered =
+        tester
+                .widget<CustomPaint>(
+                  find.descendant(
+                    of: find.byType(QrImageView),
+                    matching: find.byType(CustomPaint),
+                  ),
+                )
+                .painter!
+            as QrPainter;
+    await tester.runAsync(() async {
+      final actualImage = await rendered.toImageData(200);
+      final expectedImage = await QrPainter(
+        data: contact.link,
+        version: QrVersions.auto,
+        gapless: true,
+      ).toImageData(200);
+      expect(
+        actualImage!.buffer.asUint8List(),
+        expectedImage!.buffer.asUint8List(),
+      );
+    });
+    await tester.tap(find.widgetWithText(TextButton, 'Close'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(actions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Broadcast contact'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    expect(requests.single, containsPair('key', contact.publicKeyHex));
+    expect(requests.single, containsPair('radioKey', radioKey));
+  });
 
   for (final width in [390.0, 1000.0]) {
     testWidgets(

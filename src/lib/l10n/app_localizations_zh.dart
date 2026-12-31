@@ -262,6 +262,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meshCopyLink => '复制链接';
 
   @override
+  String get meshShowChannelQr => '显示二维码';
+
+  @override
+  String get meshChannelActions => '频道操作';
+
+  @override
+  String get meshContactActions => '?????';
+
+  @override
+  String get meshChannelQrWarning => '任何获得此二维码的人都可以在该频道中读取和发送消息。';
+
+  @override
   String get meshBroadcastContact => '广播联系人';
 
   @override
