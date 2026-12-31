@@ -109,6 +109,7 @@ import 'services/notification_router.dart';
 import 'services/car_bridge.dart';
 import 'services/theme_controller.dart';
 import 'services/window_service.dart';
+import 'services/windows_key_event_workaround.dart';
 import 'l10n/app_localizations.dart';
 import 'utils/channel_export.dart';
 import 'utils/channel_import.dart';
@@ -153,6 +154,9 @@ void main(List<String> args) {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        installWindowsKeyEventWorkaround();
+      }
       runApp(const _StartupApp());
       await _startApp(args);
       startupComplete = true;

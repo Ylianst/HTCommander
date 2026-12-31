@@ -31,7 +31,9 @@ corresponding Moonshine model (~110 MB for Tiny or ~250 MB for Base).
 HTCommander removes the retired Whisper cache files at desktop startup.
 Other models and recordings are left untouched.
 
-The optional Parakeet download (~490 MB) automatically recognizes Bulgarian,
+The optional Parakeet download (~490 MB) includes the encoder's external
+weights. An older installation missing those weights is downloaded again the
+next time Parakeet is used. Parakeet automatically recognizes Bulgarian,
 Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German,
 Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese,
 Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. The
