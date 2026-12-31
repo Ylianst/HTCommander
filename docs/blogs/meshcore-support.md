@@ -103,9 +103,11 @@ platform needs the PIN shown on the device (123456 on boards without a screen):
 **Forget Pairing** is offered on Windows, Android and Linux.
 
 On Windows, each MeshCore BLE connection attempt first checks Windows' cached
-connected-device list, then listens passively for the selected device's
-advertisements for up to three seconds if it is not already connected.
-If it is not seen,
+connected-device list. If the device is not listed or the lookup times out,
+HTCommander listens passively for the selected device's advertisements for up to
+three seconds. If the lookup times out and no advertisement is seen, HTCommander
+reports the timeout rather than treating the companion as offline. Otherwise,
+when the lookup confirms no connection and no advertisement is seen,
 HTCommander reports it as unavailable and uses the existing reconnect backoff
 (5 seconds, doubling to a maximum of one minute), without attempting pairing or
 GATT discovery. This avoids repeatedly initiating BLE connections to a powered-off
