@@ -77,9 +77,14 @@ void main() {
     expect(status(scan: true).displayedVfo(scanningSettings), 2);
   });
 
-  for (final compact in [false, true]) {
+  for (final (compact, scanning) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
     testWidgets(
-      '${compact ? 'status bar' : 'radio tab'} follows Bluetooth RX/idle frames',
+      '${compact ? 'status bar' : 'radio tab'} follows Bluetooth RX/idle frames '
+      'in ${scanning ? 'scan mode' : 'dual watch'}',
       (tester) async {
         const deviceId = 9200;
         DataBroker.clearDevice(deviceId);
@@ -98,7 +103,9 @@ void main() {
         broker.dispatch(
           deviceId: deviceId,
           name: 'Settings',
-          data: settings.toJson(),
+          data: scanning
+              ? RadioSettings(channelA: 14, channelB: 13, scan: true).toJson()
+              : settings.toJson(),
         );
         broker.dispatch(
           deviceId: deviceId,
@@ -126,7 +133,9 @@ void main() {
           await tester.pump();
         }
 
-        await receive('FF010005000200090184FB0000');
+        await receive(
+          scanning ? 'FF010005000200090182FB0000' : 'FF010005000200090184FB0000',
+        );
         await tester.pumpWidget(
           MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -159,6 +168,7 @@ void main() {
                   : const Color(0xFFD3D3D3),
             );
           }
+          if (scanning) return;
           final marker = find.byWidgetPredicate(
             (widget) =>
                 widget is CustomPaint && widget.size == const Size(3, 7),
@@ -185,6 +195,22 @@ void main() {
         }
 
         expectHighlight(1);
+        if (scanning) {
+          for (final (frame, vfo) in [
+            ('FF0100050002000901B2FB8000', 2), // Audible RX on scanned channel 15.
+            ('FF0100050002000901B2EB8000', 1), // Audible RX on VFO A.
+            ('FF0100050002000901B2FB8000', 2),
+            ('FF010005000200090192FB8000', 1), // RX with squelch closed.
+            ('FF0100050002000901B2FB8000', 2),
+            ('FF010005000200090182FB0000', 1), // Idle, last channel still 15.
+          ]) {
+            await receive(frame);
+            expectHighlight(vfo);
+          }
+          expect(switches, isEmpty);
+          return;
+        }
+
         for (final frame in [
           'FF0100050002000901B6FB8000',
           'FF0100050002000901B4FB7000',

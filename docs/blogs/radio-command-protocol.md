@@ -430,8 +430,11 @@ matches `currChId`, while `isInRx` and `isSq` are both set. For example,
 and RSSI 8; if channel 15 is assigned to VFO B, B is highlighted. The idle frame
 `01 84 FB 00 00` restores the highlight to A even though `currChId` is still 15.
 Channel taps continue to target the selected VFO, not this temporary receive
-highlight. Scanning, unknown receiving channels, and equal A/B assignments keep
-the selected-VFO highlight.
+highlight. Unknown receiving channels and equal A/B assignments keep the
+selected-VFO highlight in dual watch. In scan mode, the Radio tab keeps VFO A
+yellow unless there is audible reception on a named scan channel other than
+VFO A's channel. Then the scanned channel name on VFO B turns yellow and VFO A
+turns gray until reception ends.
 
 ### READ_RF_CH (13) / WRITE_RF_CH (14) → `RadioChannelInfo`
 

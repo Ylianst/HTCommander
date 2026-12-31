@@ -80,6 +80,8 @@ class RadioHtStatus {
     'currRegion': currRegion,
   };
 
+  bool get isReceivingAudio => isPowerOn && !isInTx && isInRx && isSq;
+
   /// The highlighted VFO, temporarily following audible dual-watch reception.
   /// The selected VFO remains in [doubleChannel] for channel-changing controls.
   int displayedVfo(RadioSettings? settings) {
@@ -87,10 +89,7 @@ class RadioHtStatus {
     if (settings == null ||
         settings.doubleChannel == 0 ||
         selected == 0 ||
-        !isPowerOn ||
-        isInTx ||
-        !isInRx ||
-        !isSq) {
+        !isReceivingAudio) {
       return selected;
     }
     final onA = currChId == settings.channelA;
