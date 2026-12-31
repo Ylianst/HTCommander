@@ -168,7 +168,6 @@ void main() {
                   : const Color(0xFFD3D3D3),
             );
           }
-          if (scanning) return;
           final marker = find.byWidgetPredicate(
             (widget) =>
                 widget is CustomPaint && widget.size == const Size(3, 7),

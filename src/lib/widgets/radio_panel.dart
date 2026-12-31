@@ -3171,20 +3171,19 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
-  /// The large VFO channel-name label. In dual-channel mode a fixed leading
-  /// slot is reserved so both VFO labels stay aligned, and a small red
-  /// right-pointing triangle is painted in that slot for the highlighted
-  /// VFO ([vfoIndex]: 1 = A, 2 = B).
+  /// The large VFO channel-name label. In dual watch or scan mode, a fixed
+  /// leading slot keeps both labels aligned and holds the red triangle for
+  /// the highlighted VFO ([vfoIndex]: 1 = A, 2 = B).
   Widget _buildVfoLabel(int vfoIndex, String label, Color color) {
-    final showMarker = _isDualChannel &&
-        !_showFrequencyMode &&
-        _displayedVfo == vfoIndex &&
-        label.isNotEmpty;
+    final scanning = _isScanning && !_isFmBroadcast;
+    final reserveMarkerSlot = (_isDualChannel || scanning) && !_showFrequencyMode;
+    final markerVfo = scanning ? (_isVfo2Active ? 2 : 1) : _displayedVfo;
+    final showMarker = markerVfo == vfoIndex && label.isNotEmpty;
     return SizedBox(
       height: 32,
       child: Row(
         children: [
-          if (_isDualChannel && !_showFrequencyMode)
+          if (reserveMarkerSlot)
             SizedBox(
               width: 7,
               child: showMarker

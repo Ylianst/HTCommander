@@ -432,9 +432,9 @@ and RSSI 8; if channel 15 is assigned to VFO B, B is highlighted. The idle frame
 Channel taps continue to target the selected VFO, not this temporary receive
 highlight. Unknown receiving channels and equal A/B assignments keep the
 selected-VFO highlight in dual watch. In scan mode, the Radio tab keeps VFO A
-yellow unless there is audible reception on a named scan channel other than
-VFO A's channel. Then the scanned channel name on VFO B turns yellow and VFO A
-turns gray until reception ends.
+yellow with the red triangle unless there is audible reception on a named scan
+channel other than VFO A's channel. Then the yellow highlight and red triangle
+move to VFO B until reception ends.
 
 ### READ_RF_CH (13) / WRITE_RF_CH (14) → `RadioChannelInfo`
 
