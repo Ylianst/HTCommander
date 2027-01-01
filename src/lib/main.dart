@@ -418,6 +418,11 @@ Future<void> _startApp(List<String> args) async {
   // detached windows can be served over IPC.
   await DataBroker.becomeHost();
 
+  // Capture background download errors even before the first frame.
+  final debugLogHandler = DebugLogHandler();
+  debugLogHandler.init();
+  DataBroker.addDataHandler('DebugLogHandler', debugLogHandler);
+
   // Start watching for detached windows closing so the broker stops forwarding
   // to windows whose engines have been destroyed.
   windowService.initHost();
@@ -626,13 +631,6 @@ Future<void> _startApp(List<String> args) async {
     bbsHandler.init();
     DataBroker.addDataHandler('BbsHandler', bbsHandler);
   }
-
-  // Register the debug log handler so that LogInfo/LogError messages are
-  // captured into DebugLogEntries from application startup, regardless of
-  // whether the Debug tab has been opened.
-  final debugLogHandler = DebugLogHandler();
-  debugLogHandler.init();
-  DataBroker.addDataHandler('DebugLogHandler', debugLogHandler);
 
   if (!HostBridge.isHosted) {
     final storedChatHistory = StoredChatHistory()..init();

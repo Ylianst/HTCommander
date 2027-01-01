@@ -11,14 +11,12 @@ server's certificate chain.
   (<https://curl.se/docs/caextract.html>)
 - **Registered in:** `src/pubspec.yaml` (under `flutter: assets:`)
 - **Loader:** `src/lib/services/tls_ca_bundle.dart` (`bundledCaRootsContext()`)
-- **Consumers:** `src/lib/services/callsign_lookup_service.dart` (callsign DB
-  downloads) and `src/lib/services/sherpa_model_manager.dart` (voice / text
-  model downloads)
+- **Consumers:** callsign databases, the Winlink gateway directory, speech
+  models, and native map tiles.
 
 ## How the bundle is used
 
-Every runtime download (callsign database manifest, database archives, and the
-voice / text model archives) tries the **default** HTTP client first — the one
+Each of these downloads tries the **default** HTTP client first — the one
 that uses the machine's own trust store. Only if that raises a
 `HandshakeException` (i.e. the OS store can't verify the chain) does the code
 retry with a `SecurityContext` that trusts the bundled roots:
@@ -31,6 +29,11 @@ retry with a `SecurityContext` that trusts the bundled roots:
   on the fallback against the bundled roots.
 
 Certificate verification is **never** disabled in either path.
+
+If a background callsign or Winlink refresh still fails, HTCommander keeps the
+installed database and records the error under **Debug**. Background satellite
+and weather radar refreshes likewise log request failures without discarding
+previously loaded data.
 
 ## When to refresh
 

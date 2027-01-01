@@ -13,6 +13,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../services/bounded_http.dart';
+import '../services/data_broker_client.dart';
 import 'satellite_models.dart';
 
 /// Loads and refreshes amateur-satellite orbital elements (TLEs).
@@ -38,6 +39,7 @@ class TleRepository {
     : _clientFactory = clientFactory ?? http.Client.new;
 
   final http.Client Function() _clientFactory;
+  final _broker = DataBrokerClient();
 
   final List<SatelliteTle> _tles = [];
   File? _cacheFile;
@@ -117,7 +119,7 @@ class TleRepository {
         ..addAll(parsed);
       return true;
     } catch (e) {
-      debugPrint('TleRepository: refresh failed: $e');
+      _broker.logError('[Satellite TLEs] CelesTrak refresh failed: $e');
       return false;
     } finally {
       client?.close();

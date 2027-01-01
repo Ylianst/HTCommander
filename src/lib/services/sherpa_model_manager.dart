@@ -462,7 +462,12 @@ class SherpaModelManager {
       );
       return _resolve(model, dir);
     } catch (e) {
-      debugPrint('[SherpaModelManager] Failed to prepare ${model.id}: $e');
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'LogError',
+        data: '[Speech models] Failed to prepare ${model.id}: $e',
+        store: false,
+      );
       n.value = SttModelStatus(SttModelState.error, message: '$e');
       return null;
     }

@@ -307,8 +307,8 @@ class WinlinkGatewayService {
         );
       }
     } catch (e) {
-      debugPrint(
-        'WinlinkGatewayService: Background gateway catalog refresh failed (${e.runtimeType}): $e',
+      _broker.logError(
+        '[Winlink gateway directory] Background refresh failed: $e',
       );
     } finally {
       _updating = false;
