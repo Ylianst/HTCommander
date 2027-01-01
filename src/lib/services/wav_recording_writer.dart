@@ -64,7 +64,9 @@ class WavRecordingWriter {
           case _Kind.open:
             if (!clip._failed) {
               clip._file = await _openFile(clip.path);
-              await clip._file!.writeFrom(_header(0, clip.sampleRate));
+              await clip._file!.writeFrom(
+                pcm16MonoWavHeader(0, clip.sampleRate),
+              );
             }
           case _Kind.write:
             if (!clip._failed) {
@@ -88,7 +90,9 @@ class WavRecordingWriter {
   Future<void> _finish(WavClipRecorder clip) async {
     if (!clip._failed && !clip._discard) {
       await clip._file!.setPosition(0);
-      await clip._file!.writeFrom(_header(clip.dataBytes, clip.sampleRate));
+      await clip._file!.writeFrom(
+        pcm16MonoWavHeader(clip.dataBytes, clip.sampleRate),
+      );
       await clip._file!.flush();
     }
     await _release(clip);
@@ -224,7 +228,7 @@ class _Command {
   int used = 0;
 }
 
-Uint8List _header(int dataBytes, int sampleRate) {
+Uint8List pcm16MonoWavHeader(int dataBytes, int sampleRate) {
   final bytes = Uint8List(44);
   final data = ByteData.sublistView(bytes);
   bytes.setAll(0, 'RIFF'.codeUnits);

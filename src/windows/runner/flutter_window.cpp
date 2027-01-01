@@ -1,20 +1,19 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
+#include <flutter/standard_method_codec.h>
 
 #include "flutter/generated_plugin_registrant.h"
 #include <desktop_multi_window/desktop_multi_window_plugin.h>
 
 // Individual plugin headers so detached (secondary) windows can register every
-// plugin EXCEPT window_manager. See the sub-window created callback below for
-// why window_manager must be skipped. This list mirrors
-// flutter/generated_plugin_registrant.cc (minus window_manager) and must be
-// kept in sync when the plugin set changes.
+// plugin needed by detached tabs. Keep this list in sync with the sub-window
+// callback below.
 #include <audioplayers_windows/audioplayers_windows_plugin.h>
 #include <desktop_drop/desktop_drop_plugin.h>
 #include <desktop_updater/desktop_updater_plugin_c_api.h>
-#include <flutter_tts/flutter_tts_plugin.h>
 #include <pasteboard/pasteboard_plugin.h>
 #include <permission_handler_windows/permission_handler_windows_plugin.h>
 #include <record_windows/record_windows_plugin_c_api.h>
@@ -23,16 +22,88 @@
 
 namespace {
 
-// Registrar ownership tears down callbacks before the sub-window's messenger
-// is destroyed, rather than retaining plugins in process-lifetime vectors.
-class NativeAudioPlugins : public flutter::Plugin {
+class DetachedWindowMessenger : public flutter::BinaryMessenger {
  public:
-  explicit NativeAudioPlugins(flutter::BinaryMessenger* messenger)
-      : pcm_(messenger), bluetooth_(messenger, pcm_.output()) {}
+  DetachedWindowMessenger(flutter::BinaryMessenger* messenger,
+                          FlutterDesktopMessengerRef native_messenger)
+      : messenger_(messenger), native_messenger_(native_messenger) {}
+
+  void Send(const std::string& channel, const uint8_t* message, size_t size,
+            flutter::BinaryReply reply) const override {
+    messenger_->Send(channel, message, size, std::move(reply));
+  }
+
+  void SetMessageHandler(const std::string& channel,
+                         flutter::BinaryMessageHandler handler) override {
+    // Flutter disconnects the messenger before destroying registrar-owned
+    // plugins. At that point the engine can no longer dispatch these handlers.
+    if (handler || FlutterDesktopMessengerIsAvailable(native_messenger_)) {
+      messenger_->SetMessageHandler(channel, std::move(handler));
+    }
+  }
 
  private:
+  flutter::BinaryMessenger* messenger_;
+  FlutterDesktopMessengerRef native_messenger_;
+};
+
+class DetachedWindowPlugin : public flutter::Plugin {
+ public:
+  DetachedWindowPlugin(flutter::PluginRegistrarWindows* registrar,
+                       FlutterDesktopMessengerRef native_messenger, HWND window)
+      : registrar_(registrar),
+        window_(window),
+        messenger_(registrar->messenger(), native_messenger),
+        channel_(&messenger_, "htcommander/detached_window",
+                 &flutter::StandardMethodCodec::GetInstance()),
+        pcm_(&messenger_),
+        bluetooth_(&messenger_, pcm_.output()) {
+    delegate_id_ = registrar_->RegisterTopLevelWindowProcDelegate(
+        [this](HWND hwnd, UINT message, WPARAM, LPARAM)
+            -> std::optional<LRESULT> {
+          if (hwnd != window_ || message != WM_CLOSE || !prevent_close_) {
+            return std::nullopt;
+          }
+          if (!close_requested_) {
+            close_requested_ = true;
+            channel_.InvokeMethod("closeRequested", nullptr);
+          }
+          return 0;
+        });
+    channel_.SetMethodCallHandler([this](const auto& call, auto result) {
+      if (call.method_name() == "preventClose") {
+        prevent_close_ = true;
+        result->Success();
+      } else if (call.method_name() == "close") {
+        // Let the channel reply finish before tearing down its engine.
+        if (!::PostMessageW(window_, WM_CLOSE, 0, 0)) {
+          close_requested_ = false;
+          result->Error("closeFailed", "Could not queue detached window close");
+          return;
+        }
+        prevent_close_ = false;
+        result->Success();
+      } else {
+        result->NotImplemented();
+      }
+    });
+  }
+
+  ~DetachedWindowPlugin() override {
+    channel_.SetMethodCallHandler(nullptr);
+    registrar_->UnregisterTopLevelWindowProcDelegate(delegate_id_);
+  }
+
+ private:
+  flutter::PluginRegistrarWindows* registrar_;
+  HWND window_;
+  DetachedWindowMessenger messenger_;
+  flutter::MethodChannel<> channel_;
   PcmPlayerPlugin pcm_;
   BluetoothClassicPlugin bluetooth_;
+  int delegate_id_;
+  bool prevent_close_ = false;
+  bool close_requested_ = false;
 };
 
 }  // namespace
@@ -79,16 +150,18 @@ bool FlutterWindow::OnCreate() {
   // sub-window's engine, so the MAIN window's WM_CLOSE handler would emit its
   // "close" event to the wrong (or, once the detached window is closed,
   // destroyed) engine. Because the main window uses setPreventClose(true), it
-  // would then silently refuse to close after a tab was detached. Detached
-  // windows only use window_manager for a cosmetic title / minimum size (which
-  // is optional and guarded in Dart), so we leave the global channel owned by
-  // the main window.
+  // would then silently refuse to close after a tab was detached. Use a
+  // per-engine close handler for detached windows instead.
   DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
     auto* view_controller =
         reinterpret_cast<flutter::FlutterViewController*>(controller);
     auto* engine = view_controller->engine();
+    HWND window =
+        ::GetAncestor(view_controller->view()->GetNativeWindow(), GA_ROOT);
+    ::SetWindowTextW(window, L"HTCommander - Detached Tab");
 
-    // Mirror generated_plugin_registrant.cc, minus window_manager (see above).
+    // Skip window_manager and flutter_tts: their channels are process-global,
+    // and detached tabs do not use the Windows flutter_tts backend.
     AudioplayersWindowsPluginRegisterWithRegistrar(
         engine->GetRegistrarForPlugin("AudioplayersWindowsPlugin"));
     DesktopDropPluginRegisterWithRegistrar(
@@ -97,8 +170,6 @@ bool FlutterWindow::OnCreate() {
         engine->GetRegistrarForPlugin("DesktopMultiWindowPlugin"));
     DesktopUpdaterPluginCApiRegisterWithRegistrar(
         engine->GetRegistrarForPlugin("DesktopUpdaterPluginCApi"));
-    FlutterTtsPluginRegisterWithRegistrar(
-        engine->GetRegistrarForPlugin("FlutterTtsPlugin"));
     PasteboardPluginRegisterWithRegistrar(
         engine->GetRegistrarForPlugin("PasteboardPlugin"));
     PermissionHandlerWindowsPluginRegisterWithRegistrar(
@@ -110,11 +181,13 @@ bool FlutterWindow::OnCreate() {
     UrlLauncherWindowsRegisterWithRegistrar(
         engine->GetRegistrarForPlugin("UrlLauncherWindows"));
 
+    auto native_registrar = engine->GetRegistrarForPlugin("DetachedWindowPlugin");
     auto* registrar = flutter::PluginRegistrarManager::GetInstance()
                           ->GetRegistrar<flutter::PluginRegistrarWindows>(
-                              engine->GetRegistrarForPlugin("NativeAudioPlugins"));
-    registrar->AddPlugin(
-        std::make_unique<NativeAudioPlugins>(registrar->messenger()));
+                              native_registrar);
+    registrar->AddPlugin(std::make_unique<DetachedWindowPlugin>(
+        registrar, FlutterDesktopPluginRegistrarGetMessenger(native_registrar),
+        window));
   });
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());

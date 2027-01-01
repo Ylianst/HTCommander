@@ -116,6 +116,25 @@ void registerBrokerSerializers() {
     (json) => AprsObservation.fromJson(json),
   );
 
+  DataBroker.registerSerializer<CreateBbsData>(
+    'createBbs',
+    (value) => {
+      'radioDeviceId': value.radioDeviceId,
+      'channelId': value.channelId,
+      'regionId': value.regionId,
+    },
+    (json) => CreateBbsData(
+      radioDeviceId: json['radioDeviceId'] as int,
+      channelId: json['channelId'] as int,
+      regionId: json['regionId'] as int,
+    ),
+  );
+  DataBroker.registerSerializer<RemoveBbsData>(
+    'removeBbs',
+    (value) => {'radioDeviceId': value.radioDeviceId},
+    (json) => RemoveBbsData(radioDeviceId: json['radioDeviceId'] as int),
+  );
+
   // BBS statistics are dispatched as `List<MergedStationStats>` and the BBS tab
   // rebuilds them with `whereType<MergedStationStats>()`.
   DataBroker.registerSerializer<MergedStationStats>(
@@ -146,8 +165,7 @@ void registerBrokerSerializers() {
   // The satellite tab (and its detached window) reads the catalog, live
   // positions and predicted passes as lists of typed objects rebuilt with
   // `whereType<...>()`, so each concrete type must survive the cross-window
-  // trip. The ground track is a `List<List<double>>` of primitives and needs
-  // no serializer.
+  // trip.
   DataBroker.registerSerializer<SatelliteInfo>(
     'satelliteInfo',
     (value) => value.toJson(),

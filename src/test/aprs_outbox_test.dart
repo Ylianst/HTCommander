@@ -329,6 +329,83 @@ void main() {
       DataBroker.clearDevice(aprsIsDeviceId);
     });
 
+    group('bulletins', () {
+      final internet = <AprsFrameEventArgs>[];
+      final errors = <Object?>[];
+
+      setUp(() {
+        internet.clear();
+        errors.clear();
+        bus.subscribe(deviceId: 1, name: 'SendAprsIsMessage', callback: (_, _, data) {
+          if (data is AprsFrameEventArgs) internet.add(data);
+        });
+        bus.subscribe(deviceId: 1, name: 'AprsSendError', callback: (_, _, data) {
+          if (data != null) errors.add(data);
+        });
+        bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
+      });
+
+      tearDown(() => DataBroker.clearDevice(aprsIsDeviceId));
+
+      Future<void> post(String address, String text, AprsLinkPolicy policy) async {
+        bus.dispatch(
+          deviceId: 1,
+          name: 'SendAprsBulletin',
+          data: AprsSendBulletinData(
+            address: address,
+            text: text,
+            radioDeviceId: radioId,
+            policy: policy,
+          ),
+          store: false,
+        );
+        await handler.ready;
+      }
+
+      test('requires a bulletin subscription', () async {
+        bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 0);
+        await post('BLN1', 'Net tonight', AprsLinkPolicy.rfOnly);
+        expect(transmissions, isEmpty);
+        expect(errors, hasLength(1));
+      });
+
+      test('sends once over RF without outbox tracking', () async {
+        await post('BLN1WX', 'Storm warning 👍', AprsLinkPolicy.rfOnly);
+        expect(errors, isEmpty);
+        expect(internet, isEmpty);
+        final packet = transmissions.single.packet!;
+        expect(packet.dataStr, ':BLN1WX   :Storm warning 👍');
+        expect(packet.tag, startsWith('aprs-bulletin:'));
+        expect(packet.addresses[1].address, 'N0CALL');
+        expect(handler.outgoingMessages, isEmpty);
+        now = now.add(const Duration(minutes: 5));
+        await handler.processOutbox();
+        expect(transmissions, hasLength(1));
+      });
+
+      test('internet-only bypasses the radio', () async {
+        bus.dispatch(deviceId: 0, name: 'AprsIsEnabled', data: 1);
+        bus.dispatch(deviceId: aprsIsDeviceId, name: 'AprsIsVerified', data: true);
+        await post('BLNA', '', AprsLinkPolicy.internetOnly);
+        expect(errors, isEmpty);
+        expect(transmissions, isEmpty);
+        expect(internet.single.ax25Packet.dataStr, ':BLNA     :');
+        expect(internet.single.aprsPacket.messageData.bulletin?.address, 'BLNA');
+      });
+
+      test('rejects invalid addresses and oversized text', () async {
+        for (final address in ['BLN', 'BLNAB', 'BLN1TOOLONG', 'W1AW']) {
+          await post(address, 'x', AprsLinkPolicy.rfOnly);
+        }
+        await post('BLN1', 'a' * 68, AprsLinkPolicy.rfOnly);
+        await post('BLN1', 'a|b', AprsLinkPolicy.rfOnly);
+        expect(transmissions, isEmpty);
+        expect(errors, hasLength(6));
+        await post('BLN1', 'a' * 67, AprsLinkPolicy.rfOnly);
+        expect(transmissions, hasLength(1));
+      });
+    });
+
     test('both links share wire IDs and one logical attempt budget', () async {
       final internet = <AprsFrameEventArgs>[];
       bus.dispatch(deviceId: 0, name: 'AprsIsEnabled', data: 1);

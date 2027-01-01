@@ -5,6 +5,7 @@
 #include <cmath>
 #include <new>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
@@ -20,65 +21,132 @@
 
 namespace {
 struct Cw {
-  std::vector<double> coefficients, input, metrics, s1, s2;
+  std::vector<double> coefficients, input, metrics;
   int window, hop, prepared = 0;
   Cw(const double* c, int probes, int w, int h)
-      : coefficients(c, c + probes), s1(probes), s2(probes), window(w), hop(h) {}
+      : coefficients(c, c + probes), window(w), hop(h) {}
 };
 
-void analyze(Cw& state, const double* samples, double* result) {
-  auto& s1 = state.s1;
-  auto& s2 = state.s2;
-  const auto& c = state.coefficients;
-  const int probes = static_cast<int>(c.size());
-  std::fill(s1.begin(), s1.end(), 0.0);
-  std::fill(s2.begin(), s2.end(), 0.0);
+#if defined(HT_CW_SSE2)
+using Pair = __m128d;
+Pair broadcast(double x) { return _mm_set1_pd(x); }
+Pair load(const double* x) { return _mm_loadu_pd(x); }
+void store(double* x, Pair v) { _mm_storeu_pd(x, v); }
+Pair step(Pair x, Pair c, Pair s1, Pair s2) {
+  return _mm_sub_pd(_mm_add_pd(x, _mm_mul_pd(c, s1)), s2);
+}
+#elif defined(HT_CW_NEON)
+using Pair = float64x2_t;
+Pair broadcast(double x) { return vdupq_n_f64(x); }
+Pair load(const double* x) { return vld1q_f64(x); }
+void store(double* x, Pair v) { vst1q_f64(x, v); }
+Pair step(Pair x, Pair c, Pair s1, Pair s2) {
+  return vsubq_f64(vaddq_f64(x, vmulq_f64(c, s1)), s2);
+}
+#endif
+
+struct Peak {
+  double power = 0.0;
+  int index = -1;
+
+  void consider(int p, double c, double s1, double s2) {
+    const double value = s1 * s1 + s2 * s2 - c * s1 * s2;
+    if (value > power) {
+      power = value;
+      index = p;
+    }
+  }
+};
+
+#if defined(HT_CW_SSE2) || defined(HT_CW_NEON)
+template <size_t... I>
+void analyzePairs(const double* samples, int window, const double* c,
+                  int p, int probes, Peak& peak, std::index_sequence<I...>) {
+  const auto coefficientPair = [&](size_t j) {
+    const int first = p + static_cast<int>(2 * j);
+    return first + 1 < probes ? load(c + first) : broadcast(c[first]);
+  };
+  const Pair coeff[] = {coefficientPair(I)...};
+  Pair s1[sizeof...(I)] = {};
+  Pair s2[sizeof...(I)] = {};
+  // Unroll over independent pairs to keep coefficients and recurrence state
+  // in registers throughout the sample loop.
+  for (int i = 0; i < window; ++i) {
+    const Pair x = broadcast(samples[i]);
+    const auto advance = [&](size_t j) {
+      const Pair next = step(x, coeff[j], s1[j], s2[j]);
+      s2[j] = s1[j];
+      s1[j] = next;
+    };
+    (advance(I), ...);
+  }
+  const auto reduce = [&](size_t j) {
+    double a[2], b[2];
+    store(a, s1[j]);
+    store(b, s2[j]);
+    const int first = p + static_cast<int>(2 * j);
+    peak.consider(first, c[first], a[0], b[0]);
+    if (first + 1 < probes) {
+      peak.consider(first + 1, c[first + 1], a[1], b[1]);
+    }
+  };
+  (reduce(I), ...);
+}
+#endif
+
+void analyze(const Cw& state, const double* samples, double* result) {
   double energy = 0.0;
   for (int i = 0; i < state.window; ++i) {
     const double x = samples[i];
     energy += x * x;
+  }
+
+  Peak peak;
+  // Fully silent windows still report timing metrics, but need no probes.
+  // Check the samples as well: nonzero subnormals can have zero energy.
+  if (energy != 0.0 || !std::all_of(samples, samples + state.window,
+                                    [](double x) { return x == 0.0; })) {
+    const auto* c = state.coefficients.data();
+    const int probes = static_cast<int>(state.coefficients.size());
     int p = 0;
-    // Independent probes preserve the reference's recurrence and reduction order.
-#if defined(HT_CW_SSE2)
-    const auto vx = _mm_set1_pd(x);
-    for (; p + 1 < probes; p += 2) {
-      const auto a = _mm_loadu_pd(s1.data() + p);
-      const auto b = _mm_loadu_pd(s2.data() + p);
-      const auto next = _mm_sub_pd(
-          _mm_add_pd(vx, _mm_mul_pd(_mm_loadu_pd(c.data() + p), a)), b);
-      _mm_storeu_pd(s2.data() + p, a);
-      _mm_storeu_pd(s1.data() + p, next);
+#if defined(HT_CW_SSE2) || defined(HT_CW_NEON)
+    for (; p + 7 < probes; p += 8) {
+      analyzePairs(samples, state.window, c, p, probes, peak,
+                   std::make_index_sequence<4>{});
     }
-#elif defined(HT_CW_NEON)
-    const auto vx = vdupq_n_f64(x);
-    for (; p + 1 < probes; p += 2) {
-      const auto a = vld1q_f64(s1.data() + p);
-      const auto b = vld1q_f64(s2.data() + p);
-      const auto next = vsubq_f64(
-          vaddq_f64(vx, vmulq_f64(vld1q_f64(c.data() + p), a)), b);
-      vst1q_f64(s2.data() + p, a);
-      vst1q_f64(s1.data() + p, next);
+    switch ((probes - p + 1) / 2) {
+      case 4:
+        analyzePairs(samples, state.window, c, p, probes, peak,
+                     std::make_index_sequence<4>{});
+        break;
+      case 3:
+        analyzePairs(samples, state.window, c, p, probes, peak,
+                     std::make_index_sequence<3>{});
+        break;
+      case 2:
+        analyzePairs(samples, state.window, c, p, probes, peak,
+                     std::make_index_sequence<2>{});
+        break;
+      case 1:
+        analyzePairs(samples, state.window, c, p, probes, peak,
+                     std::make_index_sequence<1>{});
+        break;
+    }
+#else
+    for (; p < probes; ++p) {
+      double s1 = 0.0, s2 = 0.0;
+      for (int i = 0; i < state.window; ++i) {
+        const double next = samples[i] + c[p] * s1 - s2;
+        s2 = s1;
+        s1 = next;
+      }
+      peak.consider(p, c[p], s1, s2);
     }
 #endif
-    for (; p < probes; ++p) {
-      const double next = x + c[p] * s1[p] - s2[p];
-      s2[p] = s1[p];
-      s1[p] = next;
-    }
-  }
-  double maximum = 0.0;
-  int peak = -1;
-  for (int p = 0; p < probes; ++p) {
-    const double power =
-        s1[p] * s1[p] + s2[p] * s2[p] - c[p] * s1[p] * s2[p];
-    if (power > maximum) {
-      maximum = power;
-      peak = p;
-    }
   }
   result[0] = energy;
-  result[1] = maximum;
-  result[2] = peak;
+  result[1] = peak.power;
+  result[2] = peak.index;
 }
 }  // namespace
 

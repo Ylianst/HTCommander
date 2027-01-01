@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../services/bounded_http.dart';
+import '../services/data_broker_client.dart';
 import 'satellite_models.dart';
 import '../utils/num_parsing.dart';
 
@@ -40,6 +41,7 @@ class TransponderRepository {
     : _clientFactory = clientFactory ?? http.Client.new;
 
   final http.Client Function() _clientFactory;
+  final _broker = DataBrokerClient();
 
   /// Frequency ranges (Hz) this radio can tune in FM: 2 m and 70 cm segments.
   static const List<List<int>> _radioFmRangesHz = [
@@ -185,7 +187,7 @@ class TransponderRepository {
         ..addAll(next);
       return true;
     } catch (e) {
-      debugPrint('TransponderRepository: refresh failed: $e');
+      _broker.logError('[Satellite transponders] SatNOGS refresh failed: $e');
       return false;
     } finally {
       client?.close();

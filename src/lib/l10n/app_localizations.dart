@@ -85,7 +85,8 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -93,7 +94,9 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        ...GlobalMaterialLocalizations.delegates,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -108,6 +111,318 @@ abstract class AppLocalizations {
     Locale('pl'),
     Locale('zh'),
   ];
+
+  /// No description provided for @sdrFeature.
+  ///
+  /// In en, this message translates to:
+  /// **'SDR (RTL-SDR)'**
+  String get sdrFeature;
+
+  /// No description provided for @sdrHost.
+  ///
+  /// In en, this message translates to:
+  /// **'rtl_tcp host'**
+  String get sdrHost;
+
+  /// No description provided for @sdrPort.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP port'**
+  String get sdrPort;
+
+  /// No description provided for @sdrTrustedNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'rtl_tcp is not authenticated or encrypted. Use localhost or a trusted LAN.'**
+  String get sdrTrustedNetwork;
+
+  /// No description provided for @sdrConnectionError.
+  ///
+  /// In en, this message translates to:
+  /// **'SDR connection error: {details}'**
+  String sdrConnectionError(String details);
+
+  /// No description provided for @sdrZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get sdrZoomIn;
+
+  /// No description provided for @sdrZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get sdrZoomOut;
+
+  /// No description provided for @sdrReconnectOnStartup.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect on startup'**
+  String get sdrReconnectOnStartup;
+
+  /// No description provided for @sdrInvalidValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid value.'**
+  String get sdrInvalidValue;
+
+  /// No description provided for @sdrSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'SDR Settings'**
+  String get sdrSettings;
+
+  /// No description provided for @sdrVfoTracking.
+  ///
+  /// In en, this message translates to:
+  /// **'Track SDR Center'**
+  String get sdrVfoTracking;
+
+  /// No description provided for @sdrShowChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in SDR'**
+  String get sdrShowChannel;
+
+  /// No description provided for @sdrFrequencyCorrection.
+  ///
+  /// In en, this message translates to:
+  /// **'Correction (PPM)'**
+  String get sdrFrequencyCorrection;
+
+  /// No description provided for @sdrManualGain.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual tuner gain'**
+  String get sdrManualGain;
+
+  /// No description provided for @sdrGain.
+  ///
+  /// In en, this message translates to:
+  /// **'Gain (dB)'**
+  String get sdrGain;
+
+  /// No description provided for @sdrDigitalAgc.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital AGC'**
+  String get sdrDigitalAgc;
+
+  /// No description provided for @sdrApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get sdrApply;
+
+  /// No description provided for @sdrWaitingForIq.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for IQ samples...'**
+  String get sdrWaitingForIq;
+
+  /// No description provided for @sdrSetVfoA.
+  ///
+  /// In en, this message translates to:
+  /// **'Set VFO A'**
+  String get sdrSetVfoA;
+
+  /// No description provided for @sdrSetVfoB.
+  ///
+  /// In en, this message translates to:
+  /// **'Set VFO B'**
+  String get sdrSetVfoB;
+
+  /// No description provided for @sdrWaterfallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect an RTL-SDR dongle or an rtl_tcp server to start the waterfall.'**
+  String get sdrWaterfallHint;
+
+  /// No description provided for @sdrSourceUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'USB dongle'**
+  String get sdrSourceUsb;
+
+  /// No description provided for @sdrSourceNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'rtl_tcp server'**
+  String get sdrSourceNetwork;
+
+  /// No description provided for @sdrUsbDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Dongle'**
+  String get sdrUsbDevice;
+
+  /// No description provided for @sdrUsbRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get sdrUsbRefresh;
+
+  /// No description provided for @sdrUsbNoDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No RTL-SDR dongle found. Plug it in, then select Refresh.'**
+  String get sdrUsbNoDevices;
+
+  /// No description provided for @sdrUsbNeedsDriverWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows needs the WinUSB driver for this dongle. Run Zadig once, select \"Bulk-In, Interface (Interface 0)\", choose WinUSB and select Replace Driver.'**
+  String get sdrUsbNeedsDriverWindows;
+
+  /// No description provided for @sdrUsbDownloadZadig.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Zadig'**
+  String get sdrUsbDownloadZadig;
+
+  /// No description provided for @sdrUsbNeedsPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'No permission to open the dongle. Install the HTCommander deb or rpm package (or add a udev rule for USB ID 0bda:2838), then reconnect the dongle.'**
+  String get sdrUsbNeedsPermission;
+
+  /// No description provided for @sdrUsbBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The dongle is in use by another application.'**
+  String get sdrUsbBusy;
+
+  /// No description provided for @sdrUsbDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'The dongle was disconnected.'**
+  String get sdrUsbDisconnected;
+
+  /// No description provided for @sdrOpenInSeparateWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'The SDR is open in a separate window.'**
+  String get sdrOpenInSeparateWindow;
+
+  /// No description provided for @sdrFmChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'FM Channels'**
+  String get sdrFmChannels;
+
+  /// No description provided for @sdrFmNoChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved FM channels.'**
+  String get sdrFmNoChannels;
+
+  /// No description provided for @sdrFmAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add FM Channel'**
+  String get sdrFmAdd;
+
+  /// No description provided for @sdrFmEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit FM Channel'**
+  String get sdrFmEdit;
+
+  /// No description provided for @sdrFmSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get sdrFmSave;
+
+  /// No description provided for @sdrFmSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the FM channels.'**
+  String get sdrFmSaveError;
+
+  /// No description provided for @sdrFmEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable channel'**
+  String get sdrFmEnabled;
+
+  /// No description provided for @sdrFmMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Monitor voice'**
+  String get sdrFmMonitor;
+
+  /// No description provided for @sdrFmStopMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop monitoring voice'**
+  String get sdrFmStopMonitor;
+
+  /// No description provided for @sdrFmNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a channel name.'**
+  String get sdrFmNameRequired;
+
+  /// No description provided for @sdrFmReservedName.
+  ///
+  /// In en, this message translates to:
+  /// **'APRS is reserved and cannot be used as a Comms channel name.'**
+  String get sdrFmReservedName;
+
+  /// No description provided for @sdrFmUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get sdrFmUsage;
+
+  /// No description provided for @sdrFmNarrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow FM'**
+  String get sdrFmNarrow;
+
+  /// No description provided for @sdrFmWide.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide FM'**
+  String get sdrFmWide;
+
+  /// No description provided for @sdrFmAfsk1200.
+  ///
+  /// In en, this message translates to:
+  /// **'Comms (AFSK 1200)'**
+  String get sdrFmAfsk1200;
+
+  /// No description provided for @sdrFmPsk2400.
+  ///
+  /// In en, this message translates to:
+  /// **'Comms (PSK 2400)'**
+  String get sdrFmPsk2400;
+
+  /// No description provided for @sdrFmOutOfRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Outside capture range'**
+  String get sdrFmOutOfRange;
+
+  /// No description provided for @sdrFmCapacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Active channel limit reached'**
+  String get sdrFmCapacity;
+
+  /// No description provided for @sdrFmSquelched.
+  ///
+  /// In en, this message translates to:
+  /// **'Squelched'**
+  String get sdrFmSquelched;
+
+  /// No description provided for @sdrFmListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get sdrFmListening;
 
   /// No description provided for @meshBlocked.
   ///
@@ -409,6 +724,30 @@ abstract class AppLocalizations {
   /// **'Copy link'**
   String get meshCopyLink;
 
+  /// No description provided for @meshShowChannelQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR code'**
+  String get meshShowChannelQr;
+
+  /// No description provided for @meshChannelActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel actions'**
+  String get meshChannelActions;
+
+  /// No description provided for @meshContactActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact actions'**
+  String get meshContactActions;
+
+  /// No description provided for @meshChannelQrWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with this code can read and send messages on the channel.'**
+  String get meshChannelQrWarning;
+
   /// No description provided for @meshBroadcastContact.
   ///
   /// In en, this message translates to:
@@ -576,6 +915,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Broadcast notices - read only'**
   String get aprsBulletinReadOnly;
+
+  /// No description provided for @aprsPostBulletinMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Post Bulletin...'**
+  String get aprsPostBulletinMenu;
+
+  /// No description provided for @aprsPostBulletinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Post APRS Bulletin'**
+  String get aprsPostBulletinTitle;
+
+  /// No description provided for @aprsPostBulletin.
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get aprsPostBulletin;
+
+  /// No description provided for @aprsBulletinType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get aprsBulletinType;
+
+  /// No description provided for @aprsBulletinTypeGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General bulletin'**
+  String get aprsBulletinTypeGeneral;
+
+  /// No description provided for @aprsBulletinTypeGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group bulletin'**
+  String get aprsBulletinTypeGroup;
+
+  /// No description provided for @aprsBulletinTypeAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get aprsBulletinTypeAnnouncement;
+
+  /// No description provided for @aprsBulletinLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Line'**
+  String get aprsBulletinLine;
+
+  /// No description provided for @aprsBulletinGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get aprsBulletinGroup;
+
+  /// No description provided for @aprsBulletinText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get aprsBulletinText;
+
+  /// No description provided for @aprsClearBulletinMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Bulletin...'**
+  String get aprsClearBulletinMenu;
+
+  /// No description provided for @aprsClearBulletinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear APRS Bulletin'**
+  String get aprsClearBulletinTitle;
+
+  /// No description provided for @aprsClearBulletinHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends an empty bulletin to clear the selected line at receiving stations.'**
+  String get aprsClearBulletinHelp;
+
+  /// No description provided for @aprsBulletinBytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}/67 bytes'**
+  String aprsBulletinBytes(int count);
+
+  /// No description provided for @aprsBulletinSendVia.
+  ///
+  /// In en, this message translates to:
+  /// **'Send via'**
+  String get aprsBulletinSendVia;
+
+  /// No description provided for @aprsBulletinAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {address} from your callsign'**
+  String aprsBulletinAddress(String address);
+
+  /// No description provided for @aprsBulletinHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletins are broadcast once and are not acknowledged. Posting the same line again replaces it.'**
+  String get aprsBulletinHelp;
+
+  /// No description provided for @aprsBulletinTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletin text cannot exceed 67 bytes.'**
+  String get aprsBulletinTooLong;
 
   /// No description provided for @otaSendBeacon.
   ///
@@ -970,7 +1417,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapLayerTracks.
   ///
   /// In en, this message translates to:
-  /// **'Tracks'**
+  /// **'APRS Tracks'**
   String get mapLayerTracks;
 
   /// No description provided for @mapLayerAirplanes.
@@ -979,23 +1426,17 @@ abstract class AppLocalizations {
   /// **'Airplanes'**
   String get mapLayerAirplanes;
 
-  /// No description provided for @mapLayerSatellites.
+  /// No description provided for @mapLayerAprsIs.
   ///
   /// In en, this message translates to:
-  /// **'Satellites'**
-  String get mapLayerSatellites;
+  /// **'APRS-IS'**
+  String get mapLayerAprsIs;
 
-  /// No description provided for @mapLayerInternetTraffic.
+  /// No description provided for @mapLayerAprsRf.
   ///
   /// In en, this message translates to:
-  /// **'Internet Traffic'**
-  String get mapLayerInternetTraffic;
-
-  /// No description provided for @mapLayerAprsSymbols.
-  ///
-  /// In en, this message translates to:
-  /// **'APRS Symbols'**
-  String get mapLayerAprsSymbols;
+  /// **'APRS-RF'**
+  String get mapLayerAprsRf;
 
   /// No description provided for @mapLayerWinlinkGateways.
   ///
@@ -6115,13 +6556,13 @@ abstract class AppLocalizations {
   /// **'No Spectrograph'**
   String get audioSpectMenuNone;
 
-  /// Audio tab reception analysis title for the selected software modem (XARA or VardeFM).
+  /// Audio tab reception analysis title for the selected software modem (XARA, VardeFM or Data2G).
   ///
   /// In en, this message translates to:
   /// **'{protocol} Reception Quality'**
   String audioSignalQuality(String protocol);
 
-  /// Audio tab reception analysis title for the selected software modem (XARA or VardeFM).
+  /// Audio tab reception analysis title for the selected software modem (XARA, VardeFM or Data2G).
   ///
   /// In en, this message translates to:
   /// **'{protocol} Signal Analysis'**
@@ -7114,8 +7555,14 @@ abstract class AppLocalizations {
   /// No description provided for @mapShowTracks.
   ///
   /// In en, this message translates to:
-  /// **'Show Tracks'**
+  /// **'Show APRS Tracks'**
   String get mapShowTracks;
+
+  /// No description provided for @mapShowAprsRf.
+  ///
+  /// In en, this message translates to:
+  /// **'Show APRS-RF'**
+  String get mapShowAprsRf;
 
   /// No description provided for @mapShowMarkers.
   ///
@@ -7396,7 +7843,7 @@ abstract class AppLocalizations {
   /// No description provided for @aprsShowAprsIs.
   ///
   /// In en, this message translates to:
-  /// **'Show Internet Traffic'**
+  /// **'Show APRS-IS'**
   String get aprsShowAprsIs;
 
   /// No description provided for @aprsMessengerMode.
@@ -8023,6 +8470,90 @@ abstract class AppLocalizations {
   /// **'Morse'**
   String get commsModeMorse;
 
+  /// No description provided for @morseBeaconMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Morse Beacon…'**
+  String get morseBeaconMenu;
+
+  /// No description provided for @morseBeaconTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Morse Beacon'**
+  String get morseBeaconTitle;
+
+  /// No description provided for @morseBeaconInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Interval (minutes)'**
+  String get morseBeaconInterval;
+
+  /// No description provided for @morseBeaconClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear channel required (seconds)'**
+  String get morseBeaconClear;
+
+  /// No description provided for @morseBeaconSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed: {wpm} WPM'**
+  String morseBeaconSpeed(int wpm);
+
+  /// No description provided for @morseBeaconListen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen'**
+  String get morseBeaconListen;
+
+  /// No description provided for @morseBeaconStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Beacon'**
+  String get morseBeaconStart;
+
+  /// No description provided for @morseBeaconNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next in {time}'**
+  String morseBeaconNext(String time);
+
+  /// No description provided for @morseBeaconWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a clear channel'**
+  String get morseBeaconWaiting;
+
+  /// No description provided for @morseBeaconSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get morseBeaconSending;
+
+  /// No description provided for @morseBeaconSendNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Send now'**
+  String get morseBeaconSendNow;
+
+  /// No description provided for @morseBeaconPreviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not play the Morse preview.'**
+  String get morseBeaconPreviewFailed;
+
+  /// No description provided for @morseBeaconUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a transmit-enabled FM channel on a connected radio with audio enabled.'**
+  String get morseBeaconUnavailable;
+
+  /// No description provided for @morseBeaconFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Transmission stopped or failed. Start the beacon again to retry.'**
+  String get morseBeaconFailed;
+
   /// No description provided for @commsModeDtmf.
   ///
   /// In en, this message translates to:
@@ -8599,6 +9130,24 @@ abstract class AppLocalizations {
   /// **'Save'**
   String get xaraSettingsSave;
 
+  /// No description provided for @data2gSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Data2G FM Settings'**
+  String get data2gSettingsTitle;
+
+  /// No description provided for @data2gSettingsLatencyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Delay from handing audio to the radio until the remote station hears it. Do not include the key-up pre-roll; Data2G adds it automatically. Too little latency can cause missed replies.'**
+  String get data2gSettingsLatencyHelp;
+
+  /// No description provided for @data2gSettingsApplyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings apply to all Data2G FM radios and take effect immediately, without dropping an active link.'**
+  String get data2gSettingsApplyNote;
+
   /// No description provided for @assConnectTerminal.
   ///
   /// In en, this message translates to:
@@ -8928,6 +9477,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mode:'**
   String get sstvMode;
+
+  /// No description provided for @sstvDragCrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the photo to adjust the crop.'**
+  String get sstvDragCrop;
+
+  /// No description provided for @sstvDragText.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap text to select it, or drag it to move it.'**
+  String get sstvDragText;
+
+  /// No description provided for @sstvAddText.
+  ///
+  /// In en, this message translates to:
+  /// **'Add text'**
+  String get sstvAddText;
+
+  /// No description provided for @sstvOverlayText.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlay text'**
+  String get sstvOverlayText;
+
+  /// No description provided for @sstvFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Font'**
+  String get sstvFont;
+
+  /// No description provided for @sstvFontSans.
+  ///
+  /// In en, this message translates to:
+  /// **'Sans serif'**
+  String get sstvFontSans;
+
+  /// No description provided for @sstvFontSerif.
+  ///
+  /// In en, this message translates to:
+  /// **'Serif'**
+  String get sstvFontSerif;
+
+  /// No description provided for @sstvFontMono.
+  ///
+  /// In en, this message translates to:
+  /// **'Monospace'**
+  String get sstvFontMono;
+
+  /// No description provided for @sstvFontSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Font size'**
+  String get sstvFontSize;
+
+  /// No description provided for @sstvTextColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Text color'**
+  String get sstvTextColor;
+
+  /// No description provided for @sstvBackgroundColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Background color'**
+  String get sstvBackgroundColor;
+
+  /// No description provided for @sstvBackgroundOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Background opacity'**
+  String get sstvBackgroundOpacity;
+
+  /// No description provided for @sstvRenderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the image. Please try again.'**
+  String get sstvRenderFailed;
 
   /// No description provided for @sstvTransmitTime.
   ///
@@ -11430,6 +12057,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save the message: {details}'**
   String meshErrorSaveMessage(String details);
+
+  /// No description provided for @tabTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get tabTimeline;
+
+  /// No description provided for @timelineRowConversations.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations'**
+  String get timelineRowConversations;
+
+  /// No description provided for @timelineRowTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Telemetry'**
+  String get timelineRowTelemetry;
+
+  /// No description provided for @timelineRowDirectMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct messages'**
+  String get timelineRowDirectMessages;
+
+  /// No description provided for @timelineRowUnknownChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'No channel'**
+  String get timelineRowUnknownChannel;
+
+  /// No description provided for @timelineZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get timelineZoomIn;
+
+  /// No description provided for @timelineZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get timelineZoomOut;
+
+  /// No description provided for @timelineNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get timelineNow;
+
+  /// No description provided for @timelineFitAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all history'**
+  String get timelineFitAll;
+
+  /// No description provided for @timelineRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get timelineRefresh;
+
+  /// No description provided for @timelineExpandAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get timelineExpandAll;
+
+  /// No description provided for @timelineCollapseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get timelineCollapseAll;
+
+  /// No description provided for @timelineUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The timeline needs the activity database, which is not available here.'**
+  String get timelineUnavailable;
+
+  /// No description provided for @timelineLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexing your activity history…'**
+  String get timelineLoading;
+
+  /// No description provided for @timelineEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activity recorded yet. Comms, APRS and MeshCore traffic will appear here as it is received.'**
+  String get timelineEmpty;
+
+  /// No description provided for @timelineNoTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'All tracks are hidden. Use the menu to show a track.'**
+  String get timelineNoTracks;
+
+  /// No description provided for @timelineEventCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 event} other{{count} events}}'**
+  String timelineEventCount(int count);
+
+  /// No description provided for @timelinePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get timelinePlay;
+
+  /// No description provided for @timelinePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get timelinePause;
+
+  /// No description provided for @timelineRecordingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording file is no longer available.'**
+  String get timelineRecordingMissing;
+
+  /// No description provided for @timelineViewPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'View picture'**
+  String get timelineViewPicture;
+
+  /// No description provided for @timelineSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get timelineSent;
+
+  /// No description provided for @timelineReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get timelineReceived;
+
+  /// No description provided for @timelineZoomToEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom to event'**
+  String get timelineZoomToEvent;
+
+  /// No description provided for @timelineFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get timelineFrom;
+
+  /// No description provided for @timelineTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get timelineTo;
+
+  /// No description provided for @timelineChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel'**
+  String get timelineChannel;
+
+  /// No description provided for @timelineDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get timelineDuration;
+
+  /// No description provided for @timelineKindMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get timelineKindMessage;
+
+  /// No description provided for @timelineKindBulletin.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletin'**
+  String get timelineKindBulletin;
+
+  /// No description provided for @timelineKindAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get timelineKindAnnouncement;
+
+  /// No description provided for @timelineKindTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Telemetry'**
+  String get timelineKindTelemetry;
+
+  /// No description provided for @timelineKindGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel message'**
+  String get timelineKindGroup;
+
+  /// No description provided for @timelineKindDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct message'**
+  String get timelineKindDirect;
+
+  /// No description provided for @timelineShowTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {track} events'**
+  String timelineShowTrack(String track);
+
+  /// No description provided for @timelineError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the timeline: {details}'**
+  String timelineError(String details);
 }
 
 class _AppLocalizationsDelegate

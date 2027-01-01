@@ -41,7 +41,8 @@ T GetArgument(const std::string arg, const EncodableValue* args, T fallback) {
 
 class AudioplayersWindowsPlugin : public Plugin {
  public:
-  static void RegisterWithRegistrar(PluginRegistrarWindows* registrar);
+  static void RegisterWithRegistrar(PluginRegistrarWindows* registrar,
+                                    FlutterDesktopMessengerRef messenger);
 
   AudioplayersWindowsPlugin();
 
@@ -51,6 +52,7 @@ class AudioplayersWindowsPlugin : public Plugin {
   std::map<std::string, std::unique_ptr<AudioPlayer>> audioPlayers;
 
   BinaryMessenger* binaryMessenger;
+  FlutterDesktopMessengerRef nativeMessenger;
   std::unique_ptr<MethodChannel<EncodableValue>> methods{};
   std::unique_ptr<MethodChannel<EncodableValue>> globalMethods{};
 
@@ -81,11 +83,12 @@ class AudioplayersWindowsPlugin : public Plugin {
 
 // static
 void AudioplayersWindowsPlugin::RegisterWithRegistrar(
-    PluginRegistrarWindows* registrar) {
+    PluginRegistrarWindows* registrar, FlutterDesktopMessengerRef messenger) {
   auto handler = std::make_unique<EventStreamHandler<EncodableValue>>();
   auto plugin = std::make_unique<AudioplayersWindowsPlugin>();
 
   plugin->binaryMessenger = registrar->messenger();
+  plugin->nativeMessenger = messenger;
 
   plugin->methods = std::make_unique<MethodChannel<EncodableValue>>(
       plugin->binaryMessenger, "xyz.luan/audioplayers",
@@ -119,17 +122,27 @@ void AudioplayersWindowsPlugin::RegisterWithRegistrar(
 AudioplayersWindowsPlugin::AudioplayersWindowsPlugin() {}
 
 AudioplayersWindowsPlugin::~AudioplayersWindowsPlugin() {
-  methods->SetMethodCallHandler(nullptr);
-  globalMethods->SetMethodCallHandler(nullptr);
+  const bool messengerAvailable =
+      FlutterDesktopMessengerIsAvailable(nativeMessenger);
+  if (messengerAvailable) {
+    methods->SetMethodCallHandler(nullptr);
+    globalMethods->SetMethodCallHandler(nullptr);
+  }
   ClearPlayers();
-  globalEventChannel->SetStreamHandler(nullptr);
+  if (messengerAvailable) {
+    globalEventChannel->SetStreamHandler(nullptr);
+  }
 }
 
 void AudioplayersWindowsPlugin::ClearPlayers() {
   // Stop worker callbacks before unregistering the handlers they refer to.
   audioPlayers.clear();
-  for (const auto& entry : playerEventChannels) {
-    entry.second->SetStreamHandler(nullptr);
+  // Secondary Flutter engines disconnect their messenger before destroying
+  // registrar-owned plugins, so there is no live handler to unregister.
+  if (FlutterDesktopMessengerIsAvailable(nativeMessenger)) {
+    for (const auto& entry : playerEventChannels) {
+      entry.second->SetStreamHandler(nullptr);
+    }
   }
   playerEventChannels.clear();
 }
@@ -342,7 +355,8 @@ void AudioplayersWindowsPluginRegisterWithRegistrar(
   if (plugin_registrar) {
     std::cout.flush();
     try {
-      AudioplayersWindowsPlugin::RegisterWithRegistrar(plugin_registrar);
+      AudioplayersWindowsPlugin::RegisterWithRegistrar(
+          plugin_registrar, FlutterDesktopPluginRegistrarGetMessenger(registrar));
     } catch (const std::system_error& error) {
       std::cerr << "[Audioplayers] Plugin registration failed: " << error.what()
                 << std::endl;

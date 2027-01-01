@@ -4,6 +4,8 @@ import 'package:desktop_updater/desktop_updater.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
+import 'data_broker_client.dart';
+
 /// Whether this is a Mac App Store (sandboxed) build.
 ///
 /// App Store builds must run in the App Sandbox, where the in-app self-updater
@@ -25,7 +27,7 @@ enum BackgroundUpdateCheck {
   /// The app is up to date (or an update exists but is blocked by policy).
   upToDate,
 
-  /// The check failed (e.g. no network). Callers should ignore this silently.
+  /// The check failed (e.g. no network). No update prompt should be shown.
   failed,
 
   /// Self-update is not supported on this platform/build.
@@ -40,6 +42,7 @@ class UpdateService {
   UpdateService._();
 
   static final UpdateService instance = UpdateService._();
+  final _broker = DataBrokerClient();
 
   /// The underlying controller. `null` on web, iOS, and Android.
   DesktopUpdaterController? controller;
@@ -89,8 +92,7 @@ class UpdateService {
 
   /// Silently check for updates in the background.
   ///
-  /// Never throws — network and other failures are reported as
-  /// [BackgroundUpdateCheck.failed] so callers can fail silently.
+  /// Failures go to the Debug tab, without showing an update prompt.
   Future<BackgroundUpdateCheck> checkForUpdatesInBackground() async {
     final c = controller;
     if (c == null) return BackgroundUpdateCheck.unsupported;
@@ -103,11 +105,16 @@ class UpdateService {
         ManualUpdateCheckBlockedBySupportPolicy() =>
           BackgroundUpdateCheck.upToDate,
         ManualUpdateCheckUpToDate() => BackgroundUpdateCheck.upToDate,
-        ManualUpdateCheckFailed() => BackgroundUpdateCheck.failed,
+        ManualUpdateCheckFailed(:final error) => _backgroundCheckFailed(error),
       };
-    } catch (_) {
-      return BackgroundUpdateCheck.failed;
+    } catch (error) {
+      return _backgroundCheckFailed(error);
     }
+  }
+
+  BackgroundUpdateCheck _backgroundCheckFailed(Object error) {
+    _broker.logError('[App update] Background check failed: $error');
+    return BackgroundUpdateCheck.failed;
   }
 
   /// Download the available update.

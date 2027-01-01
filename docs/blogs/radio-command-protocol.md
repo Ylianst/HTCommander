@@ -430,8 +430,11 @@ matches `currChId`, while `isInRx` and `isSq` are both set. For example,
 and RSSI 8; if channel 15 is assigned to VFO B, B is highlighted. The idle frame
 `01 84 FB 00 00` restores the highlight to A even though `currChId` is still 15.
 Channel taps continue to target the selected VFO, not this temporary receive
-highlight. Scanning, unknown receiving channels, and equal A/B assignments keep
-the selected-VFO highlight.
+highlight. Unknown receiving channels and equal A/B assignments keep the
+selected-VFO highlight in dual watch. In scan mode, the Radio tab keeps VFO A
+yellow with the red triangle unless there is audible reception on a named scan
+channel other than VFO A's channel. Then the yellow highlight and red triangle
+move to VFO B until reception ends.
 
 ### READ_RF_CH (13) / WRITE_RF_CH (14) → `RadioChannelInfo`
 
@@ -554,6 +557,10 @@ bug. The moment the operator selects VFO B the field becomes `2`, so an `== 1`
 test wrongly reports single-channel and the UI hides VFO B. Test **`!= 0`**
 instead. Confirmed from live captures: switching A→B flipped settings byte 6
 `0x54`→`0x64` and the HT status flags byte `0x84`→`0x88` in lock-step.
+
+Dual watch takes precedence over scanning. While `doubleChannel` is nonzero,
+HTCommander ignores scan flags reported by the radio and clears the scan bit
+when writing dual-watch settings.
 
 Because the field is writable, this doubles as a **"select VFO"** control:
 writing settings with `doubleChannel` set to `1` (or `2`) selects VFO A (or B)
@@ -973,11 +980,24 @@ inside the `READ_FREQ_RANGE` bands for the chosen modulation (AM only in AM RX
 bands, FM in FM RX or FM TX/RX bands), using the channel editor's fallback
 limits until the radio reports them.
 
+The channel grid also ends with a "VFO" tile. Tapping it while in channel
+mode writes settings with channel A = 252, so the radio resumes the frequency
+already in the slot (if the slot is known to be empty, it is first tuned to the
+current channel A frequency). Tapping it while in frequency mode opens the
+Frequency Mode dialog.
+
+Right-click the VFO tile to edit it in the Frequency Mode dialog, select it
+with **Set VFO A**, copy its settings under the name **VFO**, or show its
+tuned frequency in SDR when a frequency is available. **Set VFO B** and
+**Paste** are disabled, and **Show All Channels** works as on other channels.
+
 The keypad frequency mode does not support separate RX/TX frequencies
 (repeater shift) or CTCSS/DCS tones. The experimental shift and tone controls
 were removed after testing showed they did not work. Tuning clears any stale
 shift and tones in the slot and disables mute for normal listening. VFO audio
-follows the slot's mute flag. Saved frequencies retain their name, frequency,
+follows the slot's mute flag. Tuning also clears the VFO slot's fixed-bandwidth
+flag so an explicit Wide/Narrow selection is not sent with a bandwidth lock.
+Saved frequencies retain their name, frequency,
 modulation and bandwidth; shift/tone fields in older saved entries are ignored
 and omitted when the list is next saved. Use a programmed channel for repeater
 offsets and tones. This limitation does not change the separate

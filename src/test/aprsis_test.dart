@@ -524,6 +524,57 @@ void main() {
     );
 
     test(
+      'posted bulletins upload once and are kept in internet history',
+      () async {
+        bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 1);
+        await connect();
+        final echoed = <AprsFrameEventArgs>[];
+        bus.subscribe(
+          deviceId: 1,
+          name: 'AprsFrame',
+          callback: (_, _, data) {
+            if (data is AprsFrameEventArgs && !data.ax25Packet.incoming) {
+              echoed.add(data);
+            }
+          },
+        );
+        bus.dispatch(
+          deviceId: 1,
+          name: 'SendAprsBulletin',
+          data: AprsSendBulletinData(
+            address: 'BLN2',
+            text: 'Club meeting',
+            radioDeviceId: radioId,
+            policy: AprsLinkPolicy.both,
+          ),
+          store: false,
+        );
+        await handler.ready;
+        final transmitted = rf.single.packet!..incoming = false;
+        // Simulate the radio's local echo of the tagged RF transmission.
+        bus.dispatch(
+          deviceId: 1,
+          name: 'AprsFrame',
+          data: AprsFrameEventArgs(
+            AprsPacket.parse(transmitted)!,
+            transmitted,
+            null,
+          ),
+          store: false,
+        );
+        final packets = <String>[];
+        bus.dispatch(deviceId: 0, name: 'AprsIsBulletins', data: 0);
+        while (await lines!.moveNext().timeout(const Duration(seconds: 5))) {
+          if (lines!.current == '#filter default') break;
+          packets.add(lines!.current);
+        }
+        expect(packets, ['N0CALL-7>APRS,TCPIP*::BLN2     :Club meeting']);
+        expect(manager.historyPackets.last.messageData.msgText, 'Club meeting');
+        expect(echoed.where((e) => e.aprsPacket.fromAprsIs), hasLength(1));
+      },
+    );
+
+    test(
       'bulletin changes persist without ACK, RF gating or personal-message events',
       () async {
         bus.dispatch(deviceId: 0, name: 'AprsIsGateToRf', data: 1);

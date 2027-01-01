@@ -49,6 +49,30 @@ works, what doesn't, and what we still don't know. New topics are added as we go
 
 ---
 
+## Data2G FM Modem
+
+1. **[Bringing Data2G FM Into HTCommander: A Third Open FM Modem](data2g-fm-integration-plan.md)**
+   What Data2G's FM profile is: its 16 kHz OFDM, the `f55` narrow and `f108`
+   wide ladders, `mic`/`flat` TX paths, ping, and turnaround negotiation.
+   Explains why we would compile its Qt-free C++20 core directly through a
+   C ABI shim instead of porting it, and covers the Bluetooth path, licensing
+   and a validation plan.
+
+---
+
+## ARDOP FM (Burst Mode)
+
+1. **[ARDOP FM Burst in HTCommander: What Winlink's New Modem Is, and How We Would Speak It](ardop-fm-integration-plan.md)**
+   What Winlink's ARDOP-Burst release is: OFDM with up to 101 carriers in at
+   most 2400 Hz, LDPC words with soft combining, long transmissions with one
+   reply, statistical rate control, and the FM Narrow/Wide variant with
+   digipeating, level test and busy detection.
+   Since the source is not yet published, it proposes a two-stage plan around
+   one Dart ARDOP host layer: an external ARDOP_Win TNC now, an embedded core
+   later. It also covers licensing and questions for the Winlink team.
+
+---
+
 ## Firmware Updates
 
 FIguring out the radio's firmware-update path — from
@@ -163,6 +187,12 @@ Receive-only SDR dongles as radios in HTCommander.
    question around librtlsdr), a 2.048 MS/s → 32 kHz NBFM chain with noise
    squelch, fitting an `SdrRadio` into the Data Broker so channels tune like
    a handheld, and a roadmap to a waterfall and multi-channel monitoring.
+
+2. **[One SDR, Many FM Channels: From Waterfall to Voice and Packets](sdr-fm-demodulation.md)**
+   How FM demodulation turns IQ into audio, and a plan to listen to multiple
+   saved channels at once, with per-channel squelch and routing to APRS, Comms
+   voice, or Comms software modems. Only channels inside the usable SDR capture
+   run.
 
 ---
 
@@ -368,6 +398,15 @@ launch worldwide twice a day.
    opt-in loopback servers, account setup, durable Outbox submission, POP3
    retrieval and deletion rules, and the security and platform boundaries of
    a local mail bridge.
+
+---
+
+## Activity History
+
+1. **[Rewinding the Radio: The HTCommander Timeline](timeline-tab-design.md)**
+   The new Timeline tab is an SDR-inspired activity view: zoom from colorful
+   hotspots to individual Comms, APRS and MeshCore events, and play
+   recordings from the timeline.
 
 ---
 

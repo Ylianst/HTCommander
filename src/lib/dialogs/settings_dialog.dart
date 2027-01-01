@@ -36,6 +36,7 @@ import '../services/recording_storage.dart';
 import '../services/theme_controller.dart';
 import '../services/tts_service.dart';
 import '../services/winlink_gateway_service.dart';
+import '../services/window_service.dart';
 import '../services/sherpa_model_manager.dart';
 import '../widgets/contact_avatar.dart';
 import '../utils/callsign_input_formatter.dart';
@@ -1509,6 +1510,25 @@ class _SettingsDialogState extends State<SettingsDialog>
                     ),
                   ],
                 ),
+                if (isDesktop)
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: _settings.sdrSupport,
+                        onChanged: (value) => setState(
+                          () => _settings.sdrSupport = value ?? false,
+                        ),
+                      ),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(
+                            () => _settings.sdrSupport = !_settings.sdrSupport,
+                          ),
+                          child: Text(l10n.sdrFeature),
+                        ),
+                      ),
+                    ],
+                  ),
                 Row(
                   children: [
                     Checkbox(

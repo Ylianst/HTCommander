@@ -9,6 +9,166 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR（RTL-SDR）';
+
+  @override
+  String get sdrHost => 'rtl_tcp 主机';
+
+  @override
+  String get sdrPort => 'TCP 端口';
+
+  @override
+  String get sdrTrustedNetwork => 'rtl_tcp 不提供身份验证或加密。请使用 localhost 或可信的局域网。';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'SDR 连接错误：$details';
+  }
+
+  @override
+  String get sdrZoomIn => '放大';
+
+  @override
+  String get sdrZoomOut => '缩小';
+
+  @override
+  String get sdrReconnectOnStartup => '启动时重新连接';
+
+  @override
+  String get sdrInvalidValue => '请输入有效值。';
+
+  @override
+  String get sdrSettings => 'SDR 设置';
+
+  @override
+  String get sdrVfoTracking => '跟随 SDR 中心频率';
+
+  @override
+  String get sdrShowChannel => '在 SDR 中显示';
+
+  @override
+  String get sdrFrequencyCorrection => '频率校正（PPM）';
+
+  @override
+  String get sdrManualGain => '手动调节调谐器增益';
+
+  @override
+  String get sdrGain => '增益（dB）';
+
+  @override
+  String get sdrDigitalAgc => '数字自动增益';
+
+  @override
+  String get sdrApply => '应用';
+
+  @override
+  String get sdrWaitingForIq => '正在等待 IQ 样本...';
+
+  @override
+  String get sdrSetVfoA => '设为 VFO A';
+
+  @override
+  String get sdrSetVfoB => '设为 VFO B';
+
+  @override
+  String get sdrWaterfallHint => '?? RTL-SDR ???? rtl_tcp ??????????';
+
+  @override
+  String get sdrSourceUsb => 'USB ???';
+
+  @override
+  String get sdrSourceNetwork => 'rtl_tcp ???';
+
+  @override
+  String get sdrUsbDevice => '???';
+
+  @override
+  String get sdrUsbRefresh => '??';
+
+  @override
+  String get sdrUsbNoDevices => '??? RTL-SDR ???????????????';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows ????????? WinUSB ??????? Zadig,?? \"Bulk-In, Interface (Interface 0)\",?? WinUSB,???? Replace Driver?';
+
+  @override
+  String get sdrUsbDownloadZadig => '?? Zadig';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      '?????????????? HTCommander ? deb ? rpm ???(?? USB ID 0bda:2838 ?? udev ??),??????????';
+
+  @override
+  String get sdrUsbBusy => '??????????????';
+
+  @override
+  String get sdrUsbDisconnected => '?????????';
+
+  @override
+  String get sdrOpenInSeparateWindow => 'SDR ???????????';
+
+  @override
+  String get sdrFmChannels => 'FM 频道';
+
+  @override
+  String get sdrFmNoChannels => '没有已保存的 FM 频道。';
+
+  @override
+  String get sdrFmAdd => '添加 FM 频道';
+
+  @override
+  String get sdrFmEdit => '编辑 FM 频道';
+
+  @override
+  String get sdrFmSave => '保存';
+
+  @override
+  String get sdrFmSaveError => '无法保存 FM 频道。';
+
+  @override
+  String get sdrFmEnabled => '启用频道';
+
+  @override
+  String get sdrFmMonitor => '监听语音';
+
+  @override
+  String get sdrFmStopMonitor => '停止监听语音';
+
+  @override
+  String get sdrFmNameRequired => '请输入频道名称。';
+
+  @override
+  String get sdrFmReservedName => 'APRS 是保留名称，不能用作 Comms 频道名称。';
+
+  @override
+  String get sdrFmUsage => '用途';
+
+  @override
+  String get sdrFmNarrow => '窄带 FM';
+
+  @override
+  String get sdrFmWide => '宽带 FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => '超出接收范围';
+
+  @override
+  String get sdrFmCapacity => '已达活动频道数上限';
+
+  @override
+  String get sdrFmSquelched => '静噪中';
+
+  @override
+  String get sdrFmListening => '接收中';
+
+  @override
   String get meshBlocked => '已屏蔽';
 
   @override
@@ -162,6 +322,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meshCopyLink => '复制链接';
 
   @override
+  String get meshShowChannelQr => '显示二维码';
+
+  @override
+  String get meshChannelActions => '频道操作';
+
+  @override
+  String get meshContactActions => '?????';
+
+  @override
+  String get meshChannelQrWarning => '任何获得此二维码的人都可以在该频道中读取和发送消息。';
+
+  @override
   String get meshBroadcastContact => '广播联系人';
 
   @override
@@ -247,6 +419,64 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aprsBulletinReadOnly => '广播通知 - 只读';
+
+  @override
+  String get aprsPostBulletinMenu => '发布公告...';
+
+  @override
+  String get aprsPostBulletinTitle => '发布 APRS 公告';
+
+  @override
+  String get aprsPostBulletin => '发布';
+
+  @override
+  String get aprsBulletinType => '类型';
+
+  @override
+  String get aprsBulletinTypeGeneral => '普通公告';
+
+  @override
+  String get aprsBulletinTypeGroup => '群组公告';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => '通告';
+
+  @override
+  String get aprsBulletinLine => '行';
+
+  @override
+  String get aprsBulletinGroup => '群组';
+
+  @override
+  String get aprsBulletinText => '文本';
+
+  @override
+  String get aprsClearBulletinMenu => '清除公告...';
+
+  @override
+  String get aprsClearBulletinTitle => '清除 APRS 公告';
+
+  @override
+  String get aprsClearBulletinHelp => '发送一条空公告，以清除接收台上的选定行。';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 字节';
+  }
+
+  @override
+  String get aprsBulletinSendVia => '发送方式';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return '以您的呼号发送到 $address';
+  }
+
+  @override
+  String get aprsBulletinHelp => '公告只广播一次且不会被确认。再次发布同一行会替换它。';
+
+  @override
+  String get aprsBulletinTooLong => '公告文本不能超过 67 字节。';
 
   @override
   String get otaSendBeacon => '发送信标';
@@ -480,19 +710,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapLayers => '图层';
 
   @override
-  String get mapLayerTracks => '轨迹';
+  String get mapLayerTracks => 'APRS 轨迹';
 
   @override
   String get mapLayerAirplanes => '飞机';
 
   @override
-  String get mapLayerSatellites => '卫星';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => '互联网流量';
-
-  @override
-  String get mapLayerAprsSymbols => 'APRS 符号';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Winlink 网关';
@@ -3858,7 +4085,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapCenterGps => '以 GPS 为中心';
 
   @override
-  String get mapShowTracks => '显示轨迹';
+  String get mapShowTracks => '显示 APRS 轨迹';
+
+  @override
+  String get mapShowAprsRf => '显示 APRS-RF';
 
   @override
   String get mapShowMarkers => '显示标记';
@@ -4003,7 +4233,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aprsShowAll => '显示遥测';
 
   @override
-  String get aprsShowAprsIs => '显示互联网流量';
+  String get aprsShowAprsIs => '显示 APRS-IS';
 
   @override
   String get aprsMessengerMode => '信使模式';
@@ -4358,6 +4588,52 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commsModeMorse => '摩尔斯';
 
   @override
+  String get morseBeaconMenu => '摩尔斯信标…';
+
+  @override
+  String get morseBeaconTitle => '摩尔斯信标';
+
+  @override
+  String get morseBeaconInterval => '发送间隔（分钟）';
+
+  @override
+  String get morseBeaconClear => '信道须连续空闲（秒）';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return '速度：$wpm WPM';
+  }
+
+  @override
+  String get morseBeaconListen => '试听';
+
+  @override
+  String get morseBeaconStart => '启动信标';
+
+  @override
+  String morseBeaconNext(String time) {
+    return '距下次发送 $time';
+  }
+
+  @override
+  String get morseBeaconWaiting => '正在等待信道空闲';
+
+  @override
+  String get morseBeaconSending => '正在发送';
+
+  @override
+  String get morseBeaconSendNow => '立即发送';
+
+  @override
+  String get morseBeaconPreviewFailed => '无法播放摩尔斯码试听。';
+
+  @override
+  String get morseBeaconUnavailable => '请在已连接且启用音频的电台上选择允许发射的 FM 信道。';
+
+  @override
+  String get morseBeaconFailed => '发送已停止或失败。请重新启动信标重试。';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override
@@ -4671,6 +4947,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get xaraSettingsSave => '保存';
 
   @override
+  String get data2gSettingsTitle => 'Data2G FM 设置';
+
+  @override
+  String get data2gSettingsLatencyHelp =>
+      '从将音频交给电台到远端台站听到音频的延迟。不要包含发射前的静音时长；Data2G 会自动将其加上。延迟过短可能导致错过回复。';
+
+  @override
+  String get data2gSettingsApplyNote =>
+      '这些设置适用于所有 Data2G FM 电台，并立即生效，不会中断活动链路。';
+
+  @override
   String get assConnectTerminal => '连接到终端台站';
 
   @override
@@ -4836,6 +5123,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sstvMode => '模式：';
+
+  @override
+  String get sstvDragCrop => '拖动照片以调整裁剪范围。';
+
+  @override
+  String get sstvDragText => '点按文字可选中，拖动可移动。';
+
+  @override
+  String get sstvAddText => '添加文字';
+
+  @override
+  String get sstvOverlayText => '叠加文字';
+
+  @override
+  String get sstvFont => '字体';
+
+  @override
+  String get sstvFontSans => '无衬线';
+
+  @override
+  String get sstvFontSerif => '衬线';
+
+  @override
+  String get sstvFontMono => '等宽';
+
+  @override
+  String get sstvFontSize => '字号';
+
+  @override
+  String get sstvTextColor => '文字颜色';
+
+  @override
+  String get sstvBackgroundColor => '背景颜色';
+
+  @override
+  String get sstvBackgroundOpacity => '背景不透明度';
+
+  @override
+  String get sstvRenderFailed => '无法准备图像。请重试。';
 
   @override
   String sstvTransmitTime(String time) {
@@ -6195,5 +6521,125 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String meshErrorSaveMessage(String details) {
     return '无法保存消息：$details';
+  }
+
+  @override
+  String get tabTimeline => '时间线';
+
+  @override
+  String get timelineRowConversations => '对话';
+
+  @override
+  String get timelineRowTelemetry => '遥测';
+
+  @override
+  String get timelineRowDirectMessages => '私信';
+
+  @override
+  String get timelineRowUnknownChannel => '无频道';
+
+  @override
+  String get timelineZoomIn => '放大';
+
+  @override
+  String get timelineZoomOut => '缩小';
+
+  @override
+  String get timelineNow => '现在';
+
+  @override
+  String get timelineFitAll => '显示全部历史';
+
+  @override
+  String get timelineRefresh => '刷新';
+
+  @override
+  String get timelineExpandAll => '全部展开';
+
+  @override
+  String get timelineCollapseAll => '全部折叠';
+
+  @override
+  String get timelineUnavailable => '时间线需要活动数据库，但此处不可用。';
+
+  @override
+  String get timelineLoading => '正在为活动历史建立索引…';
+
+  @override
+  String get timelineEmpty => '尚未记录任何活动。收到的 Comms、APRS 和 MeshCore 通信将显示在这里。';
+
+  @override
+  String get timelineNoTracks => '所有轨道均已隐藏。请使用菜单显示轨道。';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个事件',
+      one: '1 个事件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => '播放';
+
+  @override
+  String get timelinePause => '暂停';
+
+  @override
+  String get timelineRecordingMissing => '录音文件已不可用。';
+
+  @override
+  String get timelineViewPicture => '查看图片';
+
+  @override
+  String get timelineSent => '已发送';
+
+  @override
+  String get timelineReceived => '已接收';
+
+  @override
+  String get timelineZoomToEvent => '缩放到事件';
+
+  @override
+  String get timelineFrom => '发件人';
+
+  @override
+  String get timelineTo => '收件人';
+
+  @override
+  String get timelineChannel => '频道';
+
+  @override
+  String get timelineDuration => '时长';
+
+  @override
+  String get timelineKindMessage => '消息';
+
+  @override
+  String get timelineKindBulletin => '公告';
+
+  @override
+  String get timelineKindAnnouncement => '通知';
+
+  @override
+  String get timelineKindTelemetry => '遥测';
+
+  @override
+  String get timelineKindGroup => '频道消息';
+
+  @override
+  String get timelineKindDirect => '私信';
+
+  @override
+  String timelineShowTrack(String track) {
+    return '显示所有 $track 事件';
+  }
+
+  @override
+  String timelineError(String details) {
+    return '无法加载时间线：$details';
   }
 }

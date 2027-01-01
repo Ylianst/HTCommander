@@ -8,12 +8,12 @@
   "md5": "669fbff5db440892acb1a495a6cefe7b",
   "recordCount": 1588146,
   "overlay": {
-    "version": "2026.12.20",
-    "sourceDate": 20261220,
-    "url": "https://github.com/Ylianst/HTCommander/releases/download/callsign-db/fcc_amateur_overlay-c18f51c986778ae6adb29729535416f5.cdb.xz",
+    "version": "2026.12.27",
+    "sourceDate": 20261227,
+    "url": "https://github.com/Ylianst/HTCommander/releases/download/callsign-db/fcc_amateur_overlay-9965fc407f6ea00c84086cf585fce5e1.cdb.xz",
     "compressed": true,
-    "sizeBytes": 1916352,
-    "md5": "c18f51c986778ae6adb29729535416f5",
-    "recordCount": 111570
+    "sizeBytes": 1776492,
+    "md5": "9965fc407f6ea00c84086cf585fce5e1",
+    "recordCount": 103046
   }
 }

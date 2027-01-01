@@ -25,7 +25,7 @@ import '../services/data_broker_client.dart';
 /// It joins the cached TLEs with the FM transponder catalog to build the list
 /// of satellites the radio can work, then every second computes each bird's
 /// sub-point and look-angle from the observer and publishes them for the
-/// satellite tab and map overlay. It also predicts upcoming passes for the
+/// satellite tab. It also predicts upcoming passes for the
 /// selected satellite.
 ///
 /// Events published on device 0 (broadcast only):
@@ -33,7 +33,6 @@ import '../services/data_broker_client.dart';
 ///  - `SatellitePositions`    → `List<SatellitePosition>` (all catalog sats).
 ///  - `SatelliteNextPasses`   → `List<SatellitePass>`, next pass per sat (AOS-sorted).
 ///  - `SatellitePasses`       → `List<SatellitePass>` for the selected sat.
-///  - `SatelliteGroundTrack`  → `List<List<double>>` of `[lat, lon]` for the selected sat.
 ///  - `SatelliteObserverKnown`→ `bool`, whether an observer location is set.
 ///
 /// Events consumed on device 0:
@@ -125,11 +124,7 @@ class SatelliteHandler {
 
   List<SatellitePass> _lastNextPasses = const [];
   List<SatellitePass> _lastSelectedPasses = const [];
-  List<List<double>> _lastGroundTrack = const [];
   bool _lastObserverKnown = false;
-
-  // Advances every tick; used to recompute the ground track periodically.
-  int _tickCount = 0;
 
   /// Initializes the handler: loads cached/seed data, wires up broker
   /// subscriptions, starts the per-second tracking loop, and kicks off a
@@ -433,12 +428,6 @@ class SatelliteHandler {
       deviceId: _settingsDeviceId,
       name: 'SatellitePasses',
       data: _lastSelectedPasses,
-      store: false,
-    );
-    _broker.dispatch(
-      deviceId: _settingsDeviceId,
-      name: 'SatelliteGroundTrack',
-      data: _lastGroundTrack,
       store: false,
     );
     _broker.dispatch(
@@ -824,9 +813,6 @@ class SatelliteHandler {
             const Duration(minutes: 5)) {
       _recomputePasses();
     }
-
-    // Refresh the selected satellite's ground track roughly twice a minute.
-    if (_tickCount++ % 30 == 0) _recomputeGroundTrack();
   }
 
   /// Computes the Doppler-corrected frequencies and look-angle for the tracked
@@ -1017,7 +1003,6 @@ class SatelliteHandler {
     final info = id == null ? null : _catalog[id];
     _lastSelectedPasses = const [];
     _selectedPassesComputedAt = null;
-    _recomputeGroundTrack();
     _broker.dispatch(
       deviceId: _settingsDeviceId,
       name: 'SatellitePasses',
@@ -1049,52 +1034,6 @@ class SatelliteHandler {
       deviceId: _settingsDeviceId,
       name: 'SatellitePasses',
       data: passes,
-      store: false,
-    );
-  }
-
-  /// Samples the selected satellite's sub-point over roughly one orbit centred
-  /// on now and publishes it as a list of `[lat, lon]` for the map ground
-  /// track. Empty when nothing is selected or no observer is set.
-  void _recomputeGroundTrack() {
-    final id = _selectedNoradId;
-    final observer = _observers[id];
-    if (id == null || observer == null) {
-      _lastGroundTrack = const [];
-      _broker.dispatch(
-        deviceId: _settingsDeviceId,
-        name: 'SatelliteGroundTrack',
-        data: const <List<double>>[],
-        store: false,
-      );
-      return;
-    }
-
-    final now = _nowUtc();
-    final track = <List<double>>[];
-    // Prefetch only on the native backend. Failed samples remain individually
-    // skippable just as in the original loop.
-    if (observer.isNative) {
-      observer.engine.prefetch([
-        for (var m = -50; m <= 50; m++) now.add(Duration(minutes: m)),
-      ]);
-    }
-    for (var m = -50; m <= 50; m++) {
-      final t = now.add(Duration(minutes: m));
-      try {
-        final sub = observer.subPointAt(t);
-        track.add([sub.latitudeDeg, sub.longitudeDeg]);
-      } catch (_) {
-        // Skip a sample whose propagation fails.
-      }
-      observer.engine.clearPrefetch();
-    }
-
-    _lastGroundTrack = track;
-    _broker.dispatch(
-      deviceId: _settingsDeviceId,
-      name: 'SatelliteGroundTrack',
-      data: track,
       store: false,
     );
   }

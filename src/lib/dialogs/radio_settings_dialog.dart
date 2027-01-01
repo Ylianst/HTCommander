@@ -153,17 +153,16 @@ class _RadioSettingsDialogState extends State<RadioSettingsDialog> {
   Uint8List? _buildSettingsBuffer() {
     final s = _radio?.settings;
     if (s == null) return null;
-    final data = s.toByteArrayWith();
+    final data = s.toByteArrayWith(
+      scan: _scan,
+      doubleChannel: _doubleChannel,
+      squelchLevel: _squelchLevel,
+    );
 
     void setBits(int index, int mask, int value) {
       if (index < 0 || index >= data.length) return;
       data[index] = (data[index] & (~mask & 0xFF)) | (value & mask);
     }
-
-    // Byte 6 (index 1): scan, double channel, squelch.
-    setBits(1, 0x80, _scan ? 0x80 : 0);
-    setBits(1, 0x30, (_doubleChannel & 0x03) << 4);
-    setBits(1, 0x0F, _squelchLevel & 0x0F);
 
     // Byte 7 (index 2): tail elim, auto relay, mic gain.
     setBits(2, 0x80, _tailElim ? 0x80 : 0);
@@ -397,9 +396,13 @@ class _RadioSettingsDialogState extends State<RadioSettingsDialog> {
 
   Widget _advancedTab() {
     return _tabBody([
-      _boolRow('Scan', _scan, (v) => setState(() => _scan = v)),
+      _boolRow('Scan', _scan,
+          _doubleChannel == 0 ? (v) => setState(() => _scan = v) : null),
       _intRow('Double Channel (dual watch)', _doubleChannel, 0, 3,
-          (v) => setState(() => _doubleChannel = v)),
+          (v) => setState(() {
+                _doubleChannel = v;
+                if (v != 0) _scan = false;
+              })),
       _boolRow('Auto Cross-band Repeat', _autoRelayEn,
           (v) => setState(() => _autoRelayEn = v)),
       _choiceRow('Weather Mode', _wxMode, const {
@@ -424,7 +427,7 @@ class _RadioSettingsDialogState extends State<RadioSettingsDialog> {
 
   // ---- Reusable rows ----
 
-  Widget _boolRow(String label, bool value, ValueChanged<bool> onChanged) {
+  Widget _boolRow(String label, bool value, ValueChanged<bool>? onChanged) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(

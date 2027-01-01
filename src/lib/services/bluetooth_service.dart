@@ -128,6 +128,9 @@ class BluetoothService {
   // Radio audio instances (macOS Bluetooth Classic only): deviceId -> RadioAudio
   final Map<int, RadioAudio> _radioAudioInstances = {};
 
+  RadioAudio? radioAudioForDevice(int deviceId) =>
+      _radioAudioInstances[deviceId];
+
   // For macOS Bluetooth Classic connections
   final Map<int, String> _classicConnections = {}; // deviceId -> macAddress
 
@@ -600,6 +603,7 @@ class BluetoothService {
       deviceId: 1,
       names: const [
         'SendAprsMessage',
+        'SendAprsBulletin',
         'RetryAprsMessage',
         'StopAprsMessage',
         'RequestAprsObservations',
@@ -607,6 +611,8 @@ class BluetoothService {
       callback: (_, name, data) {
         final op = data is AprsSendMessageData
             ? <String, Object?>{'op': name, 'message': data.toJson()}
+            : data is AprsSendBulletinData
+            ? <String, Object?>{'op': name, 'bulletin': data.toJson()}
             : <String, Object?>{'op': name, 'id': data};
         if (_hostTransport?.sendAprs(op) != true) {
           _broker.logError('[BT] Host disconnected during APRS request');

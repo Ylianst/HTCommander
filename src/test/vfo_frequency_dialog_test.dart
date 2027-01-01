@@ -172,6 +172,29 @@ void main() {
     ]);
   });
 
+  testWidgets('changes Wide to Narrow without changing frequency', (
+    tester,
+  ) async {
+    broker.dispatch(
+      deviceId: _deviceId,
+      name: 'VfoChannels',
+      data: [
+        {
+          'channelId': 252,
+          'rxFreq': 146520000,
+          'txFreq': 146520000,
+          'bandwidth': 1,
+        },
+      ],
+    );
+    await open(tester);
+    await tester.tap(find.text('Wide'));
+    await tester.pump();
+    expect(find.text('Narrow'), findsOneWidget);
+    await tester.tap(find.text('Tune'));
+    expect(commands.single, tune(146520000));
+  });
+
   testWidgets('shows the current VFO frequency and tunes in range', (
     tester,
   ) async {

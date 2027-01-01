@@ -3,11 +3,14 @@ import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 import 'package:native_toolchain_c/native_toolchain_c.dart';
 import 'vardefm.dart';
+import 'data2g.dart';
 import 'gsm.dart';
 import 'telemetry.dart';
 import 'cw.dart';
 import 'satellite.dart';
 import 'reed_solomon.dart';
+import 'sdr_fm.dart';
+import 'sdr_usb.dart';
 
 Future<void> main(List<String> args) async {
   await build(args, (input, output) async {
@@ -112,10 +115,13 @@ Future<void> main(List<String> args) async {
       input.packageRoot.resolve('native/sstv_scanline.h'),
     );
     await buildVardeFm(input, output);
+    await buildData2g(input, output);
     await buildGsm(input, output);
     await buildTelemetry(input, output);
     await buildCw(input, output);
     await buildSatellite(input, output);
     await buildReedSolomon(input, output);
+    await buildSdrUsb(input, output);
+    await buildSdrFm(input, output);
   });
 }

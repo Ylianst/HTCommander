@@ -38,6 +38,39 @@ class AprsFrameEventArgs {
   }
 }
 
+/// Data payload for the `SendAprsBulletin` broker event: one unacknowledged
+/// broadcast of [text] on bulletin line [address] (e.g. `BLN1`, `BLN4WX`).
+class AprsSendBulletinData {
+  final String address;
+  final String text;
+  final int radioDeviceId;
+
+  /// APRS route. Format: [RouteName, Dest, Path1, Path2, ...]
+  final List<String>? route;
+  final AprsLinkPolicy policy;
+
+  const AprsSendBulletinData({
+    required this.address,
+    required this.text,
+    required this.radioDeviceId,
+    this.route,
+    required this.policy,
+  });
+
+  Map<String, Object?> toJson() => {
+    'address': address, 'text': text,
+    'radioDeviceId': radioDeviceId, 'route': route, 'policy': policy.name,
+  };
+
+  factory AprsSendBulletinData.fromJson(Map<String, dynamic> json) => AprsSendBulletinData(
+    address: json['address'] as String,
+    text: json['text'] as String,
+    radioDeviceId: json['radioDeviceId'] as int,
+    route: (json['route'] as List?)?.cast<String>(),
+    policy: AprsLinkPolicy.values.byName(json['policy'] as String),
+  );
+}
+
 /// Data payload for the `SendAprsMessage` broker event.
 /// Mirrors the C# `AprsSendMessageData`.
 class AprsSendMessageData {

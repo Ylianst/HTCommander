@@ -172,6 +172,7 @@ class SherpaModelManager {
       dirName: 'parakeet-tdt-0.6b-v3-int8',
       files: {
         'encoder.int8.onnx': 'encoder.int8.onnx',
+        'encoder.int8.weights': 'encoder.int8.weights',
         'decoder.int8.onnx': 'decoder.int8.onnx',
         'joiner.int8.onnx': 'joiner.int8.onnx',
         'tokens.txt': 'tokens.txt',
@@ -333,7 +334,8 @@ class SherpaModelManager {
 
   static Future<bool> _asrInstalledIn(SttModel model, Directory dir) async {
     for (final local in model.files.keys) {
-      if (!await File('${dir.path}/$local').exists()) return false;
+      final file = File('${dir.path}/$local');
+      if (!await file.exists() || await file.length() == 0) return false;
     }
     final primary = File('${dir.path}/${model.primaryFile}');
     return await primary.length() > 1024 * 1024;
@@ -460,7 +462,12 @@ class SherpaModelManager {
       );
       return _resolve(model, dir);
     } catch (e) {
-      debugPrint('[SherpaModelManager] Failed to prepare ${model.id}: $e');
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: 'LogError',
+        data: '[Speech models] Failed to prepare ${model.id}: $e',
+        store: false,
+      );
       n.value = SttModelStatus(SttModelState.error, message: '$e');
       return null;
     }

@@ -30,6 +30,16 @@ class WindowService {
   /// windows are dropped from tracking and the broker stops forwarding to them.
   StreamSubscription<void>? _windowsChangedSub;
 
+  final _childClosed = StreamController<String>.broadcast();
+
+  /// Main window only: ids of detached windows that closed, whether or not
+  /// they announced it.
+  Stream<String> get childClosed => _childClosed.stream;
+
+  /// Detached window only: work to finish before the window leaves the host's
+  /// broker, such as handing a session back to the main window.
+  final List<Future<void> Function()> closeHandlers = [];
+
   /// Get list of active child windows
   List<WindowController> get childWindows => List.unmodifiable(_childWindows);
 
@@ -49,7 +59,13 @@ class WindowService {
   /// Drops a detached window that announced it is closing.
   void _handleChildDetached(String windowId) {
     DataBroker.unregisterChildWindow(windowId);
+    _removeChild(windowId);
+  }
+
+  void _removeChild(String windowId) {
+    final before = _childWindows.length;
     _childWindows.removeWhere((w) => w.windowId == windowId);
+    if (_childWindows.length != before) _childClosed.add(windowId);
   }
 
   /// Removes any tracked child windows that no longer exist (e.g. closed via
@@ -64,7 +80,7 @@ class WindowService {
           .toList(growable: false);
       for (final w in closed) {
         DataBroker.unregisterChildWindow(w.windowId);
-        _childWindows.removeWhere((c) => c.windowId == w.windowId);
+        _removeChild(w.windowId);
       }
     } catch (_) {
       // Best-effort cleanup; ignore transient IPC failures.
@@ -125,7 +141,7 @@ class WindowService {
   /// Remove a window from tracking (called when a child window closes)
   void removeWindow(WindowController controller) {
     DataBroker.unregisterChildWindow(controller.windowId);
-    _childWindows.removeWhere((w) => w.windowId == controller.windowId);
+    _removeChild(controller.windowId);
   }
 }
 

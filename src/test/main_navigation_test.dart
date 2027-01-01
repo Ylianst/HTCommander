@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +10,8 @@ import 'package:htcommander/dialogs/tips_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/main.dart';
 import 'package:htcommander/radio/radio_models.dart';
+import 'package:htcommander/sdr/sdr_receiver.dart';
+import 'package:htcommander/sdr/sdr_connection_preferences.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/host_bridge.dart';
@@ -16,6 +20,7 @@ import 'package:htcommander/widgets/audio_tab.dart';
 import 'package:htcommander/widgets/compact_tab_bar.dart';
 import 'package:htcommander/widgets/meshcore_tab.dart';
 import 'package:htcommander/widgets/radio_panel.dart';
+import 'package:htcommander/widgets/sdr_tab.dart';
 import 'package:htcommander/widgets/tab_visibility.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -94,41 +99,42 @@ void main() {
   });
 
   for (final showOnStart in [false, null]) {
-    testWidgets('hosted startup waits for settings (preference: $showOnStart)', (
-      tester,
-    ) async {
-      DataBroker.removeValue(0, 'TipsShowOnStart');
-      DataBroker.setDevice0RemoteMode(true);
-      await pumpMain(tester);
-      final tips = find.byType(TipsDialog);
-      expect(tips, findsNothing);
-
-      if (showOnStart != null) {
-        DataBroker.applyHostDevice0('TipsShowOnStart', showOnStart);
-      }
-      void settingsReady() => broker.dispatch(
-        deviceId: 1,
-        name: HostBridge.hostSettingsReadyValue,
-        data: true,
-      );
-
-      settingsReady();
-      await tester.pumpAndSettle();
-      if (showOnStart == false) {
+    testWidgets(
+      'hosted startup waits for settings (preference: $showOnStart)',
+      (tester) async {
+        DataBroker.removeValue(0, 'TipsShowOnStart');
+        DataBroker.setDevice0RemoteMode(true);
+        await pumpMain(tester);
+        final tips = find.byType(TipsDialog);
         expect(tips, findsNothing);
-        await tester.tap(find.widgetWithText(SubmenuButton, 'Help'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(MenuItemButton, 'Tips'));
-        await tester.pumpAndSettle();
-      }
-      expect(tips, findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Close'));
-      await tester.pumpAndSettle();
 
-      settingsReady();
-      await tester.pumpAndSettle();
-      expect(tips, findsNothing);
-    });
+        if (showOnStart != null) {
+          DataBroker.applyHostDevice0('TipsShowOnStart', showOnStart);
+        }
+        void settingsReady() => broker.dispatch(
+          deviceId: 1,
+          name: HostBridge.hostSettingsReadyValue,
+          data: true,
+        );
+
+        settingsReady();
+        await tester.pumpAndSettle();
+        if (showOnStart == false) {
+          expect(tips, findsNothing);
+          await tester.tap(find.widgetWithText(SubmenuButton, 'Help'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(MenuItemButton, 'Tips'));
+          await tester.pumpAndSettle();
+        }
+        expect(tips, findsOneWidget);
+        await tester.tap(find.widgetWithText(TextButton, 'Close'));
+        await tester.pumpAndSettle();
+
+        settingsReady();
+        await tester.pumpAndSettle();
+        expect(tips, findsNothing);
+      },
+    );
   }
 
   testWidgets('Help saves and restores a backup only to a compatible radio', (
@@ -400,7 +406,7 @@ void main() {
     broker.dispatch(
       deviceId: 0,
       name: 'HiddenTabs',
-      data: 'Audio,APRS,Map,Contacts,Packets,Debug',
+      data: 'Audio,APRS,Map,Timeline,Contacts,Packets,Debug',
     );
     await pumpMain(tester);
     await customizeFromView(tester);
@@ -516,6 +522,212 @@ void main() {
     await tester.pumpAndSettle();
     expect(labels(), isNot(contains('MeshCore')));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('desktop SDR is off by default and follows the feature setting', (
+    tester,
+  ) async {
+    await pumpMain(tester);
+    Iterable<String> labels() => tester
+        .widget<CompactTabBar>(find.byType(CompactTabBar))
+        .destinations
+        .map((tab) => tab.label);
+    expect(labels(), isNot(contains('SDR')));
+
+    broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 1);
+    broker.dispatch(
+      deviceId: 0,
+      name: 'RequestSelectTab',
+      data: 'SDR',
+      store: false,
+    );
+    await tester.pumpAndSettle();
+    expect(labels(), contains('SDR'));
+    expect(find.byType(SdrTab), findsOneWidget);
+    expect(
+      find.text(
+        'Connect an RTL-SDR dongle or an rtl_tcp server to start the waterfall.',
+      ),
+      findsOneWidget,
+    );
+
+    broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 0);
+    await tester.pumpAndSettle();
+    expect(labels(), isNot(contains('SDR')));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('radio channels offer Show in SDR only on the active SDR tab', (
+    tester,
+  ) async {
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      pathProvider,
+      (_) async =>
+          '${Directory.systemTemp.path}${Platform.pathSeparator}htc-sdr-test-unused',
+    );
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(pathProvider, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    Socket? client;
+    final server = (await tester.runAsync(() async {
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      socket.listen((accepted) {
+        client = accepted;
+        accepted.add([0x52, 0x54, 0x4c, 0x30, ...List.filled(8, 0)]);
+        accepted.listen((_) {});
+      });
+      return socket;
+    }))!;
+    addTearDown(() async {
+      client?.destroy();
+      await server.close();
+    });
+
+    broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 1);
+    await pumpMain(tester);
+    tester.view.physicalSize = const Size(1200, 800);
+    broker.dispatch(
+      deviceId: 1,
+      name: 'ConnectedRadios',
+      data: [
+        {'DeviceId': 100, 'State': 'connected'},
+      ],
+    );
+    broker.dispatch(deviceId: 100, name: 'State', data: 'Connected');
+    broker.dispatch(
+      deviceId: 100,
+      name: 'Channels',
+      data: [
+        RadioChannelInfo(
+          channelId: 0,
+          name: 'Test Repeater',
+          rxFreq: 146400000,
+          txFreq: 147000000,
+        ).toJson(),
+        RadioChannelInfo(
+          channelId: 1,
+          name: 'Test Monitor',
+          rxFreq: 144200000,
+          txFreq: 145000000,
+          txDisable: true,
+        ).toJson(),
+      ],
+    );
+
+    Future<void> selectTab(String tab) async {
+      broker.dispatch(deviceId: 0, name: 'RequestSelectTab', data: tab, store: false);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openChannelMenu(String name) async {
+      await tester.tap(
+        find.descendant(of: find.byType(RadioPanelControl), matching: find.text(name)),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit...'), findsOneWidget);
+    }
+
+    await selectTab('SDR');
+    final receiver = tester.widget<SdrTab>(find.byType(SdrTab)).receiver;
+    final showInSdr = find.text('Show in SDR');
+    expect(receiver.status, SdrStatus.disconnected);
+    await openChannelMenu('Test Monitor');
+    await tester.tap(showInSdr);
+    await tester.pumpAndSettle();
+    expect(receiver.settings.frequency, 144200000);
+    expect(receiver.status, SdrStatus.disconnected);
+
+    await tester.runAsync(() async {
+      await receiver.connect(
+        SdrTcpSource('127.0.0.1', server.port),
+        sdrDefaultSettings,
+      );
+      for (var i = 0; i < 50 && receiver.status == SdrStatus.connecting; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(receiver.status, SdrStatus.connected);
+    await openChannelMenu('Test Repeater');
+    await tester.tap(showInSdr);
+    await tester.pumpAndSettle();
+    expect(receiver.settings.frequency, 146700000);
+
+    await openChannelMenu('Test Monitor');
+    await tester.tap(showInSdr);
+    await tester.pumpAndSettle();
+    expect(receiver.settings.frequency, 144200000);
+
+    await selectTab('Comms');
+    await openChannelMenu('Test Repeater');
+    expect(showInSdr, findsNothing);
+    expect(receiver.status, SdrStatus.connected);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('SDR attempts startup connection from another tab only once', (
+    tester,
+  ) async {
+    late Completer<void> accepted;
+    var attempts = 0;
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      pathProvider,
+      (_) async =>
+          '${Directory.systemTemp.path}${Platform.pathSeparator}htc-sdr-test-unused',
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(pathProvider, null));
+    final server = (await tester.runAsync(() async {
+      accepted = Completer<void>();
+      final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      socket.listen((client) {
+        attempts++;
+        client.destroy();
+        if (!accepted.isCompleted) accepted.complete();
+      });
+      return socket;
+    }))!;
+    addTearDown(server.close);
+    await SdrConnectionPreferences.save((
+      host: '127.0.0.1',
+      port: server.port,
+      autoConnect: true,
+      usb: null,
+    ));
+    broker.dispatch(deviceId: 0, name: 'SdrSupport', data: 1);
+    await pumpMain(tester);
+    await tester.runAsync(
+      () => accepted.future.timeout(const Duration(seconds: 5)),
+    );
+    broker.dispatch(
+      deviceId: 0,
+      name: 'RequestSelectTab',
+      data: 'SDR',
+      store: false,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SdrTab), findsOneWidget);
+    final receiver = tester.widget<SdrTab>(find.byType(SdrTab)).receiver;
+    for (var i = 0; i < 50 && receiver.error == null; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(receiver.error, isNotNull);
+    await tester.pump(const Duration(seconds: 10));
+    expect(attempts, 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

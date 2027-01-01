@@ -20,6 +20,7 @@ import 'package:flutter/services.dart'
 
 import '../sbc/radio_audio_codec.dart';
 import '../sbc/sbc_enums.dart' show SbcMode;
+import 'radio_models.dart' show ExclusiveAudioResult;
 
 /// One fully encoded transmission. Native code owns pacing and its end marker.
 class PreparedAudioJob {
@@ -224,6 +225,8 @@ class AudioEngine {
   int? _preparedJobId;
   bool _nativeOwnsEnd = false;
   bool _radioReceiving = false;
+  bool _clearForExclusiveTx = false;
+  int? _exclusiveTxId;
 
   // --- Local monitor playback pacing ---
   // When a transmission is monitored locally (playLocally), the SBC encoder
@@ -281,6 +284,10 @@ class AudioEngine {
         _recorder = null;
         break;
       case 'tx':
+        if (_exclusiveTxId != null) {
+          _log('TransmitVoicePCM rejected during an exclusive transmission.');
+          break;
+        }
         final Uint8List? pcm = _unwrap(msg['pcm']);
         final bool playLocally = (msg['playLocally'] as bool?) ?? false;
         final bool? hold = msg['hold'] as bool?;
@@ -301,6 +308,7 @@ class AudioEngine {
         }
         break;
       case 'txHold':
+        if (_exclusiveTxId != null) break;
         final bool hold = (msg['hold'] as bool?) ?? false;
         _voiceTransmitHold = hold;
         // Releasing the hold wakes the transmit loop so it can drain and end
@@ -310,11 +318,37 @@ class AudioEngine {
       case 'cancelTx':
         cancelVoiceTransmit();
         break;
+      case 'txExclusive':
+        final id = msg['id'] as int;
+        final pcm = _unwrap(msg['pcm']);
+        if (pcm == null || pcm.isEmpty) {
+          _emitExclusiveResult(id, ExclusiveAudioResult.failed);
+        } else if (_isTransmitting || !_clearForExclusiveTx) {
+          _emitExclusiveResult(id, ExclusiveAudioResult.busy);
+        } else {
+          final padding =
+              (_pcmInputSizePerFrame - pcm.length % _pcmInputSizePerFrame) %
+              _pcmInputSizePerFrame;
+          final audio = padding == 0
+              ? pcm
+              : (Uint8List(pcm.length + padding)..setAll(0, pcm));
+          _exclusiveTxId = id;
+          _voiceTransmitHold = false;
+          _queueVoice(audio, 0, audio.length, false, copyPcm: false);
+        }
+        break;
+      case 'cancelExclusive':
+        if (msg['id'] == _exclusiveTxId && _exclusiveTxId != null) {
+          _voiceTransmitCancel = true;
+          _signalNewData();
+        }
+        break;
       case 'radioState':
         _channelName = (msg['channelName'] as String?) ?? _channelName;
         _frequencyHz = (msg['frequencyHz'] as int?) ?? 0;
         _muteChannel = (msg['muteChannel'] as bool?) ?? _muteChannel;
         _radioReceiving = (msg['receiving'] as bool?) ?? _radioReceiving;
+        _clearForExclusiveTx = msg['clearForExclusiveTx'] == true;
         _signalNewData();
         break;
       case 'shutdown':
@@ -747,6 +781,7 @@ class AudioEngine {
 
   Future<void> _transmissionLoop() async {
     _dispatchVoiceTransmitStateChanged(true);
+    bool failed = false;
     try {
       while (!_voiceTransmitCancel) {
         if (_pcmQueue.isNotEmpty) {
@@ -776,6 +811,7 @@ class AudioEngine {
         }
       }
     } catch (e) {
+      failed = true;
       _log('Voice transmit error: $e');
       _pcmQueue.clear();
     } finally {
@@ -784,9 +820,21 @@ class AudioEngine {
         _dispatchAudioDataEnd();
       }
       _reminderTransmitPcm = null;
-      if (!_nativeOwnsEnd) await _sendEndAudio();
+      if (!_nativeOwnsEnd && !await _sendEndAudio()) failed = true;
       _dispatchVoiceTransmitStateChanged(false);
       _isTransmitting = false;
+      final id = _exclusiveTxId;
+      _exclusiveTxId = null;
+      if (id != null) {
+        _emitExclusiveResult(
+          id,
+          failed
+              ? ExclusiveAudioResult.failed
+              : _voiceTransmitCancel
+              ? ExclusiveAudioResult.cancelled
+              : ExclusiveAudioResult.sent,
+        );
+      }
     }
   }
 
@@ -1002,7 +1050,8 @@ class AudioEngine {
       txLeadMs = _txLeadMsBulk;
     } else if (_voiceTransmitIsBulkData) {
       txLeadMs = _txLeadMsBulkData;
-    } else if (pcmLength >= _bulkChunkThresholdBytes) {
+    } else if (_exclusiveTxId == null &&
+        pcmLength >= _bulkChunkThresholdBytes) {
       txLeadMs = _txLeadMsBulkVoice;
     } else {
       txLeadMs = _txLeadMsVoice;
@@ -1113,12 +1162,18 @@ class AudioEngine {
     }
   }
 
-  Future<void> _sendEndAudio() async {
+  Future<bool> _sendEndAudio() async {
     try {
       await _sendAudio(_endAudioFrame);
+      return true;
     } catch (e) {
       _log('Voice transmit stop error: $e');
+      return false;
     }
+  }
+
+  void _emitExclusiveResult(int id, ExclusiveAudioResult result) {
+    _emit({'evt': 'exclusiveResult', 'id': id, 'result': result});
   }
 
   // ---------------------------------------------------------------------------

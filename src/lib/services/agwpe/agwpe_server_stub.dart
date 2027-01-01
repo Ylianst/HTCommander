@@ -39,7 +39,11 @@ class AgwpeServer {
 
   void setClientMonitoring(int clientId, bool enabled) {}
 
+  void setClientRawMonitoring(int clientId, bool enabled) {}
+
   void broadcastMonitorFrame(AgwpeFrame frame) {}
+
+  void broadcastRawMonitorFrame(AgwpeFrame frame) {}
 
   void sendFrameToClient(int clientId, AgwpeFrame frame) {}
 }

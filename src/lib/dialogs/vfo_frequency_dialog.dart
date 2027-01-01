@@ -68,16 +68,24 @@ class _SavedFreq {
 Future<void> showVfoFrequencyDialog(
   BuildContext context, {
   required int deviceId,
+  bool preferVfoSlot = false,
 }) {
   return showDialog<void>(
     context: context,
-    builder: (context) => _VfoFrequencyDialog(deviceId: deviceId),
+    builder: (context) => _VfoFrequencyDialog(
+      deviceId: deviceId,
+      preferVfoSlot: preferVfoSlot,
+    ),
   );
 }
 
 class _VfoFrequencyDialog extends StatefulWidget {
   final int deviceId;
-  const _VfoFrequencyDialog({required this.deviceId});
+  final bool preferVfoSlot;
+  const _VfoFrequencyDialog({
+    required this.deviceId,
+    required this.preferVfoSlot,
+  });
 
   @override
   State<_VfoFrequencyDialog> createState() => _VfoFrequencyDialogState();
@@ -152,6 +160,10 @@ class _VfoFrequencyDialogState extends State<_VfoFrequencyDialog> {
   /// Seeds the editor from the VFO slot, else from the current channel A.
   void _initFields() {
     ui.RadioChannelInfo? source = _vfoChannel;
+    if (!_active && widget.preferVfoSlot) {
+      final slot = _vfoChannels[kKeypadVfoChannelId];
+      if (slot != null && slot.rxFreq > 0) source = slot;
+    }
     if (source == null && _channelA >= 0) {
       for (final c in _channels) {
         if (c.channelId == _channelA) source = c;

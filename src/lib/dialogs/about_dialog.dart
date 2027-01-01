@@ -107,6 +107,10 @@ class HTAboutDialog extends StatelessWidget {
                                   'https://github.com/notepid/vardeFM',
                                 ),
                                 _buildAttribution(
+                                  'Uses Data2G by Andrew Rodland',
+                                  'https://github.com/arodland/Data2G',
+                                ),
+                                _buildAttribution(
                                   'Radio firmware update by Cyrus Field, N0TEZ',
                                   'https://github.com/repins267',
                                 ),
