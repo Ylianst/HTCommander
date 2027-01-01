@@ -3,28 +3,28 @@
   "appName": "Handi-Talkie Commander",
   "items": [
     {
-      "version": "0.2.21",
-      "buildNumber": 123,
+      "version": "0.2.22",
+      "buildNumber": 124,
       "platform": "linux",
       "channel": "stable",
       "mandatory": false,
-      "release": "https://ylianst.github.io/HTCommander/releases/0.2.21/linux-arm64/release.json"
+      "release": "https://ylianst.github.io/HTCommander/releases/0.2.22/linux-arm64/release.json"
     },
     {
-      "version": "0.2.21",
-      "buildNumber": 123,
+      "version": "0.2.22",
+      "buildNumber": 124,
       "platform": "macos",
       "channel": "stable",
       "mandatory": false,
-      "release": "https://ylianst.github.io/HTCommander/releases/0.2.21/macos/release.json"
+      "release": "https://ylianst.github.io/HTCommander/releases/0.2.22/macos/release.json"
     },
     {
-      "version": "0.2.21",
-      "buildNumber": 123,
+      "version": "0.2.22",
+      "buildNumber": 124,
       "platform": "windows",
       "channel": "stable",
       "mandatory": false,
-      "release": "https://ylianst.github.io/HTCommander/releases/0.2.21/windows-x64/release.json"
+      "release": "https://ylianst.github.io/HTCommander/releases/0.2.22/windows-x64/release.json"
     }
   ]
 }
