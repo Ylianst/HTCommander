@@ -18,6 +18,45 @@ void main() {
   final vad = Platform.environment['STT_VAD_FIXTURE'];
   final nativeDirectory = Platform.environment['STT_NATIVE_LIBRARY_DIRECTORY'];
 
+  test('Parakeet is not ready without its external encoder weights', () async {
+    final root = await Directory.systemTemp.createTemp('ht-parakeet-check-');
+    addTearDown(() => root.delete(recursive: true));
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => root.path);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    const id = 'parakeet-tdt-0.6b-v3';
+    final dir = await SherpaModelManager.modelDirectory(
+      SherpaModelManager.modelById(id),
+    );
+    await dir.create(recursive: true);
+    final encoder = await File(
+      '${dir.path}/encoder.int8.onnx',
+    ).open(mode: FileMode.write);
+    await encoder.truncate(2 * 1024 * 1024);
+    await encoder.close();
+    for (final name in [
+      'decoder.int8.onnx',
+      'joiner.int8.onnx',
+      'tokens.txt',
+    ]) {
+      await File('${dir.path}/$name').writeAsBytes([1]);
+    }
+    final vadFile = await File(
+      '${dir.parent.path}/silero_vad.onnx',
+    ).open(mode: FileMode.write);
+    await vadFile.truncate(1024 * 1024);
+    await vadFile.close();
+
+    expect(await SherpaModelManager.isInstalled(id), isFalse);
+    final weights = await File('${dir.path}/encoder.int8.weights').create();
+    expect(await SherpaModelManager.isInstalled(id), isFalse);
+    await weights.writeAsBytes([1]);
+    expect(await SherpaModelManager.isInstalled(id), isTrue);
+  });
+
   test('startup cleanup deletes only retired Whisper cache files', () async {
     final root = await Directory.systemTemp.createTemp('ht-stt-cleanup-');
     addTearDown(() => root.delete(recursive: true));

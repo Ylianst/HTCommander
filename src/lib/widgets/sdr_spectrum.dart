@@ -5,17 +5,25 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart'
-    show kPrimaryButton, kSecondaryButton, kTouchSlop;
+    show
+        kDoubleTapSlop,
+        kDoubleTapTimeout,
+        kPrimaryButton,
+        kSecondaryButton,
+        kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:intl/intl.dart';
 
+import '../dialogs/radio_channel_dialog.dart';
 import '../l10n/app_localizations.dart';
 import '../radio/radio_models.dart';
+import '../sdr/sdr_fm_channel.dart';
 import '../sdr/sdr_receiver.dart';
 import '../sdr/sdr_viewport.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
+import 'sdr_fm_channels_dialog.dart';
 
 typedef _Band = ({String name, int low, int high, Color color});
 
@@ -279,6 +287,12 @@ RadioChannelInfo? sdrCurrentVfoChannel(int id) {
 }
 
 typedef _OverviewRange = ({int low, int high});
+typedef _LegendShortcut = ({
+  int frequency,
+  int? minSpanHz,
+  _OverviewRange? channelRange,
+  List<_OverviewRange> covered,
+});
 
 enum _OverviewMode {
   amRx(Color(0xFF183B66)),
@@ -460,14 +474,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
     final legend =
         <
           _Band,
-          ({
-            String label,
-            Color color,
-            int frequency,
-            int? minSpanHz,
-            List<_OverviewRange> channelRanges,
-            List<_OverviewRange> covered,
-          })
+          ({String label, Color color, List<_LegendShortcut> shortcuts})
         >{};
     for (final band in useful) {
       _OverviewRange? widest;
@@ -483,11 +490,6 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
       }
       if (widest != null) {
         final service = _bandService(band.band);
-        // Keep the first covered group's shortcut and add the other range.
-        if (legend[service] case final entry?) {
-          entry.channelRanges.add(band.range);
-          continue;
-        }
         final midpoint = (widest.low + widest.high) ~/ 2;
         var frequency = midpoint;
         int? minSpanHz;
@@ -508,7 +510,7 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
               )) {
             frequency = preferred;
             fit = band.range;
-          } else {
+          } else if (band.band == service) {
             int? channel;
             for (final hz in _bandLabels(band.band).keys) {
               if (hz >= fit.low &&
@@ -524,21 +526,23 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
               2 *
               (math.max(frequency - fit.low, fit.high - frequency) + halfSlot);
         }
-        legend[service] = (
+        final entry = legend[service] ??= (
           label: band.label,
           color: band.color,
+          shortcuts: <_LegendShortcut>[],
+        );
+        entry.shortcuts.add((
           frequency: frequency,
           minSpanHz: minSpanHz,
-          channelRanges: [if (splitService) band.range],
+          channelRange: splitService ? band.range : null,
           covered: covered,
-        );
+        ));
       }
     }
     final tune = widget.onTune;
     if (tune == null) _dragFrequency = null;
-    final center =
-        (_dragFrequency ?? widget.settings.frequency + widget.viewport.offsetHz)
-            .toDouble();
+    final viewportCenter = widget.settings.frequency + widget.viewport.offsetHz;
+    final center = _dragFrequency?.toDouble() ?? viewportCenter;
     final halfSpan = widget.settings.sampleRate / widget.viewport.zoom / 2;
     return Column(
       children: [
@@ -625,52 +629,38 @@ class _SdrBandOverviewState extends State<SdrBandOverview> {
         Wrap(
           spacing: 8,
           children: legend.values.map((band) {
-            final square = Icon(Icons.square, color: band.color, size: 12);
-            final onPressed = tune == null
-                ? null
-                : () {
-                    if (band.minSpanHz case final span?) {
-                      tune(band.frequency, minSpanHz: span);
-                      return;
-                    }
-                    final inBand = band.covered.any(
-                      (range) => center >= range.low && center <= range.high,
-                    );
-                    if (!inBand) tune(band.frequency);
-                  };
-            if (band.channelRanges.isEmpty) {
-              return TextButton.icon(
-                onPressed: onPressed,
-                icon: square,
-                label: Text(band.label),
-              );
-            }
-            final tooltip = band.channelRanges
+            final first = band.shortcuts.first;
+            final shortcut =
+                band.shortcuts.length > 1 && viewportCenter == first.frequency
+                ? band.shortcuts[1]
+                : first;
+            final button = TextButton.icon(
+              onPressed: tune == null
+                  ? null
+                  : () {
+                      if (shortcut.minSpanHz case final span?) {
+                        tune(shortcut.frequency, minSpanHz: span);
+                        return;
+                      }
+                      final inBand = shortcut.covered.any(
+                        (range) => center >= range.low && center <= range.high,
+                      );
+                      if (!inBand) tune(shortcut.frequency);
+                    },
+              icon: Icon(Icons.square, color: band.color, size: 12),
+              label: Text(band.label),
+            );
+            if (first.channelRange == null) return button;
+            final tooltip = band.shortcuts
+                .map((shortcut) => shortcut.channelRange)
+                .nonNulls
                 .map(
                   (range) =>
                       '${mhzFormat.format(range.low / 1000000)}–'
                       '${mhzFormat.format(range.high / 1000000)} MHz',
                 )
                 .join('\n');
-            return Tooltip(
-              message: tooltip,
-              child: TextButton(
-                onPressed: onPressed,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      square,
-                      const SizedBox(width: 2),
-                      square,
-                      const SizedBox(width: 8),
-                      Text(band.label),
-                    ],
-                  ),
-                ),
-              ),
-            );
+            return Tooltip(message: tooltip, child: button);
           }).toList(),
         ),
       ],
@@ -816,6 +806,8 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   bool _hoverChannel = false;
   Offset? _tapStart;
   int _tapButton = 0;
+  ({_ChannelTarget target, Offset position})? _lastClick;
+  Timer? _lastClickTimer;
 
   @override
   void initState() {
@@ -905,6 +897,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   @override
   void dispose() {
     widget.receiver.removeListener(_receiverChanged);
+    _lastClickTimer?.cancel();
     unawaited(_rows.cancel());
     _broker.dispose();
     super.dispose();
@@ -912,7 +905,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
 
   /// Channel whose yellow block or drawn label in the channel lane is at
   /// [position], or null.
-  int? _channelAt(Offset position, Size size) {
+  _ChannelTarget? _channelAt(Offset position, Size size) {
     final axisTop = size.height - _SpectrumPainter._axisHeight;
     final channelTop = axisTop - _SpectrumPainter._laneHeight;
     if (position.dy < channelTop || position.dy > axisTop) return null;
@@ -920,20 +913,27 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
       settings: widget.receiver.settings,
       viewport: widget.viewport,
       channels: _channels,
+      fmChannels: widget.receiver.fmChannels,
       selectedChannels: _selectedChannels,
       width: size.width,
       vfoChannel: _vfoChannel,
       vfoLabel: _vfoLabel,
     );
+    _ChannelTarget? target(_ChannelMarker marker) {
+      if (marker.channelId case final int id) return (id: id, fm: false);
+      if (marker.fmChannelId case final int id) return (id: id, fm: true);
+      return null;
+    }
+
     final x = position.dx;
     // Keep very narrow (zoomed-out) blocks clickable.
     const minHalfWidth = 3.0;
     for (final marker in markers) {
-      final channelId = marker.channelId;
-      if (channelId == null) continue;
+      final hit = target(marker);
+      if (hit == null) continue;
       final center = (marker.left + marker.right) / 2;
       final half = math.max(minHalfWidth, (marker.right - marker.left) / 2);
-      if (x >= center - half && x <= center + half) return channelId;
+      if (x >= center - half && x <= center + half) return hit;
     }
     for (final label in _SpectrumPainter._layoutChannelLabels(
       markers,
@@ -941,7 +941,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     )) {
       final drawn = label.drawn;
       if (drawn != null && x >= drawn.left && x <= drawn.right) {
-        return label.marker.channelId;
+        return target(label.marker);
       }
     }
     return null;
@@ -958,22 +958,80 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     );
   }
 
-  Future<void> _showChannelMenu(int channelId, Offset globalPosition) async {
+  Future<void> _editChannel(_ChannelTarget target) async {
+    if (target.fm) {
+      final receiver = widget.receiver;
+      for (final channel in receiver.fmChannels) {
+        if (channel.id == target.id) {
+          return showSdrFmChannelEditor(
+            context,
+            receiver: receiver,
+            channel: channel,
+          );
+        }
+      }
+      return;
+    }
+    final id = sdrActiveBluetoothRadio();
+    if (id == null) return;
+    return showRadioChannelDialog(context, deviceId: id, channelId: target.id);
+  }
+
+  Future<void> _showChannelMenu(
+    _ChannelTarget target,
+    Offset globalPosition,
+  ) async {
     final l10n = AppLocalizations.of(context);
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final vfoB = await showMenu<bool>(
+    final action = await showMenu<_ChannelMenuAction>(
       context: context,
       position: RelativeRect.fromRect(
         globalPosition & Size.zero,
         Offset.zero & overlay.size,
       ),
       items: [
-        PopupMenuItem(value: false, child: Text(l10n.sdrSetVfoA)),
-        PopupMenuItem(value: true, child: Text(l10n.sdrSetVfoB)),
+        if (!target.fm) ...[
+          PopupMenuItem(
+            value: _ChannelMenuAction.vfoA,
+            child: Text(l10n.sdrSetVfoA),
+          ),
+          PopupMenuItem(
+            value: _ChannelMenuAction.vfoB,
+            child: Text(l10n.sdrSetVfoB),
+          ),
+          const PopupMenuDivider(),
+        ],
+        PopupMenuItem(
+          value: _ChannelMenuAction.edit,
+          child: Text(l10n.commonEditEllipsis),
+        ),
       ],
     );
-    if (vfoB != null && mounted) _selectChannel(channelId, vfoB: vfoB);
+    if (action == null || !mounted) return;
+    switch (action) {
+      case _ChannelMenuAction.vfoA:
+        _selectChannel(target.id);
+      case _ChannelMenuAction.vfoB:
+        _selectChannel(target.id, vfoB: true);
+      case _ChannelMenuAction.edit:
+        await _editChannel(target);
+    }
+  }
+
+  void _primaryClick(_ChannelTarget target, PointerUpEvent event) {
+    final last = _lastClick;
+    _lastClickTimer?.cancel();
+    if (last != null &&
+        last.target == target &&
+        (event.localPosition - last.position).distance <= kDoubleTapSlop) {
+      _lastClick = null;
+      unawaited(_editChannel(target));
+      return;
+    }
+    _lastClick = (target: target, position: event.localPosition);
+    _lastClickTimer = Timer(kDoubleTapTimeout, () => _lastClick = null);
+    if (!target.fm) _selectChannel(target.id);
   }
 
   @override
@@ -1017,7 +1075,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
               if (_tapButton == kSecondaryButton) {
                 unawaited(_showChannelMenu(channel, event.position));
               } else {
-                _selectChannel(channel);
+                _primaryClick(channel, event);
               }
             },
             child: _buildPlot(context),
@@ -1042,6 +1100,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
                 settings: widget.receiver.settings,
                 viewport: widget.viewport,
                 channels: _channels,
+                fmChannels: widget.receiver.fmChannels,
                 vfoChannel: _vfoChannel,
                 vfoLabel: _vfoLabel,
                 selectedChannels: _selectedChannels,
@@ -1071,6 +1130,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
                 settings: widget.receiver.settings,
                 viewport: widget.viewport,
                 channels: _channels,
+                fmChannels: widget.receiver.fmChannels,
                 vfoChannel: _vfoChannel,
                 selectedChannels: _selectedChannels,
               ),
@@ -1082,8 +1142,14 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   }
 }
 
+/// A Bluetooth radio channel slot or a saved SDR FM channel id.
+typedef _ChannelTarget = ({int id, bool fm});
+
+enum _ChannelMenuAction { vfoA, vfoB, edit }
+
 typedef _ChannelMarker = ({
   int? channelId,
+  int? fmChannelId,
   double left,
   double right,
   String label,
@@ -1099,6 +1165,7 @@ List<_ChannelMarker> _visibleSpectrumMarkers({
   required SdrSettings settings,
   required SdrViewport viewport,
   required List<RadioChannelInfo> channels,
+  required List<SdrFmChannel> fmChannels,
   required Set<int> selectedChannels,
   required double width,
   RadioChannelInfo? vfoChannel,
@@ -1106,6 +1173,29 @@ List<_ChannelMarker> _visibleSpectrumMarkers({
 }) {
   final scale = _FrequencyScale(settings, width, viewport);
   final markers = <_ChannelMarker>[];
+  void addMarker(
+    int frequency,
+    int halfWidth,
+    String label, {
+    int? channelId,
+    int? fmChannelId,
+    Color? selectionColor,
+    bool transmit = false,
+  }) {
+    final left = math.max(0.0, scale.x(frequency - halfWidth));
+    final right = math.min(width, scale.x(frequency + halfWidth));
+    if (right <= left) return;
+    markers.add((
+      channelId: channelId,
+      fmChannelId: fmChannelId,
+      left: left,
+      right: right,
+      label: label,
+      selectionColor: selectionColor,
+      transmit: transmit,
+    ));
+  }
+
   for (final channel
       in vfoChannel == null ? channels : [...channels, vfoChannel]) {
     final isVfo = identical(channel, vfoChannel);
@@ -1118,39 +1208,33 @@ List<_ChannelMarker> _visibleSpectrumMarkers({
         channel.txFreq > 0 &&
         channel.txFreq != channel.rxFreq;
     final selected = selectedChannels.contains(channel.channelId);
-    void addMarker(
-      int frequency,
-      String label,
-      Color? selectionColor, {
-      bool transmit = false,
-    }) {
-      final left = math.max(0.0, scale.x(frequency - halfWidth));
-      final right = math.min(width, scale.x(frequency + halfWidth));
-      if (right > left) {
-        markers.add((
-          channelId: isVfo ? null : channel.channelId,
-          left: left,
-          right: right,
-          label: label,
-          selectionColor: selectionColor,
-          transmit: transmit,
-        ));
-      }
-    }
-
+    final channelId = isVfo ? null : channel.channelId;
     addMarker(
       channel.rxFreq,
+      halfWidth,
       split && name.isNotEmpty ? '$name RX' : name,
-      selected ? Colors.white : null,
+      channelId: channelId,
+      selectionColor: selected ? Colors.white : null,
     );
     if (split) {
       addMarker(
         channel.txFreq,
+        halfWidth,
         name.isEmpty ? '' : '$name TX',
-        selected ? const Color(0xFFD3D3D3) : null,
+        channelId: channelId,
+        selectionColor: selected ? const Color(0xFFD3D3D3) : null,
         transmit: true,
       );
     }
+  }
+  for (final channel in fmChannels) {
+    addMarker(
+      channel.frequency,
+      channel.wide ? 12500 : 6250,
+      channel.name,
+      fmChannelId: channel.id,
+      selectionColor: channel.enabled ? Colors.cyanAccent : null,
+    );
   }
   return markers..sort((a, b) => a.left.compareTo(b.left));
 }
@@ -1223,6 +1307,7 @@ class _SpectrumOverlayPainter extends CustomPainter {
     required this.settings,
     required this.viewport,
     required this.channels,
+    required this.fmChannels,
     required this.vfoChannel,
     required this.selectedChannels,
   });
@@ -1230,6 +1315,7 @@ class _SpectrumOverlayPainter extends CustomPainter {
   final SdrSettings settings;
   final SdrViewport viewport;
   final List<RadioChannelInfo> channels;
+  final List<SdrFmChannel> fmChannels;
   final RadioChannelInfo? vfoChannel;
   final Set<int> selectedChannels;
 
@@ -1257,6 +1343,7 @@ class _SpectrumOverlayPainter extends CustomPainter {
       settings: settings,
       viewport: viewport,
       channels: channels,
+      fmChannels: fmChannels,
       vfoChannel: vfoChannel,
       selectedChannels: selectedChannels,
       width: size.width,
@@ -1286,6 +1373,7 @@ class _SpectrumOverlayPainter extends CustomPainter {
       oldDelegate.viewport.zoom != viewport.zoom ||
       oldDelegate.viewport.offsetHz != viewport.offsetHz ||
       oldDelegate.channels != channels ||
+      oldDelegate.fmChannels != fmChannels ||
       oldDelegate.vfoChannel != vfoChannel ||
       oldDelegate.selectedChannels != selectedChannels;
 }
@@ -1295,6 +1383,7 @@ class _SpectrumPainter extends CustomPainter {
     required this.settings,
     required this.viewport,
     required this.channels,
+    required this.fmChannels,
     required this.vfoChannel,
     required this.vfoLabel,
     required this.selectedChannels,
@@ -1305,6 +1394,7 @@ class _SpectrumPainter extends CustomPainter {
   final SdrSettings settings;
   final SdrViewport viewport;
   final List<RadioChannelInfo> channels;
+  final List<SdrFmChannel> fmChannels;
   final RadioChannelInfo? vfoChannel;
   final String vfoLabel;
   final Set<int> selectedChannels;
@@ -1323,6 +1413,7 @@ class _SpectrumPainter extends CustomPainter {
       settings: settings,
       viewport: viewport,
       channels: channels,
+      fmChannels: fmChannels,
       vfoChannel: vfoChannel,
       vfoLabel: vfoLabel,
       selectedChannels: selectedChannels,
@@ -1379,6 +1470,7 @@ class _SpectrumPainter extends CustomPainter {
       oldDelegate.viewport.zoom != viewport.zoom ||
       oldDelegate.viewport.offsetHz != viewport.offsetHz ||
       oldDelegate.channels != channels ||
+      oldDelegate.fmChannels != fmChannels ||
       oldDelegate.vfoChannel != vfoChannel ||
       oldDelegate.vfoLabel != vfoLabel;
 
@@ -1389,6 +1481,7 @@ class _SpectrumPainter extends CustomPainter {
       settings: settings,
       viewport: viewport,
       channels: channels,
+      fmChannels: fmChannels,
       vfoChannel: vfoChannel,
       vfoLabel: vfoLabel,
       selectedChannels: selectedChannels,
@@ -1724,6 +1817,7 @@ class _SpectrumPainter extends CustomPainter {
       oldDelegate.viewport.zoom != viewport.zoom ||
       oldDelegate.viewport.offsetHz != viewport.offsetHz ||
       oldDelegate.channels != channels ||
+      oldDelegate.fmChannels != fmChannels ||
       oldDelegate.vfoChannel != vfoChannel ||
       oldDelegate.vfoLabel != vfoLabel ||
       oldDelegate.selectedChannels != selectedChannels ||

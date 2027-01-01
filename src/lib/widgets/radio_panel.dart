@@ -1440,20 +1440,28 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   int get _displayedVfo =>
       _currentHtStatus?.displayedVfo(_currentSettings) ?? 0;
 
-  /// True when VFO B is selected or temporarily receiving in dual-watch mode.
+  /// True when VFO B is selected in dual watch or has audible reception.
   bool get _isVfo2Active {
-    if (!_isConnected) return false;
-    if (_channelB == null || !_isDualChannel || _currentHtStatus == null) {
-      return false;
+    final status = _currentHtStatus;
+    if (!_isConnected || status == null) return false;
+    if (_isScanning && !_isFmBroadcast) {
+      final channels = _currentChannels;
+      final id = status.currChId;
+      return status.isReceivingAudio &&
+          id != _currentSettings?.channelA &&
+          channels != null &&
+          id >= 0 &&
+          id < channels.length &&
+          channels[id].name.isNotEmpty;
     }
-    return _displayedVfo == 2;
+    return _isDualChannel && _channelB != null && _displayedVfo == 2;
   }
 
   Color get _vfo1Color {
     if (!_isConnected) return _inactiveColor;
     // In frequency mode only VFO A is active.
     if (_showFrequencyMode) return _activeVfoColor;
-    // When VFO B is highlighted, VFO A goes white (inactive).
+    // When VFO B is highlighted, VFO A goes gray (inactive).
     if (_isVfo2Active) return _inactiveColor;
     return _activeVfoColor;
   }
@@ -3163,20 +3171,19 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
-  /// The large VFO channel-name label. In dual-channel mode a fixed leading
-  /// slot is reserved so both VFO labels stay aligned, and a small red
-  /// right-pointing triangle is painted in that slot for the highlighted
-  /// VFO ([vfoIndex]: 1 = A, 2 = B).
+  /// The large VFO channel-name label. In dual watch or scan mode, a fixed
+  /// leading slot keeps both labels aligned and holds the red triangle for
+  /// the highlighted VFO ([vfoIndex]: 1 = A, 2 = B).
   Widget _buildVfoLabel(int vfoIndex, String label, Color color) {
-    final showMarker = _isDualChannel &&
-        !_showFrequencyMode &&
-        _displayedVfo == vfoIndex &&
-        label.isNotEmpty;
+    final scanning = _isScanning && !_isFmBroadcast;
+    final reserveMarkerSlot = (_isDualChannel || scanning) && !_showFrequencyMode;
+    final markerVfo = scanning ? (_isVfo2Active ? 2 : 1) : _displayedVfo;
+    final showMarker = markerVfo == vfoIndex && label.isNotEmpty;
     return SizedBox(
       height: 32,
       child: Row(
         children: [
-          if (_isDualChannel && !_showFrequencyMode)
+          if (reserveMarkerSlot)
             SizedBox(
               width: 7,
               child: showMarker

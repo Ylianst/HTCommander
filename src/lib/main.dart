@@ -80,6 +80,9 @@ import 'meshcore/meshcore_manager.dart';
 import 'sdr/sdr_receiver.dart';
 import 'sdr/sdr_handoff.dart';
 import 'sdr/sdr_connection_preferences.dart';
+import 'sdr/sdr_fm_channel.dart';
+import 'sdr/sdr_fm_router_stub.dart'
+    if (dart.library.io) 'sdr/sdr_fm_router.dart';
 import 'radio/radio_transport.dart';
 // The soft-modem relies on an audio channel, which the web build does not have.
 // Use a no-op stub on web so the hamlib DSP code is never compiled for web.
@@ -109,6 +112,7 @@ import 'services/notification_router.dart';
 import 'services/car_bridge.dart';
 import 'services/theme_controller.dart';
 import 'services/window_service.dart';
+import 'services/windows_key_event_workaround.dart';
 import 'l10n/app_localizations.dart';
 import 'utils/channel_export.dart';
 import 'utils/channel_import.dart';
@@ -135,6 +139,9 @@ import 'widgets/tab_visibility.dart';
 import 'widgets/map_tab.dart';
 import 'widgets/satellite_tab.dart';
 import 'widgets/sdr_tab.dart';
+import 'widgets/timeline_tab.dart';
+import 'widgets/timeline_tab_icon.dart';
+import 'timeline/timeline_service.dart';
 import 'widgets/mail_tab.dart';
 import 'widgets/terminal_tab.dart';
 import 'widgets/contacts_tab.dart';
@@ -153,6 +160,9 @@ void main(List<String> args) {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        installWindowsKeyEventWorkaround();
+      }
       runApp(const _StartupApp());
       await _startApp(args);
       startupComplete = true;
@@ -414,6 +424,11 @@ Future<void> _startApp(List<String> args) async {
   // detached windows can be served over IPC.
   await DataBroker.becomeHost();
 
+  // Capture background download errors even before the first frame.
+  final debugLogHandler = DebugLogHandler();
+  debugLogHandler.init();
+  DataBroker.addDataHandler('DebugLogHandler', debugLogHandler);
+
   // Start watching for detached windows closing so the broker stops forwarding
   // to windows whose engines have been destroyed.
   windowService.initHost();
@@ -491,7 +506,7 @@ Future<void> _startApp(List<String> args) async {
 
   // Register the satellite handler so that amateur satellites are tracked from
   // cached/seed TLEs, their live positions and upcoming passes published for
-  // the satellite tab and map overlay, and their FM up/downlink offered for the
+  // the satellite tab, and their FM up/downlink offered for the
   // radio. Refreshes TLEs (CelesTrak) and transponders (SatNOGS) in the
   // background, self-gated to respect upstream rate limits.
   final satelliteHandler = SatelliteHandler(mirrorHost: HostBridge.isHosted);
@@ -507,6 +522,9 @@ Future<void> _startApp(List<String> args) async {
     final softwareModem = SoftwareModem();
     softwareModem.init();
     DataBroker.addDataHandler('SoftwareModem', softwareModem);
+    if (isDesktop) {
+      DataBroker.addDataHandler('SdrFmRouter', SdrFmRouter(softwareModem));
+    }
 
     // Register the Audio Receive Device manager so that user-configured
     // sound-card inputs are captured and decoded (receive-only) through the
@@ -623,16 +641,13 @@ Future<void> _startApp(List<String> args) async {
     DataBroker.addDataHandler('BbsHandler', bbsHandler);
   }
 
-  // Register the debug log handler so that LogInfo/LogError messages are
-  // captured into DebugLogEntries from application startup, regardless of
-  // whether the Debug tab has been opened.
-  final debugLogHandler = DebugLogHandler();
-  debugLogHandler.init();
-  DataBroker.addDataHandler('DebugLogHandler', debugLogHandler);
-
   if (!HostBridge.isHosted) {
     final storedChatHistory = StoredChatHistory()..init();
     DataBroker.addDataHandler('StoredChatHistory', storedChatHistory);
+    // Indexes the archived Comms, APRS and MeshCore history for the Timeline
+    // tab. It loads lazily on the first timeline request.
+    final timelineService = TimelineService()..init();
+    DataBroker.addDataHandler('TimelineService', timelineService);
   }
 
   // Register the terminal engine. The Terminal tab (in this or a detached
@@ -927,6 +942,9 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       case 'map':
         tabTitle = 'Map';
         tabContent = const MapTab();
+      case 'timeline':
+        tabTitle = 'Timeline';
+        tabContent = const TimelineTab();
       case 'satellite':
         tabTitle = 'Satellite';
         tabContent = const SatelliteTab();
@@ -1357,6 +1375,7 @@ class _MainFormState extends State<MainForm>
     _TabInfo('APRS', 'assets/images/tabs/aprs.png', Icons.people),
     _TabInfo('MeshCore', null, Icons.hub),
     _TabInfo('Map', 'assets/images/tabs/map.png', Icons.public),
+    _TabInfo('Timeline', null, Icons.view_timeline),
     _TabInfo(
       'Satellite',
       'assets/images/tabs/satellite.png',
@@ -1403,6 +1422,8 @@ class _MainFormState extends State<MainForm>
       'Satellite' => _satelliteSupport,
       'MeshCore' => _meshCoreSupport,
       'SDR' => isDesktop && _sdrSupport,
+      // The history lives in the local SQLite archive, unavailable on web.
+      'Timeline' => !kIsWeb,
       _ => true,
     };
   }
@@ -1681,6 +1702,17 @@ class _MainFormState extends State<MainForm>
         if (target != null) unawaited(SdrConnectionPreferences.save(target));
       },
     );
+    _broker.subscribe(
+      deviceId: 1,
+      name: sdrFmSaveChannels,
+      callback: (_, _, data) {
+        if (decodeSdrFmSettings(data) == null) {
+          _broker.logError('SDR: Invalid FM channel save request.');
+          return;
+        }
+        _broker.dispatch(deviceId: 0, name: sdrFmChannelsKey, data: data);
+      },
+    );
     _childClosedSub = windowService.childClosed.listen((windowId) {
       if (windowId == _sdrWindowId) _resumeSdr();
     });
@@ -1753,7 +1785,12 @@ class _MainFormState extends State<MainForm>
     await receiver.connect(target.source, receiver.settings);
   }
 
-  SdrReceiver get _sdr => _sdrReceiver ??= SdrReceiver();
+  SdrReceiver get _sdr {
+    if (_sdrReceiver case final receiver?) return receiver;
+    final receiver = _sdrReceiver = SdrReceiver();
+    unawaited(receiver.loadFmChannels());
+    return receiver;
+  }
 
   /// Hands the SDR session to a new detached SDR window. rtl_tcp accepts one
   /// client and a USB dongle one process, so this window disconnects and the
@@ -1766,6 +1803,7 @@ class _MainFormState extends State<MainForm>
     final receiver = _sdr;
     publishSdrSession(sdrSessionOf(receiver));
     receiver.disconnect();
+    DataBroker.getDataHandler<SdrFmRouter>('SdrFmRouter')?.setDetached(true);
     String? windowId;
     try {
       windowId = (await windowService.createWindow('sdr'))?.windowId;
@@ -1785,6 +1823,7 @@ class _MainFormState extends State<MainForm>
   void _resumeSdr() {
     if (_sdrWindowId == null || !mounted) return;
     setState(() => _sdrWindowId = null);
+    DataBroker.getDataHandler<SdrFmRouter>('SdrFmRouter')?.setDetached(false);
     if (_isClosing) return;
     unawaited(
       resumeSdrSession(_sdr, readSdrSession(), allowConnect: _sdrSupport),
@@ -3830,7 +3869,9 @@ class _MainFormState extends State<MainForm>
             ),
             AppMenuAction(
               label: l10n.menuScan,
-              onPressed: _radioLocked ? null : _onToggleScan,
+              onPressed: _radioLocked || _dualWatchEnabled
+                  ? null
+                  : _onToggleScan,
               checked: _scanEnabled,
             ),
             AppMenuAction(
@@ -4979,6 +5020,8 @@ class _MainFormState extends State<MainForm>
         return l10n.tabAprs;
       case 'Map':
         return l10n.tabMap;
+      case 'Timeline':
+        return l10n.tabTimeline;
       case 'Mail':
         return l10n.tabMail;
       case 'Terminal':
@@ -5018,6 +5061,8 @@ class _MainFormState extends State<MainForm>
         return const MeshCoreTab();
       case 'Map':
         return const MapTab();
+      case 'Timeline':
+        return const TimelineTab();
       case 'Satellite':
         return const SatelliteTab();
       case 'SDR':
@@ -5528,6 +5573,7 @@ class _TabInfo {
     final path = assetPath;
     if (label == 'MeshCore') return const MeshCoreTabIcon();
     if (label == 'SDR') return const SdrTabIcon();
+    if (label == 'Timeline') return const TimelineTabIcon();
     if (path == null) return Icon(fallbackIcon, size: 32, color: color);
     return Image.asset(
       path,

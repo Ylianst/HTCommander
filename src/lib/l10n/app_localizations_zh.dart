@@ -109,6 +109,66 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sdrOpenInSeparateWindow => 'SDR ???????????';
 
   @override
+  String get sdrFmChannels => 'FM 频道';
+
+  @override
+  String get sdrFmNoChannels => '没有已保存的 FM 频道。';
+
+  @override
+  String get sdrFmAdd => '添加 FM 频道';
+
+  @override
+  String get sdrFmEdit => '编辑 FM 频道';
+
+  @override
+  String get sdrFmSave => '保存';
+
+  @override
+  String get sdrFmSaveError => '无法保存 FM 频道。';
+
+  @override
+  String get sdrFmEnabled => '启用频道';
+
+  @override
+  String get sdrFmMonitor => '监听语音';
+
+  @override
+  String get sdrFmStopMonitor => '停止监听语音';
+
+  @override
+  String get sdrFmNameRequired => '请输入频道名称。';
+
+  @override
+  String get sdrFmReservedName => 'APRS 是保留名称，不能用作 Comms 频道名称。';
+
+  @override
+  String get sdrFmUsage => '用途';
+
+  @override
+  String get sdrFmNarrow => '窄带 FM';
+
+  @override
+  String get sdrFmWide => '宽带 FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => '超出接收范围';
+
+  @override
+  String get sdrFmCapacity => '已达活动频道数上限';
+
+  @override
+  String get sdrFmSquelched => '静噪中';
+
+  @override
+  String get sdrFmListening => '接收中';
+
+  @override
   String get meshBlocked => '已屏蔽';
 
   @override
@@ -260,6 +320,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get meshCopyLink => '复制链接';
+
+  @override
+  String get meshShowChannelQr => '显示二维码';
+
+  @override
+  String get meshChannelActions => '频道操作';
+
+  @override
+  String get meshContactActions => '?????';
+
+  @override
+  String get meshChannelQrWarning => '任何获得此二维码的人都可以在该频道中读取和发送消息。';
 
   @override
   String get meshBroadcastContact => '广播联系人';
@@ -638,19 +710,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapLayers => '图层';
 
   @override
-  String get mapLayerTracks => '轨迹';
+  String get mapLayerTracks => 'APRS 轨迹';
 
   @override
   String get mapLayerAirplanes => '飞机';
 
   @override
-  String get mapLayerSatellites => '卫星';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => '互联网流量';
-
-  @override
-  String get mapLayerAprsSymbols => 'APRS 符号';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Winlink 网关';
@@ -4016,7 +4085,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapCenterGps => '以 GPS 为中心';
 
   @override
-  String get mapShowTracks => '显示轨迹';
+  String get mapShowTracks => '显示 APRS 轨迹';
+
+  @override
+  String get mapShowAprsRf => '显示 APRS-RF';
 
   @override
   String get mapShowMarkers => '显示标记';
@@ -4161,7 +4233,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aprsShowAll => '显示遥测';
 
   @override
-  String get aprsShowAprsIs => '显示互联网流量';
+  String get aprsShowAprsIs => '显示 APRS-IS';
 
   @override
   String get aprsMessengerMode => '信使模式';
@@ -5051,6 +5123,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sstvMode => '模式：';
+
+  @override
+  String get sstvDragCrop => '拖动照片以调整裁剪范围。';
+
+  @override
+  String get sstvDragText => '点按文字可选中，拖动可移动。';
+
+  @override
+  String get sstvAddText => '添加文字';
+
+  @override
+  String get sstvOverlayText => '叠加文字';
+
+  @override
+  String get sstvFont => '字体';
+
+  @override
+  String get sstvFontSans => '无衬线';
+
+  @override
+  String get sstvFontSerif => '衬线';
+
+  @override
+  String get sstvFontMono => '等宽';
+
+  @override
+  String get sstvFontSize => '字号';
+
+  @override
+  String get sstvTextColor => '文字颜色';
+
+  @override
+  String get sstvBackgroundColor => '背景颜色';
+
+  @override
+  String get sstvBackgroundOpacity => '背景不透明度';
+
+  @override
+  String get sstvRenderFailed => '无法准备图像。请重试。';
 
   @override
   String sstvTransmitTime(String time) {
@@ -6410,5 +6521,125 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String meshErrorSaveMessage(String details) {
     return '无法保存消息：$details';
+  }
+
+  @override
+  String get tabTimeline => '时间线';
+
+  @override
+  String get timelineRowConversations => '对话';
+
+  @override
+  String get timelineRowTelemetry => '遥测';
+
+  @override
+  String get timelineRowDirectMessages => '私信';
+
+  @override
+  String get timelineRowUnknownChannel => '无频道';
+
+  @override
+  String get timelineZoomIn => '放大';
+
+  @override
+  String get timelineZoomOut => '缩小';
+
+  @override
+  String get timelineNow => '现在';
+
+  @override
+  String get timelineFitAll => '显示全部历史';
+
+  @override
+  String get timelineRefresh => '刷新';
+
+  @override
+  String get timelineExpandAll => '全部展开';
+
+  @override
+  String get timelineCollapseAll => '全部折叠';
+
+  @override
+  String get timelineUnavailable => '时间线需要活动数据库，但此处不可用。';
+
+  @override
+  String get timelineLoading => '正在为活动历史建立索引…';
+
+  @override
+  String get timelineEmpty => '尚未记录任何活动。收到的 Comms、APRS 和 MeshCore 通信将显示在这里。';
+
+  @override
+  String get timelineNoTracks => '所有轨道均已隐藏。请使用菜单显示轨道。';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个事件',
+      one: '1 个事件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => '播放';
+
+  @override
+  String get timelinePause => '暂停';
+
+  @override
+  String get timelineRecordingMissing => '录音文件已不可用。';
+
+  @override
+  String get timelineViewPicture => '查看图片';
+
+  @override
+  String get timelineSent => '已发送';
+
+  @override
+  String get timelineReceived => '已接收';
+
+  @override
+  String get timelineZoomToEvent => '缩放到事件';
+
+  @override
+  String get timelineFrom => '发件人';
+
+  @override
+  String get timelineTo => '收件人';
+
+  @override
+  String get timelineChannel => '频道';
+
+  @override
+  String get timelineDuration => '时长';
+
+  @override
+  String get timelineKindMessage => '消息';
+
+  @override
+  String get timelineKindBulletin => '公告';
+
+  @override
+  String get timelineKindAnnouncement => '通知';
+
+  @override
+  String get timelineKindTelemetry => '遥测';
+
+  @override
+  String get timelineKindGroup => '频道消息';
+
+  @override
+  String get timelineKindDirect => '私信';
+
+  @override
+  String timelineShowTrack(String track) {
+    return '显示所有 $track 事件';
+  }
+
+  @override
+  String timelineError(String details) {
+    return '无法加载时间线：$details';
   }
 }

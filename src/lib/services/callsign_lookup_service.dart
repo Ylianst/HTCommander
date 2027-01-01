@@ -384,8 +384,7 @@ class CallsignLookupService {
   /// Runs one background auto-update pass: when the preference is enabled and
   /// the current connection is non-metered, refreshes every installed database
   /// to the latest manifest. Skips when a check ran within the last 24 hours.
-  /// Errors (offline, network, etc.) are swallowed so a failed background
-  /// attempt is simply retried on the next tick.
+  /// Failed downloads are logged in the Debug tab and keep the installed data.
   ///
   /// Set [force] to bypass the 24-hour throttle (e.g. a manual trigger).
   Future<void> maybeAutoUpdate({bool force = false}) async {
@@ -409,8 +408,8 @@ class CallsignLookupService {
           final manifest = await fetchManifest(source);
           await update(source, manifest);
         } catch (e) {
-          debugPrint(
-            'CallsignLookupService: auto-update failed for ${source.id}: $e',
+          _broker.logError(
+            '[Callsign database] Background refresh failed for ${source.id}: $e',
           );
         }
       }

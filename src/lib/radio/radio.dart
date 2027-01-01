@@ -373,11 +373,16 @@ class Radio implements FirmwareRadio {
   Radio({required this.deviceId, required this.macAddress})
     : _broker = DataBrokerClient() {
     _setupSubscriptions();
+    _publishTransmitQueueLength();
   }
 
   /// Helper method to dispatch data through the broker
   void _dispatch(String name, Object? data, {bool store = true}) {
     _broker.dispatch(deviceId: deviceId, name: name, data: data, store: store);
+  }
+
+  void _publishTransmitQueueLength() {
+    _dispatch('TransmitQueueLength', _tncFragmentQueue.length);
   }
 
   void _setupSubscriptions() {
@@ -969,6 +974,10 @@ class Radio implements FirmwareRadio {
       case 'Scan':
         if (_lockState != null || settings == null) return;
         if (data is bool) {
+          if (data && settings!.doubleChannel != 0) {
+            _debug('Ignoring Scan enable - dual watch is on');
+            return;
+          }
           writeSettings(settings!.toByteArrayWith(scan: data));
         }
         break;
@@ -1018,6 +1027,7 @@ class Radio implements FirmwareRadio {
 
   void _onCancelDataTransmit(int devId, String name, Object? data) {
     _tncFragmentQueue.clear();
+    _publishTransmitQueueLength();
     // Keep an outstanding command's ACK separate from any newly queued data.
     _tncFragmentInFlightCancelled = _tncFragmentInFlight;
     _cancelTxStallWatchdog();
@@ -1936,6 +1946,7 @@ class Radio implements FirmwareRadio {
     aprsPath = null;
     _frameAccumulator = null;
     _tncFragmentQueue.clear();
+    _publishTransmitQueueLength();
     _tncFragmentInFlight = false;
     _tncFragmentInFlightCancelled = false;
     _exclusiveAudioReserved = false;
@@ -3059,6 +3070,7 @@ class Radio implements FirmwareRadio {
       fragId++;
     }
 
+    _publishTransmitQueueLength();
     _armTxStallWatchdog();
     _trySendNextFragment();
   }
@@ -3133,7 +3145,11 @@ class Radio implements FirmwareRadio {
     }
 
     final now = DateTime.now();
+    final previousLength = _tncFragmentQueue.length;
     _tncFragmentQueue.removeWhere((f) => f.deleted || f.deadline.isBefore(now));
+    if (_tncFragmentQueue.length != previousLength) {
+      _publishTransmitQueueLength();
+    }
   }
 
   void _dispatchDataFrame(TncDataFragment fragment) {
@@ -4266,6 +4282,7 @@ class Radio implements FirmwareRadio {
     // Fragment sent successfully
     if (!_tncFragmentInFlightCancelled && _tncFragmentQueue.isNotEmpty) {
       _tncFragmentQueue.removeAt(0);
+      _publishTransmitQueueLength();
     }
     _tncFragmentInFlight = false;
     _tncFragmentInFlightCancelled = false;

@@ -48,8 +48,13 @@ class FrameDeduplicator {
     if (data.historical) return;
 
     // Create a unique key for this frame based on its data content.
-    final frameKey = data.toHex();
-    if (frameKey.isEmpty) return;
+    final bytes = data.toHex();
+    if (bytes.isEmpty) return;
+    final frameKey = data.passiveMonitor
+        ? data.channelName == 'APRS'
+              ? 'sdr-aprs:$bytes'
+              : '${data.radioDeviceId ?? deviceId}:$bytes'
+        : bytes;
 
     final now = DateTime.now();
     _cleanupOldFrames(now);

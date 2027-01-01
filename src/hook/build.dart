@@ -9,6 +9,7 @@ import 'telemetry.dart';
 import 'cw.dart';
 import 'satellite.dart';
 import 'reed_solomon.dart';
+import 'sdr_fm.dart';
 import 'sdr_usb.dart';
 
 Future<void> main(List<String> args) async {
@@ -121,5 +122,6 @@ Future<void> main(List<String> args) async {
     await buildSatellite(input, output);
     await buildReedSolomon(input, output);
     await buildSdrUsb(input, output);
+    await buildSdrFm(input, output);
   });
 }

@@ -7,7 +7,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 /// Data models for the amateur-satellite feature: parsed orbital elements
 /// (TLEs), FM transponder catalog entries, the combined per-satellite record,
 /// and the live computed position / pass snapshots dispatched on the Data
-/// Broker for the satellite tab and map overlay.
+/// Broker for the satellite tab.
 library;
 
 import '../utils/num_parsing.dart';

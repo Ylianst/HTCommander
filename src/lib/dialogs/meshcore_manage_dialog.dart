@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../l10n/app_localizations.dart';
 import '../meshcore/meshcore_manager.dart';
@@ -12,6 +13,76 @@ import 'meshcore_dialogs.dart';
 
 Future<String?> showMeshCoreManageDialog(BuildContext context) =>
     showDialog<String>(context: context, builder: (_) => const _ManageDialog());
+
+Future<Map<String, String>?> showMeshCoreChannelFloodScopeDialog(
+  BuildContext context,
+  Map channel, {
+  required bool allowUnscoped,
+}) => showDialog<Map<String, String>>(
+  context: context,
+  builder: (_) => _ChannelFloodScopeDialog(
+    mode: channel['floodScopeMode']?.toString() ?? 'default',
+    name: channel['floodScopeName']?.toString() ?? '',
+    allowUnscoped: allowUnscoped,
+  ),
+);
+
+Future<void> shareMeshCoreChannel(
+  BuildContext context,
+  Map details, {
+  required bool showQr,
+}) {
+  final link = meshCoreChannelLink(
+    details['name'] as String,
+    details['secret'] as String,
+  );
+  if (!showQr) return Clipboard.setData(ClipboardData(text: link));
+  return showMeshCoreLinkQr(
+    context,
+    link,
+    warning: AppLocalizations.of(context).meshChannelQrWarning,
+  );
+}
+
+/// Shows [link] (a `meshcore://` channel or contact link) as a QR code.
+Future<void> showMeshCoreLinkQr(
+  BuildContext context,
+  String link, {
+  String? warning,
+}) {
+  final l10n = AppLocalizations.of(context);
+  return showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(l10n.meshShowChannelQr),
+      scrollable: true,
+      content: SizedBox(
+        width: 240,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 240,
+              child: QrImageView(
+                data: link,
+                padding: const EdgeInsets.all(20),
+                backgroundColor: Colors.white,
+                semanticsLabel: l10n.meshShowChannelQr,
+              ),
+            ),
+            if (warning != null) ...[const SizedBox(height: 12), Text(warning)],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.commonClose),
+        ),
+      ],
+    ),
+  );
+}
 
 class _ManageDialog extends StatefulWidget {
   const _ManageDialog();
@@ -284,6 +355,11 @@ class _ManageDialogState extends State<_ManageDialog> {
         await Clipboard.setData(
           ClipboardData(text: MeshCoreContact.fromJson(contact).link),
         );
+      case 'qr':
+        await showMeshCoreLinkQr(
+          context,
+          MeshCoreContact.fromJson(contact).link,
+        );
       case 'edit':
         await _edit(contact);
       case 'save':
@@ -361,6 +437,7 @@ class _ManageDialogState extends State<_ManageDialog> {
                   child: Text(l10n.meshTypeMessage),
                 ),
               PopupMenuItem(value: 'copy', child: Text(l10n.meshCopyLink)),
+              PopupMenuItem(value: 'qr', child: Text(l10n.meshShowChannelQr)),
               PopupMenuItem(
                 value: 'edit',
                 enabled: _connected && !_busy,
@@ -396,13 +473,10 @@ class _ManageDialogState extends State<_ManageDialog> {
     if (action == 'message') {
       Navigator.pop(context, 'group:${channel['key']}');
     } else if (action == 'scope') {
-      final result = await showDialog<Map<String, String>>(
-        context: context,
-        builder: (_) => _ChannelFloodScopeDialog(
-          mode: channel['floodScopeMode']?.toString() ?? 'default',
-          name: channel['floodScopeName']?.toString() ?? '',
-          allowUnscoped: _firmwareVersionCode >= 12,
-        ),
+      final result = await showMeshCoreChannelFloodScopeDialog(
+        context,
+        channel,
+        allowUnscoped: _firmwareVersionCode >= 12,
       );
       if (!mounted || result == null || radio != _radioKey) return;
       await _action('setChannelFloodScope', 'MeshCoreSetChannelFloodScope', {
@@ -415,21 +489,16 @@ class _ManageDialogState extends State<_ManageDialog> {
         channel['index'] as int,
         radio,
       );
-    } else if (action == 'copy') {
+    } else if (action == 'copy' || action == 'qr') {
       final result = await _action('channelDetails', 'MeshCoreChannelDetails', {
         'index': channel['index'],
       });
-      if (result != null) {
-        final data = result['data'] as Map;
-        await Clipboard.setData(
-          ClipboardData(
-            text: meshCoreChannelLink(
-              data['name'] as String,
-              data['secret'] as String,
-            ),
-          ),
-        );
-      }
+      if (!mounted || result == null) return;
+      await shareMeshCoreChannel(
+        context,
+        result['data'] as Map,
+        showQr: action == 'qr',
+      );
     } else {
       final l10n = AppLocalizations.of(context);
       final confirmed = await DialogHelper.showConfirmDialog(
@@ -544,6 +613,11 @@ class _ManageDialogState extends State<_ManageDialog> {
                                   value: 'copy',
                                   enabled: _connected && !_busy,
                                   child: Text(l10n.meshCopyLink),
+                                ),
+                                PopupMenuItem(
+                                  value: 'qr',
+                                  enabled: _connected && !_busy,
+                                  child: Text(l10n.meshShowChannelQr),
                                 ),
                                 PopupMenuItem(
                                   value: 'edit',
