@@ -171,7 +171,8 @@ class CommsDao {
       final chunk = names.sublist(i, (i + chunkSize).clamp(0, names.length));
       batch.delete(
         _table,
-        where: "encoding = 'Recording' AND filename IN "
+        where:
+            "encoding = 'Recording' AND filename IN "
             '(${List.filled(chunk.length, '?').join(',')})',
         whereArgs: chunk,
       );
@@ -223,34 +224,49 @@ class CommsDao {
     return ids.length;
   }
 
-  /// Returns the total number of stored entries.
-  Future<int> count() async {
-    final rows = await _db.rawQuery('SELECT COUNT(*) AS n FROM $_table');
+  /// Everything except [_aprsMessageFilter]: the events the Comms tab shows.
+  static const String _commsEventFilter =
+      "(encoding != 'APRS' OR channel IS NULL "
+      "OR channel NOT IN ('APRS', 'APRS-IS'))";
+
+  /// Returns the number of stored entries. With [includeAprsMessages] false,
+  /// the APRS messages mirrored from the APRS tab are not counted.
+  Future<int> count({bool includeAprsMessages = true}) async {
+    final where = includeAprsMessages ? '' : ' WHERE $_commsEventFilter';
+    final rows = await _db.rawQuery('SELECT COUNT(*) AS n FROM $_table$where');
     return (rows.first['n'] as int?) ?? 0;
   }
 
   /// Enforces retention caps. A value <= 0 means unlimited for that category.
-  /// [maxAprs] limits entries with encoding `APRS`; [maxTotal] limits all
-  /// entries. Runs as indexed DELETEs instead of rewriting a whole file.
+  /// [maxAprs] limits entries with encoding `APRS`; [maxTotal] limits the
+  /// Comms events, excluding the APRS messages mirrored from the APRS tab so
+  /// busy APRS-IS traffic cannot push voice, SSTV or recordings out;
+  /// [maxAprsMessages] limits those mirrored APRS messages. Runs as indexed
+  /// DELETEs instead of rewriting a whole file.
   Future<void> enforceLimits({
     required int maxTotal,
     required int maxAprs,
+    int maxAprsMessages = 0,
   }) async {
     if (maxAprs > 0) {
-      await _db.rawDelete(
-        "DELETE FROM $_table WHERE encoding = 'APRS' AND id NOT IN "
-        "(SELECT id FROM $_table WHERE encoding = 'APRS' "
-        "ORDER BY time_ms DESC, id DESC LIMIT ?)",
-        [maxAprs],
-      );
+      await _trim("encoding = 'APRS'", maxAprs);
+    }
+    if (maxAprsMessages > 0) {
+      await _trim(_aprsMessageFilter, maxAprsMessages);
     }
     if (maxTotal > 0) {
-      await _db.rawDelete(
-        'DELETE FROM $_table WHERE id NOT IN '
-        '(SELECT id FROM $_table ORDER BY time_ms DESC, id DESC LIMIT ?)',
-        [maxTotal],
-      );
+      await _trim(_commsEventFilter, maxTotal);
     }
+  }
+
+  /// Deletes all but the newest [keep] rows matching [filter].
+  Future<void> _trim(String filter, int keep) async {
+    await _db.rawDelete(
+      'DELETE FROM $_table WHERE $filter AND id NOT IN '
+      '(SELECT id FROM $_table WHERE $filter '
+      'ORDER BY time_ms DESC, id DESC LIMIT ?)',
+      [keep],
+    );
   }
 
   static Map<String, Object?> _toRow(DecodedTextEntry entry) {

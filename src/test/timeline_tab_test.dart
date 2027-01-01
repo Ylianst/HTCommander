@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -76,6 +78,19 @@ void main() {
           final request = data as Map;
           requests.add(request);
           Future.microtask(() {
+            if (request['type'] == 'detail') {
+              responder.dispatch(
+                deviceId: 1,
+                name: timelineResponseEvent,
+                data: {
+                  'requestId': request['requestId'],
+                  'available': true,
+                  'event': index.event(request['id'] as String)?.toJson(),
+                },
+                store: false,
+              );
+              return;
+            }
             final response = <String, Object?>{
               'requestId': request['requestId'],
               'available': true,
@@ -256,6 +271,143 @@ void main() {
     expect(found, isTrue);
 
     await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
+
+  testWidgets('double-clicking a recording plays, pauses, and resumes it', (
+    tester,
+  ) async {
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    const audioChannel = MethodChannel('xyz.luan/audioplayers');
+    const globalAudioChannel = MethodChannel('xyz.luan/audioplayers.global');
+    const globalEvents = MethodChannel('xyz.luan/audioplayers.global/events');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final dir = Directory.systemTemp.createTempSync('timeline_dbl');
+    final separator = Platform.pathSeparator;
+    File(
+      '${dir.path}${separator}recordings${separator}rec.wav',
+    ).createSync(recursive: true);
+    final commands = <String>[];
+    Completer<void>? commandReceived;
+    MethodChannel? playerEvents;
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(pathChannel, null);
+      messenger.setMockMethodCallHandler(audioChannel, null);
+      messenger.setMockMethodCallHandler(globalAudioChannel, null);
+      messenger.setMockMethodCallHandler(globalEvents, null);
+      if (playerEvents case final channel?) {
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+      dir.deleteSync(recursive: true);
+    });
+    messenger.setMockMethodCallHandler(pathChannel, (call) async {
+      if (call.method == 'getApplicationSupportDirectory') return dir.path;
+      throw MissingPluginException();
+    });
+    messenger.setMockMethodCallHandler(globalAudioChannel, (_) async => null);
+    messenger.setMockMethodCallHandler(globalEvents, (_) async => null);
+    messenger.setMockMethodCallHandler(audioChannel, (call) async {
+      switch (call.method) {
+        case 'create':
+          final channel = MethodChannel(
+            'xyz.luan/audioplayers/events/${call.arguments['playerId']}',
+          );
+          playerEvents = channel;
+          messenger.setMockMethodCallHandler(channel, (_) async => null);
+        case 'setSourceUrl':
+          ui.channelBuffers.push(
+            playerEvents!.name,
+            const StandardMethodCodec().encodeSuccessEnvelope({
+              'event': 'audio.onPrepared',
+              'value': true,
+            }),
+            (_) {},
+          );
+        case 'resume':
+        case 'pause':
+          commands.add(call.method);
+          commandReceived?.complete();
+          commandReceived = null;
+        case 'getCurrentPosition':
+        case 'setReleaseMode':
+        case 'stop':
+        case 'release':
+          break;
+        case 'dispose':
+          commandReceived?.complete();
+          commandReceived = null;
+          break;
+        default:
+          fail('Unexpected audio call: ${call.method}');
+      }
+      return null;
+    });
+    await tester.binding.setSurfaceSize(const Size(1200, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(app());
+    await tester.pump();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('timeline-legend-comms')));
+    await tester.pumpAndSettle();
+
+    // Find the recording bar by hovering along its row.
+    final y = tester.getCenter(find.text('Ch1')).dy;
+    final lanes = tester.getRect(find.byKey(const ValueKey('timeline-lanes')));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset(lanes.left + 1, y));
+    Offset? target;
+    for (var x = lanes.left + 200; x < lanes.right && target == null; x += 2) {
+      await mouse.moveTo(Offset(x, y));
+      await tester.pump();
+      if (find.text('W1AW recording').evaluate().isNotEmpty) {
+        target = Offset(x, y);
+      }
+    }
+    expect(target, isNotNull);
+    final at = target!;
+
+    // A single click only selects it.
+    await tester.tapAt(at);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Play'), findsOneWidget);
+    expect(playerEvents, isNull);
+
+    // Wait out the first click so the next two form a fresh double click.
+    await tester.runAsync(() => Future<void>.delayed(kDoubleTapTimeout));
+
+    Future<void> doubleClick() async {
+      await tester.runAsync(() async {
+        final received = commandReceived = Completer<void>();
+        await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+        await tester.pump();
+        await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+        await tester.pump();
+        await received.future.timeout(const Duration(seconds: 2));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump();
+    }
+
+    await doubleClick();
+    expect(commands, ['resume']);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await doubleClick();
+    expect(commands, ['resume', 'pause']);
+    expect(find.byTooltip('Play'), findsOneWidget);
+
+    await doubleClick();
+    expect(commands, ['resume', 'pause', 'resume']);
+    expect(find.byTooltip('Pause'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      final disposed = commandReceived = Completer<void>();
+      await tester.pumpWidget(const SizedBox());
+      await disposed.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(Duration.zero);
+    });
     await tester.pump();
   });
 

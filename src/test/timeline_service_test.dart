@@ -11,12 +11,14 @@ import 'package:htcommander/timeline/timeline_service.dart';
 void main() {
   late AppDatabase db;
   late TimelineService service;
+  var sstvFiles = <String>[];
   var nextRequest = 0;
 
   setUp(() async {
     DataBroker.reset();
     db = await AppDatabase.openInMemory();
-    service = TimelineService()..init();
+    sstvFiles = <String>[];
+    service = TimelineService(sstvImages: () async => sstvFiles)..init();
   });
 
   tearDown(() async {
@@ -163,6 +165,37 @@ void main() {
     await db.db.delete('comms_events', where: 'time_ms = 1000');
     await service.refresh();
     expect(rowsByKey(await view())['comms/Ch1']!['n'], 1);
+  });
+
+  test('keeps saved SSTV pictures whose history entry was trimmed', () async {
+    await addComms(
+      time: 1000,
+      encoding: 'Picture',
+      text: 'Robot 36',
+      filename: 'SSTV_2026-10-07_07-50-09_Robot_36_Color.png',
+    );
+    sstvFiles = [
+      'SSTV_2026-10-07_07-50-09_Robot_36_Color.png',
+      'SSTV_2026-10-07_08-00-57_Martin_1.png',
+      'notes.txt',
+    ];
+    final rows = rowsByKey(await view(edges: [0, 1 << 52]));
+    expect(rows['comms/Ch1']!['n'], 1);
+    final marks = (rows['comms/']!['m'] as List).cast<Map>();
+    expect(marks, hasLength(1));
+    expect(
+      marks.single['s'],
+      DateTime(2026, 10, 7, 8, 0, 57).millisecondsSinceEpoch,
+    );
+    final detail = await service.handle({
+      'requestId': 'd',
+      'type': 'detail',
+      'id': marks.single['i'],
+    });
+    expect(
+      (detail['event'] as Map)['fl'],
+      'SSTV_2026-10-07_08-00-57_Martin_1.png',
+    );
   });
 
   test('rejects buckets that do not ascend', () async {

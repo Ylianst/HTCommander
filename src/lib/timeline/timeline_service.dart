@@ -5,6 +5,10 @@ http://www.apache.org/licenses/LICENSE-2.0
 */
 
 import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../aprs/aprs_conversation.dart';
 import '../meshcore/meshcore_manager.dart' show meshCoreDeviceId;
@@ -30,10 +34,14 @@ const String timelineChangedEvent = 'TimelineChanged';
 /// The archive is indexed in memory the first time the timeline is opened and
 /// then kept current by reading only rows added since the previous check.
 class TimelineService {
-  TimelineService({TimelineQuery? Function()? database})
-    : _database = database ?? _appDatabase;
+  TimelineService({
+    TimelineQuery? Function()? database,
+    Future<List<String>> Function()? sstvImages,
+  }) : _database = database ?? _appDatabase,
+       _sstvImages = sstvImages ?? _sstvImageFiles;
 
   final TimelineQuery? Function() _database;
+  final Future<List<String>> Function() _sstvImages;
   final DataBrokerClient _broker = DataBrokerClient();
   final TimelineIndex index = TimelineIndex();
   late final List<TimelineSource> _sources = [
@@ -62,6 +70,18 @@ class TimelineService {
     if (db == null) return null;
     return (String sql, [List<Object?>? arguments]) async =>
         List<Map<String, Object?>>.from(await db.rawQuery(sql, arguments));
+  }
+
+  /// Names of the saved SSTV pictures.
+  static Future<List<String>> _sstvImageFiles() async {
+    if (kIsWeb) return const [];
+    final base = (await getApplicationSupportDirectory()).path;
+    final dir = Directory('$base${Platform.pathSeparator}SSTV');
+    if (!await dir.exists()) return const [];
+    return [
+      await for (final entity in dir.list())
+        if (entity is File) entity.uri.pathSegments.last,
+    ];
   }
 
   AprsLocalStation _localStation() => AprsLocalStation.fromSettings(
@@ -134,7 +154,37 @@ class TimelineService {
         _broker.logError('Timeline: unable to read ${source.name}: $error');
       }
     }
+    try {
+      await _updateSstvImages(query);
+    } catch (error) {
+      _broker.logError('Timeline: unable to read SSTV pictures: $error');
+    }
     _loaded = true;
+  }
+
+  static const String _sstvSource = 'comms-sstv';
+  List<String>? _sstvOrphans;
+
+  /// Adds saved SSTV pictures whose Comms history entry was trimmed, so every
+  /// picture still on disk stays on the timeline.
+  Future<void> _updateSstvImages(TimelineQuery query) async {
+    final files = await _sstvImages();
+    final rows = await query(
+      "SELECT filename FROM comms_events WHERE encoding = 'Picture' "
+      'AND filename IS NOT NULL',
+    );
+    final known = {for (final row in rows) (row['filename'] as String).trim()};
+    final orphans = files.where((f) => !known.contains(f)).toList()..sort();
+    if (listEquals(orphans, _sstvOrphans)) return;
+    _sstvOrphans = orphans;
+    final events = orphans
+        .map(CommsTimelineSource.sstvImage)
+        .nonNulls
+        .toList(growable: false);
+    if (events.isNotEmpty) {
+      index.defineRow(CommsTimelineSource.unknownChannelRow);
+    }
+    index.replaceSource(_sstvSource, events);
   }
 
   Future<void> _updateSource(

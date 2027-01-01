@@ -198,6 +198,9 @@ class _TimelineTabState extends State<TimelineTab>
   TimelineEvent? _selected;
   String? _picturePath;
   _Glyph? _hover;
+  ({String id, DateTime time, Offset position})? _lastTap;
+  String? _playRequestId;
+  int _playRequest = 0;
 
   // Gesture state.
   double _gestureSpan = 0;
@@ -630,6 +633,7 @@ class _TimelineTabState extends State<TimelineTab>
   void _select(TimelineMark mark) {
     setState(() {
       _selectedId = mark.id;
+      if (_playRequestId != mark.id) _playRequestId = null;
       if (_selected?.id != mark.id) {
         _selected = null;
         _picturePath = null;
@@ -640,6 +644,7 @@ class _TimelineTabState extends State<TimelineTab>
 
   void _clearSelection() {
     _selectedId = null;
+    _playRequestId = null;
     _selected = null;
     _picturePath = null;
     _pendingDetailId = null;
@@ -760,7 +765,25 @@ class _TimelineTabState extends State<TimelineTab>
       if (glyph.cluster) {
         _openCluster(glyph, details.globalPosition);
       } else {
-        _select(glyph.first);
+        final mark = glyph.first;
+        _select(mark);
+        // Detected by hand so single clicks don't wait out the timeout.
+        final now = DateTime.now();
+        final last = _lastTap;
+        final isDouble =
+            last != null &&
+            last.id == mark.id &&
+            now.difference(last.time) <= kDoubleTapTimeout &&
+            (last.position - position).distance <= kDoubleTapSlop;
+        _lastTap = isDouble
+            ? null
+            : (id: mark.id, time: now, position: position);
+        if (isDouble && mark.kind == 'Recording') {
+          setState(() {
+            _playRequestId = mark.id;
+            _playRequest++;
+          });
+        }
       }
       return;
     }
@@ -1863,6 +1886,7 @@ class _TimelineTabState extends State<TimelineTab>
                 milliseconds: (event.end ?? event.start) - event.start,
               ),
               color: color,
+              playRequest: _playRequestId == event.id ? _playRequest : 0,
               builder: (_, playButton, seekBar) => layout(playButton, seekBar),
             )
           : layout(

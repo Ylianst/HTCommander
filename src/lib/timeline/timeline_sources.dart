@@ -138,6 +138,34 @@ class CommsTimelineSource extends TimelineSource {
           label: channel,
         );
 
+  static final RegExp _sstvName = RegExp(
+    r'^SSTV_(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})_(.+)\.png$',
+    caseSensitive: false,
+  );
+
+  /// Row for events whose channel is not known.
+  static TimelineRow get unknownChannelRow => _row('');
+
+  /// A received SSTV picture found only as an image file, for pictures whose
+  /// history entry was trimmed. The time comes from the file name.
+  static TimelineEvent? sstvImage(String filename) {
+    final match = _sstvName.firstMatch(filename);
+    if (match == null) return null;
+    int part(int i) => int.parse(match.group(i)!);
+    final time = DateTime(part(1), part(2), part(3), part(4), part(5), part(6));
+    final mode = match.group(7)!.replaceAll('_', ' ').trim();
+    return TimelineEvent(
+      id: 'c:sstv:$filename',
+      track: TimelineTrack.comms,
+      row: rowKey(null),
+      start: time.millisecondsSinceEpoch,
+      kind: 'Picture',
+      title: timelineSnippet(mode),
+      body: mode.isEmpty ? null : timelineSnippet(mode, 600),
+      file: filename,
+    );
+  }
+
   @override
   TimelineEvent? decode(Map<String, Object?> row) {
     final encoding = row['encoding'] as String? ?? '';

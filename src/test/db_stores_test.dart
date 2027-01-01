@@ -179,6 +179,32 @@ void main() {
       await db.comms.enforceLimits(maxTotal: 3, maxAprs: 0);
       expect(await db.comms.count(), 3);
     });
+
+    test('APRS messages do not push other Comms events out', () async {
+      for (var i = 0; i < 3; i++) {
+        await db.comms.insert(
+          DecodedTextEntry(
+            text: 'v$i',
+            time: DateTime.fromMillisecondsSinceEpoch(1000 + i),
+            encoding: VoiceTextEncodingType.voice,
+          ),
+        );
+      }
+      for (var i = 0; i < 5; i++) {
+        await db.comms.insert(
+          DecodedTextEntry(
+            text: 'a$i',
+            time: DateTime.fromMillisecondsSinceEpoch(2000 + i),
+            encoding: VoiceTextEncodingType.aprs,
+            channel: 'APRS-IS',
+          ),
+        );
+      }
+
+      await db.comms.enforceLimits(maxTotal: 3, maxAprs: 0, maxAprsMessages: 2);
+      expect(await db.comms.count(includeAprsMessages: false), 3);
+      expect(await db.comms.count(), 5);
+    });
   });
 
   group('PacketsDao', () {

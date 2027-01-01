@@ -65,10 +65,10 @@ sender, and the message text. Recordings play right in that panel: the
 event's icon becomes a
 [play/pause button, with a seek bar](../../src/lib/widgets/timeline_recording_player.dart)
 under the details, in the recording's color, with the current and total
-time. Nothing is
-loaded until you press play, and closing the panel or selecting another
-event stops playback. Pictures get **View picture**. Files are checked
-when you use them: a pruned recording reports why it can't play instead of
+time. Double-click a recording on the timeline to play, pause, or resume it.
+Audio is loaded only when playback is requested. Closing the panel or
+selecting another event stops playback. Pictures get **View picture**. Files
+are checked when you use them: a pruned recording reports why it can't play instead of
 failing silently, and a missing picture simply has no button. The focus
 button next to the panel's close button frames whatever is selected.
 
@@ -97,7 +97,12 @@ It isn't a new recorder. Its code is in [`src/lib/timeline`](../../src/lib/timel
   reads each archive in chunks of 500 rows into one common event shape:
   track, row, start time, optional end time, kind, direction and detail.
   - **Comms:** [Comms history](../../src/lib/services/db/comms_dao.dart),
-    using the saved channel name, recording start time and duration.
+    using the saved channel name, recording start time and duration. This
+    includes speech, text-to-speech, Morse, SSTV pictures and other decoded
+    modes. The APRS messages stored alongside them have their own retention
+    cap, so busy APRS-IS traffic can't trim the other Comms events. SSTV
+    pictures still on disk whose history entry was trimmed come back from
+    the file name onto the **Unknown channel** row.
   - **APRS:** The retained
     [RF packet](../../src/lib/services/db/packets_dao.dart) and
     [APRS-IS](../../src/lib/services/db/aprsis_dao.dart) histories,

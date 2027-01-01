@@ -31,6 +31,7 @@ class TimelineRecordingPlayer extends StatefulWidget {
     required this.length,
     required this.color,
     required this.builder,
+    this.playRequest = 0,
   });
 
   /// Recording file name inside [RecordingStorage.directory].
@@ -42,6 +43,10 @@ class TimelineRecordingPlayer extends StatefulWidget {
   final Color color;
 
   final TimelinePlayerBuilder builder;
+
+  /// Toggles playback whenever it changes to a new non-zero value, e.g. when
+  /// the recording is double-clicked on the timeline.
+  final int playRequest;
 
   @override
   State<TimelineRecordingPlayer> createState() =>
@@ -60,6 +65,21 @@ class _TimelineRecordingPlayerState extends State<TimelineRecordingPlayer> {
   bool _busy = false;
   bool _seekPending = false;
   _PlayerError? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.playRequest != 0) unawaited(_toggle());
+  }
+
+  @override
+  void didUpdateWidget(TimelineRecordingPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playRequest != 0 &&
+        widget.playRequest != oldWidget.playRequest) {
+      unawaited(_toggle());
+    }
+  }
 
   @override
   void dispose() {

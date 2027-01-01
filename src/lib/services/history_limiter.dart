@@ -39,7 +39,8 @@ class HistoryLimiter {
   /// Fallback cap for comms events when no user limit is set. The old
   /// voicetext.json was implicitly bounded to the in-memory history size
   /// because it rewrote the whole (trimmed) list; keep that bound so the table
-  /// does not grow without limit by default.
+  /// does not grow without limit by default. The APRS messages mirrored into
+  /// the table are capped separately with the same bound.
   static const int _commsHardCap = 1000;
 
   final DataBrokerClient _broker = DataBrokerClient();
@@ -132,7 +133,7 @@ class HistoryLimiter {
       if (db != null) {
         aprsCount = await db.packets.count(aprs: true);
         packetCount = await db.packets.count(aprs: false);
-        commCount = await db.comms.count();
+        commCount = await db.comms.count(includeAprsMessages: false);
       }
 
       // Count SSTV images (still stored as files on disk).
@@ -182,6 +183,7 @@ class HistoryLimiter {
         await db.comms.enforceLimits(
           maxTotal: maxComm > 0 ? maxComm : _commsHardCap,
           maxAprs: maxAprs,
+          maxAprsMessages: _commsHardCap,
         );
         // Bound the internet APRS history the way the old file self-compacted.
         await db.aprsis.enforceLimit(_aprsIsHardCap);
