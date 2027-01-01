@@ -304,6 +304,126 @@ abstract class AppLocalizations {
   /// **'The SDR is open in a separate window.'**
   String get sdrOpenInSeparateWindow;
 
+  /// No description provided for @sdrFmChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'FM Channels'**
+  String get sdrFmChannels;
+
+  /// No description provided for @sdrFmNoChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved FM channels.'**
+  String get sdrFmNoChannels;
+
+  /// No description provided for @sdrFmAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add FM Channel'**
+  String get sdrFmAdd;
+
+  /// No description provided for @sdrFmEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit FM Channel'**
+  String get sdrFmEdit;
+
+  /// No description provided for @sdrFmSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get sdrFmSave;
+
+  /// No description provided for @sdrFmSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the FM channels.'**
+  String get sdrFmSaveError;
+
+  /// No description provided for @sdrFmEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable channel'**
+  String get sdrFmEnabled;
+
+  /// No description provided for @sdrFmMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Monitor voice'**
+  String get sdrFmMonitor;
+
+  /// No description provided for @sdrFmStopMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop monitoring voice'**
+  String get sdrFmStopMonitor;
+
+  /// No description provided for @sdrFmNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a channel name.'**
+  String get sdrFmNameRequired;
+
+  /// No description provided for @sdrFmReservedName.
+  ///
+  /// In en, this message translates to:
+  /// **'APRS is reserved and cannot be used as a Comms channel name.'**
+  String get sdrFmReservedName;
+
+  /// No description provided for @sdrFmUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get sdrFmUsage;
+
+  /// No description provided for @sdrFmNarrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow FM'**
+  String get sdrFmNarrow;
+
+  /// No description provided for @sdrFmWide.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide FM'**
+  String get sdrFmWide;
+
+  /// No description provided for @sdrFmAfsk1200.
+  ///
+  /// In en, this message translates to:
+  /// **'Comms (AFSK 1200)'**
+  String get sdrFmAfsk1200;
+
+  /// No description provided for @sdrFmPsk2400.
+  ///
+  /// In en, this message translates to:
+  /// **'Comms (PSK 2400)'**
+  String get sdrFmPsk2400;
+
+  /// No description provided for @sdrFmOutOfRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Outside capture range'**
+  String get sdrFmOutOfRange;
+
+  /// No description provided for @sdrFmCapacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Active channel limit reached'**
+  String get sdrFmCapacity;
+
+  /// No description provided for @sdrFmSquelched.
+  ///
+  /// In en, this message translates to:
+  /// **'Squelched'**
+  String get sdrFmSquelched;
+
+  /// No description provided for @sdrFmListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get sdrFmListening;
+
   /// No description provided for @meshBlocked.
   ///
   /// In en, this message translates to:
@@ -603,6 +723,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy link'**
   String get meshCopyLink;
+
+  /// No description provided for @meshShowChannelQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR code'**
+  String get meshShowChannelQr;
+
+  /// No description provided for @meshChannelActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel actions'**
+  String get meshChannelActions;
+
+  /// No description provided for @meshContactActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact actions'**
+  String get meshContactActions;
+
+  /// No description provided for @meshChannelQrWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Anyone with this code can read and send messages on the channel.'**
+  String get meshChannelQrWarning;
 
   /// No description provided for @meshBroadcastContact.
   ///
@@ -1273,7 +1417,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapLayerTracks.
   ///
   /// In en, this message translates to:
-  /// **'Tracks'**
+  /// **'APRS Tracks'**
   String get mapLayerTracks;
 
   /// No description provided for @mapLayerAirplanes.
@@ -1282,23 +1426,17 @@ abstract class AppLocalizations {
   /// **'Airplanes'**
   String get mapLayerAirplanes;
 
-  /// No description provided for @mapLayerSatellites.
+  /// No description provided for @mapLayerAprsIs.
   ///
   /// In en, this message translates to:
-  /// **'Satellites'**
-  String get mapLayerSatellites;
+  /// **'APRS-IS'**
+  String get mapLayerAprsIs;
 
-  /// No description provided for @mapLayerInternetTraffic.
+  /// No description provided for @mapLayerAprsRf.
   ///
   /// In en, this message translates to:
-  /// **'Internet Traffic'**
-  String get mapLayerInternetTraffic;
-
-  /// No description provided for @mapLayerAprsSymbols.
-  ///
-  /// In en, this message translates to:
-  /// **'APRS Symbols'**
-  String get mapLayerAprsSymbols;
+  /// **'APRS-RF'**
+  String get mapLayerAprsRf;
 
   /// No description provided for @mapLayerWinlinkGateways.
   ///
@@ -7417,8 +7555,14 @@ abstract class AppLocalizations {
   /// No description provided for @mapShowTracks.
   ///
   /// In en, this message translates to:
-  /// **'Show Tracks'**
+  /// **'Show APRS Tracks'**
   String get mapShowTracks;
+
+  /// No description provided for @mapShowAprsRf.
+  ///
+  /// In en, this message translates to:
+  /// **'Show APRS-RF'**
+  String get mapShowAprsRf;
 
   /// No description provided for @mapShowMarkers.
   ///
@@ -7699,7 +7843,7 @@ abstract class AppLocalizations {
   /// No description provided for @aprsShowAprsIs.
   ///
   /// In en, this message translates to:
-  /// **'Show Internet Traffic'**
+  /// **'Show APRS-IS'**
   String get aprsShowAprsIs;
 
   /// No description provided for @aprsMessengerMode.
@@ -9333,6 +9477,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mode:'**
   String get sstvMode;
+
+  /// No description provided for @sstvDragCrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the photo to adjust the crop.'**
+  String get sstvDragCrop;
+
+  /// No description provided for @sstvDragText.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap text to select it, or drag it to move it.'**
+  String get sstvDragText;
+
+  /// No description provided for @sstvAddText.
+  ///
+  /// In en, this message translates to:
+  /// **'Add text'**
+  String get sstvAddText;
+
+  /// No description provided for @sstvOverlayText.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlay text'**
+  String get sstvOverlayText;
+
+  /// No description provided for @sstvFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Font'**
+  String get sstvFont;
+
+  /// No description provided for @sstvFontSans.
+  ///
+  /// In en, this message translates to:
+  /// **'Sans serif'**
+  String get sstvFontSans;
+
+  /// No description provided for @sstvFontSerif.
+  ///
+  /// In en, this message translates to:
+  /// **'Serif'**
+  String get sstvFontSerif;
+
+  /// No description provided for @sstvFontMono.
+  ///
+  /// In en, this message translates to:
+  /// **'Monospace'**
+  String get sstvFontMono;
+
+  /// No description provided for @sstvFontSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Font size'**
+  String get sstvFontSize;
+
+  /// No description provided for @sstvTextColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Text color'**
+  String get sstvTextColor;
+
+  /// No description provided for @sstvBackgroundColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Background color'**
+  String get sstvBackgroundColor;
+
+  /// No description provided for @sstvBackgroundOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Background opacity'**
+  String get sstvBackgroundOpacity;
+
+  /// No description provided for @sstvRenderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the image. Please try again.'**
+  String get sstvRenderFailed;
 
   /// No description provided for @sstvTransmitTime.
   ///
@@ -11835,6 +12057,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save the message: {details}'**
   String meshErrorSaveMessage(String details);
+
+  /// No description provided for @tabTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get tabTimeline;
+
+  /// No description provided for @timelineRowConversations.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations'**
+  String get timelineRowConversations;
+
+  /// No description provided for @timelineRowTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Telemetry'**
+  String get timelineRowTelemetry;
+
+  /// No description provided for @timelineRowDirectMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct messages'**
+  String get timelineRowDirectMessages;
+
+  /// No description provided for @timelineRowUnknownChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'No channel'**
+  String get timelineRowUnknownChannel;
+
+  /// No description provided for @timelineZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get timelineZoomIn;
+
+  /// No description provided for @timelineZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get timelineZoomOut;
+
+  /// No description provided for @timelineNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get timelineNow;
+
+  /// No description provided for @timelineFitAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all history'**
+  String get timelineFitAll;
+
+  /// No description provided for @timelineRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get timelineRefresh;
+
+  /// No description provided for @timelineExpandAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get timelineExpandAll;
+
+  /// No description provided for @timelineCollapseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get timelineCollapseAll;
+
+  /// No description provided for @timelineUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The timeline needs the activity database, which is not available here.'**
+  String get timelineUnavailable;
+
+  /// No description provided for @timelineLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexing your activity history…'**
+  String get timelineLoading;
+
+  /// No description provided for @timelineEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activity recorded yet. Comms, APRS and MeshCore traffic will appear here as it is received.'**
+  String get timelineEmpty;
+
+  /// No description provided for @timelineNoTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'All tracks are hidden. Use the menu to show a track.'**
+  String get timelineNoTracks;
+
+  /// No description provided for @timelineEventCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 event} other{{count} events}}'**
+  String timelineEventCount(int count);
+
+  /// No description provided for @timelinePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get timelinePlay;
+
+  /// No description provided for @timelinePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get timelinePause;
+
+  /// No description provided for @timelineRecordingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording file is no longer available.'**
+  String get timelineRecordingMissing;
+
+  /// No description provided for @timelineViewPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'View picture'**
+  String get timelineViewPicture;
+
+  /// No description provided for @timelineSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get timelineSent;
+
+  /// No description provided for @timelineReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get timelineReceived;
+
+  /// No description provided for @timelineZoomToEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom to event'**
+  String get timelineZoomToEvent;
+
+  /// No description provided for @timelineFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get timelineFrom;
+
+  /// No description provided for @timelineTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get timelineTo;
+
+  /// No description provided for @timelineChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel'**
+  String get timelineChannel;
+
+  /// No description provided for @timelineDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get timelineDuration;
+
+  /// No description provided for @timelineKindMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get timelineKindMessage;
+
+  /// No description provided for @timelineKindBulletin.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletin'**
+  String get timelineKindBulletin;
+
+  /// No description provided for @timelineKindAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get timelineKindAnnouncement;
+
+  /// No description provided for @timelineKindTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Telemetry'**
+  String get timelineKindTelemetry;
+
+  /// No description provided for @timelineKindGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel message'**
+  String get timelineKindGroup;
+
+  /// No description provided for @timelineKindDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct message'**
+  String get timelineKindDirect;
+
+  /// No description provided for @timelineShowTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {track} events'**
+  String timelineShowTrack(String track);
+
+  /// No description provided for @timelineError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the timeline: {details}'**
+  String timelineError(String details);
 }
 
 class _AppLocalizationsDelegate

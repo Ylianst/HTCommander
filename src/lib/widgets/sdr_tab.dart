@@ -22,8 +22,9 @@ import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/window_service.dart';
 import 'radio_panel.dart' show vfoLabelTextStyle;
-import 'spectrogram/spectrogram_colormap.dart';
+import 'sdr_fm_channels_dialog.dart';
 import 'sdr_spectrum.dart';
+import 'spectrogram/spectrogram_colormap.dart';
 import 'tab_menu_icon.dart';
 import 'tab_visibility.dart';
 
@@ -104,6 +105,7 @@ class _DetachedSdrTabState extends State<DetachedSdrTab> {
   @override
   void initState() {
     super.initState();
+    unawaited(_receiver.loadFmChannels());
     _session = DetachedSdrSession(
       _receiver,
       allowConnect: DataBroker.getValue<int>(0, 'SdrSupport', 0) == 1,
@@ -244,6 +246,19 @@ class SdrTabState extends State<SdrTab>
       _resetPan();
     }
     receiver.configure(updated);
+  }
+
+  Future<void> _openFmChannels() {
+    final receiver = widget.receiver;
+    final frequency =
+        receiver.settings.frequency + _panHz.clamp(-_panLimit, _panLimit);
+    return showDialog<void>(
+      context: context,
+      builder: (_) => SdrFmChannelsDialog(
+        receiver: receiver,
+        seedFrequency: frequency.round().clamp(1, 0xffffffff),
+      ),
+    );
   }
 
   void _resetPan() {
@@ -745,6 +760,10 @@ class SdrTabState extends State<SdrTab>
                 enabled: receiver.status != SdrStatus.connecting,
                 child: Text(l10n.sdrSettings),
               ),
+              PopupMenuItem(
+                value: 'fmChannels',
+                child: Text(l10n.sdrFmChannels),
+              ),
             ],
             onSelected: (value) {
               switch (value) {
@@ -752,6 +771,8 @@ class SdrTabState extends State<SdrTab>
                   connectionAction();
                 case 'settings':
                   unawaited(_openSettings());
+                case 'fmChannels':
+                  unawaited(_openFmChannels());
               }
             },
           ),

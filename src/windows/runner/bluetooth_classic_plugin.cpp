@@ -57,6 +57,7 @@
 
 #include "bluetooth_classic_plugin.h"
 #include "audio_thread_priority.h"
+#include "ble_availability.h"
 #include "native_pcm_output.h"
 #include "radio_audio_playback.h"
 #include "rfcomm_read.h"
@@ -1589,62 +1590,66 @@ void BluetoothClassicPlugin::Impl::DoBleIsAvailable(
   workers.Start([address, res] {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
-      namespace adv = winrt::Windows::Devices::Bluetooth::Advertisement;
-      struct ScanState {
-        std::mutex mutex;
-        std::condition_variable changed;
-        bool found = false;
-        bool stopped = false;
-        bt::BluetoothError error = bt::BluetoothError::Success;
-      };
       const auto target = ParseMac(address);
-      // Reuse an OS connection without requiring advertisements from a
-      // peripheral that may stop advertising while connected to Windows.
-      const auto selector =
-          bt::BluetoothLEDevice::GetDeviceSelectorFromBluetoothAddress(target) +
-          L" AND System.Devices.Aep.IsConnected:=System.StructuredQueryType.Boolean#True";
-      const bool connected = GetWithTimeout(
-          denum::DeviceInformation::FindAllAsync(selector),
-          std::chrono::seconds(10),
-          L"BLE connection-state lookup timed out").Size() != 0;
-      auto state = std::make_shared<ScanState>();
-      state->found = connected;
-      adv::BluetoothLEAdvertisementWatcher watcher;
-      watcher.ScanningMode(adv::BluetoothLEScanningMode::Passive);
-      auto received = watcher.Received(
-          winrt::auto_revoke,
-          [target, state](const adv::BluetoothLEAdvertisementWatcher&,
-                          const adv::BluetoothLEAdvertisementReceivedEventArgs& args) {
-            if (args.BluetoothAddress() != target) return;
-            std::lock_guard<std::mutex> lock(state->mutex);
-            state->found = true;
-            state->changed.notify_one();
-          });
-      auto stopped = watcher.Stopped(
-          winrt::auto_revoke,
-          [state](const adv::BluetoothLEAdvertisementWatcher&,
-                  const adv::BluetoothLEAdvertisementWatcherStoppedEventArgs& args) {
-            std::lock_guard<std::mutex> lock(state->mutex);
-            state->stopped = true;
-            state->error = args.Error();
-            state->changed.notify_one();
-          });
-      if (!connected) watcher.Start();
-      std::unique_lock<std::mutex> lock(state->mutex);
-      state->changed.wait_for(lock, std::chrono::seconds(3), [&] {
-        return state->found || state->stopped;
-      });
-      const bool found = state->found;
-      const bool interrupted = state->stopped;
-      const auto error = state->error;
-      lock.unlock();
-      if (!connected) watcher.Stop();
-      if (interrupted) {
-        throw std::runtime_error(
-            "BLE availability scan stopped (Bluetooth error " +
-            std::to_string(static_cast<int>(error)) + ")");
-      }
-      res->Success(flutter::EncodableValue(found));
+      const auto check_connection = [target] {
+        // A connected peripheral may stop advertising.
+        const auto selector =
+            bt::BluetoothLEDevice::GetDeviceSelectorFromBluetoothAddress(target) +
+            L" AND System.Devices.Aep.IsConnected:=System.StructuredQueryType.Boolean#True";
+        return GetWithTimeout(
+            denum::DeviceInformation::FindAllAsync(selector),
+            std::chrono::seconds(10),
+            L"BLE connection-state lookup timed out").Size() != 0;
+      };
+      const auto scan = [target] {
+        namespace adv = winrt::Windows::Devices::Bluetooth::Advertisement;
+        struct ScanState {
+          std::mutex mutex;
+          std::condition_variable changed;
+          bool found = false;
+          bool stopped = false;
+          bt::BluetoothError error = bt::BluetoothError::Success;
+        };
+        auto state = std::make_shared<ScanState>();
+        adv::BluetoothLEAdvertisementWatcher watcher;
+        watcher.ScanningMode(adv::BluetoothLEScanningMode::Passive);
+        auto received = watcher.Received(
+            winrt::auto_revoke,
+            [target, state](const adv::BluetoothLEAdvertisementWatcher&,
+                            const adv::BluetoothLEAdvertisementReceivedEventArgs& args) {
+              if (args.BluetoothAddress() != target) return;
+              std::lock_guard<std::mutex> lock(state->mutex);
+              state->found = true;
+              state->changed.notify_one();
+            });
+        auto stopped = watcher.Stopped(
+            winrt::auto_revoke,
+            [state](const adv::BluetoothLEAdvertisementWatcher&,
+                    const adv::BluetoothLEAdvertisementWatcherStoppedEventArgs& args) {
+              std::lock_guard<std::mutex> lock(state->mutex);
+              state->stopped = true;
+              state->error = args.Error();
+              state->changed.notify_one();
+            });
+        watcher.Start();
+        std::unique_lock<std::mutex> lock(state->mutex);
+        state->changed.wait_for(lock, std::chrono::seconds(3), [&] {
+          return state->found || state->stopped;
+        });
+        const bool found = state->found;
+        const bool interrupted = state->stopped;
+        const auto error = state->error;
+        lock.unlock();
+        watcher.Stop();
+        if (interrupted) {
+          throw std::runtime_error(
+              "BLE availability scan stopped (Bluetooth error " +
+              std::to_string(static_cast<int>(error)) + ")");
+        }
+        return found;
+      };
+      res->Success(flutter::EncodableValue(
+          CheckBleAvailability(check_connection, scan)));
     } catch (const winrt::hresult_error& error) {
       res->Error("BLE_SCAN_FAILED", winrt::to_string(error.message()));
     } catch (const std::exception& error) {

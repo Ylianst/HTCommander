@@ -883,7 +883,9 @@ class AprsHandler {
       );
     }
 
-    _sendAckIfNeeded(aprsPacket, ax25Packet, frame, deviceId);
+    if (!frame.passiveMonitor) {
+      _sendAckIfNeeded(aprsPacket, ax25Packet, frame, deviceId);
+    }
     _notifyIncomingAprsMessage(aprsPacket);
   }
 

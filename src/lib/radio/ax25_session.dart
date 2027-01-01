@@ -40,6 +40,9 @@ typedef AX25StateChangedHandler =
 typedef AX25DataReceivedHandler =
     void Function(AX25Session sender, Uint8List data);
 
+typedef AX25DataReceivedWithPidHandler =
+    void Function(AX25Session sender, int pid, Uint8List data);
+
 /// Signature for the error callback.
 typedef AX25ErrorHandler = void Function(AX25Session sender, String error);
 
@@ -124,6 +127,9 @@ class AX25Session {
 
   /// Raised when reassembled I-frame data is received from the remote station.
   AX25DataReceivedHandler? onDataReceived;
+
+  /// Raised when connected data is received, including its AX.25 PID.
+  AX25DataReceivedWithPidHandler? onDataReceivedWithPid;
 
   /// Raised once for application bytes queued on an established link, before
   /// segmentation and without counting retransmissions.
@@ -247,6 +253,7 @@ class AX25Session {
   int _raLen = 0;
   int _raSize = 0;
   int _raFollowing = 0;
+  int _raPid = _pidNoLayer3;
 
   Timer? _ticker;
   bool _seizePending = false;
@@ -349,7 +356,10 @@ class AX25Session {
   void _onUiDataReceivedEvent(Uint8List data) =>
       onUiDataReceived?.call(this, data);
 
-  void _onDataReceivedEvent(Uint8List data) => onDataReceived?.call(this, data);
+  void _onDataReceivedEvent(Uint8List data, {int pid = _pidNoLayer3}) {
+    onDataReceived?.call(this, data);
+    onDataReceivedWithPid?.call(this, pid, data);
+  }
 
   void _trace(String msg) {
     if (tracing && !_disposed) {
@@ -938,7 +948,7 @@ class AX25Session {
     if (_raData == null) {
       // Ready state.
       if (pid != _pidSegmentationFragment) {
-        _onDataReceivedEvent(data);
+        _onDataReceivedEvent(data, pid: pid);
         return;
       } else if (data.isNotEmpty && (data[0] & 0x80) != 0) {
         // First segment.
@@ -946,6 +956,7 @@ class AX25Session {
         final total = (_raFollowing + 1) * (data.length - 1) - 1;
         _raSize = total < 0 ? 0 : total;
         _raData = Uint8List(_raSize);
+        _raPid = data.length > 1 ? data[1] : _pidNoLayer3;
         _raLen = data.length - 2;
         if (_raLen > 0) {
           _raData!.setRange(0, _raLen, data.sublist(2));
@@ -956,7 +967,7 @@ class AX25Session {
     } else {
       // Reassembling state.
       if (pid != _pidSegmentationFragment) {
-        _onDataReceivedEvent(data);
+        _onDataReceivedEvent(data, pid: pid);
         _onProtocolError('AX.25 Reassembler Protocol Error Z: Not segment in reassembling state.');
         _raData = null;
         return;
@@ -979,7 +990,10 @@ class AX25Session {
           return;
         }
         if (_raFollowing == 0) {
-          _onDataReceivedEvent(Uint8List.sublistView(_raData!, 0, _raLen));
+          _onDataReceivedEvent(
+            Uint8List.sublistView(_raData!, 0, _raLen),
+            pid: _raPid,
+          );
           _raData = null;
         }
       }
@@ -1063,12 +1077,12 @@ class AX25Session {
   /// Sends [info] over the connection. Data larger than [packetLength] is split
   /// into multiple I-frames (v2.0) or v2.2 segmentation fragments (v2.2), then
   /// queued for transmission.
-  void send(Uint8List info) {
+  void send(Uint8List info, {int pid = _pidNoLayer3}) {
     _trace('Send (${info.length} bytes)');
     if (info.isEmpty) return;
     if (addresses == null) return;
     final connected = currentState == AX25ConnectionState.connected;
-    _dlDataRequest(_pidNoLayer3, info);
+    _dlDataRequest(pid, info);
     if (connected) onDataQueued?.call(this, info.length);
   }
 
@@ -1144,6 +1158,7 @@ class AX25Session {
       _rxdataByNs[n] = null;
     }
     _raData = null;
+    _raPid = _pidNoLayer3;
   }
 
   void _dlConnectionTerminated() {

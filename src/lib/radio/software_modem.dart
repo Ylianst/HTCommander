@@ -67,6 +67,7 @@ class _RadioModemState {
   String currentChannelName = '';
   int currentChannelId = 0;
   int currentRegionId = 0;
+  bool passiveMonitor = false;
 
   /// When true, this is a paired Audio Receive Device source: before each frame
   /// is dispatched, the channel id / region / name are refreshed from the live
@@ -1249,6 +1250,7 @@ class SoftwareModem {
         time: DateTime.now(),
         radioMac: state.macAddress,
         radioDeviceId: state.deviceId,
+        passiveMonitor: state.passiveMonitor,
       );
       if (state.lockIsLocked &&
           (fragment.channelId == state.lockChannelId ||
@@ -2399,6 +2401,7 @@ class SoftwareModem {
     String channelName = '',
     String radioMac = '',
     bool followRadioChannel = false,
+    bool passiveMonitor = false,
     int sampleRate = 32000,
   }) {
     if (_disposed) return;
@@ -2417,6 +2420,7 @@ class SoftwareModem {
     synthetic.currentRegionId = -1;
     synthetic.currentChannelName = channelName;
     synthetic.followRadioChannel = followRadioChannel;
+    synthetic.passiveMonitor = passiveMonitor;
 
     final instance = _buildInstance(
       synthetic,

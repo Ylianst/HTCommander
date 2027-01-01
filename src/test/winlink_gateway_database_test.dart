@@ -14,10 +14,29 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/services/winlink_gateway_service.dart';
 import 'package:htcommander/winlink/winlink_gateway_database.dart';
+
+class _RejectingHttpClient implements HttpClient {
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    throw const HandshakeException('CERTIFICATE_VERIFY_FAILED');
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 // Mirrors the encoding in src/tools/build_winlink_db.py so the test builds a
 // byte-identical .wdb image and exercises the reader against it.
@@ -73,6 +92,49 @@ Uint8List _buildWdb(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Winlink background refresh logs a failed TLS retry', () async {
+    const connectivity = MethodChannel(
+      'dev.fluttercommunity.plus/connectivity',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(connectivity, (_) async => ['wifi']);
+    addTearDown(() => messenger.setMockMethodCallHandler(connectivity, null));
+    addTearDown(DataBroker.reset);
+
+    final errors = <String>[];
+    final logged = Completer<void>();
+    final broker = DataBrokerClient()
+      ..subscribe(
+        deviceId: 1,
+        name: 'LogError',
+        callback: (_, _, data) {
+          errors.add(data! as String);
+          if (!logged.isCompleted) logged.complete();
+        },
+      );
+    addTearDown(broker.dispose);
+
+    final contexts = <SecurityContext?>[];
+    await HttpOverrides.runZoned(
+      () async {
+        WinlinkGatewayService.instance.autoDownload = true;
+        await logged.future.timeout(const Duration(seconds: 5));
+      },
+      createHttpClient: (context) {
+        contexts.add(context);
+        return _RejectingHttpClient();
+      },
+    );
+
+    expect(contexts, [isNull, isA<SecurityContext>()]);
+    expect(errors, hasLength(1));
+    expect(errors.single, contains('Winlink gateway directory'));
+    expect(errors.single, contains('CERTIFICATE_VERIFY_FAILED'));
+  });
+
   group('WinlinkGatewayDatabase', () {
     test('parses, groups frequencies, decodes callsign/SSID', () {
       final bytes = _buildWdb([

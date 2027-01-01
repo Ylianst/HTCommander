@@ -4,12 +4,62 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../dialogs/message_details_dialog.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/chat_widget.dart';
 
 enum CommsExportFormat { csv, txt }
+
+/// Prompts for a destination and saves an archived image or recording.
+Future<void> saveCommsMedia(BuildContext context, File source) async {
+  if (kIsWeb) return;
+  final l10n = AppLocalizations.of(context);
+  void notify(String message) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
+
+  final name = source.uri.pathSegments.last;
+  final dot = name.lastIndexOf('.');
+  final extension = dot > 0 ? name.substring(dot + 1) : '';
+  final needsBytes = Platform.isAndroid || Platform.isIOS;
+  try {
+    if (!await source.exists()) {
+      notify(l10n.commsFileNoLongerExists);
+      return;
+    }
+    final bytes = needsBytes ? await source.readAsBytes() : null;
+    if (!context.mounted) return;
+    var output = await FilePicker.saveFile(
+      dialogTitle: l10n.commsSaveAsTitle,
+      fileName: name,
+      type: extension.isEmpty ? FileType.any : FileType.custom,
+      allowedExtensions: extension.isEmpty ? null : [extension],
+      bytes: bytes,
+    );
+    if (output == null) return;
+    // On mobile the picker already wrote the bytes to the chosen location.
+    if (!needsBytes) {
+      if (extension.isNotEmpty &&
+          !output.toLowerCase().endsWith('.${extension.toLowerCase()}')) {
+        output = '$output.$extension';
+      }
+      await source.copy(output);
+    }
+    notify(l10n.commonSavedTo(output));
+  } on FileSystemException catch (error) {
+    notify(l10n.errorSavingFile(error.toString()));
+  } on PlatformException catch (error) {
+    notify(l10n.errorOpeningFileDialog(error.toString()));
+  } on MissingPluginException catch (error) {
+    notify(l10n.errorOpeningFileDialog(error.toString()));
+  }
+}
 
 /// Prompts for a destination and saves [messages] as UTF-8 CSV or TXT.
 Future<void> saveMessagesToFile(

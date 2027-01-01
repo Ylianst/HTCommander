@@ -32,6 +32,9 @@ class AppDatabase {
   static AppDatabase? get instance => null;
 
   /// No database on web.
+  dynamic get db => null;
+
+  /// No database on web.
   dynamic get comms => null;
 
   /// No database on web.

@@ -430,8 +430,11 @@ matches `currChId`, while `isInRx` and `isSq` are both set. For example,
 and RSSI 8; if channel 15 is assigned to VFO B, B is highlighted. The idle frame
 `01 84 FB 00 00` restores the highlight to A even though `currChId` is still 15.
 Channel taps continue to target the selected VFO, not this temporary receive
-highlight. Scanning, unknown receiving channels, and equal A/B assignments keep
-the selected-VFO highlight.
+highlight. Unknown receiving channels and equal A/B assignments keep the
+selected-VFO highlight in dual watch. In scan mode, the Radio tab keeps VFO A
+yellow with the red triangle unless there is audible reception on a named scan
+channel other than VFO A's channel. Then the yellow highlight and red triangle
+move to VFO B until reception ends.
 
 ### READ_RF_CH (13) / WRITE_RF_CH (14) → `RadioChannelInfo`
 
@@ -554,6 +557,10 @@ bug. The moment the operator selects VFO B the field becomes `2`, so an `== 1`
 test wrongly reports single-channel and the UI hides VFO B. Test **`!= 0`**
 instead. Confirmed from live captures: switching A→B flipped settings byte 6
 `0x54`→`0x64` and the HT status flags byte `0x84`→`0x88` in lock-step.
+
+Dual watch takes precedence over scanning. While `doubleChannel` is nonzero,
+HTCommander ignores scan flags reported by the radio and clears the scan bit
+when writing dual-watch settings.
 
 Because the field is writable, this doubles as a **"select VFO"** control:
 writing settings with `doubleChannel` set to `1` (or `2`) selects VFO A (or B)

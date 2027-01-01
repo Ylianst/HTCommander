@@ -1,5 +1,6 @@
 // Copyright 2026 Ylian Saint-Hilaire - Apache 2.0
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -9,6 +10,10 @@ import 'package:flutter/foundation.dart'
     show ChangeNotifier, debugPrint, visibleForTesting;
 
 import '../widgets/spectrogram/spectrogram_fft.dart';
+import '../services/data_broker.dart';
+import '../services/data_broker_client.dart';
+import 'sdr_fm_channel.dart';
+import 'sdr_fm_worker_stub.dart' if (dart.library.ffi) 'sdr_fm_worker.dart';
 import 'usb/r82xx.dart';
 import 'usb/rtl2832u.dart';
 import 'usb/rtl_com.dart';
@@ -78,9 +83,11 @@ typedef SdrUsbOpener = SdrUsbDevice Function(SdrUsbSource source);
 SdrUsbDevice _openUsb(SdrUsbSource source) =>
     openSdrUsbDevice(source.path, source.serial);
 
-enum _Signal { start, row, stop }
+enum _Signal { start, row, stop, fmConsumed }
 
-typedef _Configure = ({int revision, SdrSettings settings});
+typedef _Configure = ({int revision, SdrSettings settings, int fmRevision});
+typedef _ConfigureFm = ({int fmRevision, List<SdrFmChannel> channels});
+typedef _FmDiscontinuity = ({int fmGapRevision});
 typedef _Row = ({int revision, Uint8List levels});
 typedef _Tuner = ({int type, int gainSteps, String? name});
 typedef _UsbError = ({int code, String message});
@@ -121,6 +128,148 @@ class SdrReceiver extends ChangeNotifier {
   Isolate? _isolate;
   SendPort? _commands;
   bool _requested = false;
+  final _fmOpen = <int, bool>{};
+  int _fmRevision = 0;
+  List<SdrFmChannel> _fmChannels = const [];
+  DataBrokerClient? _fmBroker;
+  int? _fmMonitorId;
+  Object? _fmValue;
+
+  List<SdrFmChannel> get fmChannels => _fmChannels;
+  int? get fmMonitorId => _fmMonitorId;
+
+  Future<void> loadFmChannels() async {
+    if (_fmBroker != null) return;
+    final broker = _fmBroker = DataBrokerClient();
+    broker.subscribe(
+      deviceId: 0,
+      name: sdrFmChannelsKey,
+      callback: (_, _, value) => _loadFmValue(value),
+    );
+    _loadFmValue(DataBroker.getValue<String>(0, sdrFmChannelsKey));
+  }
+
+  void _loadFmValue(Object? value) {
+    if (value == null || value == _fmValue) return;
+    final channels = decodeSdrFmSettings(value);
+    if (channels == null) {
+      _fmBroker?.logError('SDR: Invalid saved FM channels.');
+      return;
+    }
+    _fmValue = value;
+    _resetFm();
+    _fmChannels = channels;
+    if (!channels.any(
+      (channel) =>
+          channel.id == _fmMonitorId &&
+          channel.enabled &&
+          channel.usage == SdrFmUsage.voice,
+    )) {
+      _fmMonitorId = null;
+    }
+    _commands?.send((fmRevision: _fmRevision, channels: channels));
+    notifyListeners();
+  }
+
+  Future<void> saveFmChannels(List<SdrFmChannel> channels) async {
+    await loadFmChannels();
+    final value = jsonEncode(
+      channels.map((channel) => channel.toJson()).toList(),
+    );
+    if (decodeSdrFmSettings(value) == null) {
+      throw ArgumentError('Invalid SDR FM channels.');
+    }
+    DataBroker.dispatch(
+      deviceId: DataBroker.isClient ? 1 : 0,
+      name: DataBroker.isClient ? sdrFmSaveChannels : sdrFmChannelsKey,
+      data: value,
+      store: !DataBroker.isClient,
+    );
+    if (DataBroker.isClient) _loadFmValue(value);
+  }
+
+  void monitorFm(int? id) {
+    if (id == _fmMonitorId) return;
+    _fmMonitorId = id;
+    DataBroker.dispatch(
+      deviceId: 1,
+      name: sdrFmMonitor,
+      data: DataBroker.isClient,
+      store: false,
+    );
+    notifyListeners();
+  }
+
+  SdrFmState fmState(SdrFmChannel channel) {
+    if (!channel.enabled) return SdrFmState.disabled;
+    if (status != SdrStatus.connected) return SdrFmState.disconnected;
+    if (!sdrFmInRange(channel, settings.frequency, settings.sampleRate)) {
+      return SdrFmState.outOfRange;
+    }
+    if (!sdrFmEligible(
+      _fmChannels,
+      settings.frequency,
+      settings.sampleRate,
+    ).any((candidate) => candidate.id == channel.id)) {
+      return SdrFmState.capacity;
+    }
+    return (_fmOpen[channel.id] ?? channel.squelch == 0)
+        ? SdrFmState.listening
+        : SdrFmState.squelched;
+  }
+
+  void _resetFm() {
+    _fmRevision++;
+    _fmOpen.clear();
+    if (_fmChannels.isNotEmpty && status != SdrStatus.disconnected) {
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: sdrFmReset,
+        data: DataBroker.isClient,
+        store: false,
+      );
+    }
+  }
+
+  void _onFmBatch(SdrFmBatch batch) {
+    _commands?.send(_Signal.fmConsumed);
+    if (batch.fmRevision != _fmRevision) return;
+    if (batch.gap) {
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: sdrFmReset,
+        data: DataBroker.isClient,
+        store: false,
+      );
+      _fmBroker?.logError('SDR FM: Audio processing fell behind.');
+    }
+    var changed = false;
+    for (final output in batch.outputs) {
+      final channel = _fmChannels
+          .where((value) => value.id == output.id)
+          .firstOrNull;
+      if (channel == null) continue;
+      if (_fmOpen[output.id] != output.open) {
+        _fmOpen[output.id] = output.open;
+        changed = true;
+      }
+      final pcm = output.pcm?.materialize().asUint8List();
+      if (pcm == null && channel.usage != SdrFmUsage.voice) continue;
+      DataBroker.dispatch(
+        deviceId: 1,
+        name: sdrFmAudio,
+        data: {
+          'channel': channel.toJson(),
+          'open': output.open,
+          'monitor': _fmMonitorId == channel.id,
+          'detached': DataBroker.isClient,
+          'data': pcm,
+        },
+        store: false,
+      );
+    }
+    if (changed) notifyListeners();
+  }
 
   Future<void> connect(SdrSource source, SdrSettings settings) async {
     if (_status != SdrStatus.disconnected) return;
@@ -135,7 +284,14 @@ class SdrReceiver extends ChangeNotifier {
     try {
       final isolate = await Isolate.spawn(
         _runReceiver,
-        (events.sendPort, source, _revision, settings, _usbOpener),
+        (
+          events.sendPort,
+          source,
+          _revision,
+          settings,
+          _usbOpener,
+          (fmRevision: _fmRevision, channels: _fmChannels),
+        ),
         onError: events.sendPort,
         onExit: events.sendPort,
         debugName: source is SdrUsbSource ? 'rtl_sdr_usb' : 'rtl_tcp',
@@ -156,6 +312,7 @@ class SdrReceiver extends ChangeNotifier {
     switch (message) {
       case final SendPort commands:
         _commands = commands;
+        commands.send((fmRevision: _fmRevision, channels: _fmChannels));
         if (_isolate != null) commands.send(_Signal.start);
       case final _Tuner tuner:
         _tuner = tuner;
@@ -167,6 +324,18 @@ class SdrReceiver extends ChangeNotifier {
           _rows.add(levels);
         } else if (_rows.hasListener) {
           requestRow();
+        }
+      case final SdrFmBatch batch:
+        _onFmBatch(batch);
+      case final _FmDiscontinuity discontinuity:
+        if (discontinuity.fmGapRevision == _fmRevision) {
+          DataBroker.dispatch(
+            deviceId: 1,
+            name: sdrFmReset,
+            data: DataBroker.isClient,
+            store: false,
+          );
+          _fmBroker?.logError('SDR FM: The USB receiver lost IQ samples.');
         }
       case (:final int code, :final String message):
         _usbErrorCode = code;
@@ -184,7 +353,12 @@ class SdrReceiver extends ChangeNotifier {
     if (status == SdrStatus.connecting || settings == _settings) return;
     _settings = settings;
     if (status == SdrStatus.connected) {
-      _commands!.send((revision: ++_revision, settings: settings));
+      _resetFm();
+      _commands!.send((
+        revision: ++_revision,
+        settings: settings,
+        fmRevision: _fmRevision,
+      ));
     }
     notifyListeners();
   }
@@ -208,6 +382,7 @@ class SdrReceiver extends ChangeNotifier {
   }
 
   void _stop() {
+    _resetFm();
     _events?.close();
     _events = null;
     final commands = _commands;
@@ -227,6 +402,7 @@ class SdrReceiver extends ChangeNotifier {
   @override
   void dispose() {
     _stop();
+    _fmBroker?.dispose();
     unawaited(_rows.close());
     super.dispose();
   }
@@ -234,7 +410,7 @@ class SdrReceiver extends ChangeNotifier {
 
 /// Worker isolate state shared by the rtl_tcp and USB transports.
 class _Worker {
-  _Worker(this.events, this.revision);
+  _Worker(this.events, this.revision, this.fmConfig);
 
   final SendPort events;
   final commands = ReceivePort();
@@ -243,6 +419,11 @@ class _Worker {
   bool stopped = false;
   bool requested = false;
   int revision;
+  _ConfigureFm fmConfig;
+  late final SdrFmWorker fm = SdrFmWorker(fmConfig.fmRevision, events.send);
+  void Function()? configureFm;
+  int iqPosition = 0;
+  int _fmResumeAt = 0;
   void Function(_Configure)? configure;
   Timer? _frames;
 
@@ -253,11 +434,17 @@ class _Worker {
           if (!start.isCompleted) start.complete();
         case _Signal.row:
           requested = true;
+        case _Signal.fmConsumed:
+          fm.consumed();
         case _Signal.stop:
           stop();
           if (!start.isCompleted) start.complete();
         case final _Configure update:
           configure?.call(update);
+        case final _ConfigureFm update:
+          if (update.fmRevision == fmConfig.fmRevision) return;
+          fmConfig = update;
+          configureFm?.call();
       }
     });
     events.send(commands.sendPort);
@@ -269,10 +456,36 @@ class _Worker {
     if (stopped) return;
     stopped = true;
     _frames?.cancel();
+    fm.close();
     for (final handler in _stopHandlers) {
       handler();
     }
     commands.close();
+  }
+
+  void resetFm(SdrSettings settings, {bool settle = false}) {
+    fm.revision = fmConfig.fmRevision;
+    if (settle) {
+      _fmResumeAt = (iqPosition + 2 * (settings.sampleRate ~/ 4) + 1) & ~1;
+    }
+    fm.configure(
+      fmConfig.channels,
+      settings.frequency,
+      settings.sampleRate,
+      discardBytes: math.max(iqPosition & 1, _fmResumeAt - iqPosition),
+    );
+  }
+
+  void applyFmRevision(int revision) {
+    if (revision > fmConfig.fmRevision) {
+      fmConfig = (fmRevision: revision, channels: fmConfig.channels);
+    }
+  }
+
+  void addIq(_WaterfallFft fft, Uint8List chunk, int start) {
+    fft.add(chunk, start, capture: requested);
+    fm.add(chunk, start);
+    iqPosition += chunk.length - start;
   }
 
   void sendRows(_WaterfallFft fft) {
@@ -288,10 +501,10 @@ class _Worker {
 }
 
 Future<void> _runReceiver(
-  (SendPort, SdrSource, int, SdrSettings, SdrUsbOpener) args,
+  (SendPort, SdrSource, int, SdrSettings, SdrUsbOpener, _ConfigureFm) args,
 ) async {
-  final (events, source, initialRevision, initialSettings, openUsb) = args;
-  final worker = _Worker(events, initialRevision)..listen();
+  final (events, source, initialRevision, initialSettings, openUsb, fm) = args;
+  final worker = _Worker(events, initialRevision, fm)..listen();
   try {
     await worker.start.future;
     if (worker.stopped) return;
@@ -350,10 +563,15 @@ Future<void> _runTcp(
       connection.add(_encodeSettings(settings, applied));
       applied = settings;
       fft.configure(settings.sampleRate);
+      worker.resetFm(settings, settle: true);
     }
 
+    worker.configureFm = () {
+      if (applied case final settings?) worker.resetFm(settings);
+    };
     worker.configure = (update) {
       worker.revision = update.revision;
+      worker.applyFmRevision(update.fmRevision);
       applySettings(update.settings);
     };
     handshake = Timer(_timeout, () {
@@ -382,7 +600,7 @@ Future<void> _runTcp(
         applySettings(initialSettings);
         events.send(tuner);
       }
-      fft.add(chunk, start, capture: worker.requested);
+      worker.addIq(fft, chunk, start);
     }
     if (!worker.stopped) {
       events.send('The rtl_tcp server closed the connection.');
@@ -453,12 +671,18 @@ Future<void> _runUsb(
       }
       applied = settings;
       fft.configure(settings.sampleRate);
+      worker.resetFm(settings, settle: true);
     }
 
     // Settings are applied between reads, so the row revision only changes
     // once the dongle is retuned.
     _Configure? pending;
     worker.configure = (update) => pending = update;
+    worker.configureFm = () {
+      if (pending == null) {
+        if (applied case final settings?) worker.resetFm(settings);
+      }
+    };
     applySettings(initialSettings);
     radio.resetBuffer();
     dongle.start();
@@ -469,15 +693,55 @@ Future<void> _runUsb(
       name: radio.tuner.name,
     );
     events.send(tuner);
+    var lastDropped = dongle.dropped;
     while (!worker.stopped) {
       if (pending case final update?) {
         pending = null;
+        worker.applyFmRevision(update.fmRevision);
+        final previous = applied!;
+        final newCapture =
+            worker.fmConfig.channels.any((c) => c.enabled) &&
+            (previous.frequency != update.settings.frequency ||
+                previous.sampleRate != update.settings.sampleRate ||
+                previous.ppm != update.settings.ppm);
+        if (newCapture) {
+          dongle.stop();
+          worker.iqPosition = 0;
+        }
         applySettings(update.settings);
+        if (newCapture) {
+          radio.resetBuffer();
+          dongle.start();
+          lastDropped = dongle.dropped;
+        }
         worker.revision = update.revision;
       }
       final samples = dongle.read(20);
+      final dropped = dongle.dropped;
+      if (dropped != lastDropped) {
+        lastDropped = dropped;
+        final settings = applied!;
+        if (sdrFmEligible(
+          worker.fmConfig.channels,
+          settings.frequency,
+          settings.sampleRate,
+        ).isNotEmpty) {
+          // The drop count does not locate the gap inside the ring. Replace
+          // the capture rather than decode across a potentially spliced frame.
+          dongle.stop();
+          radio.resetBuffer();
+          dongle.start();
+          lastDropped = dongle.dropped;
+          worker.iqPosition = 0;
+          worker.resetFm(settings, settle: true);
+          fft.configure(settings.sampleRate);
+          events.send((fmGapRevision: worker.fmConfig.fmRevision));
+          await Future<void>.delayed(Duration.zero);
+          continue;
+        }
+      }
       if (samples.isNotEmpty) {
-        fft.add(samples, 0, capture: worker.requested);
+        worker.addIq(fft, samples, 0);
       }
       // Let commands and the row timer run between reads.
       await Future<void>.delayed(Duration.zero);

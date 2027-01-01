@@ -113,6 +113,67 @@ class AppLocalizationsIt extends AppLocalizations {
       'L\'SDR ? aperto in una finestra separata.';
 
   @override
+  String get sdrFmChannels => 'Canali FM';
+
+  @override
+  String get sdrFmNoChannels => 'Nessun canale FM salvato.';
+
+  @override
+  String get sdrFmAdd => 'Aggiungi canale FM';
+
+  @override
+  String get sdrFmEdit => 'Modifica canale FM';
+
+  @override
+  String get sdrFmSave => 'Salva';
+
+  @override
+  String get sdrFmSaveError => 'Non è stato possibile salvare i canali FM.';
+
+  @override
+  String get sdrFmEnabled => 'Abilita canale';
+
+  @override
+  String get sdrFmMonitor => 'Ascolta la voce';
+
+  @override
+  String get sdrFmStopMonitor => 'Interrompi l’ascolto della voce';
+
+  @override
+  String get sdrFmNameRequired => 'Inserisci un nome per il canale.';
+
+  @override
+  String get sdrFmReservedName =>
+      'APRS è riservato e non può essere usato come nome di un canale Comms.';
+
+  @override
+  String get sdrFmUsage => 'Utilizzo';
+
+  @override
+  String get sdrFmNarrow => 'FM stretta';
+
+  @override
+  String get sdrFmWide => 'FM larga';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => 'Fuori dall’intervallo di ricezione';
+
+  @override
+  String get sdrFmCapacity => 'Limite di canali attivi raggiunto';
+
+  @override
+  String get sdrFmSquelched => 'Silenziato dallo squelch';
+
+  @override
+  String get sdrFmListening => 'In ascolto';
+
+  @override
   String get meshBlocked => 'Bloccati';
 
   @override
@@ -266,6 +327,19 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get meshCopyLink => 'Copia link';
+
+  @override
+  String get meshShowChannelQr => 'Mostra codice QR';
+
+  @override
+  String get meshChannelActions => 'Azioni del canale';
+
+  @override
+  String get meshContactActions => 'Azioni del contatto';
+
+  @override
+  String get meshChannelQrWarning =>
+      'Chiunque abbia questo codice può leggere e inviare messaggi sul canale.';
 
   @override
   String get meshBroadcastContact => 'Trasmetti contatto';
@@ -659,19 +733,16 @@ class AppLocalizationsIt extends AppLocalizations {
   String get mapLayers => 'Livelli';
 
   @override
-  String get mapLayerTracks => 'Tracce';
+  String get mapLayerTracks => 'Tracce APRS';
 
   @override
   String get mapLayerAirplanes => 'Aerei';
 
   @override
-  String get mapLayerSatellites => 'Satelliti';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => 'Traffico internet';
-
-  @override
-  String get mapLayerAprsSymbols => 'Simboli APRS';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Gateway Winlink';
@@ -4190,7 +4261,10 @@ class AppLocalizationsIt extends AppLocalizations {
   String get mapCenterGps => 'Centra sul GPS';
 
   @override
-  String get mapShowTracks => 'Mostra tracce';
+  String get mapShowTracks => 'Mostra tracce APRS';
+
+  @override
+  String get mapShowAprsRf => 'Mostra APRS-RF';
 
   @override
   String get mapShowMarkers => 'Mostra indicatori';
@@ -4340,7 +4414,7 @@ class AppLocalizationsIt extends AppLocalizations {
   String get aprsShowAll => 'Mostra telemetria';
 
   @override
-  String get aprsShowAprsIs => 'Mostra traffico internet';
+  String get aprsShowAprsIs => 'Mostra APRS-IS';
 
   @override
   String get aprsMessengerMode => 'Modalità messenger';
@@ -5271,6 +5345,46 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get sstvMode => 'Modalità:';
+
+  @override
+  String get sstvDragCrop => 'Trascina la foto per regolare il ritaglio.';
+
+  @override
+  String get sstvDragText =>
+      'Tocca il testo per selezionarlo o trascinalo per spostarlo.';
+
+  @override
+  String get sstvAddText => 'Aggiungi testo';
+
+  @override
+  String get sstvOverlayText => 'Testo sovrapposto';
+
+  @override
+  String get sstvFont => 'Carattere';
+
+  @override
+  String get sstvFontSans => 'Senza grazie';
+
+  @override
+  String get sstvFontSerif => 'Con grazie';
+
+  @override
+  String get sstvFontMono => 'Monospaziato';
+
+  @override
+  String get sstvFontSize => 'Dimensione del carattere';
+
+  @override
+  String get sstvTextColor => 'Colore del testo';
+
+  @override
+  String get sstvBackgroundColor => 'Colore di sfondo';
+
+  @override
+  String get sstvBackgroundOpacity => 'Opacità dello sfondo';
+
+  @override
+  String get sstvRenderFailed => 'Impossibile preparare l’immagine. Riprova.';
 
   @override
   String sstvTransmitTime(String time) {
@@ -6695,5 +6809,130 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String meshErrorSaveMessage(String details) {
     return 'Impossibile salvare il messaggio: $details';
+  }
+
+  @override
+  String get tabTimeline => 'Cronologia';
+
+  @override
+  String get timelineRowConversations => 'Conversazioni';
+
+  @override
+  String get timelineRowTelemetry => 'Telemetria';
+
+  @override
+  String get timelineRowDirectMessages => 'Messaggi diretti';
+
+  @override
+  String get timelineRowUnknownChannel => 'Nessun canale';
+
+  @override
+  String get timelineZoomIn => 'Ingrandisci';
+
+  @override
+  String get timelineZoomOut => 'Riduci';
+
+  @override
+  String get timelineNow => 'Adesso';
+
+  @override
+  String get timelineFitAll => 'Mostra tutta la cronologia';
+
+  @override
+  String get timelineRefresh => 'Aggiorna';
+
+  @override
+  String get timelineExpandAll => 'Espandi tutto';
+
+  @override
+  String get timelineCollapseAll => 'Comprimi tutto';
+
+  @override
+  String get timelineUnavailable =>
+      'La cronologia richiede il database delle attività, che qui non è disponibile.';
+
+  @override
+  String get timelineLoading =>
+      'Indicizzazione della cronologia delle attività…';
+
+  @override
+  String get timelineEmpty =>
+      'Nessuna attività registrata finora. Il traffico Comms, APRS e MeshCore apparirà qui non appena ricevuto.';
+
+  @override
+  String get timelineNoTracks =>
+      'Tutte le tracce sono nascoste. Usa il menu per mostrare una traccia.';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count eventi',
+      one: '1 evento',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => 'Riproduci';
+
+  @override
+  String get timelinePause => 'Pausa';
+
+  @override
+  String get timelineRecordingMissing =>
+      'Il file di registrazione non è più disponibile.';
+
+  @override
+  String get timelineViewPicture => 'Visualizza immagine';
+
+  @override
+  String get timelineSent => 'Inviato';
+
+  @override
+  String get timelineReceived => 'Ricevuto';
+
+  @override
+  String get timelineZoomToEvent => 'Zoom sull\'evento';
+
+  @override
+  String get timelineFrom => 'Da';
+
+  @override
+  String get timelineTo => 'A';
+
+  @override
+  String get timelineChannel => 'Canale';
+
+  @override
+  String get timelineDuration => 'Durata';
+
+  @override
+  String get timelineKindMessage => 'Messaggio';
+
+  @override
+  String get timelineKindBulletin => 'Bollettino';
+
+  @override
+  String get timelineKindAnnouncement => 'Annuncio';
+
+  @override
+  String get timelineKindTelemetry => 'Telemetria';
+
+  @override
+  String get timelineKindGroup => 'Messaggio di canale';
+
+  @override
+  String get timelineKindDirect => 'Messaggio diretto';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'Mostra tutti gli eventi $track';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'Impossibile caricare la cronologia: $details';
   }
 }

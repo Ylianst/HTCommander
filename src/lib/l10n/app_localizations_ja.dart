@@ -111,6 +111,66 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sdrOpenInSeparateWindow => 'SDR ????????????????';
 
   @override
+  String get sdrFmChannels => 'FM チャンネル';
+
+  @override
+  String get sdrFmNoChannels => '保存済みの FM チャンネルはありません。';
+
+  @override
+  String get sdrFmAdd => 'FM チャンネルを追加';
+
+  @override
+  String get sdrFmEdit => 'FM チャンネルを編集';
+
+  @override
+  String get sdrFmSave => '保存';
+
+  @override
+  String get sdrFmSaveError => 'FM チャンネルを保存できませんでした。';
+
+  @override
+  String get sdrFmEnabled => 'チャンネルを有効にする';
+
+  @override
+  String get sdrFmMonitor => '音声をモニター';
+
+  @override
+  String get sdrFmStopMonitor => '音声モニターを停止';
+
+  @override
+  String get sdrFmNameRequired => 'チャンネル名を入力してください。';
+
+  @override
+  String get sdrFmReservedName => 'APRS は予約されているため Comms チャンネル名には使用できません。';
+
+  @override
+  String get sdrFmUsage => '用途';
+
+  @override
+  String get sdrFmNarrow => '狭帯域 FM';
+
+  @override
+  String get sdrFmWide => '広帯域 FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => '受信範囲外';
+
+  @override
+  String get sdrFmCapacity => 'アクティブチャンネル数が上限に達しました';
+
+  @override
+  String get sdrFmSquelched => 'スケルチでミュート中';
+
+  @override
+  String get sdrFmListening => '受信中';
+
+  @override
   String get meshBlocked => 'ブロック済み';
 
   @override
@@ -264,6 +324,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get meshCopyLink => 'リンクをコピー';
+
+  @override
+  String get meshShowChannelQr => 'QRコードを表示';
+
+  @override
+  String get meshChannelActions => 'チャンネル操作';
+
+  @override
+  String get meshContactActions => '??????';
+
+  @override
+  String get meshChannelQrWarning =>
+      'このコードを持っている人は誰でも、チャンネルのメッセージを読んだり送信したりできます。';
 
   @override
   String get meshBroadcastContact => '連絡先をブロードキャスト';
@@ -647,19 +720,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mapLayers => 'レイヤー';
 
   @override
-  String get mapLayerTracks => '軌跡';
+  String get mapLayerTracks => 'APRS軌跡';
 
   @override
   String get mapLayerAirplanes => '航空機';
 
   @override
-  String get mapLayerSatellites => '衛星';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => 'インターネットトラフィック';
-
-  @override
-  String get mapLayerAprsSymbols => 'APRSシンボル';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Winlink ゲートウェイ';
@@ -4067,7 +4137,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mapCenterGps => 'GPS を中心に表示';
 
   @override
-  String get mapShowTracks => '軌跡を表示';
+  String get mapShowTracks => 'APRS軌跡を表示';
+
+  @override
+  String get mapShowAprsRf => 'APRS-RFを表示';
 
   @override
   String get mapShowMarkers => 'マーカーを表示';
@@ -4213,7 +4286,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aprsShowAll => 'テレメトリを表示';
 
   @override
-  String get aprsShowAprsIs => 'インターネットトラフィックを表示';
+  String get aprsShowAprsIs => 'APRS-ISを表示';
 
   @override
   String get aprsMessengerMode => 'メッセンジャーモード';
@@ -5122,6 +5195,45 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sstvMode => 'モード:';
+
+  @override
+  String get sstvDragCrop => '写真をドラッグして切り抜き位置を調整できます。';
+
+  @override
+  String get sstvDragText => '文字をタップして選択、ドラッグして移動できます。';
+
+  @override
+  String get sstvAddText => '文字を追加';
+
+  @override
+  String get sstvOverlayText => '重ねる文字';
+
+  @override
+  String get sstvFont => 'フォント';
+
+  @override
+  String get sstvFontSans => 'サンセリフ';
+
+  @override
+  String get sstvFontSerif => 'セリフ';
+
+  @override
+  String get sstvFontMono => '等幅';
+
+  @override
+  String get sstvFontSize => '文字サイズ';
+
+  @override
+  String get sstvTextColor => '文字色';
+
+  @override
+  String get sstvBackgroundColor => '背景色';
+
+  @override
+  String get sstvBackgroundOpacity => '背景の不透明度';
+
+  @override
+  String get sstvRenderFailed => '画像を準備できませんでした。もう一度お試しください。';
 
   @override
   String sstvTransmitTime(String time) {
@@ -6498,5 +6610,126 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String meshErrorSaveMessage(String details) {
     return 'メッセージを保存できませんでした: $details';
+  }
+
+  @override
+  String get tabTimeline => 'タイムライン';
+
+  @override
+  String get timelineRowConversations => '会話';
+
+  @override
+  String get timelineRowTelemetry => 'テレメトリ';
+
+  @override
+  String get timelineRowDirectMessages => 'ダイレクトメッセージ';
+
+  @override
+  String get timelineRowUnknownChannel => 'チャンネルなし';
+
+  @override
+  String get timelineZoomIn => '拡大';
+
+  @override
+  String get timelineZoomOut => '縮小';
+
+  @override
+  String get timelineNow => '現在';
+
+  @override
+  String get timelineFitAll => '全履歴を表示';
+
+  @override
+  String get timelineRefresh => '更新';
+
+  @override
+  String get timelineExpandAll => 'すべて展開';
+
+  @override
+  String get timelineCollapseAll => 'すべて折りたたむ';
+
+  @override
+  String get timelineUnavailable => 'タイムラインにはアクティビティデータベースが必要ですが、ここでは利用できません。';
+
+  @override
+  String get timelineLoading => 'アクティビティ履歴をインデックス中…';
+
+  @override
+  String get timelineEmpty =>
+      'まだアクティビティが記録されていません。Comms、APRS、MeshCore の通信は受信するとここに表示されます。';
+
+  @override
+  String get timelineNoTracks => 'すべてのトラックが非表示です。メニューからトラックを表示してください。';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 件のイベント',
+      one: '1 件のイベント',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => '再生';
+
+  @override
+  String get timelinePause => '一時停止';
+
+  @override
+  String get timelineRecordingMissing => '録音ファイルは利用できなくなりました。';
+
+  @override
+  String get timelineViewPicture => '画像を表示';
+
+  @override
+  String get timelineSent => '送信';
+
+  @override
+  String get timelineReceived => '受信';
+
+  @override
+  String get timelineZoomToEvent => 'イベントにズーム';
+
+  @override
+  String get timelineFrom => '送信元';
+
+  @override
+  String get timelineTo => '宛先';
+
+  @override
+  String get timelineChannel => 'チャンネル';
+
+  @override
+  String get timelineDuration => '長さ';
+
+  @override
+  String get timelineKindMessage => 'メッセージ';
+
+  @override
+  String get timelineKindBulletin => '掲示';
+
+  @override
+  String get timelineKindAnnouncement => 'お知らせ';
+
+  @override
+  String get timelineKindTelemetry => 'テレメトリ';
+
+  @override
+  String get timelineKindGroup => 'チャンネルメッセージ';
+
+  @override
+  String get timelineKindDirect => 'ダイレクトメッセージ';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'すべての $track イベントを表示';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'タイムラインを読み込めませんでした: $details';
   }
 }

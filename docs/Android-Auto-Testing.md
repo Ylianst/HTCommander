@@ -39,7 +39,8 @@ pin for custom widget-only symbols), not a new APRS bitmap symbol set.
 
 The car snapshot retains up to 128 stations and 64 reports per station from the
 last 24 hours. RF and APRS-IS history loads without opening the phone map.
-The existing **Show Internet Traffic** setting also filters the car map.
+The **Show APRS-IS** setting also filters the car map. **Show APRS-RF** is
+specific to the app's Map tab.
 Phone location permission must be granted on the phone when safely parked.
 Without a fresh phone fix, the map falls back to the preferred radio/external
 GPS fix. Without any fix, it centers on the most recently reported station.

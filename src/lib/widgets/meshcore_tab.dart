@@ -30,6 +30,7 @@ import '../meshcore/meshcore_protocol.dart'
         hopsFromPathLen,
         maxChannelTextBytes,
         MeshCoreAdvType,
+        MeshCoreContact,
         meshCorePeerForKey,
         bytesToHex,
         utf8Length;
@@ -117,6 +118,19 @@ class MeshCoreTab extends StatefulWidget {
   State<MeshCoreTab> createState() => _MeshCoreTabState();
 }
 
+enum _ChannelAction { qr, copyLink, edit, floodScope, remove }
+
+enum _ContactAction {
+  qr,
+  copyLink,
+  edit,
+  routing,
+  save,
+  broadcast,
+  block,
+  remove,
+}
+
 class _MeshCoreTabState extends State<MeshCoreTab>
     with
         AutomaticKeepAliveClientMixin,
@@ -130,6 +144,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
   List<Map<dynamic, dynamic>> _meshChannels = const [];
   String _meshState = MeshCoreState.disconnected;
   String _meshSelfName = '';
+  int _firmwareVersionCode = 0;
   String _radioKey = '';
   String? _pendingSendId;
   String? _pendingSendText;
@@ -598,6 +613,7 @@ class _MeshCoreTabState extends State<MeshCoreTab>
       final radioKey = data['radioKey']?.toString() ?? '';
       if (radioKey != _radioKey) {
         _radioKey = radioKey;
+        _firmwareVersionCode = 0;
         _meshMessages.clear();
         _meshContacts = const [];
         _meshChannels = const [];
@@ -618,6 +634,10 @@ class _MeshCoreTabState extends State<MeshCoreTab>
 
   void _applyMeshInfo(Object? data) {
     _meshSelfName = data is Map ? (data['name']?.toString() ?? '') : '';
+    final capabilities = data is Map ? data['capabilities'] : null;
+    _firmwareVersionCode = capabilities is Map
+        ? (capabilities['firmwareVersionCode'] as num?)?.toInt() ?? 0
+        : 0;
   }
 
   bool get _meshConnected => _meshState == MeshCoreState.connected;
@@ -1206,7 +1226,8 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         _prepareMeshReply(m, replyName);
       case _MeshReactionMenuEntry.more:
         await _reactToMeshMessage(m);
-      case final String emoji when _MeshReactionMenuEntry.emojis.contains(emoji):
+      case final String emoji
+          when _MeshReactionMenuEntry.emojis.contains(emoji):
         await _reactToMeshMessage(m, emoji: emoji);
       case 'block':
         if (m.radioKey != _radioKey) {
@@ -1398,6 +1419,16 @@ class _MeshCoreTabState extends State<MeshCoreTab>
               ),
               if (sel != null && sel.kind == MeshCoreKind.user)
                 _buildMeshAvatarOverlay(sel.peer),
+              if (!HostBridge.isHosted &&
+                  sel?.kind == MeshCoreKind.group &&
+                  _meshChannelByKey(sel!.peer) != null)
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  width: 40,
+                  height: 40,
+                  child: _buildChannelActionsMenu(sel.peer, _radioKey),
+                ),
             ],
           ),
         ),
@@ -1411,15 +1442,21 @@ class _MeshCoreTabState extends State<MeshCoreTab>
   Widget _buildMeshAvatarOverlay(String peer) {
     final scheme = Theme.of(context).colorScheme;
     const double corner = 104;
+    final hasActions =
+        !HostBridge.isHosted && _meshContactByPrefix(peer) != null;
     return Positioned(
       top: 0,
       right: 0,
       child: SizedBox(
-        width: corner,
+        width: hasActions ? 152 : corner,
         height: corner,
         child: Stack(
           children: [
-            Positioned.fill(
+            Positioned(
+              top: 0,
+              right: 0,
+              width: corner,
+              height: corner,
               child: IgnorePointer(
                 child: CustomPaint(
                   painter: ContactCornerTrianglePainter(
@@ -1428,6 +1465,14 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 ),
               ),
             ),
+            if (hasActions)
+              Positioned(
+                top: 20,
+                right: 84,
+                width: 40,
+                height: 40,
+                child: _buildContactActionsMenu(peer, _radioKey),
+              ),
             Positioned(
               top: 8,
               right: 8,
@@ -1753,18 +1798,13 @@ class _MeshCoreTabState extends State<MeshCoreTab>
         tag: details,
       );
 
-  Future<void> _removeMeshGroup({String? peer}) async {
-    final sel = _selectedMeshParts;
-    final target = peer ?? (sel?.kind == MeshCoreKind.group ? sel?.peer : null);
+  Future<void> _removeMeshGroup({required String peer}) async {
     final radioKey = _radioKey;
-    if (target == null) return;
     final l10n = AppLocalizations.of(context);
     final confirmed = await DialogHelper.showConfirmDialog(
       context,
       title: l10n.meshRemoveGroup,
-      message: l10n.meshRemoveGroupPrompt(
-        _meshTitle(MeshCoreKind.group, target),
-      ),
+      message: l10n.meshRemoveGroupPrompt(_meshTitle(MeshCoreKind.group, peer)),
       okText: l10n.commonRemove,
     );
     if (!confirmed || !mounted) return;
@@ -1775,13 +1815,13 @@ class _MeshCoreTabState extends State<MeshCoreTab>
     final result = await requestMeshCore(
       'removeChannel',
       'MeshCoreRemoveChannel',
-      {'peer': target, 'radioKey': radioKey},
+      {'peer': peer, 'radioKey': radioKey},
     );
     if (!mounted) return;
     if (result['ok'] != true) {
       _showMeshActionFailure(result['error'] ?? 'Unexpected MeshCore reply');
     } else if (radioKey == _radioKey &&
-        _selectedMesh == '${MeshCoreKind.group}:$target') {
+        _selectedMesh == '${MeshCoreKind.group}:$peer') {
       _closeConversation();
     }
   }
@@ -1794,20 +1834,269 @@ class _MeshCoreTabState extends State<MeshCoreTab>
     }
   }
 
-  Future<void> _editGroup() async {
-    final selected = _selectedMeshParts;
-    if (selected == null) return;
-    final channel = _meshChannelByKey(selected.peer);
-    if (channel == null) return;
-    final radio = _radioKey;
-    final peer = await showMeshCoreEditGroupDialog(
-      context,
-      channel['index'] as int,
-      radio,
-    );
-    if (mounted && peer != null && radio == _radioKey) {
-      _openMeshConversation('group:$peer');
+  Future<void> _runChannelAction(
+    _ChannelAction action,
+    String peer,
+    String radio,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    if (radio != _radioKey) {
+      _showMeshActionFailure(l10n.meshWrongRadio);
+      return;
     }
+    if (!_meshConnected) {
+      _showMeshActionFailure(l10n.meshNotConnected);
+      return;
+    }
+    final channel = _meshChannelByKey(peer);
+    final index = channel?['index'];
+    if (channel == null || index is! int) {
+      _showMeshActionFailure(l10n.meshErrorInvalidChannelIndex);
+      return;
+    }
+    final request = {'index': index, 'radioKey': radio};
+    switch (action) {
+      case _ChannelAction.edit:
+        final edited = await showMeshCoreEditGroupDialog(context, index, radio);
+        if (mounted &&
+            edited != null &&
+            radio == _radioKey &&
+            _selectedMesh == 'group:$peer') {
+          _openMeshConversation('group:$edited');
+        }
+      case _ChannelAction.remove:
+        await _removeMeshGroup(peer: peer);
+      case _ChannelAction.floodScope:
+        final scope = await showMeshCoreChannelFloodScopeDialog(
+          context,
+          channel,
+          allowUnscoped: _firmwareVersionCode >= 12,
+        );
+        if (!mounted || scope == null) return;
+        if (radio != _radioKey) {
+          _showMeshActionFailure(l10n.meshWrongRadio);
+          return;
+        }
+        if (_meshChannelByKey(peer)?['index'] != index) {
+          _showMeshActionFailure(l10n.meshErrorInvalidChannelIndex);
+          return;
+        }
+        final result = await requestMeshCore(
+          'setChannelFloodScope',
+          'MeshCoreSetChannelFloodScope',
+          {...request, ...scope},
+        );
+        if (mounted && result['ok'] != true) {
+          _showMeshActionFailure(
+            result['error'] ?? 'Unexpected MeshCore reply',
+          );
+        }
+      case _ChannelAction.copyLink:
+      case _ChannelAction.qr:
+        final result = await requestMeshCore(
+          'channelDetails',
+          'MeshCoreChannelDetails',
+          request,
+        );
+        if (!mounted) return;
+        if (result['ok'] != true) {
+          _showMeshActionFailure(
+            result['error'] ?? 'Unexpected MeshCore reply',
+          );
+          return;
+        }
+        if (radio != _radioKey) {
+          _showMeshActionFailure(l10n.meshWrongRadio);
+          return;
+        }
+        await shareMeshCoreChannel(
+          context,
+          result['data'] as Map,
+          showQr: action == _ChannelAction.qr,
+        );
+    }
+  }
+
+  Widget _buildChannelActionsMenu(String peer, String radio) {
+    final l10n = AppLocalizations.of(context);
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      child: PopupMenuButton<_ChannelAction>(
+        tooltip: l10n.meshChannelActions,
+        icon: const Icon(Icons.more_horiz, size: 22),
+        onSelected: (action) => _runChannelAction(action, peer, radio),
+        itemBuilder: (_) => [
+          for (final (action, label, icon) in [
+            (_ChannelAction.qr, l10n.meshShowChannelQr, Icons.qr_code),
+            (_ChannelAction.copyLink, l10n.meshCopyLink, Icons.link),
+            (_ChannelAction.edit, l10n.commonEdit, Icons.edit_outlined),
+            if (_firmwareVersionCode >= 8)
+              (_ChannelAction.floodScope, l10n.meshRegionScope, Icons.public),
+            (_ChannelAction.remove, l10n.meshRemoveGroup, Icons.delete_outline),
+          ])
+            PopupMenuItem(
+              value: action,
+              enabled: _meshConnected,
+              child: Row(
+                children: [
+                  Icon(icon, size: 18),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text(label)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _runContactAction(
+    _ContactAction action,
+    String peer,
+    String radio,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    if (radio != _radioKey) {
+      _showMeshActionFailure(l10n.meshWrongRadio);
+      return;
+    }
+    final contact = _meshContactByPrefix(peer);
+    if (contact == null) {
+      _showMeshActionFailure(l10n.meshWrongRadio);
+      return;
+    }
+    final key = '${contact['key']}';
+    Future<void> request(String op, String name) async {
+      if (!_meshConnected) {
+        _showMeshActionFailure(l10n.meshNotConnected);
+        return;
+      }
+      final result = await requestMeshCore(op, name, {
+        'key': key,
+        'radioKey': radio,
+      });
+      if (mounted && result['ok'] != true) {
+        _showMeshActionFailure(result['error'] ?? 'Unexpected MeshCore reply');
+      }
+    }
+
+    switch (action) {
+      case _ContactAction.qr:
+        await showMeshCoreLinkQr(
+          context,
+          MeshCoreContact.fromJson(contact).link,
+        );
+      case _ContactAction.copyLink:
+        await Clipboard.setData(
+          ClipboardData(text: MeshCoreContact.fromJson(contact).link),
+        );
+      case _ContactAction.edit:
+        await _editMeshContact(peer);
+      case _ContactAction.routing:
+        await showMeshCoreRoutingDialog(context, key);
+      case _ContactAction.save:
+        await request('saveContact', 'MeshCoreSaveContact');
+      case _ContactAction.broadcast:
+        await request('shareContact', 'MeshCoreShareContact');
+      case _ContactAction.block:
+        final blocked = _blocks.contains(MeshCoreKind.user, peer);
+        final result = await requestMeshCore(
+          'setStationBlocked',
+          'MeshCoreSetStationBlocked',
+          {
+            'radioKey': radio,
+            'kind': MeshCoreKind.user,
+            'id': peer,
+            'name': _meshTitle(MeshCoreKind.user, peer),
+            'blocked': !blocked,
+          },
+        );
+        if (mounted && result['ok'] != true) {
+          _showMeshActionFailure(
+            result['error'] ?? 'Unexpected MeshCore reply',
+          );
+        }
+      case _ContactAction.remove:
+        final confirmed = await DialogHelper.showConfirmDialog(
+          context,
+          title: l10n.commonRemove,
+          message: l10n.meshRemoveRadioContactPrompt,
+          okText: l10n.commonRemove,
+        );
+        if (!mounted || !confirmed) return;
+        if (radio != _radioKey) {
+          _showMeshActionFailure(l10n.meshWrongRadio);
+          return;
+        }
+        await request('removeContact', 'MeshCoreRemoveContact');
+    }
+  }
+
+  Widget _buildContactActionsMenu(String peer, String radio) {
+    final l10n = AppLocalizations.of(context);
+    final contact = _meshContactByPrefix(peer);
+    final onDevice = contact?['onDevice'] == true;
+    final blocked = _blocks.contains(MeshCoreKind.user, peer);
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      elevation: 1,
+      child: PopupMenuButton<_ContactAction>(
+        tooltip: l10n.meshContactActions,
+        icon: const Icon(Icons.more_horiz, size: 22),
+        onSelected: (action) => _runContactAction(action, peer, radio),
+        itemBuilder: (_) => [
+          for (final (action, label, icon, enabled) in [
+            (_ContactAction.qr, l10n.meshShowChannelQr, Icons.qr_code, true),
+            (_ContactAction.copyLink, l10n.meshCopyLink, Icons.link, true),
+            (_ContactAction.edit, l10n.commonEdit, Icons.edit_outlined, true),
+            (_ContactAction.routing, l10n.meshRouting, Icons.alt_route, true),
+            if (onDevice)
+              (
+                _ContactAction.broadcast,
+                l10n.meshBroadcastContact,
+                Icons.campaign_outlined,
+                _meshConnected,
+              )
+            else
+              (
+                _ContactAction.save,
+                l10n.meshSaveToRadio,
+                Icons.save_outlined,
+                _meshConnected,
+              ),
+            (
+              _ContactAction.block,
+              blocked ? l10n.meshUnblockStation : l10n.meshBlockStation,
+              blocked ? Icons.undo : Icons.block,
+              MeshCoreBlockedStation.isValidIdentity(MeshCoreKind.user, peer),
+            ),
+            if (onDevice)
+              (
+                _ContactAction.remove,
+                l10n.commonRemove,
+                Icons.delete_outline,
+                _meshConnected,
+              ),
+          ])
+            PopupMenuItem(
+              value: action,
+              enabled: enabled,
+              child: Row(
+                children: [
+                  Icon(icon, size: 18),
+                  const SizedBox(width: 12),
+                  Flexible(child: Text(label)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _clearMessages() async {
@@ -1902,10 +2191,6 @@ class _MeshCoreTabState extends State<MeshCoreTab>
   Widget _buildHeader({required bool wide}) {
     final l10n = AppLocalizations.of(context);
     final sel = _selectedMeshParts;
-    final radio = _radioKey;
-    final routingContact = sel?.kind == MeshCoreKind.user
-        ? _meshContacts.where((c) => c['prefix'] == sel?.peer).firstOrNull
-        : null;
     final title = sel == null
         ? 'MeshCore'
         : 'MeshCore - ${_meshTitle(sel.kind, sel.peer)}';
@@ -1950,29 +2235,11 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 ),
                 PopupMenuItem(value: 'manage', child: Text(l10n.meshManage)),
                 PopupMenuItem(value: 'tools', child: Text(l10n.meshRadioTools)),
-                if (sel?.kind == MeshCoreKind.user)
-                  PopupMenuItem(
-                    value: 'routing',
-                    enabled: routingContact != null,
-                    child: Text(l10n.meshRouting),
-                  ),
                 PopupMenuItem(
                   value: 'search',
                   enabled: _hasContent,
                   child: Text(l10n.meshHistorySearch),
                 ),
-                if (sel?.kind == MeshCoreKind.group)
-                  PopupMenuItem(
-                    value: 'editGroup',
-                    enabled: _meshConnected,
-                    child: Text(l10n.commonEdit),
-                  ),
-                if (sel?.kind == MeshCoreKind.group)
-                  PopupMenuItem(
-                    value: 'remove',
-                    enabled: _meshConnected,
-                    child: Text(l10n.meshRemoveGroup),
-                  ),
                 const PopupMenuDivider(),
               ],
               PopupMenuItem(
@@ -2003,23 +2270,8 @@ class _MeshCoreTabState extends State<MeshCoreTab>
                 case 'search':
                   setState(() => _historyMode = true);
                   _queryHistory();
-                case 'editGroup':
-                  _editGroup();
                 case 'tools':
                   showMeshCoreToolsDialog(context);
-                case 'routing':
-                  if (radio == _radioKey && routingContact != null) {
-                    showMeshCoreRoutingDialog(
-                      context,
-                      '${routingContact['key']}',
-                    );
-                  } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(l10n.meshWrongRadio)),
-                    );
-                  }
-                case 'remove':
-                  _removeMeshGroup();
                 case 'csv':
                   _exportVisibleMessages(CommsExportFormat.csv);
                 case 'txt':

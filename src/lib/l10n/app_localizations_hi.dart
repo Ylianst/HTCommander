@@ -112,6 +112,67 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sdrOpenInSeparateWindow => 'SDR ?? ??? ????? ??? ???? ???';
 
   @override
+  String get sdrFmChannels => 'FM चैनल';
+
+  @override
+  String get sdrFmNoChannels => 'कोई सहेजा गया FM चैनल नहीं है।';
+
+  @override
+  String get sdrFmAdd => 'FM चैनल जोड़ें';
+
+  @override
+  String get sdrFmEdit => 'FM चैनल संपादित करें';
+
+  @override
+  String get sdrFmSave => 'सहेजें';
+
+  @override
+  String get sdrFmSaveError => 'FM चैनल सहेजे नहीं जा सके।';
+
+  @override
+  String get sdrFmEnabled => 'चैनल चालू करें';
+
+  @override
+  String get sdrFmMonitor => 'आवाज़ सुनें';
+
+  @override
+  String get sdrFmStopMonitor => 'आवाज़ सुनना बंद करें';
+
+  @override
+  String get sdrFmNameRequired => 'चैनल का नाम दर्ज करें।';
+
+  @override
+  String get sdrFmReservedName =>
+      'APRS आरक्षित है और इसे Comms चैनल का नाम नहीं बना सकते।';
+
+  @override
+  String get sdrFmUsage => 'उपयोग';
+
+  @override
+  String get sdrFmNarrow => 'संकीर्ण FM';
+
+  @override
+  String get sdrFmWide => 'चौड़ा FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => 'रिसेप्शन रेंज से बाहर';
+
+  @override
+  String get sdrFmCapacity => 'सक्रिय चैनलों की सीमा पूरी हुई';
+
+  @override
+  String get sdrFmSquelched => 'स्क्वेल्च से म्यूट';
+
+  @override
+  String get sdrFmListening => 'रिसेप्शन चालू है';
+
+  @override
   String get meshBlocked => 'अवरुद्ध';
 
   @override
@@ -265,6 +326,19 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get meshCopyLink => 'लिंक कॉपी करें';
+
+  @override
+  String get meshShowChannelQr => 'QR कोड दिखाएँ';
+
+  @override
+  String get meshChannelActions => 'चैनल की कार्रवाइयाँ';
+
+  @override
+  String get meshContactActions => '?????? ?? ???????????';
+
+  @override
+  String get meshChannelQrWarning =>
+      'जिसके पास यह कोड है, वह चैनल में संदेश पढ़ और भेज सकता है।';
 
   @override
   String get meshBroadcastContact => 'संपर्क प्रसारित करें';
@@ -652,19 +726,16 @@ class AppLocalizationsHi extends AppLocalizations {
   String get mapLayers => 'परतें';
 
   @override
-  String get mapLayerTracks => 'ट्रैक';
+  String get mapLayerTracks => 'APRS ट्रैक';
 
   @override
   String get mapLayerAirplanes => 'विमान';
 
   @override
-  String get mapLayerSatellites => 'उपग्रह';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => 'इंटरनेट ट्रैफ़िक';
-
-  @override
-  String get mapLayerAprsSymbols => 'APRS प्रतीक';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Winlink गेटवे';
@@ -4149,7 +4220,10 @@ class AppLocalizationsHi extends AppLocalizations {
   String get mapCenterGps => 'GPS पर केंद्रित करें';
 
   @override
-  String get mapShowTracks => 'ट्रैक दिखाएँ';
+  String get mapShowTracks => 'APRS ट्रैक दिखाएँ';
+
+  @override
+  String get mapShowAprsRf => 'APRS-RF दिखाएँ';
 
   @override
   String get mapShowMarkers => 'मार्कर दिखाएँ';
@@ -4298,7 +4372,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aprsShowAll => 'टेलीमेट्री दिखाएँ';
 
   @override
-  String get aprsShowAprsIs => 'इंटरनेट ट्रैफ़िक दिखाएं';
+  String get aprsShowAprsIs => 'APRS-IS दिखाएँ';
 
   @override
   String get aprsMessengerMode => 'मैसेंजर मोड';
@@ -5226,6 +5300,47 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get sstvMode => 'मोड:';
+
+  @override
+  String get sstvDragCrop => 'क्रॉप समायोजित करने के लिए फ़ोटो खींचें।';
+
+  @override
+  String get sstvDragText =>
+      'टेक्स्ट चुनने के लिए उसे टैप करें या जगह बदलने के लिए खींचें।';
+
+  @override
+  String get sstvAddText => 'टेक्स्ट जोड़ें';
+
+  @override
+  String get sstvOverlayText => 'इमेज पर टेक्स्ट';
+
+  @override
+  String get sstvFont => 'फ़ॉन्ट';
+
+  @override
+  String get sstvFontSans => 'सैंस सेरिफ़';
+
+  @override
+  String get sstvFontSerif => 'सेरिफ़';
+
+  @override
+  String get sstvFontMono => 'मोनोस्पेस';
+
+  @override
+  String get sstvFontSize => 'फ़ॉन्ट का आकार';
+
+  @override
+  String get sstvTextColor => 'टेक्स्ट का रंग';
+
+  @override
+  String get sstvBackgroundColor => 'पृष्ठभूमि का रंग';
+
+  @override
+  String get sstvBackgroundOpacity => 'पृष्ठभूमि की अपारदर्शिता';
+
+  @override
+  String get sstvRenderFailed =>
+      'इमेज तैयार नहीं हो सकी। कृपया फिर कोशिश करें।';
 
   @override
   String sstvTransmitTime(String time) {
@@ -6640,5 +6755,129 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String meshErrorSaveMessage(String details) {
     return 'संदेश सेव नहीं हो सका: $details';
+  }
+
+  @override
+  String get tabTimeline => 'टाइमलाइन';
+
+  @override
+  String get timelineRowConversations => 'वार्तालाप';
+
+  @override
+  String get timelineRowTelemetry => 'टेलीमेट्री';
+
+  @override
+  String get timelineRowDirectMessages => 'सीधे संदेश';
+
+  @override
+  String get timelineRowUnknownChannel => 'कोई चैनल नहीं';
+
+  @override
+  String get timelineZoomIn => 'ज़ूम इन';
+
+  @override
+  String get timelineZoomOut => 'ज़ूम आउट';
+
+  @override
+  String get timelineNow => 'अभी';
+
+  @override
+  String get timelineFitAll => 'पूरा इतिहास दिखाएँ';
+
+  @override
+  String get timelineRefresh => 'रीफ़्रेश करें';
+
+  @override
+  String get timelineExpandAll => 'सभी विस्तृत करें';
+
+  @override
+  String get timelineCollapseAll => 'सभी संक्षिप्त करें';
+
+  @override
+  String get timelineUnavailable =>
+      'टाइमलाइन को गतिविधि डेटाबेस की आवश्यकता है, जो यहाँ उपलब्ध नहीं है।';
+
+  @override
+  String get timelineLoading =>
+      'आपके गतिविधि इतिहास को अनुक्रमित किया जा रहा है…';
+
+  @override
+  String get timelineEmpty =>
+      'अभी तक कोई गतिविधि दर्ज नहीं हुई। Comms, APRS और MeshCore ट्रैफ़िक प्राप्त होते ही यहाँ दिखाई देगा।';
+
+  @override
+  String get timelineNoTracks =>
+      'सभी ट्रैक छिपे हुए हैं। कोई ट्रैक दिखाने के लिए मेनू का उपयोग करें।';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count घटनाएँ',
+      one: '1 घटना',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => 'चलाएँ';
+
+  @override
+  String get timelinePause => 'रोकें';
+
+  @override
+  String get timelineRecordingMissing => 'रिकॉर्डिंग फ़ाइल अब उपलब्ध नहीं है।';
+
+  @override
+  String get timelineViewPicture => 'चित्र देखें';
+
+  @override
+  String get timelineSent => 'भेजा गया';
+
+  @override
+  String get timelineReceived => 'प्राप्त';
+
+  @override
+  String get timelineZoomToEvent => 'घटना पर ज़ूम करें';
+
+  @override
+  String get timelineFrom => 'से';
+
+  @override
+  String get timelineTo => 'को';
+
+  @override
+  String get timelineChannel => 'चैनल';
+
+  @override
+  String get timelineDuration => 'अवधि';
+
+  @override
+  String get timelineKindMessage => 'संदेश';
+
+  @override
+  String get timelineKindBulletin => 'बुलेटिन';
+
+  @override
+  String get timelineKindAnnouncement => 'घोषणा';
+
+  @override
+  String get timelineKindTelemetry => 'टेलीमेट्री';
+
+  @override
+  String get timelineKindGroup => 'चैनल संदेश';
+
+  @override
+  String get timelineKindDirect => 'सीधा संदेश';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'सभी $track घटनाएँ दिखाएँ';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'टाइमलाइन लोड नहीं हो सकी: $details';
   }
 }

@@ -146,7 +146,9 @@ class RadioHtStatus {
   final bool isSq;
   final bool isInRx;
   final RadioChannelType doubleChannel;
-  final bool isScan;
+  bool get isScan =>
+      doubleChannel == RadioChannelType.off &&
+      (RadioUtils.getByte(raw, 5) & 0x02) != 0;
   final bool isRadio;
   final int currChIdLower;
   final bool isGpsLocked;
@@ -167,7 +169,6 @@ class RadioHtStatus {
       isInRx = (RadioUtils.getByte(msg, 5) & 0x10) != 0,
       doubleChannel =
           RadioChannelType.values[(RadioUtils.getByte(msg, 5) & 0x0C) >> 2],
-      isScan = (RadioUtils.getByte(msg, 5) & 0x02) != 0,
       isRadio = (RadioUtils.getByte(msg, 5) & 0x01) != 0,
       currChIdLower = RadioUtils.getByte(msg, 6) >> 4,
       isGpsLocked = (RadioUtils.getByte(msg, 6) & 0x08) != 0,
@@ -227,7 +228,8 @@ class RadioSettings {
   final Uint8List rawData;
   final int channelA;
   final int channelB;
-  final bool scan;
+  bool get scan =>
+      doubleChannel == 0 && (RadioUtils.getByte(rawData, 6) & 0x80) != 0;
   final bool aghfpCallMode;
   // Encodes the selected VFO: 0 = off, 1 = dual/VFO A, 2 = dual/VFO B, 3 = VFO C.
   final int doubleChannel;
@@ -276,7 +278,6 @@ class RadioSettings {
       channelB =
           (RadioUtils.getByte(msg, 5) & 0x0F) +
           ((RadioUtils.getByte(msg, 14) & 0x0F) << 4),
-      scan = (RadioUtils.getByte(msg, 6) & 0x80) != 0,
       aghfpCallMode = (RadioUtils.getByte(msg, 6) & 0x40) != 0,
       doubleChannel = (RadioUtils.getByte(msg, 6) & 0x30) >> 4,
       squelchLevel = RadioUtils.getByte(msg, 6) & 0x0F,
@@ -345,7 +346,7 @@ class RadioSettings {
 
     // Scan, aghfp, double channel, squelch
     data[1] =
-        (scanEnabled ? 0x80 : 0) |
+        (scanEnabled && (dualChannel & 0x03) == 0 ? 0x80 : 0) |
         (aghfpCallMode ? 0x40 : 0) |
         ((dualChannel & 0x03) << 4) |
         (squelch & 0x0F);

@@ -71,6 +71,46 @@ void main() {
   int vfoReads() =>
       transport.sent.where((f) => f.contains(_readVfoSlot)).length;
 
+  final writeSettings = RegExp('^FF01[0-9A-F]{4}0002000B');
+
+  test('dual watch takes precedence over Bluetooth scan settings', () async {
+    bool? reportedScan() => broker.getValue<Map<String, dynamic>>(
+      radio.deviceId,
+      'Settings',
+    )?['scan'] as bool?;
+
+    void request(String name) => broker.dispatch(
+      deviceId: radio.deviceId,
+      name: name,
+      data: true,
+      store: false,
+    );
+
+    int writtenFlags() {
+      final hex = transport.sent.where(writeSettings.hasMatch).single;
+      return RadioUtils.hexStringToByteArray(hex)![9];
+    }
+
+    for (final flags in ['D3', 'E3', 'F3']) {
+      await receive(_exitVfoSettings.replaceFirst('4D43', '4D$flags'));
+      expect(reportedScan(), isFalse);
+      transport.sent.clear();
+      request('Scan');
+      expect(transport.sent.where(writeSettings.hasMatch), isEmpty);
+    }
+
+    await receive(_exitVfoSettings);
+    transport.sent.clear();
+    request('Scan');
+    expect(writtenFlags(), 0xC3);
+
+    await receive(_exitVfoSettings.replaceFirst('4D43', '4DC3'));
+    expect(reportedScan(), isTrue);
+    transport.sent.clear();
+    request('DualWatch');
+    expect(writtenFlags(), 0x53);
+  });
+
   test('slot ids between the channel table and 254 are VFO slots', () {
     expect(isVfoChannelId(252, 32), isTrue);
     expect(isVfoChannelId(253, 32), isTrue);
@@ -174,7 +214,6 @@ void main() {
     const bands =
         'FF010015000280270040'
         '6C4088808800AE012C0226819002084000000000';
-    final writeSettings = RegExp('^FF01[0-9A-F]{4}0002000B');
     final writeChannel = RegExp('^FF01[0-9A-F]{4}0002000E');
 
     List<String> sentMatching(RegExp re) =>

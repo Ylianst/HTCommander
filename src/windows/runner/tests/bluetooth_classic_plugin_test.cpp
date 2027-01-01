@@ -4,6 +4,7 @@
 // avrt.lib. Put windows\flutter\ephemeral on PATH for flutter_windows.dll.
 // Uses a fake Flutter messenger; no RFCOMM connection or audio device is opened.
 #include "..\bluetooth_classic_plugin.h"
+#include "..\ble_availability.h"
 #include "..\native_pcm_output.h"
 #include "..\rfcomm_read.h"
 
@@ -17,6 +18,7 @@
 #include <cstdlib>
 #include <future>
 #include <map>
+#include <stdexcept>
 #include <thread>
 
 #define CHECK(condition)                                                  \
@@ -34,6 +36,44 @@ constexpr char kChannel[] = "com.htcommander/bluetooth_classic";
 winrt::Windows::Foundation::IAsyncOperation<uint32_t> DelayedRead() {
   co_await winrt::resume_after(std::chrono::milliseconds(650));
   co_return 42;
+}
+
+void TestBleAvailability() {
+  constexpr auto timeout = HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+  const auto lookup_timeout = []() -> bool {
+    throw winrt::hresult_error(timeout, L"BLE connection-state lookup timed out");
+  };
+  const auto should_not_scan = []() -> bool {
+    CHECK(false);
+    return false;
+  };
+  CHECK(CheckBleAvailability([] { return true; }, should_not_scan));
+  CHECK(!CheckBleAvailability([] { return false; }, [] { return false; }));
+  CHECK(CheckBleAvailability(lookup_timeout, [] { return true; }));
+
+  try {
+    CheckBleAvailability(lookup_timeout, [] { return false; });
+    CHECK(false);
+  } catch (const winrt::hresult_error& error) {
+    CHECK(error.code() == timeout);
+  }
+
+  try {
+    CheckBleAvailability(lookup_timeout, []() -> bool {
+      throw std::runtime_error("Adapter stopped scanning");
+    });
+    CHECK(false);
+  } catch (const std::runtime_error& error) {
+    CHECK(std::string(error.what()) == "Adapter stopped scanning");
+  }
+
+  try {
+    CheckBleAvailability([]() -> bool { throw winrt::hresult_error(E_ACCESSDENIED); },
+                         should_not_scan);
+    CHECK(false);
+  } catch (const winrt::hresult_error& error) {
+    CHECK(error.code() == E_ACCESSDENIED);
+  }
 }
 
 class Messenger : public flutter::BinaryMessenger {
@@ -66,6 +106,7 @@ class Messenger : public flutter::BinaryMessenger {
 int main() {
   using namespace std::chrono_literals;
   winrt::init_apartment();
+  TestBleAvailability();
   std::atomic<bool> running{true};
   CHECK(WaitForRfcommRead(DelayedRead(), running) == 42);
   auto read = DelayedRead();
