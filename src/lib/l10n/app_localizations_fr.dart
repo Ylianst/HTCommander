@@ -6716,4 +6716,128 @@ class AppLocalizationsFr extends AppLocalizations {
   String meshErrorSaveMessage(String details) {
     return 'Impossible d\'enregistrer le message : $details';
   }
+
+  @override
+  String get tabTimeline => 'Chronologie';
+
+  @override
+  String get timelineRowConversations => 'Conversations';
+
+  @override
+  String get timelineRowTelemetry => 'Télémesure';
+
+  @override
+  String get timelineRowDirectMessages => 'Messages directs';
+
+  @override
+  String get timelineRowUnknownChannel => 'Aucun canal';
+
+  @override
+  String get timelineZoomIn => 'Zoom avant';
+
+  @override
+  String get timelineZoomOut => 'Zoom arrière';
+
+  @override
+  String get timelineNow => 'Maintenant';
+
+  @override
+  String get timelineFitAll => 'Afficher tout l\'historique';
+
+  @override
+  String get timelineRefresh => 'Actualiser';
+
+  @override
+  String get timelineExpandAll => 'Tout développer';
+
+  @override
+  String get timelineCollapseAll => 'Tout réduire';
+
+  @override
+  String get timelineUnavailable =>
+      'La chronologie nécessite la base de données d\'activité, qui n\'est pas disponible ici.';
+
+  @override
+  String get timelineLoading => 'Indexation de l\'historique d\'activité…';
+
+  @override
+  String get timelineEmpty =>
+      'Aucune activité enregistrée pour l\'instant. Le trafic Comms, APRS et MeshCore apparaîtra ici dès sa réception.';
+
+  @override
+  String get timelineNoTracks =>
+      'Toutes les pistes sont masquées. Utilisez le menu pour afficher une piste.';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count événements',
+      one: '1 événement',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => 'Lire';
+
+  @override
+  String get timelinePause => 'Pause';
+
+  @override
+  String get timelineRecordingMissing =>
+      'Le fichier d\'enregistrement n\'est plus disponible.';
+
+  @override
+  String get timelineViewPicture => 'Voir l\'image';
+
+  @override
+  String get timelineSent => 'Envoyé';
+
+  @override
+  String get timelineReceived => 'Reçu';
+
+  @override
+  String get timelineZoomToEvent => 'Zoomer sur l\'événement';
+
+  @override
+  String get timelineFrom => 'De';
+
+  @override
+  String get timelineTo => 'À';
+
+  @override
+  String get timelineChannel => 'Canal';
+
+  @override
+  String get timelineDuration => 'Durée';
+
+  @override
+  String get timelineKindMessage => 'Message';
+
+  @override
+  String get timelineKindBulletin => 'Bulletin';
+
+  @override
+  String get timelineKindAnnouncement => 'Annonce';
+
+  @override
+  String get timelineKindTelemetry => 'Télémesure';
+
+  @override
+  String get timelineKindGroup => 'Message de canal';
+
+  @override
+  String get timelineKindDirect => 'Message direct';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'Afficher tous les événements $track';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'Impossible de charger la chronologie : $details';
+  }
 }

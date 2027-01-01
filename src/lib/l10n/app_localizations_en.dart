@@ -6634,4 +6634,128 @@ class AppLocalizationsEn extends AppLocalizations {
   String meshErrorSaveMessage(String details) {
     return 'Could not save the message: $details';
   }
+
+  @override
+  String get tabTimeline => 'Timeline';
+
+  @override
+  String get timelineRowConversations => 'Conversations';
+
+  @override
+  String get timelineRowTelemetry => 'Telemetry';
+
+  @override
+  String get timelineRowDirectMessages => 'Direct messages';
+
+  @override
+  String get timelineRowUnknownChannel => 'No channel';
+
+  @override
+  String get timelineZoomIn => 'Zoom in';
+
+  @override
+  String get timelineZoomOut => 'Zoom out';
+
+  @override
+  String get timelineNow => 'Now';
+
+  @override
+  String get timelineFitAll => 'Show all history';
+
+  @override
+  String get timelineRefresh => 'Refresh';
+
+  @override
+  String get timelineExpandAll => 'Expand all';
+
+  @override
+  String get timelineCollapseAll => 'Collapse all';
+
+  @override
+  String get timelineUnavailable =>
+      'The timeline needs the activity database, which is not available here.';
+
+  @override
+  String get timelineLoading => 'Indexing your activity history…';
+
+  @override
+  String get timelineEmpty =>
+      'No activity recorded yet. Comms, APRS and MeshCore traffic will appear here as it is received.';
+
+  @override
+  String get timelineNoTracks =>
+      'All tracks are hidden. Use the menu to show a track.';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count events',
+      one: '1 event',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => 'Play';
+
+  @override
+  String get timelinePause => 'Pause';
+
+  @override
+  String get timelineRecordingMissing =>
+      'The recording file is no longer available.';
+
+  @override
+  String get timelineViewPicture => 'View picture';
+
+  @override
+  String get timelineSent => 'Sent';
+
+  @override
+  String get timelineReceived => 'Received';
+
+  @override
+  String get timelineZoomToEvent => 'Zoom to event';
+
+  @override
+  String get timelineFrom => 'From';
+
+  @override
+  String get timelineTo => 'To';
+
+  @override
+  String get timelineChannel => 'Channel';
+
+  @override
+  String get timelineDuration => 'Duration';
+
+  @override
+  String get timelineKindMessage => 'Message';
+
+  @override
+  String get timelineKindBulletin => 'Bulletin';
+
+  @override
+  String get timelineKindAnnouncement => 'Announcement';
+
+  @override
+  String get timelineKindTelemetry => 'Telemetry';
+
+  @override
+  String get timelineKindGroup => 'Channel message';
+
+  @override
+  String get timelineKindDirect => 'Direct message';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'Show all $track events';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'Could not load the timeline: $details';
+  }
 }

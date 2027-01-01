@@ -395,6 +395,15 @@ launch worldwide twice a day.
 
 ---
 
+## Activity History
+
+1. **[Rewinding the Radio: The HTCommander Timeline](timeline-tab-design.md)**
+   The new Timeline tab is an SDR-inspired activity view: zoom from colorful
+   hotspots to individual Comms, APRS and MeshCore events, and play
+   recordings from the timeline.
+
+---
+
 ## Data & Storage
 
 How HTCommander packs large datasets into small, fast, self-contained files.

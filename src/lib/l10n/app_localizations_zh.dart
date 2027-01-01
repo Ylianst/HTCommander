@@ -6423,4 +6423,124 @@ class AppLocalizationsZh extends AppLocalizations {
   String meshErrorSaveMessage(String details) {
     return '无法保存消息：$details';
   }
+
+  @override
+  String get tabTimeline => '时间线';
+
+  @override
+  String get timelineRowConversations => '对话';
+
+  @override
+  String get timelineRowTelemetry => '遥测';
+
+  @override
+  String get timelineRowDirectMessages => '私信';
+
+  @override
+  String get timelineRowUnknownChannel => '无频道';
+
+  @override
+  String get timelineZoomIn => '放大';
+
+  @override
+  String get timelineZoomOut => '缩小';
+
+  @override
+  String get timelineNow => '现在';
+
+  @override
+  String get timelineFitAll => '显示全部历史';
+
+  @override
+  String get timelineRefresh => '刷新';
+
+  @override
+  String get timelineExpandAll => '全部展开';
+
+  @override
+  String get timelineCollapseAll => '全部折叠';
+
+  @override
+  String get timelineUnavailable => '时间线需要活动数据库，但此处不可用。';
+
+  @override
+  String get timelineLoading => '正在为活动历史建立索引…';
+
+  @override
+  String get timelineEmpty => '尚未记录任何活动。收到的 Comms、APRS 和 MeshCore 通信将显示在这里。';
+
+  @override
+  String get timelineNoTracks => '所有轨道均已隐藏。请使用菜单显示轨道。';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个事件',
+      one: '1 个事件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => '播放';
+
+  @override
+  String get timelinePause => '暂停';
+
+  @override
+  String get timelineRecordingMissing => '录音文件已不可用。';
+
+  @override
+  String get timelineViewPicture => '查看图片';
+
+  @override
+  String get timelineSent => '已发送';
+
+  @override
+  String get timelineReceived => '已接收';
+
+  @override
+  String get timelineZoomToEvent => '缩放到事件';
+
+  @override
+  String get timelineFrom => '发件人';
+
+  @override
+  String get timelineTo => '收件人';
+
+  @override
+  String get timelineChannel => '频道';
+
+  @override
+  String get timelineDuration => '时长';
+
+  @override
+  String get timelineKindMessage => '消息';
+
+  @override
+  String get timelineKindBulletin => '公告';
+
+  @override
+  String get timelineKindAnnouncement => '通知';
+
+  @override
+  String get timelineKindTelemetry => '遥测';
+
+  @override
+  String get timelineKindGroup => '频道消息';
+
+  @override
+  String get timelineKindDirect => '私信';
+
+  @override
+  String timelineShowTrack(String track) {
+    return '显示所有 $track 事件';
+  }
+
+  @override
+  String timelineError(String details) {
+    return '无法加载时间线：$details';
+  }
 }

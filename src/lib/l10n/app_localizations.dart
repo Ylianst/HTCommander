@@ -11859,6 +11859,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save the message: {details}'**
   String meshErrorSaveMessage(String details);
+
+  /// No description provided for @tabTimeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeline'**
+  String get tabTimeline;
+
+  /// No description provided for @timelineRowConversations.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations'**
+  String get timelineRowConversations;
+
+  /// No description provided for @timelineRowTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Telemetry'**
+  String get timelineRowTelemetry;
+
+  /// No description provided for @timelineRowDirectMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct messages'**
+  String get timelineRowDirectMessages;
+
+  /// No description provided for @timelineRowUnknownChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'No channel'**
+  String get timelineRowUnknownChannel;
+
+  /// No description provided for @timelineZoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get timelineZoomIn;
+
+  /// No description provided for @timelineZoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get timelineZoomOut;
+
+  /// No description provided for @timelineNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Now'**
+  String get timelineNow;
+
+  /// No description provided for @timelineFitAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all history'**
+  String get timelineFitAll;
+
+  /// No description provided for @timelineRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get timelineRefresh;
+
+  /// No description provided for @timelineExpandAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get timelineExpandAll;
+
+  /// No description provided for @timelineCollapseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get timelineCollapseAll;
+
+  /// No description provided for @timelineUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The timeline needs the activity database, which is not available here.'**
+  String get timelineUnavailable;
+
+  /// No description provided for @timelineLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Indexing your activity history…'**
+  String get timelineLoading;
+
+  /// No description provided for @timelineEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activity recorded yet. Comms, APRS and MeshCore traffic will appear here as it is received.'**
+  String get timelineEmpty;
+
+  /// No description provided for @timelineNoTracks.
+  ///
+  /// In en, this message translates to:
+  /// **'All tracks are hidden. Use the menu to show a track.'**
+  String get timelineNoTracks;
+
+  /// No description provided for @timelineEventCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 event} other{{count} events}}'**
+  String timelineEventCount(int count);
+
+  /// No description provided for @timelinePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get timelinePlay;
+
+  /// No description provided for @timelinePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get timelinePause;
+
+  /// No description provided for @timelineRecordingMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording file is no longer available.'**
+  String get timelineRecordingMissing;
+
+  /// No description provided for @timelineViewPicture.
+  ///
+  /// In en, this message translates to:
+  /// **'View picture'**
+  String get timelineViewPicture;
+
+  /// No description provided for @timelineSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get timelineSent;
+
+  /// No description provided for @timelineReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get timelineReceived;
+
+  /// No description provided for @timelineZoomToEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom to event'**
+  String get timelineZoomToEvent;
+
+  /// No description provided for @timelineFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get timelineFrom;
+
+  /// No description provided for @timelineTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get timelineTo;
+
+  /// No description provided for @timelineChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel'**
+  String get timelineChannel;
+
+  /// No description provided for @timelineDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get timelineDuration;
+
+  /// No description provided for @timelineKindMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get timelineKindMessage;
+
+  /// No description provided for @timelineKindBulletin.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulletin'**
+  String get timelineKindBulletin;
+
+  /// No description provided for @timelineKindAnnouncement.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcement'**
+  String get timelineKindAnnouncement;
+
+  /// No description provided for @timelineKindTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Telemetry'**
+  String get timelineKindTelemetry;
+
+  /// No description provided for @timelineKindGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel message'**
+  String get timelineKindGroup;
+
+  /// No description provided for @timelineKindDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct message'**
+  String get timelineKindDirect;
+
+  /// No description provided for @timelineShowTrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all {track} events'**
+  String timelineShowTrack(String track);
+
+  /// No description provided for @timelineError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the timeline: {details}'**
+  String timelineError(String details);
 }
 
 class _AppLocalizationsDelegate

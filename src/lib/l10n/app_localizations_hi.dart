@@ -6654,4 +6654,128 @@ class AppLocalizationsHi extends AppLocalizations {
   String meshErrorSaveMessage(String details) {
     return 'संदेश सेव नहीं हो सका: $details';
   }
+
+  @override
+  String get tabTimeline => 'टाइमलाइन';
+
+  @override
+  String get timelineRowConversations => 'वार्तालाप';
+
+  @override
+  String get timelineRowTelemetry => 'टेलीमेट्री';
+
+  @override
+  String get timelineRowDirectMessages => 'सीधे संदेश';
+
+  @override
+  String get timelineRowUnknownChannel => 'कोई चैनल नहीं';
+
+  @override
+  String get timelineZoomIn => 'ज़ूम इन';
+
+  @override
+  String get timelineZoomOut => 'ज़ूम आउट';
+
+  @override
+  String get timelineNow => 'अभी';
+
+  @override
+  String get timelineFitAll => 'पूरा इतिहास दिखाएँ';
+
+  @override
+  String get timelineRefresh => 'रीफ़्रेश करें';
+
+  @override
+  String get timelineExpandAll => 'सभी विस्तृत करें';
+
+  @override
+  String get timelineCollapseAll => 'सभी संक्षिप्त करें';
+
+  @override
+  String get timelineUnavailable =>
+      'टाइमलाइन को गतिविधि डेटाबेस की आवश्यकता है, जो यहाँ उपलब्ध नहीं है।';
+
+  @override
+  String get timelineLoading =>
+      'आपके गतिविधि इतिहास को अनुक्रमित किया जा रहा है…';
+
+  @override
+  String get timelineEmpty =>
+      'अभी तक कोई गतिविधि दर्ज नहीं हुई। Comms, APRS और MeshCore ट्रैफ़िक प्राप्त होते ही यहाँ दिखाई देगा।';
+
+  @override
+  String get timelineNoTracks =>
+      'सभी ट्रैक छिपे हुए हैं। कोई ट्रैक दिखाने के लिए मेनू का उपयोग करें।';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count घटनाएँ',
+      one: '1 घटना',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => 'चलाएँ';
+
+  @override
+  String get timelinePause => 'रोकें';
+
+  @override
+  String get timelineRecordingMissing => 'रिकॉर्डिंग फ़ाइल अब उपलब्ध नहीं है।';
+
+  @override
+  String get timelineViewPicture => 'चित्र देखें';
+
+  @override
+  String get timelineSent => 'भेजा गया';
+
+  @override
+  String get timelineReceived => 'प्राप्त';
+
+  @override
+  String get timelineZoomToEvent => 'घटना पर ज़ूम करें';
+
+  @override
+  String get timelineFrom => 'से';
+
+  @override
+  String get timelineTo => 'को';
+
+  @override
+  String get timelineChannel => 'चैनल';
+
+  @override
+  String get timelineDuration => 'अवधि';
+
+  @override
+  String get timelineKindMessage => 'संदेश';
+
+  @override
+  String get timelineKindBulletin => 'बुलेटिन';
+
+  @override
+  String get timelineKindAnnouncement => 'घोषणा';
+
+  @override
+  String get timelineKindTelemetry => 'टेलीमेट्री';
+
+  @override
+  String get timelineKindGroup => 'चैनल संदेश';
+
+  @override
+  String get timelineKindDirect => 'सीधा संदेश';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'सभी $track घटनाएँ दिखाएँ';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'टाइमलाइन लोड नहीं हो सकी: $details';
+  }
 }

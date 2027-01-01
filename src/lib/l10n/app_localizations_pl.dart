@@ -6710,4 +6710,129 @@ class AppLocalizationsPl extends AppLocalizations {
   String meshErrorSaveMessage(String details) {
     return 'Nie udało się zapisać wiadomości: $details';
   }
+
+  @override
+  String get tabTimeline => 'Oś czasu';
+
+  @override
+  String get timelineRowConversations => 'Rozmowy';
+
+  @override
+  String get timelineRowTelemetry => 'Telemetria';
+
+  @override
+  String get timelineRowDirectMessages => 'Wiadomości bezpośrednie';
+
+  @override
+  String get timelineRowUnknownChannel => 'Brak kanału';
+
+  @override
+  String get timelineZoomIn => 'Powiększ';
+
+  @override
+  String get timelineZoomOut => 'Pomniejsz';
+
+  @override
+  String get timelineNow => 'Teraz';
+
+  @override
+  String get timelineFitAll => 'Pokaż całą historię';
+
+  @override
+  String get timelineRefresh => 'Odśwież';
+
+  @override
+  String get timelineExpandAll => 'Rozwiń wszystko';
+
+  @override
+  String get timelineCollapseAll => 'Zwiń wszystko';
+
+  @override
+  String get timelineUnavailable =>
+      'Oś czasu wymaga bazy danych aktywności, która nie jest tutaj dostępna.';
+
+  @override
+  String get timelineLoading => 'Indeksowanie historii aktywności…';
+
+  @override
+  String get timelineEmpty =>
+      'Nie zarejestrowano jeszcze żadnej aktywności. Ruch Comms, APRS i MeshCore pojawi się tutaj po odebraniu.';
+
+  @override
+  String get timelineNoTracks =>
+      'Wszystkie ścieżki są ukryte. Użyj menu, aby pokazać ścieżkę.';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count zdarzenia',
+      many: '$count zdarzeń',
+      few: '$count zdarzenia',
+      one: '1 zdarzenie',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => 'Odtwórz';
+
+  @override
+  String get timelinePause => 'Wstrzymaj';
+
+  @override
+  String get timelineRecordingMissing => 'Plik nagrania nie jest już dostępny.';
+
+  @override
+  String get timelineViewPicture => 'Pokaż obraz';
+
+  @override
+  String get timelineSent => 'Wysłane';
+
+  @override
+  String get timelineReceived => 'Odebrane';
+
+  @override
+  String get timelineZoomToEvent => 'Przybliż do zdarzenia';
+
+  @override
+  String get timelineFrom => 'Od';
+
+  @override
+  String get timelineTo => 'Do';
+
+  @override
+  String get timelineChannel => 'Kanał';
+
+  @override
+  String get timelineDuration => 'Czas trwania';
+
+  @override
+  String get timelineKindMessage => 'Wiadomość';
+
+  @override
+  String get timelineKindBulletin => 'Biuletyn';
+
+  @override
+  String get timelineKindAnnouncement => 'Ogłoszenie';
+
+  @override
+  String get timelineKindTelemetry => 'Telemetria';
+
+  @override
+  String get timelineKindGroup => 'Wiadomość kanałowa';
+
+  @override
+  String get timelineKindDirect => 'Wiadomość bezpośrednia';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'Pokaż wszystkie zdarzenia $track';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'Nie można wczytać osi czasu: $details';
+  }
 }

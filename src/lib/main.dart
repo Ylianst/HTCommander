@@ -136,6 +136,9 @@ import 'widgets/tab_visibility.dart';
 import 'widgets/map_tab.dart';
 import 'widgets/satellite_tab.dart';
 import 'widgets/sdr_tab.dart';
+import 'widgets/timeline_tab.dart';
+import 'widgets/timeline_tab_icon.dart';
+import 'timeline/timeline_service.dart';
 import 'widgets/mail_tab.dart';
 import 'widgets/terminal_tab.dart';
 import 'widgets/contacts_tab.dart';
@@ -635,6 +638,10 @@ Future<void> _startApp(List<String> args) async {
   if (!HostBridge.isHosted) {
     final storedChatHistory = StoredChatHistory()..init();
     DataBroker.addDataHandler('StoredChatHistory', storedChatHistory);
+    // Indexes the archived Comms, APRS and MeshCore history for the Timeline
+    // tab. It loads lazily on the first timeline request.
+    final timelineService = TimelineService()..init();
+    DataBroker.addDataHandler('TimelineService', timelineService);
   }
 
   // Register the terminal engine. The Terminal tab (in this or a detached
@@ -929,6 +936,9 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       case 'map':
         tabTitle = 'Map';
         tabContent = const MapTab();
+      case 'timeline':
+        tabTitle = 'Timeline';
+        tabContent = const TimelineTab();
       case 'satellite':
         tabTitle = 'Satellite';
         tabContent = const SatelliteTab();
@@ -1359,6 +1369,7 @@ class _MainFormState extends State<MainForm>
     _TabInfo('APRS', 'assets/images/tabs/aprs.png', Icons.people),
     _TabInfo('MeshCore', null, Icons.hub),
     _TabInfo('Map', 'assets/images/tabs/map.png', Icons.public),
+    _TabInfo('Timeline', null, Icons.view_timeline),
     _TabInfo(
       'Satellite',
       'assets/images/tabs/satellite.png',
@@ -1405,6 +1416,8 @@ class _MainFormState extends State<MainForm>
       'Satellite' => _satelliteSupport,
       'MeshCore' => _meshCoreSupport,
       'SDR' => isDesktop && _sdrSupport,
+      // The history lives in the local SQLite archive, unavailable on web.
+      'Timeline' => !kIsWeb,
       _ => true,
     };
   }
@@ -4983,6 +4996,8 @@ class _MainFormState extends State<MainForm>
         return l10n.tabAprs;
       case 'Map':
         return l10n.tabMap;
+      case 'Timeline':
+        return l10n.tabTimeline;
       case 'Mail':
         return l10n.tabMail;
       case 'Terminal':
@@ -5022,6 +5037,8 @@ class _MainFormState extends State<MainForm>
         return const MeshCoreTab();
       case 'Map':
         return const MapTab();
+      case 'Timeline':
+        return const TimelineTab();
       case 'Satellite':
         return const SatelliteTab();
       case 'SDR':
@@ -5532,6 +5549,7 @@ class _TabInfo {
     final path = assetPath;
     if (label == 'MeshCore') return const MeshCoreTabIcon();
     if (label == 'SDR') return const SdrTabIcon();
+    if (label == 'Timeline') return const TimelineTabIcon();
     if (path == null) return Icon(fallbackIcon, size: 32, color: color);
     return Image.asset(
       path,

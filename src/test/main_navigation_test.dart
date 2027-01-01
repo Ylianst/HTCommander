@@ -406,7 +406,7 @@ void main() {
     broker.dispatch(
       deviceId: 0,
       name: 'HiddenTabs',
-      data: 'Audio,APRS,Map,Contacts,Packets,Debug',
+      data: 'Audio,APRS,Map,Timeline,Contacts,Packets,Debug',
     );
     await pumpMain(tester);
     await customizeFromView(tester);
