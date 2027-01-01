@@ -144,6 +144,18 @@ void main() {
       expect(run('W1AW', 'help'), contains('[C]all <call>'));
     });
 
+    test('aligns the compose and language descriptions in English', () async {
+      await store.setLanguage('W1AW', 'en');
+      final reply = await menu.handleLine('W1AW', 'M', session: {});
+      expect(
+        reply.text.split('\r'),
+        containsAll([
+          '[P]             Compose a multi-line message',
+          '[LANG]          Change language',
+        ]),
+      );
+    });
+
     test('shows how many entries each listing has', () {
       expect(run('W1AW', 'm'), contains('List board messages (0)\r'));
       run('W1AW', 'P Hello');

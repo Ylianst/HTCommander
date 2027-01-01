@@ -52,6 +52,30 @@ bulletins or background cloud-push delivery. Internet bulletins are never
 acknowledged or automatically rebroadcast over RF. NWS warnings and ANSRVR
 group subscriptions are separate services and are not included here.
 
+### Posting bulletins
+
+Open the combined **Bulletins** feed, click the **...** button at the top right
+of the thread, and choose **Post Bulletin...** or **Clear Bulletin...**.
+Both actions require the bulletin subscription above to be enabled and
+transmit to be allowed. Choose a type and line:
+
+- **General bulletin**: `BLN0` through `BLN9`.
+- **Group bulletin**: a line digit plus a group of up to five letters or
+  digits, such as `BLN1WX`.
+- **Announcement**: `BLNA` through `BLNZ`.
+
+Posting requires non-blank text. Text is UTF-8 and limited to 67 bytes;
+control characters and `{`, `}`, `|`, `~` are not allowed. To clear a previously
+posted line, choose **Clear Bulletin...**, select the same type, line, and
+group (if applicable), then click **Clear** to send an empty bulletin.
+**Send via** offers **RF only** (the preferred APRS radio and the selected
+route), **Internet only**
+(requires a verified APRS-IS connection), or **Both**; unavailable choices are
+disabled. Each post is transmitted once, without a message ID, retries, or
+acknowledgement, and does not use the APRS outbox. Reposting the same line
+replaces it at receiving stations. RF-only posts are never uploaded to APRS-IS
+by HTCommander's IGate, and posted bulletins appear in the Bulletins feed.
+
 APRS chat keeps identical message text as separate transmissions when the
 APRS message IDs differ, including restored history. Retries and RF/internet
 echoes with the same sender, addressee, text, and message ID remain collapsed;

@@ -86,6 +86,11 @@ command. All builds are run from the `src/` directory.
 
 **Setup:**
 
+- Use **[Flutter 3.47.9](https://docs.flutter.dev/install/archive)**, the version
+  used by Windows CI and release builds.
+  Check with `flutter --version` before building. Flutter 3.50 builds are
+  blocked because an [ANGLE regression](https://github.com/flutter/flutter/issues/197347)
+  can crash the entire app when a tab such as MeshCore opens in a second window.
 - **Visual Studio 2022** (not VS Code) with the **"Desktop development with C++"**
   workload. This provides MSVC, the Windows SDK, and CMake — everything the
   Flutter Windows toolchain links against.
@@ -98,6 +103,18 @@ flutter build windows --release
 
 The result lands in `build/windows/x64/runner/Release/`. To iterate live, use
 `flutter run -d windows`.
+
+If your default Flutter is 3.50, you can keep it installed and use a separate
+SDK for this project. From `HTCommander\src` in PowerShell, run:
+
+```powershell
+$sdk = Join-Path $HOME 'flutter-3.47.9'
+git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git $sdk
+& "$sdk\bin\flutter.bat" run -d windows
+```
+
+Clone once, then reuse the last command. When switching SDK versions, let
+Flutter refresh the package configuration; do not add `--no-pub`.
 
 **Windows build messages:**
 

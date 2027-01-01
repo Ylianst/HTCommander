@@ -15,6 +15,7 @@ import 'package:htcommander/meshcore/meshcore_manager.dart';
 import 'package:htcommander/models/aircraft.dart';
 import 'package:htcommander/satellite/satellite_models.dart';
 import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/services/window_service.dart';
 import 'package:htcommander/utils/map_tile_source.dart';
 import 'package:htcommander/widgets/map_tab.dart';
 import 'package:htcommander/widgets/tab_visibility.dart';
@@ -79,8 +80,6 @@ void main() {
     _send(0, customMapEnabledKey, 1);
     _send(0, customMapUrlKey, '');
     _send(0, 'ShowAirplanesOnMap', 1);
-    _send(0, 'ShowSatellitesOnMap', 1);
-    _send(0, 'SatelliteSupport', 1);
     _send(0, 'MeshCoreSupport', 1);
     _send(meshCoreDeviceId, 'MeshCoreInfo', {
       'publicKey': 'self',
@@ -122,7 +121,8 @@ void main() {
         (widget) =>
             widget is Image &&
             widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName == 'assets/images/MenuIcon.png',
+            (widget.image as AssetImage).assetName ==
+                'assets/images/MenuIcon.png',
       ),
     );
     await tester.pumpAndSettle();
@@ -161,8 +161,13 @@ void main() {
     (tester) async {
       _send(0, 'MapOfflineMode', 1);
       _send(0, 'AirplaneServer', 'https://example.invalid');
+      _send(0, 'SatelliteSupport', 1);
+      _send(0, 'ShowSatellitesOnMap', 1);
       await tester.pumpWidget(_app(smallText: true));
+      _send(0, 'SatellitePositions', [_satellite(39)]);
       await tester.pump();
+      expect(find.byIcon(Icons.satellite_alt), findsNothing);
+      expect(find.byType(CircleLayer), findsNothing);
       final layersButton = find.byTooltip('Layers');
       expect(
         tester.getTopLeft(layersButton).dy,
@@ -175,13 +180,20 @@ void main() {
 
       Finder toggle(String label) =>
           find.widgetWithText(CheckboxMenuButton, label);
+      expect(
+        tester.getTopLeft(toggle('APRS-RF')).dy,
+        lessThan(tester.getTopLeft(toggle('APRS-IS')).dy),
+      );
+      expect(
+        tester.getTopLeft(toggle('APRS-IS')).dy,
+        lessThan(tester.getTopLeft(toggle('APRS Tracks')).dy),
+      );
       for (final (label, setting, initial) in [
-        ('Tracks', 'MapShowTracks', true),
+        ('APRS Tracks', 'MapShowTracks', true),
         ('Weather radar (US)', weatherRadarEnabledKey, false),
         ('Airplanes', 'ShowAirplanesOnMap', true),
-        ('Satellites', 'ShowSatellitesOnMap', true),
-        ('Internet Traffic', 'AprsShowAprsIs', true),
-        ('APRS Symbols', 'MapShowAprsSymbols', true),
+        ('APRS-IS', 'AprsShowAprsIs', true),
+        ('APRS-RF', 'MapShowAprsRf', true),
         ('Winlink Gateways', 'MapShowWinlinkGateways', false),
         ('MeshCore Stations', 'MapShowMeshCore', true),
       ]) {
@@ -195,9 +207,11 @@ void main() {
         );
         expect(DataBroker.getValue<int>(0, setting), initial ? 0 : 1);
       }
+      expect(find.byType(CheckboxMenuButton), findsNWidgets(7));
+      expect(find.text('APRS Symbols'), findsNothing);
+      expect(find.text('Satellites'), findsNothing);
       expect(find.byKey(const ValueKey('mapStationTracks')), findsNothing);
       expect(find.byKey(const ValueKey('mapAirplaneMarkers')), findsNothing);
-      expect(find.byKey(const ValueKey('mapSatelliteMarkers')), findsNothing);
       expect(
         tester
             .widget<WeatherRadarLayer>(find.byType(WeatherRadarLayer))
@@ -219,15 +233,46 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Show Internet Traffic'), findsOneWidget);
-      await tester.tap(find.text('Show Tracks'));
+      expect(find.text('Show Satellites'), findsNothing);
+      final dividers = find.byType(PopupMenuDivider);
+      expect(dividers, findsNWidgets(windowService.canDetach ? 3 : 2));
+      final separator = dividers.at(1);
+      final entries = find
+          .byWidgetPredicate((widget) => widget is PopupMenuEntry<String>)
+          .evaluate()
+          .map((element) => element.widget)
+          .toList();
+      if (windowService.canDetach) {
+        expect(entries.last, isA<PopupMenuItem<String>>());
+        expect((entries.last as PopupMenuItem<String>).value, 'detach');
+        expect(entries[entries.length - 2], isA<PopupMenuDivider>());
+      }
+      final symbols = find.text('Show APRS Symbols');
+      final tracks = find.text('Show APRS Tracks');
+      expect(
+        tester.getBottomLeft(symbols).dy,
+        lessThan(tester.getTopLeft(separator).dy),
+      );
+      var previous = separator;
+      for (final layer in [
+        find.text('Show APRS-RF'),
+        find.text('Show APRS-IS'),
+        tracks,
+      ]) {
+        expect(
+          tester.getTopLeft(layer).dy,
+          greaterThan(tester.getBottomLeft(previous).dy),
+        );
+        previous = layer;
+      }
+      await tester.tap(tracks);
       await tester.pumpAndSettle();
       expect(DataBroker.getValue<int>(0, 'MapShowTracks'), 1);
       expect(find.byKey(const ValueKey('mapStationTracks')), findsOneWidget);
       await tester.tap(layersButton);
       await tester.pumpAndSettle();
       expect(
-        tester.widget<CheckboxMenuButton>(toggle('Tracks')).value,
+        tester.widget<CheckboxMenuButton>(toggle('APRS Tracks')).value,
         isTrue,
       );
 
@@ -237,13 +282,15 @@ void main() {
       await tester.tap(layersButton);
       await tester.pumpAndSettle();
       expect(
+        tester.widget<CheckboxMenuButton>(toggle('APRS-RF')).value,
+        isFalse,
+      );
+      expect(
         tester.widget<CheckboxMenuButton>(toggle('Weather radar (US)')).value,
         isTrue,
       );
       expect(
-        tester
-            .widget<CheckboxMenuButton>(toggle('MeshCore Stations'))
-            .value,
+        tester.widget<CheckboxMenuButton>(toggle('MeshCore Stations')).value,
         isFalse,
       );
       expect(tester.takeException(), isNull);
@@ -257,14 +304,12 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 360));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     _send(0, 'AirplaneServer', '');
-    _send(0, 'SatelliteSupport', 0);
     _send(0, 'MeshCoreSupport', 0);
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Layers'));
     await tester.pumpAndSettle();
     expect(find.text('Airplanes'), findsNothing);
-    expect(find.text('Satellites'), findsNothing);
     expect(find.text('MeshCore Stations'), findsNothing);
     final gateways = find.widgetWithText(
       CheckboxMenuButton,
@@ -336,54 +381,19 @@ void main() {
     _send(0, 'Airplanes', [
       const Aircraft(flight: 'TEST FLIGHT', latitude: 39, longitude: -97),
     ]);
-    _send(0, 'SatelliteGroundTrack', [
-      [38.0, 179.0],
-      [39.0, 179.5],
-      [40.0, -179.5],
-      [41.0, -179.0],
-    ]);
-    _send(0, 'SatellitePositions', [_satellite(39)]);
     await tester.pump();
     final airplanes = _markers(tester, 'mapAirplaneMarkers');
-    final satTrack = _tracks(tester, 'mapSatelliteTrack');
-    expect(satTrack, hasLength(2));
-    expect(_markers(tester, 'mapSatelliteMarkers').single.point.latitude, 39);
-    expect(
-      tester
-          .widget<CircleLayer>(
-            find.byKey(const ValueKey('mapSatelliteFootprints')),
-          )
-          .circles
-          .single
-          .point
-          .latitude,
-      39,
-    );
-
-    _send(0, 'SatellitePositions', [_satellite(40)]);
-    _send(0, 'SelectedSatelliteId', 25544);
-    await tester.pump();
     expect(tester.widget<FlutterMap>(find.byType(FlutterMap)), same(map));
     expect(_markers(tester, 'mapStationMarkers'), same(stations));
     expect(_tracks(tester, 'mapStationTracks'), same(tracks));
-    expect(_markers(tester, 'mapAirplaneMarkers'), same(airplanes));
-    expect(_tracks(tester, 'mapSatelliteTrack'), same(satTrack));
-    expect(_markers(tester, 'mapSatelliteMarkers').single.point.latitude, 40);
-    final satelliteIcon = tester.widget<Icon>(
-      find.descendant(
-        of: find.byKey(const ValueKey('mapSatelliteMarkers')),
-        matching: find.byIcon(Icons.satellite_alt),
-      ),
-    );
-    expect(satelliteIcon.color, Colors.amber);
 
-    final satellites = _markers(tester, 'mapSatelliteMarkers');
     _send(0, 'Airplanes', [
       const Aircraft(flight: 'TEST FLIGHT', latitude: 41, longitude: -97),
     ]);
     await tester.pump();
-    expect(_markers(tester, 'mapAirplaneMarkers').single.point.latitude, 41);
-    expect(_markers(tester, 'mapSatelliteMarkers'), same(satellites));
+    final movedAirplanes = _markers(tester, 'mapAirplaneMarkers');
+    expect(movedAirplanes.single.point.latitude, 41);
+    expect(movedAirplanes, isNot(same(airplanes)));
     expect(_markers(tester, 'mapStationMarkers'), same(stations));
     expect(tester.widget<FlutterMap>(find.byType(FlutterMap)), same(map));
 
@@ -393,16 +403,11 @@ void main() {
     expect(updated.map((m) => m.point.latitude), [42, 40]);
     expect(updated.last, same(mesh));
     expect(_tracks(tester, 'mapStationTracks').single.points.last.latitude, 42);
-    expect(_markers(tester, 'mapSatelliteMarkers'), same(satellites));
-    expect(_tracks(tester, 'mapSatelliteTrack'), same(satTrack));
+    expect(_markers(tester, 'mapAirplaneMarkers'), same(movedAirplanes));
 
-    _send(0, 'SatellitePositions', []);
-    _send(0, 'SatelliteGroundTrack', []);
     _send(0, 'Airplanes', []);
     await tester.pump();
-    expect(_markers(tester, 'mapSatelliteMarkers'), isEmpty);
     expect(_markers(tester, 'mapAirplaneMarkers'), isEmpty);
-    expect(_tracks(tester, 'mapSatelliteTrack'), isEmpty);
     expect(_markers(tester, 'mapStationMarkers'), same(updated));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -456,42 +461,42 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('hidden live layers resume with their latest snapshots', (
+  testWidgets('the hidden aircraft layer resumes with its latest snapshot', (
     tester,
   ) async {
     await tester.pumpWidget(_app());
     await tester.pump();
-    _send(0, 'SatellitePositions', [_satellite(39)]);
-    await tester.pump();
     await tester.pumpWidget(_app(visible: false));
     await tester.pump();
     final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
-    _send(0, 'SatellitePositions', [_satellite(41)]);
     _send(0, 'Airplanes', [
       const Aircraft(flight: 'LATEST', latitude: 42, longitude: -97),
     ]);
     await tester.pump();
     expect(tester.widget<FlutterMap>(find.byType(FlutterMap)), same(map));
-    expect(find.byKey(const ValueKey('mapSatelliteMarkers')), findsNothing);
+    expect(find.byKey(const ValueKey('mapAirplaneMarkers')), findsNothing);
     await tester.pumpWidget(_app());
     await tester.pump();
-    expect(_markers(tester, 'mapSatelliteMarkers').single.point.latitude, 41);
     expect(_markers(tester, 'mapAirplaneMarkers').single.point.latitude, 42);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('APRS caches follow movement, internet filtering and clearing', (
+  testWidgets('APRS caches follow movement, source filtering and clearing', (
     tester,
   ) async {
     await tester.pumpWidget(_app());
     await tester.pump();
     final mesh = _markers(tester, 'mapStationMarkers').first;
-    void beacon(String latitude) {
+    void beacon(
+      String latitude, {
+      String callsign = 'W1AW-9',
+      bool fromAprsIs = true,
+    }) {
       final packet = Tnc2Codec.decode(
-        'W1AW-9>APRS:!${latitude}N/09800.00W>Test',
+        '$callsign>APRS:!${latitude}N/09800.00W>Test',
       )!;
-      final aprs = AprsPacket.parse(packet)!..fromAprsIs = true;
+      final aprs = AprsPacket.parse(packet)!..fromAprsIs = fromAprsIs;
       _send(1, 'AprsFrame', AprsFrameEventArgs(aprs, packet, null));
     }
 
@@ -506,7 +511,9 @@ void main() {
     expect(tracks, hasLength(2));
     expect(tracks.first.points.map((p) => p.latitude), [41, 42]);
 
-    _send(0, 'SatellitePositions', [_satellite(43)]);
+    _send(0, 'Airplanes', [
+      const Aircraft(flight: 'TEST FLIGHT', latitude: 43, longitude: -97),
+    ]);
     await tester.pump();
     expect(_markers(tester, 'mapStationMarkers'), same(stations));
     expect(_tracks(tester, 'mapStationTracks'), same(tracks));
@@ -521,7 +528,37 @@ void main() {
     _send(0, 'AprsShowAprsIs', 1);
     await tester.pump();
     expect(_markers(tester, 'mapStationMarkers'), hasLength(3));
+
+    beacon('4300.00', callsign: 'W1AW-10', fromAprsIs: false);
+    beacon('4400.00', callsign: 'W1AW-10', fromAprsIs: false);
+    beacon('4500.00', fromAprsIs: false);
+    await tester.pump();
+    Iterable<double> stationLatitudes() =>
+        _markers(tester, 'mapStationMarkers').map((m) => m.point.latitude);
+    expect(stationLatitudes(), [45, 44, 40, 39]);
+    _send(0, 'MapShowAprsRf', 0);
+    await tester.pump();
+    expect(stationLatitudes(), [42, 40, 39]);
+    expect(_tracks(tester, 'mapStationTracks'), hasLength(2));
+    expect(
+      _tracks(tester, 'mapStationTracks').first.points.map((p) => p.latitude),
+      [41, 42],
+    );
+    _send(0, 'AprsShowAprsIs', 0);
+    await tester.pump();
+    expect(stationLatitudes(), [40, 39]);
+    expect(_tracks(tester, 'mapStationTracks'), hasLength(1));
+    _send(0, 'MapShowAprsRf', 1);
+    await tester.pump();
+    expect(stationLatitudes(), unorderedEquals([44, 45, 40, 39]));
+    expect(_tracks(tester, 'mapStationTracks'), hasLength(2));
+    expect(
+      _tracks(tester, 'mapStationTracks').first.points.map((p) => p.latitude),
+      [43, 44],
+    );
+
     _send(1, 'AprsPacketsCleared', null);
+    _send(0, 'AprsShowAprsIs', 1);
     await tester.pump();
     expect(_markers(tester, 'mapStationMarkers').map((m) => m.point.latitude), [
       40,

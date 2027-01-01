@@ -39,6 +39,7 @@ import 'handlers/airplane_handler.dart';
 import 'handlers/satellite_handler.dart';
 import 'handlers/comms_handler.dart';
 import 'handlers/file_transfer_handler.dart';
+import 'handlers/morse_beacon_handler.dart';
 import 'handlers/morse_key_handler.dart';
 import 'handlers/bbs_files.dart';
 import 'handlers/bbs_handler.dart';
@@ -76,6 +77,12 @@ import 'allstar/allstar_manager_stub.dart'
 import 'handlers/allstar_node_handler_stub.dart'
     if (dart.library.io) 'handlers/allstar_node_handler.dart';
 import 'meshcore/meshcore_manager.dart';
+import 'sdr/sdr_receiver.dart';
+import 'sdr/sdr_handoff.dart';
+import 'sdr/sdr_connection_preferences.dart';
+import 'sdr/sdr_fm_channel.dart';
+import 'sdr/sdr_fm_router_stub.dart'
+    if (dart.library.io) 'sdr/sdr_fm_router.dart';
 import 'radio/radio_transport.dart';
 // The soft-modem relies on an audio channel, which the web build does not have.
 // Use a no-op stub on web so the hamlib DSP code is never compiled for web.
@@ -105,6 +112,7 @@ import 'services/notification_router.dart';
 import 'services/car_bridge.dart';
 import 'services/theme_controller.dart';
 import 'services/window_service.dart';
+import 'services/windows_key_event_workaround.dart';
 import 'l10n/app_localizations.dart';
 import 'utils/channel_export.dart';
 import 'utils/channel_import.dart';
@@ -126,9 +134,14 @@ import 'widgets/audio_tab.dart';
 import 'widgets/aprs_tab.dart';
 import 'widgets/meshcore_tab.dart';
 import 'widgets/meshcore_tab_icon.dart';
+import 'widgets/sdr_tab_icon.dart';
 import 'widgets/tab_visibility.dart';
 import 'widgets/map_tab.dart';
 import 'widgets/satellite_tab.dart';
+import 'widgets/sdr_tab.dart';
+import 'widgets/timeline_tab.dart';
+import 'widgets/timeline_tab_icon.dart';
+import 'timeline/timeline_service.dart';
 import 'widgets/mail_tab.dart';
 import 'widgets/terminal_tab.dart';
 import 'widgets/contacts_tab.dart';
@@ -147,6 +160,9 @@ void main(List<String> args) {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+        installWindowsKeyEventWorkaround();
+      }
       runApp(const _StartupApp());
       await _startApp(args);
       startupComplete = true;
@@ -408,6 +424,11 @@ Future<void> _startApp(List<String> args) async {
   // detached windows can be served over IPC.
   await DataBroker.becomeHost();
 
+  // Capture background download errors even before the first frame.
+  final debugLogHandler = DebugLogHandler();
+  debugLogHandler.init();
+  DataBroker.addDataHandler('DebugLogHandler', debugLogHandler);
+
   // Start watching for detached windows closing so the broker stops forwarding
   // to windows whose engines have been destroyed.
   windowService.initHost();
@@ -485,7 +506,7 @@ Future<void> _startApp(List<String> args) async {
 
   // Register the satellite handler so that amateur satellites are tracked from
   // cached/seed TLEs, their live positions and upcoming passes published for
-  // the satellite tab and map overlay, and their FM up/downlink offered for the
+  // the satellite tab, and their FM up/downlink offered for the
   // radio. Refreshes TLEs (CelesTrak) and transponders (SatNOGS) in the
   // background, self-gated to respect upstream rate limits.
   final satelliteHandler = SatelliteHandler(mirrorHost: HostBridge.isHosted);
@@ -501,6 +522,9 @@ Future<void> _startApp(List<String> args) async {
     final softwareModem = SoftwareModem();
     softwareModem.init();
     DataBroker.addDataHandler('SoftwareModem', softwareModem);
+    if (isDesktop) {
+      DataBroker.addDataHandler('SdrFmRouter', SdrFmRouter(softwareModem));
+    }
 
     // Register the Audio Receive Device manager so that user-configured
     // sound-card inputs are captured and decoded (receive-only) through the
@@ -516,6 +540,10 @@ Future<void> _startApp(List<String> args) async {
   final commsHandler = CommsHandler();
   commsHandler.init();
   DataBroker.addDataHandler('CommsHandler', commsHandler);
+  if (!kIsWeb && defaultTargetPlatform != TargetPlatform.iOS) {
+    final morseBeacon = MorseBeaconHandler()..init();
+    DataBroker.addDataHandler('MorseBeaconHandler', morseBeacon);
+  }
 
   final fileTransfers = FileTransferHandler();
   await fileTransfers.init();
@@ -613,16 +641,13 @@ Future<void> _startApp(List<String> args) async {
     DataBroker.addDataHandler('BbsHandler', bbsHandler);
   }
 
-  // Register the debug log handler so that LogInfo/LogError messages are
-  // captured into DebugLogEntries from application startup, regardless of
-  // whether the Debug tab has been opened.
-  final debugLogHandler = DebugLogHandler();
-  debugLogHandler.init();
-  DataBroker.addDataHandler('DebugLogHandler', debugLogHandler);
-
   if (!HostBridge.isHosted) {
     final storedChatHistory = StoredChatHistory()..init();
     DataBroker.addDataHandler('StoredChatHistory', storedChatHistory);
+    // Indexes the archived Comms, APRS and MeshCore history for the Timeline
+    // tab. It loads lazily on the first timeline request.
+    final timelineService = TimelineService()..init();
+    DataBroker.addDataHandler('TimelineService', timelineService);
   }
 
   // Register the terminal engine. The Terminal tab (in this or a detached
@@ -884,8 +909,14 @@ class SubWindowApp extends StatefulWidget {
 }
 
 class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
+  static const _windowsCloseChannel = MethodChannel(
+    'htcommander/detached_window',
+  );
+
   late final String tabTitle;
   late final Widget tabContent;
+
+  bool get _usesWindowsCloseChannel => !kIsWeb && Platform.isWindows;
 
   @override
   void initState() {
@@ -905,9 +936,15 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       case 'meshcore':
         tabTitle = 'MeshCore';
         tabContent = const MeshCoreTab();
+      case 'sdr':
+        tabTitle = 'SDR';
+        tabContent = const DetachedSdrTab();
       case 'map':
         tabTitle = 'Map';
         tabContent = const MapTab();
+      case 'timeline':
+        tabTitle = 'Timeline';
+        tabContent = const TimelineTab();
       case 'satellite':
         tabTitle = 'Satellite';
         tabContent = const SatelliteTab();
@@ -937,12 +974,23 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
         tabContent = Center(child: Text('Unknown window type: $windowType'));
     }
 
-    // Set the window title
-    _setWindowTitle();
+    _configureWindow();
   }
 
-  Future<void> _setWindowTitle() async {
+  Future<void> _configureWindow() async {
     try {
+      if (_usesWindowsCloseChannel) {
+        _windowsCloseChannel.setMethodCallHandler((call) async {
+          if (call.method != 'closeRequested') {
+            throw MissingPluginException(
+              'Unknown window method ${call.method}',
+            );
+          }
+          await onWindowClose();
+        });
+        await _windowsCloseChannel.invokeMethod<void>('preventClose');
+        return;
+      }
       await windowManager.ensureInitialized();
       await windowManager.setTitle('Handi-Talkie Commander - $tabTitle');
       await windowManager.setMinimumSize(const Size(550, 600));
@@ -952,14 +1000,21 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       await windowManager.setPreventClose(true);
       windowManager.addListener(this);
     } catch (e) {
-      // window_manager may be unavailable in a detached window engine on some
-      // platforms; the title is cosmetic, so ignore failures.
-      debugPrint('SubWindow: unable to set window title: $e');
+      debugPrint('SubWindow: unable to configure detached window: $e');
     }
   }
 
   @override
-  void onWindowClose() async {
+  Future<void> onWindowClose() async {
+    // Finish hand-offs (e.g. returning the SDR session to the main window)
+    // while still connected to the host's broker.
+    for (final handler in List.of(windowService.closeHandlers)) {
+      try {
+        await handler();
+      } catch (e) {
+        debugPrint('SubWindow: error in close handler: $e');
+      }
+    }
     // Announce the close to the host so it stops forwarding broker dispatches
     // to this window, then tear the window down.
     try {
@@ -968,6 +1023,10 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
       debugPrint('SubWindow: error detaching from host: $e');
     }
     try {
+      if (_usesWindowsCloseChannel) {
+        await _windowsCloseChannel.invokeMethod<void>('close');
+        return;
+      }
       windowManager.removeListener(this);
       await windowManager.setPreventClose(false);
       if (!kIsWeb && Platform.isMacOS) {
@@ -986,7 +1045,11 @@ class _SubWindowAppState extends State<SubWindowApp> with WindowListener {
 
   @override
   void dispose() {
-    windowManager.removeListener(this);
+    if (_usesWindowsCloseChannel) {
+      _windowsCloseChannel.setMethodCallHandler(null);
+    } else {
+      windowManager.removeListener(this);
+    }
     super.dispose();
   }
 
@@ -1177,6 +1240,12 @@ class _MainFormState extends State<MainForm>
   // When false, the Satellite tab is hidden and satellite tracking is off.
   bool _satelliteSupport = false;
   bool _meshCoreSupport = false;
+  bool _sdrSupport = false;
+  SdrReceiver? _sdrReceiver;
+  // Set while a detached window owns the SDR session; empty while it opens.
+  String? _sdrWindowId;
+  StreamSubscription<String>? _childClosedSub;
+  final _sdrTabKey = GlobalKey<SdrTabState>();
   bool _isCompactMode = false;
   // A saved tab label that wasn't available at startup (e.g. "Radio", which
   // only exists in compact mode). Selected once the tab set is rebuilt.
@@ -1196,6 +1265,7 @@ class _MainFormState extends State<MainForm>
   bool _hostAudioEnabled = false; // Hosted web: play the host's mirrored audio
   bool _xaraWide = false; // XARA FM bandwidth: wide (true) or narrow
   bool _vardeFmWide = false; // VardeFM bandwidth: wide (true) or narrow
+  bool _data2gFmWide = false; // Data2G FM bandwidth cap: WIDE (true) or NARROW
   String _aprsModemMode = 'none'; // APRS modem mode (off or AFSK 1200)
   bool _aprsModemFec = true; // FX.25 FEC on transmit (APRS modem)
   int _regionCount =
@@ -1305,11 +1375,13 @@ class _MainFormState extends State<MainForm>
     _TabInfo('APRS', 'assets/images/tabs/aprs.png', Icons.people),
     _TabInfo('MeshCore', null, Icons.hub),
     _TabInfo('Map', 'assets/images/tabs/map.png', Icons.public),
+    _TabInfo('Timeline', null, Icons.view_timeline),
     _TabInfo(
       'Satellite',
       'assets/images/tabs/satellite.png',
       Icons.satellite_alt,
     ),
+    _TabInfo('SDR', null, Icons.graphic_eq),
     _TabInfo('Mail', 'assets/images/tabs/email.png', Icons.mail),
     _TabInfo('Terminal', 'assets/images/tabs/terminal.png', Icons.terminal),
     _TabInfo('Contacts', 'assets/images/tabs/contacts.png', Icons.contacts),
@@ -1349,6 +1421,9 @@ class _MainFormState extends State<MainForm>
       'Mail' => _winlinkPasswordSet,
       'Satellite' => _satelliteSupport,
       'MeshCore' => _meshCoreSupport,
+      'SDR' => isDesktop && _sdrSupport,
+      // The history lives in the local SQLite archive, unavailable on web.
+      'Timeline' => !kIsWeb,
       _ => true,
     };
   }
@@ -1387,6 +1462,7 @@ class _MainFormState extends State<MainForm>
         'ShowTabNames',
         'SatelliteSupport',
         'MeshCoreSupport',
+        'SdrSupport',
       ],
       callback: _onSettingsChanged,
     );
@@ -1593,6 +1669,13 @@ class _MainFormState extends State<MainForm>
     );
     _vardeFmWide = _broker.getValue<bool>(0, 'VardeFmWide', false) ?? false;
 
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'Data2gFmWide',
+      callback: _onData2gFmWideChanged,
+    );
+    _data2gFmWide = _broker.getValue<bool>(0, 'Data2gFmWide', false) ?? false;
+
     // Subscribe to the independent APRS modem mode / FEC changes
     _broker.subscribe(
       deviceId: 0,
@@ -1609,6 +1692,30 @@ class _MainFormState extends State<MainForm>
     );
     _aprsModemFec =
         _broker.getValue<bool>(0, 'AprsSoftwareModemFec', true) ?? true;
+
+    // A detached SDR window saves its connection address through this window.
+    _broker.subscribe(
+      deviceId: 1,
+      name: sdrSaveConnectionTargetName,
+      callback: (_, _, data) {
+        final target = SdrConnectionPreferences.decode(data);
+        if (target != null) unawaited(SdrConnectionPreferences.save(target));
+      },
+    );
+    _broker.subscribe(
+      deviceId: 1,
+      name: sdrFmSaveChannels,
+      callback: (_, _, data) {
+        if (decodeSdrFmSettings(data) == null) {
+          _broker.logError('SDR: Invalid FM channel save request.');
+          return;
+        }
+        _broker.dispatch(deviceId: 0, name: sdrFmChannelsKey, data: data);
+      },
+    );
+    _childClosedSub = windowService.childClosed.listen((windowId) {
+      if (windowId == _sdrWindowId) _resumeSdr();
+    });
 
     // Initialize tabs with saved index
     _currentTabs = _getVisibleTabs();
@@ -1648,6 +1755,9 @@ class _MainFormState extends State<MainForm>
     // once a day). Deferred to after the first frame so a dialog can be shown.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scheduleStartupTipsAndUpdates();
+      if (mounted && isDesktop && _sdrSupport) {
+        unawaited(_autoConnectSdr());
+      }
       if (mounted) {
         // On the HTCommander-hosted web build, connect to the host's shared
         // radio over the WebSocket bridge. Standalone web Bluetooth needs a
@@ -1659,6 +1769,65 @@ class _MainFormState extends State<MainForm>
         }
       }
     });
+  }
+
+  Future<void> _autoConnectSdr() async {
+    final target = await SdrConnectionPreferences.load();
+    if (!mounted ||
+        !_sdrSupport ||
+        _isClosing ||
+        _sdrWindowId != null ||
+        target == null ||
+        !target.autoConnect) {
+      return;
+    }
+    final receiver = _sdr;
+    await receiver.connect(target.source, receiver.settings);
+  }
+
+  SdrReceiver get _sdr {
+    if (_sdrReceiver case final receiver?) return receiver;
+    final receiver = _sdrReceiver = SdrReceiver();
+    unawaited(receiver.loadFmChannels());
+    return receiver;
+  }
+
+  /// Hands the SDR session to a new detached SDR window. rtl_tcp accepts one
+  /// client and a USB dongle one process, so this window disconnects and the
+  /// detached window reconnects with the same source and settings.
+  Future<void> _detachSdr() async {
+    if (_sdrWindowId != null) return;
+    setState(() => _sdrWindowId = '');
+    // Publishes the saved address for the detached window's connect dialog.
+    await SdrConnectionPreferences.load();
+    final receiver = _sdr;
+    publishSdrSession(sdrSessionOf(receiver));
+    receiver.disconnect();
+    DataBroker.getDataHandler<SdrFmRouter>('SdrFmRouter')?.setDetached(true);
+    String? windowId;
+    try {
+      windowId = (await windowService.createWindow('sdr'))?.windowId;
+    } catch (e) {
+      debugPrint('SDR: could not open a detached window: $e');
+    }
+    if (!mounted || _sdrWindowId != '') return;
+    if (windowId == null ||
+        !windowService.childWindows.any((w) => w.windowId == windowId)) {
+      _resumeSdr();
+      return;
+    }
+    _sdrWindowId = windowId;
+  }
+
+  /// Takes the session back after the detached SDR window closed.
+  void _resumeSdr() {
+    if (_sdrWindowId == null || !mounted) return;
+    setState(() => _sdrWindowId = null);
+    DataBroker.getDataHandler<SdrFmRouter>('SdrFmRouter')?.setDetached(false);
+    if (_isClosing) return;
+    unawaited(
+      resumeSdrSession(_sdr, readSdrSession(), allowConnect: _sdrSupport),
+    );
   }
 
   /// Whether a Winlink password is set. The hosted web UI never receives the
@@ -1680,6 +1849,7 @@ class _MainFormState extends State<MainForm>
         (DataBroker.getValue<int>(0, 'SatelliteSupport', 0) ?? 0) == 1;
     _meshCoreSupport =
         (DataBroker.getValue<int>(0, 'MeshCoreSupport', 0) ?? 0) == 1;
+    _sdrSupport = DataBroker.getValue<int>(0, 'SdrSupport', 0) == 1;
     _showTabNames = (DataBroker.getValue<int>(0, 'ShowTabNames', 1) ?? 1) == 1;
     _radioVisible = (DataBroker.getValue<int>(0, 'ShowRadio', 1) ?? 1) == 1;
     _compactTabsOnRight =
@@ -1829,6 +1999,11 @@ class _MainFormState extends State<MainForm>
           break;
         case 'MeshCoreSupport':
           _meshCoreSupport = (data as int?) == 1;
+          _rebuildTabList();
+          break;
+        case 'SdrSupport':
+          _sdrSupport = (data as int?) == 1;
+          if (!_sdrSupport) _sdrReceiver?.disconnect();
           _rebuildTabList();
           break;
       }
@@ -2201,6 +2376,10 @@ class _MainFormState extends State<MainForm>
     if (data is bool) setState(() => _vardeFmWide = data);
   }
 
+  void _onData2gFmWideChanged(int deviceId, String name, Object? data) {
+    if (data is bool) setState(() => _data2gFmWide = data);
+  }
+
   /// Handle APRS modem mode changes from the DataBroker.
   void _onAprsModemModeChanged(int deviceId, String name, Object? data) {
     if (data is String) {
@@ -2439,6 +2618,15 @@ class _MainFormState extends State<MainForm>
     _dispatchModemControl(
       command: 'SetVardeFmWide',
       setting: 'VardeFmWide',
+      value: wide,
+    );
+  }
+
+  /// Select the Data2G FM bandwidth cap (NARROW or WIDE) via the DataBroker.
+  void _setData2gFmWide(bool wide) {
+    _dispatchModemControl(
+      command: 'SetData2gFmWide',
+      setting: 'Data2gFmWide',
       value: wide,
     );
   }
@@ -3314,6 +3502,7 @@ class _MainFormState extends State<MainForm>
     // so late resize/state events don't query a destroyed view during teardown.
     await _saveMainWindowSize();
     _isClosing = true;
+    _sdrReceiver?.disconnect();
     // Flush any debounced history writes (e.g. a just-received SSTV image) so
     // they are durably stored before the app terminates. The comms history is
     // written on a short debounce, so without this the most recently received
@@ -3412,6 +3601,8 @@ class _MainFormState extends State<MainForm>
   @override
   void dispose() {
     _tabController.removeListener(_onTabChanged);
+    unawaited(_childClosedSub?.cancel());
+    _sdrReceiver?.dispose();
     _broker.dispose();
     NotificationService.instance.onTap = null;
     if (isDesktop) {
@@ -3678,7 +3869,9 @@ class _MainFormState extends State<MainForm>
             ),
             AppMenuAction(
               label: l10n.menuScan,
-              onPressed: _radioLocked ? null : _onToggleScan,
+              onPressed: _radioLocked || _dualWatchEnabled
+                  ? null
+                  : _onToggleScan,
               checked: _scanEnabled,
             ),
             AppMenuAction(
@@ -3805,7 +3998,13 @@ class _MainFormState extends State<MainForm>
                   onPressed: () => _setSoftwareModemMode('VardeFM'),
                   checked: _softwareModemMode == 'vardefm',
                 ),
-                if (_softwareModemMode != 'vardefm') ...[
+                AppMenuAction(
+                  label: 'Data2G FM',
+                  onPressed: () => _setSoftwareModemMode('Data2GFM'),
+                  checked: _softwareModemMode == 'data2gfm',
+                ),
+                if (_softwareModemMode != 'vardefm' &&
+                    _softwareModemMode != 'data2gfm') ...[
                   const AppMenuDivider(),
                   AppMenuAction(
                     label: 'FX.25 FEC',
@@ -3849,6 +4048,28 @@ class _MainFormState extends State<MainForm>
                     label: 'Wide',
                     onPressed: () => _setVardeFmWide(true),
                     checked: _vardeFmWide,
+                  ),
+                ],
+              ),
+            if (_softwareModemMode == 'data2gfm')
+              AppSubmenu(
+                label: 'Data2G FM',
+                children: [
+                  AppMenuAction(
+                    label: 'Narrow',
+                    onPressed: () => _setData2gFmWide(false),
+                    checked: !_data2gFmWide,
+                  ),
+                  AppMenuAction(
+                    label: 'Wide',
+                    onPressed: () => _setData2gFmWide(true),
+                    checked: _data2gFmWide,
+                  ),
+                  const AppMenuDivider(),
+                  AppMenuAction(
+                    label: l10n.menuSettings,
+                    onPressed: () =>
+                        showTimingSettingsDialog(context, TimingModem.data2gFm),
                   ),
                 ],
               ),
@@ -4081,7 +4302,7 @@ class _MainFormState extends State<MainForm>
                   child: Row(
                     children: [
                       // Left: Radio panel (hidden in compact mode - Radio becomes a tab)
-                      if (_radioVisible && !_isCompactMode) _buildRadioPanel(),
+                      if (_hasAdjacentRadioPanel) _buildRadioPanel(),
                       // Right: Tab control
                       Expanded(child: _buildTabPanel()),
                     ],
@@ -4392,6 +4613,8 @@ class _MainFormState extends State<MainForm>
   // Other UI Components
   // ============================================================================
 
+  bool get _hasAdjacentRadioPanel => _radioVisible && !_isCompactMode;
+
   Widget _buildRadioPanel() {
     final scheme = Theme.of(context).colorScheme;
     return Container(
@@ -4402,8 +4625,27 @@ class _MainFormState extends State<MainForm>
       child: RadioPanelControl(
         deviceId: _currentRadioDeviceId,
         onConnectPressed: _usesWebRadioPicker ? _onConnect : null,
+        sdrTuner: _activeSdrTuner,
       ),
     );
+  }
+
+  ValueChanged<int>? _activeSdrTuner() {
+    if (_sdrWindowId != null) {
+      return _sdrWindowId!.isNotEmpty && readSdrSession()?.connected == true
+          ? requestSdrFrequency
+          : null;
+    }
+    final index = _tabController.index;
+    final receiver = _sdrReceiver;
+    if (index < 0 ||
+        index >= _currentTabs.length ||
+        _currentTabs[index].label != 'SDR' ||
+        receiver == null ||
+        receiver.status == SdrStatus.connecting) {
+      return null;
+    }
+    return _sdrTabKey.currentState?.showFrequency;
   }
 
   // True when the currently selected tab is the (compact-only) Radio tab.
@@ -4628,10 +4870,14 @@ class _MainFormState extends State<MainForm>
   ) {
     final l10n = AppLocalizations.of(context);
     final isHidden = _hiddenTabs.contains(tab.label);
-    // "Detach..." is available for every tab except the Radio tab, and only on
-    // desktop platforms in the main window (windowService.canDetach is false on
-    // iOS/Android/Web and in already-detached child windows).
-    final canDetachTab = windowService.canDetach && tab.label != 'Radio';
+    // Radio is tied to the main window, and only one window can own the SDR.
+    // Other tabs can detach only on desktop platforms in the main window
+    // (windowService.canDetach is false on iOS/Android/Web and in
+    // already-detached child windows).
+    final canDetachTab =
+        windowService.canDetach &&
+        tab.label != 'Radio' &&
+        !(tab.label == 'SDR' && _sdrWindowId != null);
     showMenu<String>(
       context: context,
       position: RelativeRect.fromLTRB(
@@ -4658,7 +4904,11 @@ class _MainFormState extends State<MainForm>
       if (value == 'toggle') {
         _toggleTabHidden(tab.label);
       } else if (value == 'detach') {
-        windowService.createWindow(tab.label.toLowerCase());
+        if (tab.label == 'SDR') {
+          unawaited(_detachSdr());
+        } else {
+          windowService.createWindow(tab.label.toLowerCase());
+        }
       } else if (value == 'customize') {
         _showCustomizeTabsDialog();
       }
@@ -4770,6 +5020,8 @@ class _MainFormState extends State<MainForm>
         return l10n.tabAprs;
       case 'Map':
         return l10n.tabMap;
+      case 'Timeline':
+        return l10n.tabTimeline;
       case 'Mail':
         return l10n.tabMail;
       case 'Terminal':
@@ -4809,8 +5061,19 @@ class _MainFormState extends State<MainForm>
         return const MeshCoreTab();
       case 'Map':
         return const MapTab();
+      case 'Timeline':
+        return const TimelineTab();
       case 'Satellite':
         return const SatelliteTab();
+      case 'SDR':
+        if (_sdrWindowId != null) return const SdrDetachedPlaceholder();
+        return SdrTab(
+          key: _sdrTabKey,
+          receiver: _sdr,
+          adjacentRadioDeviceId: _hasAdjacentRadioPanel
+              ? _currentRadioDeviceId
+              : null,
+        );
       case 'Mail':
         return const MailTab();
       case 'Terminal':
@@ -5309,6 +5572,8 @@ class _TabInfo {
   Widget buildIcon({Color? color}) {
     final path = assetPath;
     if (label == 'MeshCore') return const MeshCoreTabIcon();
+    if (label == 'SDR') return const SdrTabIcon();
+    if (label == 'Timeline') return const TimelineTabIcon();
     if (path == null) return Icon(fallbackIcon, size: 32, color: color);
     return Image.asset(
       path,

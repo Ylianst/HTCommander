@@ -32,10 +32,12 @@ enum TerminalProtocol {
   x25Session, // 3
   xaraNarrow, // 4
   xaraWide, // 5
-  vardeFm; // 6
+  vardeFm, // 6
+  data2gFm; // 7
 
   bool get isXara => this == xaraNarrow || this == xaraWide;
   bool get isVardeFm => this == vardeFm;
+  bool get isData2gFm => this == data2gFm;
 }
 
 /// A configured station / contact.
@@ -69,11 +71,11 @@ class StationInfo {
   /// Modem to use for Terminal / Winlink sessions with this contact.
   ///
   /// `'Hardware'` (the default) uses the radio's built-in AFSK 1200 TNC. The
-  /// other values (`'AFSK1200'`, `'PSK2400'`, `'XARA'`, `'VardeFM'`) select
-  /// one of the software modem modes, which is only available on platforms that
-  /// support the audio channel (not web or iOS).
-  /// XARA Narrow / Wide and VardeFM are selected by [terminalProtocol], not
-  /// this field.
+  /// other values (`'AFSK1200'`, `'PSK2400'`, `'XARA'`, `'VardeFM'`,
+  /// `'Data2GFM'`) select one of the software modem modes, which is only
+  /// available on platforms that support the audio channel (not web or iOS).
+  /// XARA Narrow / Wide, VardeFM and Data2G FM are selected by
+  /// [terminalProtocol], not this field.
   /// The legacy Winlink modem value `'XARA'` is accepted for older contacts.
   String modem;
 

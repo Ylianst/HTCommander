@@ -38,6 +38,14 @@ class AprsBulletinAddress {
   const AprsBulletinAddress(this.kind, this.line, this.group);
 
   static const allThreadKey = 'BULLETIN:*';
+  static final _postablePattern = RegExp(r'^BLN(?:[0-9][A-Z0-9]{0,5}|[A-Z])$');
+
+  /// Addresses HTCommander will originate: general (BLN0-9), group
+  /// (BLN0WX, alphanumeric groups only) and announcement (BLNA-Z) lines.
+  static bool isPostable(String address) => _postablePattern.hasMatch(address);
+
+  /// The wire addressee, e.g. `BLN1`, `BLN4WX` or `BLNQ`.
+  String get address => 'BLN$line$group';
   static final _bulletinPattern = RegExp(r'^BLN([0-9])([!-9;-~]{0,5})$');
   static final _announcementPattern = RegExp(r'^BLN([A-Z])$');
 

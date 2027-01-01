@@ -1,0 +1,4 @@
+# Lets the logged-in user open RTL2832U SDR dongles (RTL-SDR Blog V3/V4 and
+# compatible) from HTCommander without root.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2832", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2838", TAG+="uaccess"

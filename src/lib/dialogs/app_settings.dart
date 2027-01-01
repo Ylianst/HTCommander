@@ -2,6 +2,7 @@ import '../services/data_broker.dart';
 import '../services/locale_controller.dart';
 import '../services/recording_storage.dart';
 import '../services/theme_controller.dart';
+import '../services/window_service.dart';
 import '../utils/map_tile_source.dart';
 import '../winlink/winlink_proposal.dart';
 
@@ -137,6 +138,7 @@ class AppSettings {
   // Application tab
   bool satelliteSupport;
   bool meshCoreSupport;
+  bool sdrSupport;
   bool messageNotifications;
 
   // Limits tab (0 = unlimited)
@@ -287,6 +289,7 @@ class AppSettings {
     this.phoneLocationEnabled = false,
     this.satelliteSupport = false,
     this.meshCoreSupport = false,
+    this.sdrSupport = false,
     this.messageNotifications = true,
     this.maxAprsMessages = 0,
     this.maxPackets = 0,
@@ -367,6 +370,7 @@ class AppSettings {
     bool? phoneLocationEnabled,
     bool? satelliteSupport,
     bool? meshCoreSupport,
+    bool? sdrSupport,
     bool? messageNotifications,
     int? maxAprsMessages,
     int? maxPackets,
@@ -458,6 +462,7 @@ class AppSettings {
       phoneLocationEnabled: phoneLocationEnabled ?? this.phoneLocationEnabled,
       satelliteSupport: satelliteSupport ?? this.satelliteSupport,
       meshCoreSupport: meshCoreSupport ?? this.meshCoreSupport,
+      sdrSupport: sdrSupport ?? this.sdrSupport,
       messageNotifications: messageNotifications ?? this.messageNotifications,
       maxAprsMessages: maxAprsMessages ?? this.maxAprsMessages,
       maxPackets: maxPackets ?? this.maxPackets,
@@ -631,6 +636,7 @@ class AppSettings {
           (DataBroker.getValue<int>(0, 'SatelliteSupport', 0) ?? 0) == 1,
       meshCoreSupport:
           (DataBroker.getValue<int>(0, 'MeshCoreSupport', 0) ?? 0) == 1,
+      sdrSupport: DataBroker.getValue<int>(0, 'SdrSupport', 0) == 1,
       messageNotifications:
           (DataBroker.getValue<int>(0, 'MessageNotifications', 1) ?? 1) == 1,
       maxAprsMessages: DataBroker.getValue<int>(0, 'MaxAprsMessages', 0) ?? 0,
@@ -991,6 +997,13 @@ class AppSettings {
       name: 'MeshCoreSupport',
       data: meshCoreSupport ? 1 : 0,
     );
+    if (isDesktop) {
+      DataBroker.dispatch(
+        deviceId: 0,
+        name: 'SdrSupport',
+        data: sdrSupport ? 1 : 0,
+      );
+    }
     DataBroker.dispatch(
       deviceId: 0,
       name: 'MessageNotifications',

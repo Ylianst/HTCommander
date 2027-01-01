@@ -116,11 +116,24 @@ class AgwpeServer {
     _clients[clientId]?.sendMonitoringFrames = enabled;
   }
 
+  /// Enables or disables raw-frame delivery for a single client.
+  void setClientRawMonitoring(int clientId, bool enabled) {
+    _clients[clientId]?.sendRawFrames = enabled;
+  }
+
   /// Sends a monitoring [frame] to every client that has monitoring enabled.
   void broadcastMonitorFrame(AgwpeFrame frame) {
     final bytes = frame.toBytes();
     for (final client in _clients.values) {
       if (client.sendMonitoringFrames) client.send(bytes);
+    }
+  }
+
+  /// Sends a raw [frame] to every client that has raw monitoring enabled.
+  void broadcastRawMonitorFrame(AgwpeFrame frame) {
+    final bytes = frame.toBytes();
+    for (final client in _clients.values) {
+      if (client.sendRawFrames) client.send(bytes);
     }
   }
 
@@ -158,6 +171,9 @@ class _AgwpeClient {
 
   /// Whether monitoring frames should be forwarded to this client.
   bool sendMonitoringFrames = false;
+
+  /// Whether raw frames should be forwarded to this client.
+  bool sendRawFrames = false;
 
   void run() {
     _sub = _socket.listen(

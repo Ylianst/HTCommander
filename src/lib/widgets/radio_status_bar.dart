@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../services/data_broker_client.dart';
 import '../models/radio_models.dart';
-import '../radio/radio_models.dart' show isVfoChannelId;
+import '../radio/radio_models.dart' show isVfoChannelId, noaaWeatherChannels;
 import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../echolink/echolink_station.dart';
 
@@ -455,17 +455,6 @@ class _RadioStatusBarState extends State<RadioStatusBar> {
   /// mode, so it does not suppress the VFO A frequency display.
   bool get _showFrequencyMode => _isFrequencyMode;
 
-  /// NOAA weather frequencies (Hz) mapped to their channel number (WX1..WX7).
-  static const Map<int, int> _noaaWeatherChannel = {
-    162550000: 1,
-    162400000: 2,
-    162475000: 3,
-    162425000: 4,
-    162450000: 5,
-    162500000: 6,
-    162525000: 7,
-  };
-
   /// The current VFO / NOAA tuned frequency in Hz (0 when unknown).
   int get _vfoFreqHz {
     if (_freqModeFreqHz > 0) return _freqModeFreqHz;
@@ -489,7 +478,7 @@ class _RadioStatusBarState extends State<RadioStatusBar> {
   /// channel, otherwise a generic Weather label.
   String get _frequencyModeCaption {
     final l10n = AppLocalizations.of(context);
-    final wx = _noaaWeatherChannel[_vfoFreqHz];
+    final wx = noaaWeatherChannels[_vfoFreqHz];
     if (wx != null) return l10n.riWeatherChannel(wx);
     if (_isWeatherMode) return l10n.riWeather;
     return '';

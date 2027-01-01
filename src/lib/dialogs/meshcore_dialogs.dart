@@ -155,6 +155,7 @@ class _MeshCoreConnectionDialogState extends State<_MeshCoreConnectionDialog> {
     _scan = _mapValue('MeshCoreScanResults') ?? const {};
     _autoConnect =
         (_broker.getValue<int>(0, 'MeshCoreAutoConnect', 1) ?? 1) != 0;
+    var tcpId = _broker.getValue<String>(0, 'MeshCoreLastTcpTarget');
     final last = _broker.getValueDynamic(0, 'MeshCoreLastDevice', null);
     if (last is Map) {
       final transport =
@@ -164,16 +165,17 @@ class _MeshCoreConnectionDialogState extends State<_MeshCoreConnectionDialog> {
         case MeshCoreTransportKind.serial:
           _serialPort = id;
         case MeshCoreTransportKind.tcp:
-          final target = id == null ? null : parseMeshCoreTcpTarget(id);
-          if (target != null) {
-            _hostController.text = target.host;
-            _portController.text = '${target.port}';
-          }
+          tcpId = id ?? tcpId;
         default:
           _selectedId = id;
           _selectedName = last['name']?.toString();
       }
       if (_transports.contains(transport)) _transport = transport;
+    }
+    final target = tcpId == null ? null : parseMeshCoreTcpTarget(tcpId);
+    if (target != null) {
+      _hostController.text = target.host;
+      _portController.text = '${target.port}';
     }
     if (!_transports.contains(_transport) && _transports.isNotEmpty) {
       _transport = _transports.first;

@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/handlers/bbs_handler.dart';
 import 'package:htcommander/handlers/bbs_monitor.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
+import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/widgets/bbs_tab.dart';
 
@@ -69,6 +70,35 @@ void main() {
     await tester.tap(find.text(item).last);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('shows the existing BBS lock on open and follows unlocks', (
+    tester,
+  ) async {
+    const radioId = 100;
+    DataBroker.dispatch(
+      deviceId: 1,
+      name: 'ConnectedRadios',
+      data: [
+        {'DeviceId': radioId, 'FriendlyName': 'Test radio'},
+      ],
+    );
+    DataBroker.dispatch(
+      deviceId: radioId,
+      name: 'LockState',
+      data: RadioLockState(isLocked: true, usage: 'BBS').toJson(),
+    );
+
+    await pumpTab(tester);
+    expect(find.text('Deactivate'), findsOneWidget);
+
+    DataBroker.dispatch(
+      deviceId: radioId,
+      name: 'LockState',
+      data: RadioLockState(isLocked: false).toJson(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Activate'), findsOneWidget);
+  });
 
   testWidgets('switches between live sessions', (tester) async {
     // Traffic from before the tab opened comes from the history.

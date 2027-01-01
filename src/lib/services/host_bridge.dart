@@ -126,7 +126,6 @@ class HostBridge {
     'SatellitePositions',
     'SatelliteNextPasses',
     'SatellitePasses',
-    'SatelliteGroundTrack',
     'SatelliteObserverKnown',
     'SatelliteObserverLocation',
   };

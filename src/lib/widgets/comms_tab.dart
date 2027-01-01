@@ -20,6 +20,7 @@ import '../dialogs/callsign_lookup_dialog.dart';
 import '../dialogs/edit_ident_settings_dialog.dart';
 import '../dialogs/image_view_dialog.dart';
 import '../dialogs/message_details_dialog.dart';
+import '../dialogs/morse_beacon_dialog.dart';
 import '../dialogs/morse_key_settings_dialog.dart';
 import '../dialogs/morse_speed_dialog.dart';
 import '../dialogs/radio_channel_dialog.dart';
@@ -43,6 +44,7 @@ import '../services/recording_storage.dart';
 import '../services/shared_microphone.dart';
 import '../services/sherpa_model_manager.dart';
 import '../handlers/android_speech_to_text_engine.dart';
+import '../handlers/morse_beacon_handler.dart';
 import '../handlers/speech_to_text_engine.dart';
 import '../models/radio_models.dart';
 import '../radio/radio_models.dart' as radio;
@@ -143,6 +145,7 @@ class _CommsTabState extends State<CommsTab>
   bool _recordAudio = false;
   bool _decodeMorse = false;
   bool _allowTransmit = true;
+  Map? _morseBeaconState;
 
   /// Morse Key mode sub-state (Off/Test/Live), the configured USB key settings,
   /// and live feedback published by the MorseKeyHandler.
@@ -173,7 +176,7 @@ class _CommsTabState extends State<CommsTab>
   bool _audioRelayEnabled = false;
 
   /// Current software modem mode from device 0 'SoftwareModemMode'
-  /// ('none'/'afsk1200'/'psk2400'/'xara'/'vardefm').
+  /// ('none'/'afsk1200'/'psk2400'/'xara'/'vardefm'/'data2gfm').
   String _softwareModemMode = 'none';
 
   /// Whether the radio shown in the Radio Panel is muted. While an SSTV image
@@ -308,6 +311,13 @@ class _CommsTabState extends State<CommsTab>
       name: 'VoiceTransmitStateChanged',
       callback: _onVoiceTransmitStateChanged,
     );
+    _broker.subscribe(
+      deviceId: 1,
+      name: MorseBeaconHandler.stateKey,
+      callback: (_, _, data) =>
+          setState(() => _morseBeaconState = data is Map ? data : null),
+    );
+    _morseBeaconState = _broker.getValue<Map>(1, MorseBeaconHandler.stateKey);
     _broker.subscribe(
       deviceId: DataBroker.allDevices,
       name: 'AudioState',
@@ -2919,101 +2929,15 @@ class _CommsTabState extends State<CommsTab>
   /// recording file to disk.
   Future<void> _saveAs(ChatMessage message) async {
     if (kIsWeb) return;
-    final l10n = AppLocalizations.of(context);
-
-    // Resolve the source file: an inline image or a stored recording.
-    String? sourcePath;
-    if (message.imagePath != null) {
-      sourcePath = message.imagePath;
-    } else if (message.icon == Icons.play_circle && message.filename != null) {
-      final base = await getApplicationSupportDirectory();
-      sourcePath =
-          '${base.path}${Platform.pathSeparator}recordings'
-          '${Platform.pathSeparator}${message.filename}';
-    }
-    if (sourcePath == null) return;
-
-    final sourceFile = File(sourcePath);
-    if (!await sourceFile.exists()) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.commsFileNoLongerExists)));
-      }
+    if (message.imagePath case final path?) {
+      await saveCommsMedia(context, File(path));
       return;
     }
-
-    // Derive a default file name and extension from the source path.
-    final baseName = sourcePath.split(Platform.pathSeparator).last;
-    final dotIndex = baseName.lastIndexOf('.');
-    final extension = dotIndex > 0 ? baseName.substring(dotIndex + 1) : '';
-
-    // Web and mobile require the file bytes up front; the picker writes the
-    // file itself. Desktop returns a path that we copy the source to.
-    final needsBytes = kIsWeb || Platform.isAndroid || Platform.isIOS;
-    Uint8List? sourceBytes;
-    if (needsBytes) {
-      try {
-        sourceBytes = await sourceFile.readAsBytes();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.errorSavingFile(e.toString()))),
-          );
-        }
-        return;
-      }
-    }
-
-    String? outputPath;
-    try {
-      outputPath = await FilePicker.saveFile(
-        dialogTitle: l10n.commsSaveAsTitle,
-        fileName: baseName,
-        type: extension.isNotEmpty ? FileType.custom : FileType.any,
-        allowedExtensions: extension.isNotEmpty ? [extension] : null,
-        bytes: sourceBytes,
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.errorOpeningFileDialog(e.toString()))),
-        );
-      }
-      return;
-    }
-
-    if (outputPath == null) return;
-
-    // On web/mobile the picker already wrote the bytes to the chosen location.
-    if (needsBytes) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.commonSavedTo(outputPath))));
-      }
-      return;
-    }
-
-    // Ensure the chosen path keeps the original extension.
-    if (extension.isNotEmpty &&
-        !outputPath.toLowerCase().endsWith('.${extension.toLowerCase()}')) {
-      outputPath = '$outputPath.$extension';
-    }
-
-    try {
-      await sourceFile.copy(outputPath);
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.commonSavedTo(outputPath))));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.errorSavingFile(e.toString()))),
-        );
-      }
+    if (message.icon == Icons.play_circle && message.filename != null) {
+      final dir = await RecordingStorage.directory();
+      if (!mounted) return;
+      final file = File('${dir.path}${Platform.pathSeparator}${message.filename}');
+      await saveCommsMedia(context, file);
     }
   }
 
@@ -3245,6 +3169,22 @@ class _CommsTabState extends State<CommsTab>
         if (_audioChannelSupported) ...[
           // Only draw the separating divider when mode items precede it.
           if (_allowTransmit) const PopupMenuDivider(height: 8),
+          if (_allowTransmit && !_isEchoLink && !_isAllStar)
+            PopupMenuItem<String>(
+              value: 'morseBeacon',
+              enabled:
+                  _isCurrentRadioConnected &&
+                  _audioEnabled &&
+                  !_morseBeaconActive,
+              height: menuItemHeight,
+              padding: menuItemPadding,
+              child: Row(
+                children: [
+                  const SizedBox(width: 20),
+                  Text(l10n.morseBeaconMenu),
+                ],
+              ),
+            ),
           PopupMenuItem<String>(
             value: 'speechToText',
             enabled: _sttModelReady,
@@ -3442,6 +3382,9 @@ class _CommsTabState extends State<CommsTab>
         case 'modeMorse':
           _setMode(VoiceTransmitMode.morse);
           break;
+        case 'morseBeacon':
+          _showMorseBeaconDialog();
+          break;
         case 'modeDtmf':
           _setMode(VoiceTransmitMode.dtmf);
           break;
@@ -3562,6 +3505,7 @@ class _CommsTabState extends State<CommsTab>
       child: Column(
         children: [
           _buildHeader(),
+          if (_morseBeaconState != null) _buildMorseBeaconBanner(),
           if (_showAudioRelayBanner) _buildAudioRelayBanner(),
           if (_isMuted && _sstvAutoMuted) _buildMuteBanner(),
           if (_isAprsSatellite) _buildAprsSatelliteBanner(),
@@ -3656,6 +3600,91 @@ class _CommsTabState extends State<CommsTab>
 
   /// Banner shown above the chat while the radio's Audio Relay is on, with a
   /// Disable button that turns it off without confirmation.
+  bool get _morseBeaconActive => switch (_morseBeaconState?['phase']) {
+    'countdown' || 'waiting' || 'sending' => true,
+    _ => false,
+  };
+
+  Future<void> _showMorseBeaconDialog() async {
+    final deviceId = _currentRadioDeviceId;
+    final stored = DataBroker.getValueDynamic(
+      0,
+      MorseBeaconHandler.settingsKey,
+    );
+    final settings = await showDialog<MorseBeaconSettings>(
+      context: context,
+      builder: (_) => MorseBeaconDialog(
+        settings:
+            MorseBeaconSettings.fromMap(stored) ??
+            MorseBeaconSettings(
+              callsign: _broker.getValue<String>(0, 'CallSign', '') ?? '',
+            ),
+      ),
+    );
+    if (!mounted || settings == null) return;
+    _broker.dispatch(
+      deviceId: 1,
+      name: MorseBeaconHandler.startCommand,
+      data: {...settings.toMap(), 'deviceId': deviceId},
+      store: false,
+    );
+  }
+
+  Widget _buildMorseBeaconBanner() {
+    final state = _morseBeaconState!;
+    final l10n = AppLocalizations.of(context);
+    final seconds = state['seconds'] is int ? state['seconds'] as int : 0;
+    final phase = state['phase'];
+    final time =
+        '${(seconds ~/ 60).toString().padLeft(2, '0')}:'
+        '${(seconds % 60).toString().padLeft(2, '0')}';
+    final status = switch (phase) {
+      'countdown' => l10n.morseBeaconNext(time),
+      'waiting' => l10n.morseBeaconWaiting,
+      'sending' => l10n.morseBeaconSending,
+      'failed' => l10n.morseBeaconFailed,
+      _ => l10n.morseBeaconUnavailable,
+    };
+    final label = state['label'];
+    return Material(
+      color: Theme.of(context).colorScheme.secondaryContainer,
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text(
+                '${l10n.morseBeaconTitle}${label is String && label.isNotEmpty ? ' ($label)' : ''}: $status',
+              ),
+              if (_morseBeaconActive)
+                TextButton(
+                  onPressed: phase == 'countdown'
+                      ? () =>
+                            _morseBeaconCommand(MorseBeaconHandler.sendCommand)
+                      : null,
+                  child: Text(l10n.morseBeaconSendNow),
+                ),
+              TextButton(
+                onPressed: () =>
+                    _morseBeaconCommand(MorseBeaconHandler.cancelCommand),
+                child: Text(
+                  _morseBeaconActive ? l10n.commonCancel : l10n.commonClose,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _morseBeaconCommand(String command) {
+    _broker.dispatch(deviceId: 1, name: command, data: true, store: false);
+  }
+
   Widget _buildAudioRelayBanner() {
     final scheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);

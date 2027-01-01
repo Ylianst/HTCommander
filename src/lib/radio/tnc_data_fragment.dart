@@ -45,6 +45,7 @@ class TncDataFragment {
   DateTime? transmitDeadline;
   bool? transmitAccepted;
   bool historical;
+  final bool passiveMonitor;
 
   /// Whether the user cleared this APRS frame from the APRS tab. The raw frame
   /// is kept for the packet capture but is no longer loaded as an APRS message.
@@ -66,6 +67,7 @@ class TncDataFragment {
     this.radioDeviceId,
     this.usage,
     this.historical = false,
+    this.passiveMonitor = false,
   }) : time = time ?? DateTime.now() {
     if (channelName.isEmpty) {
       channelName = channelId == -1 ? '' : (channelId + 1).toString();
@@ -192,6 +194,7 @@ class TncDataFragment {
     'corrections': corrections,
     'dataHex': RadioUtils.bytesToHex(data),
     if (historical) 'historical': true,
+    if (passiveMonitor) 'passiveMonitor': true,
     if (radioMac != null) 'radioMac': radioMac,
     if (radioDeviceId != null) 'radioDeviceId': radioDeviceId,
     if (usage != null) 'usage': usage,
@@ -238,6 +241,7 @@ class TncDataFragment {
       radioDeviceId: json['radioDeviceId'] as int?,
       usage: json['usage'] as String?,
       historical: json['historical'] == true,
+      passiveMonitor: json['passiveMonitor'] == true,
     )
       ..transmitTag = json['transmitTag'] as String?
       ..transmitDeadline = json['transmitDeadline'] == null ? null

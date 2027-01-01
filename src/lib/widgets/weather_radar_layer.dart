@@ -5,6 +5,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 */
 
 import 'dart:async';
+import 'dart:io' show TlsException;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -131,6 +132,8 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
       _onRefreshError(error, generation);
     } on WeatherRadarHttpException catch (error) {
       _onRefreshError(error, generation);
+    } on TlsException catch (error) {
+      _onRefreshError(error, generation);
     } on TimeoutException catch (error) {
       // Closing the timed-out client also stops its pending request.
       if (mounted && generation == _generation) {
@@ -186,6 +189,7 @@ class _WeatherRadarLayerState extends State<WeatherRadarLayer>
   }
 
   String _describeWeatherError(Object error) {
+    if (error is TlsException) return 'TLS connection failed: $error';
     if (error is TimeoutException) return 'Request timed out';
     if (error is WeatherRadarTileTooLargeException) {
       return 'Radar tile exceeded the size limit';

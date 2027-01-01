@@ -1,0 +1,40 @@
+diff --git a/src/native/third_party/data2g/core/arq/engine.cpp b/src/native/third_party/data2g/core/arq/engine.cpp
+index 381b070b..2fb856ca 100644
+--- a/src/native/third_party/data2g/core/arq/engine.cpp
++++ b/src/native/third_party/data2g/core/arq/engine.cpp
+@@ -10,6 +10,9 @@
+ #include <cstring>
+ #include <filesystem>
+ #include <iterator>
++#include <limits>
++#include <locale>
++#include <sstream>
+ #include <stdexcept>
+ #include <utility>
+
+@@ -107,12 +110,24 @@ std::string json_str(std::string_view s) {
+ std::string json_num(double v) {
+     if (std::isnan(v)) return "NaN";
+     if (std::isinf(v)) return v > 0 ? "Infinity" : "-Infinity";
+-    char buf[64];
+     const double a = std::fabs(v);
+     // float.__repr__: shortest round trip, positional for 1e-4 <= |v| < 1e16
+     const bool fixed = a == 0 || (a >= 1e-4 && a < 1e16);
++    // Apple libc++ makes floating-point to_chars strictly unavailable below these targets.
++#if (defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ < 130300) || \
++    (defined(__ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__) && __ENVIRONMENT_IPHONE_OS_VERSION_MIN_REQUIRED__ < 160400)
++    std::ostringstream out;
++    out.exceptions(std::ios::badbit | std::ios::failbit);
++    out.imbue(std::locale::classic());
++    out.precision(std::numeric_limits<double>::max_digits10 - (fixed ? 0 : 1));
++    if (!fixed) out << std::scientific;
++    out << v;
++    std::string s = out.str();
++#else
++    char buf[64];
+     auto r = std::to_chars(buf, buf + sizeof buf, v, fixed ? std::chars_format::fixed : std::chars_format::scientific);
+     std::string s(buf, r.ptr);
++#endif
+     if (fixed && s.find('.') == std::string::npos) s += ".0";
+     return s;
+ }

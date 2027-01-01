@@ -231,7 +231,7 @@ class _AudioTabState extends State<AudioTab>
     );
 
     // Track the general software modem mode so the analysis controls are only
-    // shown when an analysis-capable modem (XARA or VardeFM) is selected.
+    // shown when an analysis-capable modem (XARA, VardeFM or Data2G FM) is selected.
     _broker.subscribe(
       deviceId: 0,
       name: 'SoftwareModemMode',
@@ -735,6 +735,8 @@ class _AudioTabState extends State<AudioTab>
         return 'XARA';
       case 'vardefm':
         return 'VardeFM';
+      case 'data2gfm':
+        return 'Data2G';
       default:
         return null;
     }

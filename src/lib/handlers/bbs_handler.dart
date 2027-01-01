@@ -7,7 +7,8 @@ Ported from the C# `HTCommander.BbsHandler` and `HTCommander.BBS` classes.
 
 This is a two-part port:
   * [Bbs] is the per-radio BBS engine. It serves many clients at once (one
-    [AX25Session] per calling station, the radio's XARA link, and any other
+    [AX25Session] per calling station, the radio's XARA or Data2G FM link, and
+    any other
     [BbsLink] attached through [Bbs.openLink]), runs the bulletin-board
     conversation (M / S / D commands), and acts as a Winlink server,
     exchanging mail with connecting stations (either locally or, when the
@@ -280,11 +281,11 @@ class BbsStatsClearedData {
 }
 
 // ---------------------------------------------------------------------------
-// BbsLink: a connected client, over AX.25 or XARA
+// BbsLink: a connected client, over AX.25, XARA or Data2G FM
 // ---------------------------------------------------------------------------
 
 /// A connected BBS client. The BBS conversation and Winlink mail exchange run
-/// identically over any transport (AX.25 connected mode, XARA, ...). The BBS
+/// identically over any transport (AX.25 connected mode, XARA, Data2G FM, ...). The BBS
 /// serves many links at once; each keeps its own [sessionState].
 abstract class BbsLink {
   /// Per-connection scratch state (mode, Winlink proposals, relay flags...).
@@ -354,21 +355,27 @@ class _Ax25BbsLink extends BbsLink {
   void abort() => session.dispose();
 }
 
-/// An incoming XARA ARQ link, driven through the software modem's per-radio
-/// `XaraSend` / `XaraDisconnect` commands.
-class _XaraBbsLink extends BbsLink {
+/// An incoming software-modem link (XARA or Data2G FM), driven through the
+/// software modem's per-radio `<prefix>Send` / `<prefix>Disconnect` commands.
+class _ModemBbsLink extends BbsLink {
   final int deviceId;
   final DataBrokerClient broker;
+  final String commandPrefix;
+  @override
+  final String protocol;
   @override
   final String remoteCallsign;
   @override
   final Map<String, Object?> sessionState = {};
   bool connected = true;
 
-  _XaraBbsLink(this.deviceId, this.broker, this.remoteCallsign);
-
-  @override
-  String get protocol => 'XARA';
+  _ModemBbsLink(
+    this.deviceId,
+    this.broker,
+    this.remoteCallsign, {
+    required this.commandPrefix,
+    required this.protocol,
+  });
 
   @override
   bool get isConnected => connected;
@@ -378,7 +385,7 @@ class _XaraBbsLink extends BbsLink {
     if (!connected || data.isEmpty) return;
     broker.dispatch(
       deviceId: deviceId,
-      name: 'XaraSend',
+      name: '${commandPrefix}Send',
       data: data,
       store: false,
     );
@@ -389,7 +396,7 @@ class _XaraBbsLink extends BbsLink {
     if (!connected) return;
     broker.dispatch(
       deviceId: deviceId,
-      name: 'XaraDisconnect',
+      name: '${commandPrefix}Disconnect',
       data: null,
       store: false,
     );
@@ -409,7 +416,8 @@ class _XaraBbsLink extends BbsLink {
 /// BBS (Bulletin Board System) engine for a specific radio device.
 ///
 /// Serves many clients at once: one [AX25Session] per calling station, plus
-/// the radio's XARA link when XARA is its software modem. Incoming AX.25
+/// the radio's XARA or Data2G FM link when that is its software modem
+/// (each modem answers connects only while the BBS is enabled). Incoming AX.25
 /// frames addressed to our callsign are routed here to the session for their
 /// source station. When a station connects it is greeted with a banner, after
 /// which it can drive the menu (M / S / D) or speak the Winlink B2F protocol
@@ -425,7 +433,10 @@ class Bbs {
   /// AX.25 links keyed by the peer's `callSignWithId`, including stations that
   /// are still handshaking or disconnecting.
   final Map<String, _Ax25BbsLink> _ax25Links = {};
-  _XaraBbsLink? _xaraLink;
+
+  /// The radio's software-modem link per broker prefix ('Xara', 'Data2gFm').
+  /// Each modem carries one ARQ link at a time.
+  final Map<String, _ModemBbsLink> _modemLinks = {};
 
   /// Clients currently being served, in connection order.
   final List<BbsLink> _links = [];
@@ -479,7 +490,7 @@ class Bbs {
 
   int get deviceId => _deviceId;
 
-  /// Clients currently being served (AX.25, XARA, ...), in connection order.
+  /// Clients currently being served (AX.25, XARA, Data2G FM, ...), in connection order.
   List<BbsLink> get links => List.unmodifiable(_links);
 
   /// The AX.25 session for [callsign] (e.g. `N1ABC-5`), if one exists.
@@ -496,16 +507,27 @@ class Bbs {
   Bbs(this._deviceId, {this.channelId = -1, this.regionId = -1}) {
     final lock = _broker.getValue<Map<String, dynamic>>(_deviceId, 'LockState');
     _lockId = lock?['usage'] == 'BBS' ? (lock?['lockId'] as int? ?? 0) : 0;
-    // XARA links are only reported when XARA is this radio's software modem.
+    // Modem links are only reported when that modem is this radio's software
+    // modem.
     _broker.subscribe(
       deviceId: _deviceId,
       name: 'XaraEvent',
-      callback: _onXaraEvent,
+      callback: (_, _, data) => _onModemEvent('Xara', 'XARA', data),
     );
     _broker.subscribe(
       deviceId: _deviceId,
       name: 'XaraDataReceived',
-      callback: _onXaraData,
+      callback: (_, _, data) => _onModemData('Xara', data),
+    );
+    _broker.subscribe(
+      deviceId: _deviceId,
+      name: 'Data2gFmEvent',
+      callback: (_, _, data) => _onModemEvent('Data2gFm', 'Data2G FM', data),
+    );
+    _broker.subscribe(
+      deviceId: _deviceId,
+      name: 'Data2gFmDataReceived',
+      callback: (_, _, data) => _onModemData('Data2gFm', data),
     );
     _broker.subscribe(
       deviceId: DataBroker.allDevices,
@@ -562,7 +584,7 @@ class Bbs {
   // ---- generic link API -----------------------------------------------------
 
   /// Starts serving [link], greeting it with the BBS banner. Transports other
-  /// than the built-in AX.25 and XARA ones attach their clients through this,
+  /// than the built-in AX.25, XARA and Data2G FM ones attach their clients through this,
   /// then report input with [linkReceived] and closure with [closeLink].
   /// With [cmsRelay] false the client is served locally right away, skipping
   /// the Winlink CMS gateway relay attempt. With [checkAccess] false the
@@ -679,9 +701,9 @@ class Bbs {
     );
   }
 
-  // ---- XARA -----------------------------------------------------------------
+  // ---- software-modem links (XARA, Data2G FM) --------------------------------
 
-  void _onXaraEvent(int deviceId, String name, Object? data) {
+  void _onModemEvent(String prefix, String protocol, Object? data) {
     if (!enabled || _disposed || data is! Map) return;
     switch (data['evt']) {
       case 'connected':
@@ -700,32 +722,39 @@ class Bbs {
         }
         // The modem carries one ARQ link at a time, so a new connect means
         // any previous link is gone.
-        final previous = _xaraLink;
+        final previous = _modemLinks.remove(prefix);
         if (previous != null) {
           previous.connected = false;
           _onLinkDisconnected(previous);
         }
-        final link = _XaraBbsLink(_deviceId, _broker, caller);
-        _xaraLink = link;
+        final link = _ModemBbsLink(
+          _deviceId,
+          _broker,
+          caller,
+          commandPrefix: prefix,
+          protocol: protocol,
+        );
+        _modemLinks[prefix] = link;
+        final bandwidth = data['bandwidth'] is String
+            ? (data['bandwidth'] as String).toLowerCase()
+            : (data['wide'] == true ? 'wide' : 'narrow');
         _broker.logInfo(
-          '[BBS/$_deviceId] XARA link from $caller'
-          '${data['wide'] == true ? ' (wide)' : ' (narrow)'}',
+          '[BBS/$_deviceId] $protocol link from $caller ($bandwidth)',
         );
         _onLinkConnected(link);
       case 'disconnected':
       case 'timedOut':
       case 'unableToConnect':
-        final link = _xaraLink;
+        final link = _modemLinks.remove(prefix);
         if (link == null) return;
         link.connected = false;
-        _xaraLink = null;
         _onLinkDisconnected(link);
     }
   }
 
-  void _onXaraData(int deviceId, String name, Object? data) {
+  void _onModemData(String prefix, Object? data) {
     if (data is! Uint8List) return;
-    final link = _xaraLink;
+    final link = _modemLinks[prefix];
     if (link != null) linkReceived(link, data);
   }
 
@@ -774,7 +803,7 @@ class Bbs {
         menu.welcome(link.remoteCallsign, link.protocol);
     _dispatchControl(
       'Connected to ${link.remoteCallsign}'
-      '${link.protocol == 'XARA' ? ' (XARA)' : ''}',
+      '${link is _ModemBbsLink ? ' (${link.protocol})' : ''}',
       link.remoteCallsign,
     );
     // Control-message subscribers can synchronously disable the BBS or close
@@ -819,11 +848,10 @@ class Bbs {
   void _abortAllLinks() {
     final served = List<BbsLink>.of(_links);
     final all = <BbsLink>{...served, ..._ax25Links.values};
-    final xara = _xaraLink;
-    if (xara != null) all.add(xara);
+    all.addAll(_modemLinks.values);
     _links.clear();
     _ax25Links.clear();
-    _xaraLink = null;
+    _modemLinks.clear();
     for (final link in _cmsRelays.keys.toList()) {
       _cleanupCmsRelay(link);
     }

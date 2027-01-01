@@ -143,17 +143,17 @@ class RadioBitfieldSettingsController extends ChangeNotifier {
   Uint8List? _buildSettingsBuffer({int? autoShareLocCh}) {
     final s = _radio?.settings;
     if (s == null) return null;
-    final data = s.toByteArrayWith(autoShareLocCh: autoShareLocCh);
+    final data = s.toByteArrayWith(
+      scan: scan,
+      doubleChannel: doubleChannel,
+      squelchLevel: squelchLevel,
+      autoShareLocCh: autoShareLocCh,
+    );
 
     void setBits(int index, int mask, int value) {
       if (index < 0 || index >= data.length) return;
       data[index] = (data[index] & (~mask & 0xFF)) | (value & mask);
     }
-
-    // Byte 6 (index 1): scan, double channel, squelch.
-    setBits(1, 0x80, scan ? 0x80 : 0);
-    setBits(1, 0x30, (doubleChannel & 0x03) << 4);
-    setBits(1, 0x0F, squelchLevel & 0x0F);
 
     // Byte 7 (index 2): tail elim, auto relay, mic gain.
     setBits(2, 0x80, tailElim ? 0x80 : 0);

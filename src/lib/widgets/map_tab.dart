@@ -33,7 +33,6 @@ import '../models/aircraft.dart';
 import '../models/radio_models.dart';
 import '../radio/radio_models.dart' as radio;
 import '../models/station_info.dart';
-import '../satellite/satellite_models.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
 import '../services/callsign_lookup_service.dart';
@@ -107,7 +106,6 @@ class _StationMarkerData {
     required this.position,
     required this.time,
     required this.isSelf,
-    this.fromAprsIs = false,
     this.symbolTable = '',
     this.symbolCode = '',
     this.isTest = false,
@@ -141,17 +139,11 @@ class _StationMarkerData {
   String symbolTable;
   String symbolCode;
 
-  /// True when the most recent position for this station came from APRS-IS
-  /// (the internet) rather than from a radio. Used to filter internet traffic
-  /// off the map.
-  bool fromAprsIs;
-
   /// Appends a new point to the track when the position actually changed,
   /// matching the C# `AddMapMarker` route behaviour.
   void update(
     LatLng newPosition,
     DateTime newTime, {
-    bool? fromAprsIs,
     String? symbolTable,
     String? symbolCode,
     bool? isTest,
@@ -170,12 +162,6 @@ class _StationMarkerData {
     position = newPosition;
     time = newTime;
     if (isTest != null) this.isTest = isTest;
-    // `fromAprsIs` is sticky-false: a station is only treated as internet-only
-    // while every packet for it has come from APRS-IS. Once it is heard on RF
-    // (fromAprsIs == false) it stays visible even after the internet echoes the
-    // same packet back (e.g. when we ourselves gate it up), so the "Show
-    // Internet Traffic" filter never hides an RF-heard station.
-    if (fromAprsIs != null) this.fromAprsIs = this.fromAprsIs && fromAprsIs;
     if (symbolTable != null && symbolTable.isNotEmpty) {
       this.symbolTable = symbolTable;
     }
@@ -246,28 +232,13 @@ class _MapTabState extends State<MapTab>
   bool _showContactsOnly = false;
   bool _largeMarkers = true;
 
-  /// When true, tracked amateur satellites are drawn on the map.
-  bool _showSatellites = false;
-
-  /// Mirrors the app-level 'Satellite support' setting; when false the whole
-  /// satellite overlay (and its menu item) is hidden.
-  bool _satelliteSupport = false;
-  List<SatellitePosition> _satellites = const [];
-  List<List<double>> _satGroundTrack = const [];
-  int? _selectedSatId;
-
   final _airplaneUpdates = ValueNotifier<int>(0);
-  final _satelliteUpdates = ValueNotifier<int>(0);
-  final _satelliteTrackUpdates = ValueNotifier<int>(0);
   final _stationMarkersCache = _MapCollectionCache<Marker>();
   final _meshMarkersCache = _MapCollectionCache<Marker>();
   final _gatewayMarkersCache = _MapCollectionCache<Marker>();
   final _orderedMarkersCache = _MapCollectionCache<Marker>();
   final _tracksCache = _MapCollectionCache<Polyline>();
   final _airplaneMarkersCache = _MapCollectionCache<Marker>();
-  final _satelliteMarkersCache = _MapCollectionCache<Marker>();
-  final _satelliteFootprintsCache = _MapCollectionCache<CircleMarker>();
-  final _satelliteTrackCache = _MapCollectionCache<Polyline>();
   int _stationRevision = 0;
   int _gpsRevision = 0;
   int _contactsRevision = 0;
@@ -295,6 +266,7 @@ class _MapTabState extends State<MapTab>
 
   /// When false, APRS-IS (internet) stations are hidden from the map.
   bool _showAprsIs = true;
+  bool _showAprsRf = true;
 
   /// Mirrors the 'MeshCoreSupport' feature setting; the MeshCore layer and its
   /// menu item only exist while it is enabled.
@@ -427,6 +399,18 @@ class _MapTabState extends State<MapTab>
 
   /// APRS station markers keyed by callsign (red, or blue for "Self").
   final Map<String, _StationMarkerData> _aprsStations = {};
+  final Map<String, _StationMarkerData> _aprsIsStations = {};
+  final Map<String, _StationMarkerData> _aprsRfStations = {};
+
+  // Keep the combined view deduplicated without showing hidden-source
+  // positions or track points when only one APRS layer is enabled.
+  Map<String, _StationMarkerData> get _visibleAprsStations =>
+      switch ((_showAprsIs, _showAprsRf)) {
+        (true, true) => _aprsStations,
+        (true, false) => _aprsIsStations,
+        (false, true) => _aprsRfStations,
+        (false, false) => const {},
+      };
 
   /// Voice / BSS source-station markers keyed by source callsign (orange).
   final Map<String, _StationMarkerData> _voiceStations = {};
@@ -575,32 +559,6 @@ class _MapTabState extends State<MapTab>
       },
     );
 
-    // Receive satellite tracking updates from the SatelliteHandler.
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'SatellitePositions',
-      callback: _onSatellitePositions,
-    );
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'SatelliteGroundTrack',
-      callback: _onSatelliteGroundTrack,
-    );
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'SelectedSatelliteId',
-      callback: _onSelectedSatelliteChanged,
-    );
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'ShowSatellitesOnMap',
-      callback: _onShowSatellitesChanged,
-    );
-    _broker.subscribe(
-      deviceId: 0,
-      name: 'SatelliteSupport',
-      callback: _onSatelliteSupportChanged,
-    );
     _broker.subscribe(
       deviceId: 0,
       name: 'MeshCoreSupport',
@@ -629,13 +587,6 @@ class _MapTabState extends State<MapTab>
       },
     );
     _loadMeshStations();
-    // Ask the handler to re-emit its current snapshot (broadcast-only events).
-    _broker.dispatch(
-      deviceId: 0,
-      name: 'SatelliteResync',
-      data: null,
-      store: false,
-    );
 
     // Keep the APRS-IS visibility filter in sync with the APRS tab.
     _broker.subscribe(
@@ -645,6 +596,16 @@ class _MapTabState extends State<MapTab>
         final show = (data is int ? data : 1) == 1;
         if (show == _showAprsIs) return;
         if (mounted) setState(() => _showAprsIs = show);
+      },
+    );
+    _broker.subscribe(
+      deviceId: 0,
+      name: 'MapShowAprsRf',
+      callback: (_, _, data) {
+        final show = data == 1;
+        if (mounted && show != _showAprsRf) {
+          setState(() => _showAprsRf = show);
+        }
       },
     );
 
@@ -672,7 +633,7 @@ class _MapTabState extends State<MapTab>
 
     // Persisted internet (APRS-IS) history, served by the APRS-IS manager.
     // Loaded so internet stations from previous sessions appear on the map and
-    // are tagged `fromAprsIs` so the "Show Internet Traffic" filter hides them.
+    // are tagged `fromAprsIs` for the APRS-IS layer.
     _broker.subscribe(
       deviceId: _aprsDeviceId,
       name: 'AprsIsStoreReady',
@@ -923,58 +884,6 @@ class _MapTabState extends State<MapTab>
     });
   }
 
-  void _onSatellitePositions(int deviceId, String name, Object? data) {
-    if (!mounted) return;
-    final list = data is List
-        ? data.whereType<SatellitePosition>().toList()
-        : const <SatellitePosition>[];
-    _satellites = list;
-    _satelliteUpdates.value++;
-  }
-
-  void _onSatelliteGroundTrack(int deviceId, String name, Object? data) {
-    if (!mounted) return;
-    final track = <List<double>>[];
-    if (data is List) {
-      for (final e in data) {
-        if (e is List && e.length >= 2 && e[0] is num && e[1] is num) {
-          track.add([(e[0] as num).toDouble(), (e[1] as num).toDouble()]);
-        }
-      }
-    }
-    _satGroundTrack = track;
-    _satelliteTrackUpdates.value++;
-  }
-
-  void _onSelectedSatelliteChanged(int deviceId, String name, Object? data) {
-    if (!mounted) return;
-    final id = data is int ? data : (data is num ? data.toInt() : null);
-    _selectedSatId = id;
-    _satelliteUpdates.value++;
-  }
-
-  void _onShowSatellitesChanged(int deviceId, String name, Object? data) {
-    if (!mounted) return;
-    setState(() {
-      _showSatellites = (data as int?) == 1;
-      if (!_showSatellites) {
-        _satellites = const [];
-        _satGroundTrack = const [];
-      }
-    });
-  }
-
-  void _onSatelliteSupportChanged(int deviceId, String name, Object? data) {
-    if (!mounted) return;
-    setState(() {
-      _satelliteSupport = (data as int?) == 1;
-      if (!_satelliteSupport) {
-        _satellites = const [];
-        _satGroundTrack = const [];
-      }
-    });
-  }
-
   // ---------------------------------------------------------------------------
   // APRS marker handlers
   // ---------------------------------------------------------------------------
@@ -1019,7 +928,7 @@ class _MapTabState extends State<MapTab>
 
   /// Loads persisted APRS-IS (internet) packets from the on-demand request,
   /// once. These packets are already tagged `fromAprsIs` by the APRS-IS
-  /// manager, so the "Show Internet Traffic" filter can hide them.
+  /// manager for the APRS-IS layer.
   void _onAprsIsPacketList(int deviceId, String name, Object? data) {
     if (_historicalAprsIsLoaded) return;
     if (data is! List) return;
@@ -1051,6 +960,8 @@ class _MapTabState extends State<MapTab>
       return;
     }
     _aprsStations.clear();
+    _aprsIsStations.clear();
+    _aprsRfStations.clear();
     _stationRevision++;
     _historicalPacketsLoaded = false;
     _historicalAprsIsLoaded = false;
@@ -1079,28 +990,31 @@ class _MapTabState extends State<MapTab>
     final point = LatLng(lat, lng);
     final lastMessage = _readableTextFor(aprsPacket);
 
-    final existing = _aprsStations[callsign];
-    if (existing != null) {
-      existing.update(
-        point,
-        time,
-        fromAprsIs: aprsPacket.fromAprsIs,
-        symbolTable: aprsPacket.symbolTable,
-        symbolCode: aprsPacket.symbol,
-        lastMessage: lastMessage,
-      );
-    } else {
-      _aprsStations[callsign] = _StationMarkerData(
-        callsign: callsign,
-        position: point,
-        time: time,
-        isSelf: callsign == 'Self',
-        fromAprsIs: aprsPacket.fromAprsIs,
-        symbolTable: aprsPacket.symbolTable,
-        symbolCode: aprsPacket.symbol,
-        lastMessage: lastMessage,
-      );
+    void updateStation(Map<String, _StationMarkerData> stations) {
+      final existing = stations[callsign];
+      if (existing != null) {
+        existing.update(
+          point,
+          time,
+          symbolTable: aprsPacket.symbolTable,
+          symbolCode: aprsPacket.symbol,
+          lastMessage: lastMessage,
+        );
+      } else {
+        stations[callsign] = _StationMarkerData(
+          callsign: callsign,
+          position: point,
+          time: time,
+          isSelf: callsign == 'Self',
+          symbolTable: aprsPacket.symbolTable,
+          symbolCode: aprsPacket.symbol,
+          lastMessage: lastMessage,
+        );
+      }
     }
+
+    updateStation(_aprsStations);
+    updateStation(aprsPacket.fromAprsIs ? _aprsIsStations : _aprsRfStations);
     _stationRevision++;
     return true;
   }
@@ -1307,8 +1221,6 @@ class _MapTabState extends State<MapTab>
     _positionSaveTimer?.cancel();
     _broker.dispose();
     _airplaneUpdates.dispose();
-    _satelliteUpdates.dispose();
-    _satelliteTrackUpdates.dispose();
     super.dispose();
   }
 
@@ -1357,6 +1269,7 @@ class _MapTabState extends State<MapTab>
     _showAprsSymbols =
         (DataBroker.getValue<int>(0, 'MapShowAprsSymbols', 1) ?? 1) == 1;
     _showAprsIs = (DataBroker.getValue<int>(0, 'AprsShowAprsIs', 1) ?? 1) == 1;
+    _showAprsRf = (DataBroker.getValue<int>(0, 'MapShowAprsRf', 1) ?? 1) == 1;
     _markerTimeFilter = DataBroker.getValue<int>(0, 'MapTimeFilter', 0) ?? 0;
     _updateFilterRefreshTimer();
     _showAirplanes =
@@ -1365,15 +1278,10 @@ class _MapTabState extends State<MapTab>
         (DataBroker.getValue<int>(0, 'MapShowWinlinkGateways', 0) ?? 0) == 1;
     _showContactsOnly =
         (DataBroker.getValue<int>(0, 'MapShowContactsOnly', 0) ?? 0) == 1;
-    _showSatellites =
-        (DataBroker.getValue<int>(0, 'ShowSatellitesOnMap', 0) ?? 0) == 1;
-    _satelliteSupport =
-        (DataBroker.getValue<int>(0, 'SatelliteSupport', 0) ?? 0) == 1;
     _meshCoreEnabled =
         (DataBroker.getValue<int>(0, 'MeshCoreSupport', 0) ?? 0) == 1;
     _showMeshCore =
         (DataBroker.getValue<int>(0, 'MapShowMeshCore', 1) ?? 1) == 1;
-    _selectedSatId = DataBroker.getValue<int>(0, 'SelectedSatelliteId', null);
   }
 
   /// Called when the map position changes.
@@ -1475,20 +1383,85 @@ class _MapTabState extends State<MapTab>
     _mapController.move(target, _mapController.camera.zoom);
   }
 
+  List<({String id, String label, String menuLabel, bool enabled})> _mapLayers(
+    AppLocalizations l10n,
+  ) {
+    final airplaneServer = DataBroker.getValue<String>(0, 'AirplaneServer', '');
+    return [
+      (
+        id: 'showAprsRf',
+        label: l10n.mapLayerAprsRf,
+        menuLabel: l10n.mapShowAprsRf,
+        enabled: _showAprsRf,
+      ),
+      (
+        id: 'showAprsIs',
+        label: l10n.mapLayerAprsIs,
+        menuLabel: l10n.aprsShowAprsIs,
+        enabled: _showAprsIs,
+      ),
+      (
+        id: 'tracks',
+        label: l10n.mapLayerTracks,
+        menuLabel: l10n.mapShowTracks,
+        enabled: _showTracks,
+      ),
+      if (airplaneServer != null && airplaneServer.isNotEmpty)
+        (
+          id: 'airplanes',
+          label: l10n.mapLayerAirplanes,
+          menuLabel: l10n.mapShowAirplanes,
+          enabled: _showAirplanes,
+        ),
+      (
+        id: 'weatherRadar',
+        label: l10n.mapWeatherRadar,
+        menuLabel: l10n.mapWeatherRadar,
+        enabled: _showWeatherRadar,
+      ),
+      (
+        id: 'winlinkGateways',
+        label: l10n.mapLayerWinlinkGateways,
+        menuLabel: l10n.mapShowWinlinkGateways,
+        enabled: _showWinlinkGateways,
+      ),
+      if (_meshCoreEnabled)
+        (
+          id: 'meshCore',
+          label: l10n.mapLayerMeshCore,
+          menuLabel: l10n.mapShowMeshCore,
+          enabled: _showMeshCore,
+        ),
+    ];
+  }
+
   void _showMenu(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final RenderBox button = context.findRenderObject() as RenderBox;
     final Offset offset = button.localToGlobal(Offset.zero);
 
-    // Check if airplane server is configured
-    final airplaneServer =
-        DataBroker.getValue<String>(0, 'AirplaneServer', '') ?? '';
-    final showAirplanesOption = airplaneServer.isNotEmpty;
-
     // Compact menu item style
     const menuItemPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 4);
     const menuItemHeight = 32.0;
+
+    PopupMenuItem<String> toggle(String id, String label, bool checked) =>
+        PopupMenuItem<String>(
+          value: id,
+          height: menuItemHeight,
+          padding: menuItemPadding,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 20,
+                child: checked
+                    ? const Text('✓', style: TextStyle(fontSize: 14))
+                    : null,
+              ),
+              Flexible(child: Text(label)),
+            ],
+          ),
+        );
 
     final position = RelativeRect.fromLTRB(
       offset.dx,
@@ -1501,22 +1474,7 @@ class _MapTabState extends State<MapTab>
       context: context,
       position: position,
       items: [
-        PopupMenuItem<String>(
-          value: 'offline',
-          height: menuItemHeight,
-          padding: menuItemPadding,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: _isOfflineMode
-                    ? const Text('✓', style: TextStyle(fontSize: 14))
-                    : null,
-              ),
-              Text(l10n.mapOfflineMode),
-            ],
-          ),
-        ),
+        toggle('offline', l10n.mapOfflineMode, _isOfflineMode),
         PopupMenuItem<String>(
           value: 'cache',
           height: menuItemHeight,
@@ -1536,23 +1494,6 @@ class _MapTabState extends State<MapTab>
             children: [const SizedBox(width: 20), Text(l10n.mapCenterGps)],
           ),
         ),
-        const PopupMenuDivider(height: 8),
-        PopupMenuItem<String>(
-          value: 'tracks',
-          height: menuItemHeight,
-          padding: menuItemPadding,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: _showTracks
-                    ? const Text('✓', style: TextStyle(fontSize: 14))
-                    : null,
-              ),
-              Text(l10n.mapShowTracks),
-            ],
-          ),
-        ),
         PopupMenuItem<String>(
           value: 'markers',
           height: menuItemHeight,
@@ -1570,137 +1511,11 @@ class _MapTabState extends State<MapTab>
             ],
           ),
         ),
-        if (showAirplanesOption)
-          PopupMenuItem<String>(
-            value: 'airplanes',
-            height: menuItemHeight,
-            padding: menuItemPadding,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 20,
-                  child: _showAirplanes
-                      ? const Text('✓', style: TextStyle(fontSize: 14))
-                      : null,
-                ),
-                Text(AppLocalizations.of(context).mapShowAirplanes),
-              ],
-            ),
-          ),
-        PopupMenuItem<String>(
-          value: 'weatherRadar',
-          height: menuItemHeight,
-          padding: menuItemPadding,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: _showWeatherRadar
-                    ? const Text('✓', style: TextStyle(fontSize: 14))
-                    : null,
-              ),
-              Expanded(child: Text(l10n.mapWeatherRadar)),
-            ],
-          ),
-        ),
-        if (_satelliteSupport)
-          PopupMenuItem<String>(
-            value: 'satellites',
-            height: menuItemHeight,
-            padding: menuItemPadding,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 20,
-                  child: _showSatellites
-                      ? const Text('✓', style: TextStyle(fontSize: 14))
-                      : null,
-                ),
-                const Text('Show Satellites'),
-              ],
-            ),
-          ),
-        PopupMenuItem<String>(
-          value: 'largeMarkers',
-          height: menuItemHeight,
-          padding: menuItemPadding,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: _largeMarkers
-                    ? const Text('✓', style: TextStyle(fontSize: 14))
-                    : null,
-              ),
-              Text(AppLocalizations.of(context).mapLargeMarkers),
-            ],
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'showAprsIs',
-          height: menuItemHeight,
-          padding: menuItemPadding,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: _showAprsIs
-                    ? const Text('✓', style: TextStyle(fontSize: 14))
-                    : null,
-              ),
-              Text(AppLocalizations.of(context).aprsShowAprsIs),
-            ],
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'aprsSymbols',
-          height: menuItemHeight,
-          padding: menuItemPadding,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: _showAprsSymbols
-                    ? const Text('✓', style: TextStyle(fontSize: 14))
-                    : null,
-              ),
-              Text(AppLocalizations.of(context).mapShowAprsSymbols),
-            ],
-          ),
-        ),
-        PopupMenuItem<String>(
-          value: 'winlinkGateways',
-          height: menuItemHeight,
-          padding: menuItemPadding,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 20,
-                child: _showWinlinkGateways
-                    ? const Text('✓', style: TextStyle(fontSize: 14))
-                    : null,
-              ),
-              Text(AppLocalizations.of(context).mapShowWinlinkGateways),
-            ],
-          ),
-        ),
-        if (_meshCoreEnabled)
-          PopupMenuItem<String>(
-            value: 'meshCore',
-            height: menuItemHeight,
-            padding: menuItemPadding,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 20,
-                  child: _showMeshCore
-                      ? const Text('✓', style: TextStyle(fontSize: 14))
-                      : null,
-                ),
-                Text(AppLocalizations.of(context).mapShowMeshCore),
-              ],
-            ),
-          ),
+        toggle('largeMarkers', l10n.mapLargeMarkers, _largeMarkers),
+        toggle('aprsSymbols', l10n.mapShowAprsSymbols, _showAprsSymbols),
+        const PopupMenuDivider(height: 8),
+        for (final layer in _mapLayers(l10n))
+          toggle(layer.id, layer.menuLabel, layer.enabled),
         if (windowService.canDetach) ...[
           const PopupMenuDivider(height: 8),
           PopupMenuItem<String>(
@@ -1708,16 +1523,13 @@ class _MapTabState extends State<MapTab>
             height: menuItemHeight,
             padding: menuItemPadding,
             child: Row(
-              children: [
-                const SizedBox(width: 20),
-                Text(AppLocalizations.of(context).tabDetach),
-              ],
+              children: [const SizedBox(width: 20), Text(l10n.tabDetach)],
             ),
           ),
         ],
       ],
     ).then((value) {
-      if (value == null) return;
+      if (value == null || !mounted) return;
       switch (value) {
         case 'offline':
           setState(() {
@@ -1739,13 +1551,13 @@ class _MapTabState extends State<MapTab>
         case 'tracks':
         case 'weatherRadar':
         case 'airplanes':
-        case 'satellites':
         case 'largeMarkers':
         case 'showAprsIs':
+        case 'showAprsRf':
         case 'aprsSymbols':
         case 'winlinkGateways':
         case 'meshCore':
-          _toggleLayer(value);
+          _toggleMapSetting(value);
           break;
         case 'markers':
           // Open the cascading time-filter submenu, anchored at the same
@@ -1769,7 +1581,7 @@ class _MapTabState extends State<MapTab>
     });
   }
 
-  void _toggleLayer(String value) {
+  void _toggleMapSetting(String value) {
     switch (value) {
       case 'tracks':
         setState(() => _showTracks = !_showTracks);
@@ -1794,14 +1606,6 @@ class _MapTabState extends State<MapTab>
           data: _showAirplanes ? 1 : 0,
         );
         break;
-      case 'satellites':
-        setState(() => _showSatellites = !_showSatellites);
-        _broker.dispatch(
-          deviceId: 0,
-          name: 'ShowSatellitesOnMap',
-          data: _showSatellites ? 1 : 0,
-        );
-        break;
       case 'largeMarkers':
         setState(() => _largeMarkers = !_largeMarkers);
         _broker.dispatch(
@@ -1816,6 +1620,13 @@ class _MapTabState extends State<MapTab>
           deviceId: 0,
           name: 'AprsShowAprsIs',
           data: _showAprsIs ? 1 : 0,
+        );
+        break;
+      case 'showAprsRf':
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'MapShowAprsRf',
+          data: _showAprsRf ? 0 : 1,
         );
         break;
       case 'aprsSymbols':
@@ -3043,103 +2854,6 @@ class _MapTabState extends State<MapTab>
     );
   }
 
-  /// Mean Earth radius in kilometres, used for the satellite footprint circle.
-  static const double _earthRadiusKm = 6371.0;
-
-  /// Builds a marker at each tracked satellite's sub-point. The selected bird
-  /// is amber, others green when above the horizon and grey when below.
-  List<Marker> _buildSatelliteMarkers() {
-    final markers = <Marker>[];
-    for (final sat in _satellites) {
-      final selected = sat.noradId == _selectedSatId;
-      final color = selected
-          ? Colors.amber
-          : (sat.isVisible ? Colors.green : Colors.grey);
-      markers.add(
-        Marker(
-          point: LatLng(sat.latitudeDeg, sat.longitudeDeg),
-          width: 120,
-          height: 44,
-          child: Tooltip(
-            message:
-                '${sat.name}\n'
-                'az ${sat.azimuthDeg.round()}\u00b0 el ${sat.elevationDeg.round()}\u00b0\n'
-                'alt ${sat.altitudeKm.round()} km',
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.satellite_alt, color: color, size: 24),
-                Text(
-                  sat.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: color,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return markers;
-  }
-
-  /// Builds the radio-horizon footprint circle for each tracked satellite.
-  List<CircleMarker> _buildSatelliteFootprints() {
-    final circles = <CircleMarker>[];
-    for (final sat in _satellites) {
-      final selected = sat.noradId == _selectedSatId;
-      // Ground radius of the visibility circle for a satellite at altitude h:
-      // R * acos(R / (R + h)).
-      final radiusKm =
-          _earthRadiusKm *
-          math.acos(_earthRadiusKm / (_earthRadiusKm + sat.altitudeKm));
-      final color = selected ? Colors.amber : Colors.green;
-      circles.add(
-        CircleMarker(
-          point: LatLng(sat.latitudeDeg, sat.longitudeDeg),
-          radius: radiusKm * 1000,
-          useRadiusInMeter: true,
-          color: color.withValues(alpha: 0.08),
-          borderColor: color.withValues(alpha: 0.5),
-          borderStrokeWidth: selected ? 2 : 1,
-        ),
-      );
-    }
-    return circles;
-  }
-
-  /// Builds the selected satellite's ground track, split into separate
-  /// polylines wherever the path crosses the \u00b1180\u00b0 antimeridian.
-  List<Polyline> _buildSatelliteTrack() {
-    final polylines = <Polyline>[];
-    var segment = <LatLng>[];
-    LatLng? prev;
-    for (final p in _satGroundTrack) {
-      final point = LatLng(p[0], p[1]);
-      if (prev != null && (point.longitude - prev.longitude).abs() > 180) {
-        if (segment.length > 1) {
-          polylines.add(_trackPolyline(segment));
-        }
-        segment = <LatLng>[];
-      }
-      segment.add(point);
-      prev = point;
-    }
-    if (segment.length > 1) polylines.add(_trackPolyline(segment));
-    return polylines;
-  }
-
-  Polyline _trackPolyline(List<LatLng> points) => Polyline(
-    points: points,
-    color: Colors.amber.withValues(alpha: 0.7),
-    strokeWidth: 2,
-  );
-
   /// Returns the set of contact callsigns (upper-cased) from the Stations list.
   Set<String> _getContactCallsigns() {
     final raw = _broker.getValueDynamic(0, 'Stations', null);
@@ -3235,8 +2949,7 @@ class _MapTabState extends State<MapTab>
 
     // APRS markers: blue for "Self", red otherwise. Internet (APRS-IS) stations
     // are hidden when the APRS-IS filter is off.
-    for (final station in _aprsStations.values) {
-      if (station.fromAprsIs && !_showAprsIs) continue;
+    for (final station in _visibleAprsStations.values) {
       addStation(station, station.isSelf ? Colors.blue : Colors.red);
     }
 
@@ -3403,8 +3116,7 @@ class _MapTabState extends State<MapTab>
       }
     }
 
-    for (final s in _aprsStations.values) {
-      if (s.fromAprsIs && !_showAprsIs) continue;
+    for (final s in _visibleAprsStations.values) {
       considerStation(s);
     }
     for (final s in _voiceStations.values) {
@@ -3733,7 +3445,7 @@ class _MapTabState extends State<MapTab>
   _StationMarkerData? get _selectedStation {
     final callsign = _selectedStationCallsign;
     if (callsign == null) return null;
-    return _aprsStations[callsign] ?? _voiceStations[callsign];
+    return _visibleAprsStations[callsign] ?? _voiceStations[callsign];
   }
 
   /// Great-circle initial bearing from [from] to [to], normalised to 0..360°.
@@ -3991,7 +3703,7 @@ class _MapTabState extends State<MapTab>
     );
   }
 
-  /// Builds the track polylines for stations when "Show Tracks" is enabled.
+  /// Builds the station track polylines when "Show APRS Tracks" is enabled.
   List<Polyline> _buildTracks() {
     final polylines = <Polyline>[];
     final contactCallsigns = _showContactsOnly ? _getContactCallsigns() : null;
@@ -4013,8 +3725,7 @@ class _MapTabState extends State<MapTab>
       );
     }
 
-    for (final station in _aprsStations.values) {
-      if (station.fromAprsIs && !_showAprsIs) continue;
+    for (final station in _visibleAprsStations.values) {
       addTrack(station, station.isSelf ? Colors.blue : Colors.red);
     }
     for (final station in _voiceStations.values) {
@@ -4194,6 +3905,7 @@ class _MapTabState extends State<MapTab>
             _stationRevision,
             filterKey,
             _showAprsIs,
+            _showAprsRf,
           ), _buildTracks)
         : const <Polyline>[];
     final stationMarkers = _stationMarkersCache.get((
@@ -4201,6 +3913,7 @@ class _MapTabState extends State<MapTab>
       _gpsRevision,
       filterKey,
       _showAprsIs,
+      _showAprsRf,
       _largeMarkers,
       _showAprsSymbols,
       Theme.of(context).brightness,
@@ -4354,39 +4067,6 @@ class _MapTabState extends State<MapTab>
                             ), _buildAirplaneMarkers),
                           ),
                         ),
-                      if (_showSatellites &&
-                          _satelliteSupport &&
-                          isTabVisible) ...[
-                        ValueListenableBuilder<int>(
-                          valueListenable: _satelliteUpdates,
-                          builder: (context, revision, child) => CircleLayer(
-                            key: const ValueKey('mapSatelliteFootprints'),
-                            circles: _satelliteFootprintsCache.get((
-                              _satellites,
-                              _selectedSatId,
-                            ), _buildSatelliteFootprints),
-                          ),
-                        ),
-                        ValueListenableBuilder<int>(
-                          valueListenable: _satelliteTrackUpdates,
-                          builder: (context, revision, child) => PolylineLayer(
-                            key: const ValueKey('mapSatelliteTrack'),
-                            polylines: _satelliteTrackCache.get((
-                              _satGroundTrack,
-                            ), _buildSatelliteTrack),
-                          ),
-                        ),
-                        ValueListenableBuilder<int>(
-                          valueListenable: _satelliteUpdates,
-                          builder: (context, revision, child) => MarkerLayer(
-                            key: const ValueKey('mapSatelliteMarkers'),
-                            markers: _satelliteMarkersCache.get((
-                              _satellites,
-                              _selectedSatId,
-                            ), _buildSatelliteMarkers),
-                          ),
-                        ),
-                      ],
                       // Distance measuring overlay: a dashed line and two draggable
                       // markers. Drawn above the station markers so it stays visible.
                       if (_isMeasuring &&
@@ -4764,16 +4444,6 @@ class _MapTabState extends State<MapTab>
   Widget _buildLayersButton() {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
-    final airplaneServer =
-        DataBroker.getValue<String>(0, 'AirplaneServer', '') ?? '';
-
-    Widget layer(String value, String label, bool enabled) =>
-        CheckboxMenuButton(
-          value: enabled,
-          closeOnActivate: false,
-          onChanged: (_) => _toggleLayer(value),
-          child: Text(label),
-        );
 
     return MenuAnchor(
       alignmentOffset: const Offset(40, -32),
@@ -4781,21 +4451,13 @@ class _MapTabState extends State<MapTab>
         maximumSize: WidgetStatePropertyAll(Size(320, 400)),
       ),
       menuChildren: [
-        layer('tracks', l10n.mapLayerTracks, _showTracks),
-        layer('weatherRadar', l10n.mapWeatherRadar, _showWeatherRadar),
-        if (airplaneServer.isNotEmpty)
-          layer('airplanes', l10n.mapLayerAirplanes, _showAirplanes),
-        if (_satelliteSupport)
-          layer('satellites', l10n.mapLayerSatellites, _showSatellites),
-        layer('showAprsIs', l10n.mapLayerInternetTraffic, _showAprsIs),
-        layer('aprsSymbols', l10n.mapLayerAprsSymbols, _showAprsSymbols),
-        layer(
-          'winlinkGateways',
-          l10n.mapLayerWinlinkGateways,
-          _showWinlinkGateways,
-        ),
-        if (_meshCoreEnabled)
-          layer('meshCore', l10n.mapLayerMeshCore, _showMeshCore),
+        for (final layer in _mapLayers(l10n))
+          CheckboxMenuButton(
+            value: layer.enabled,
+            closeOnActivate: false,
+            onChanged: (_) => _toggleMapSetting(layer.id),
+            child: Text(layer.label),
+          ),
       ],
       builder: (context, controller, child) => SizedBox(
         width: 32,

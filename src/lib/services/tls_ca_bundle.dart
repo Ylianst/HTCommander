@@ -19,8 +19,7 @@ import 'package:flutter/services.dart' show rootBundle;
 /// Bundled Mozilla CA roots asset. Refresh via docs/CA-Bundle-Update.md.
 const String _caBundleAsset = 'assets/certs/cacert.pem';
 
-SecurityContext? _bundledRoots;
-bool _bundledRootsLoaded = false;
+Future<SecurityContext?>? _bundledRoots;
 
 /// Lazily builds a [SecurityContext] that trusts only the bundled Mozilla CA
 /// roots. Used as a fallback when the machine's own trust store can't verify a
@@ -29,18 +28,18 @@ bool _bundledRootsLoaded = false;
 ///
 /// Do not combine the bundle with `withTrustedRoots: true`: BoringSSL rejects a
 /// root already present in the built-in set with `CERT_ALREADY_IN_HASH_TABLE`.
-Future<SecurityContext?> bundledCaRootsContext() async {
-  if (_bundledRootsLoaded) return _bundledRoots;
-  _bundledRootsLoaded = true;
+Future<SecurityContext?> bundledCaRootsContext() =>
+    _bundledRoots ??= _loadBundledRoots();
+
+Future<SecurityContext?> _loadBundledRoots() async {
   try {
     final pem = await rootBundle.load(_caBundleAsset);
-    _bundledRoots = SecurityContext(withTrustedRoots: false)
+    return SecurityContext(withTrustedRoots: false)
       ..setTrustedCertificatesBytes(pem.buffer.asUint8List());
   } catch (e) {
     debugPrint(
       'bundledCaRootsContext: Failed to load bundled CA certificates: $e',
     );
-    _bundledRoots = null;
+    return null;
   }
-  return _bundledRoots;
 }

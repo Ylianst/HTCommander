@@ -9,6 +9,171 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get sdrFeature => 'SDR (RTL-SDR)';
+
+  @override
+  String get sdrHost => 'Servidor rtl_tcp';
+
+  @override
+  String get sdrPort => 'Puerto TCP';
+
+  @override
+  String get sdrTrustedNetwork =>
+      'rtl_tcp no usa autenticación ni cifrado. Usa localhost o una red local de confianza.';
+
+  @override
+  String sdrConnectionError(String details) {
+    return 'Error de conexión SDR: $details';
+  }
+
+  @override
+  String get sdrZoomIn => 'Acercar';
+
+  @override
+  String get sdrZoomOut => 'Alejar';
+
+  @override
+  String get sdrReconnectOnStartup => 'Reconectar al iniciar';
+
+  @override
+  String get sdrInvalidValue => 'Introduce un valor válido.';
+
+  @override
+  String get sdrSettings => 'Configuración de SDR';
+
+  @override
+  String get sdrVfoTracking => 'Seguir la frecuencia central del SDR';
+
+  @override
+  String get sdrShowChannel => 'Mostrar en SDR';
+
+  @override
+  String get sdrFrequencyCorrection => 'Corrección (PPM)';
+
+  @override
+  String get sdrManualGain => 'Ganancia manual del sintonizador';
+
+  @override
+  String get sdrGain => 'Ganancia (dB)';
+
+  @override
+  String get sdrDigitalAgc => 'AGC digital';
+
+  @override
+  String get sdrApply => 'Aplicar';
+
+  @override
+  String get sdrWaitingForIq => 'Esperando muestras IQ...';
+
+  @override
+  String get sdrSetVfoA => 'Establecer VFO A';
+
+  @override
+  String get sdrSetVfoB => 'Establecer VFO B';
+
+  @override
+  String get sdrWaterfallHint =>
+      'Conecta un dongle RTL-SDR o un servidor rtl_tcp para iniciar el espectrograma.';
+
+  @override
+  String get sdrSourceUsb => 'Dongle USB';
+
+  @override
+  String get sdrSourceNetwork => 'Servidor rtl_tcp';
+
+  @override
+  String get sdrUsbDevice => 'Dongle';
+
+  @override
+  String get sdrUsbRefresh => 'Actualizar';
+
+  @override
+  String get sdrUsbNoDevices =>
+      'No se encontr? ning?n dongle RTL-SDR. Con?ctalo y selecciona Actualizar.';
+
+  @override
+  String get sdrUsbNeedsDriverWindows =>
+      'Windows necesita el controlador WinUSB para este dongle. Ejecuta Zadig una vez, selecciona \"Bulk-In, Interface (Interface 0)\", elige WinUSB y selecciona Replace Driver.';
+
+  @override
+  String get sdrUsbDownloadZadig => 'Descargar Zadig';
+
+  @override
+  String get sdrUsbNeedsPermission =>
+      'Sin permiso para abrir el dongle. Instala el paquete deb o rpm de HTCommander (o a?ade una regla udev para el ID USB 0bda:2838) y vuelve a conectar el dongle.';
+
+  @override
+  String get sdrUsbBusy => 'Otra aplicaci?n est? usando el dongle.';
+
+  @override
+  String get sdrUsbDisconnected => 'El dongle se desconect?.';
+
+  @override
+  String get sdrOpenInSeparateWindow =>
+      'El SDR est? abierto en una ventana independiente.';
+
+  @override
+  String get sdrFmChannels => 'Canales FM';
+
+  @override
+  String get sdrFmNoChannels => 'No hay canales FM guardados.';
+
+  @override
+  String get sdrFmAdd => 'Añadir canal FM';
+
+  @override
+  String get sdrFmEdit => 'Editar canal FM';
+
+  @override
+  String get sdrFmSave => 'Guardar';
+
+  @override
+  String get sdrFmSaveError => 'No se pudieron guardar los canales FM.';
+
+  @override
+  String get sdrFmEnabled => 'Activar canal';
+
+  @override
+  String get sdrFmMonitor => 'Escuchar voz';
+
+  @override
+  String get sdrFmStopMonitor => 'Dejar de escuchar la voz';
+
+  @override
+  String get sdrFmNameRequired => 'Introduce un nombre de canal.';
+
+  @override
+  String get sdrFmReservedName =>
+      'APRS está reservado y no se puede usar como nombre de canal de Comms.';
+
+  @override
+  String get sdrFmUsage => 'Uso';
+
+  @override
+  String get sdrFmNarrow => 'FM estrecha';
+
+  @override
+  String get sdrFmWide => 'FM ancha';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => 'Fuera del rango de captura';
+
+  @override
+  String get sdrFmCapacity => 'Límite de canales activos alcanzado';
+
+  @override
+  String get sdrFmSquelched => 'Silenciado por el squelch';
+
+  @override
+  String get sdrFmListening => 'En escucha';
+
+  @override
   String get meshBlocked => 'Bloqueados';
 
   @override
@@ -164,6 +329,19 @@ class AppLocalizationsEs extends AppLocalizations {
   String get meshCopyLink => 'Copiar enlace';
 
   @override
+  String get meshShowChannelQr => 'Mostrar código QR';
+
+  @override
+  String get meshChannelActions => 'Acciones del canal';
+
+  @override
+  String get meshContactActions => 'Acciones del contacto';
+
+  @override
+  String get meshChannelQrWarning =>
+      'Cualquiera que tenga este código puede leer y enviar mensajes en el canal.';
+
+  @override
   String get meshBroadcastContact => 'Difundir contacto';
 
   @override
@@ -250,6 +428,67 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get aprsBulletinReadOnly => 'Avisos de difusión - solo lectura';
+
+  @override
+  String get aprsPostBulletinMenu => 'Publicar boletín...';
+
+  @override
+  String get aprsPostBulletinTitle => 'Publicar boletín APRS';
+
+  @override
+  String get aprsPostBulletin => 'Publicar';
+
+  @override
+  String get aprsBulletinType => 'Tipo';
+
+  @override
+  String get aprsBulletinTypeGeneral => 'Boletín general';
+
+  @override
+  String get aprsBulletinTypeGroup => 'Boletín de grupo';
+
+  @override
+  String get aprsBulletinTypeAnnouncement => 'Anuncio';
+
+  @override
+  String get aprsBulletinLine => 'Línea';
+
+  @override
+  String get aprsBulletinGroup => 'Grupo';
+
+  @override
+  String get aprsBulletinText => 'Texto';
+
+  @override
+  String get aprsClearBulletinMenu => 'Borrar boletín...';
+
+  @override
+  String get aprsClearBulletinTitle => 'Borrar boletín APRS';
+
+  @override
+  String get aprsClearBulletinHelp =>
+      'Envía un boletín vacío para borrar la línea seleccionada en las estaciones receptoras.';
+
+  @override
+  String aprsBulletinBytes(int count) {
+    return '$count/67 bytes';
+  }
+
+  @override
+  String get aprsBulletinSendVia => 'Enviar por';
+
+  @override
+  String aprsBulletinAddress(String address) {
+    return 'Enviado a $address desde su indicativo';
+  }
+
+  @override
+  String get aprsBulletinHelp =>
+      'Los boletines se transmiten una vez y no se confirman. Publicar de nuevo la misma línea la reemplaza.';
+
+  @override
+  String get aprsBulletinTooLong =>
+      'El texto del boletín no puede superar los 67 bytes.';
 
   @override
   String get otaSendBeacon => 'Enviar baliza';
@@ -493,19 +732,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mapLayers => 'Capas';
 
   @override
-  String get mapLayerTracks => 'Trazas';
+  String get mapLayerTracks => 'Trazas APRS';
 
   @override
   String get mapLayerAirplanes => 'Aviones';
 
   @override
-  String get mapLayerSatellites => 'Satélites';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => 'Tráfico de Internet';
-
-  @override
-  String get mapLayerAprsSymbols => 'Símbolos APRS';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Pasarelas Winlink';
@@ -4025,7 +4261,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mapCenterGps => 'Centrar en el GPS';
 
   @override
-  String get mapShowTracks => 'Mostrar las trazas';
+  String get mapShowTracks => 'Mostrar trazas APRS';
+
+  @override
+  String get mapShowAprsRf => 'Mostrar APRS-RF';
 
   @override
   String get mapShowMarkers => 'Mostrar los marcadores';
@@ -4176,7 +4415,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get aprsShowAll => 'Mostrar telemetría';
 
   @override
-  String get aprsShowAprsIs => 'Mostrar tráfico de Internet';
+  String get aprsShowAprsIs => 'Mostrar APRS-IS';
 
   @override
   String get aprsMessengerMode => 'Modo mensajería';
@@ -4553,6 +4792,55 @@ class AppLocalizationsEs extends AppLocalizations {
   String get commsModeMorse => 'Morse';
 
   @override
+  String get morseBeaconMenu => 'Baliza Morse…';
+
+  @override
+  String get morseBeaconTitle => 'Baliza Morse';
+
+  @override
+  String get morseBeaconInterval => 'Intervalo (minutos)';
+
+  @override
+  String get morseBeaconClear => 'Tiempo mínimo con el canal libre (segundos)';
+
+  @override
+  String morseBeaconSpeed(int wpm) {
+    return 'Velocidad: $wpm ppm';
+  }
+
+  @override
+  String get morseBeaconListen => 'Escuchar';
+
+  @override
+  String get morseBeaconStart => 'Iniciar baliza';
+
+  @override
+  String morseBeaconNext(String time) {
+    return 'Próximo envío en $time';
+  }
+
+  @override
+  String get morseBeaconWaiting => 'Esperando a que el canal esté libre';
+
+  @override
+  String get morseBeaconSending => 'Enviando';
+
+  @override
+  String get morseBeaconSendNow => 'Enviar ahora';
+
+  @override
+  String get morseBeaconPreviewFailed =>
+      'No se pudo reproducir la vista previa en Morse.';
+
+  @override
+  String get morseBeaconUnavailable =>
+      'Selecciona un canal FM con transmisión habilitada en una radio conectada con el audio activo.';
+
+  @override
+  String get morseBeaconFailed =>
+      'La transmisión se detuvo o falló. Vuelve a iniciar la baliza para reintentar.';
+
+  @override
   String get commsModeDtmf => 'DTMF';
 
   @override
@@ -4879,6 +5167,17 @@ class AppLocalizationsEs extends AppLocalizations {
   String get xaraSettingsSave => 'Guardar';
 
   @override
+  String get data2gSettingsTitle => 'Configuración de Data2G FM';
+
+  @override
+  String get data2gSettingsLatencyHelp =>
+      'Retardo desde que se entrega el audio a la radio hasta que la estación remota lo oye. No incluya el silencio previo a la transmisión; Data2G lo añade automáticamente. Una latencia demasiado baja puede hacer que se pierdan respuestas.';
+
+  @override
+  String get data2gSettingsApplyNote =>
+      'Esta configuración se aplica a todas las radios Data2G FM y surte efecto de inmediato, sin interrumpir un enlace activo.';
+
+  @override
   String get assConnectTerminal => 'Conectar a la estación Terminal';
 
   @override
@@ -5046,6 +5345,47 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sstvMode => 'Modo:';
+
+  @override
+  String get sstvDragCrop => 'Arrastra la foto para ajustar el recorte.';
+
+  @override
+  String get sstvDragText =>
+      'Toca el texto para seleccionarlo o arrástralo para moverlo.';
+
+  @override
+  String get sstvAddText => 'Añadir texto';
+
+  @override
+  String get sstvOverlayText => 'Texto superpuesto';
+
+  @override
+  String get sstvFont => 'Fuente';
+
+  @override
+  String get sstvFontSans => 'Sin serifas';
+
+  @override
+  String get sstvFontSerif => 'Con serifas';
+
+  @override
+  String get sstvFontMono => 'Monoespaciada';
+
+  @override
+  String get sstvFontSize => 'Tamaño de fuente';
+
+  @override
+  String get sstvTextColor => 'Color del texto';
+
+  @override
+  String get sstvBackgroundColor => 'Color de fondo';
+
+  @override
+  String get sstvBackgroundOpacity => 'Opacidad del fondo';
+
+  @override
+  String get sstvRenderFailed =>
+      'No se pudo preparar la imagen. Inténtalo de nuevo.';
 
   @override
   String sstvTransmitTime(String time) {
@@ -6477,5 +6817,129 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String meshErrorSaveMessage(String details) {
     return 'No se pudo guardar el mensaje: $details';
+  }
+
+  @override
+  String get tabTimeline => 'Cronología';
+
+  @override
+  String get timelineRowConversations => 'Conversaciones';
+
+  @override
+  String get timelineRowTelemetry => 'Telemetría';
+
+  @override
+  String get timelineRowDirectMessages => 'Mensajes directos';
+
+  @override
+  String get timelineRowUnknownChannel => 'Sin canal';
+
+  @override
+  String get timelineZoomIn => 'Acercar';
+
+  @override
+  String get timelineZoomOut => 'Alejar';
+
+  @override
+  String get timelineNow => 'Ahora';
+
+  @override
+  String get timelineFitAll => 'Mostrar todo el historial';
+
+  @override
+  String get timelineRefresh => 'Actualizar';
+
+  @override
+  String get timelineExpandAll => 'Expandir todo';
+
+  @override
+  String get timelineCollapseAll => 'Contraer todo';
+
+  @override
+  String get timelineUnavailable =>
+      'La cronología necesita la base de datos de actividad, que no está disponible aquí.';
+
+  @override
+  String get timelineLoading => 'Indexando el historial de actividad…';
+
+  @override
+  String get timelineEmpty =>
+      'Aún no hay actividad registrada. El tráfico de Comms, APRS y MeshCore aparecerá aquí a medida que se reciba.';
+
+  @override
+  String get timelineNoTracks =>
+      'Todas las pistas están ocultas. Use el menú para mostrar una pista.';
+
+  @override
+  String timelineEventCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count eventos',
+      one: '1 evento',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get timelinePlay => 'Reproducir';
+
+  @override
+  String get timelinePause => 'Pausa';
+
+  @override
+  String get timelineRecordingMissing =>
+      'El archivo de grabación ya no está disponible.';
+
+  @override
+  String get timelineViewPicture => 'Ver imagen';
+
+  @override
+  String get timelineSent => 'Enviado';
+
+  @override
+  String get timelineReceived => 'Recibido';
+
+  @override
+  String get timelineZoomToEvent => 'Acercar al evento';
+
+  @override
+  String get timelineFrom => 'De';
+
+  @override
+  String get timelineTo => 'Para';
+
+  @override
+  String get timelineChannel => 'Canal';
+
+  @override
+  String get timelineDuration => 'Duración';
+
+  @override
+  String get timelineKindMessage => 'Mensaje';
+
+  @override
+  String get timelineKindBulletin => 'Boletín';
+
+  @override
+  String get timelineKindAnnouncement => 'Anuncio';
+
+  @override
+  String get timelineKindTelemetry => 'Telemetría';
+
+  @override
+  String get timelineKindGroup => 'Mensaje de canal';
+
+  @override
+  String get timelineKindDirect => 'Mensaje directo';
+
+  @override
+  String timelineShowTrack(String track) {
+    return 'Mostrar todos los eventos de $track';
+  }
+
+  @override
+  String timelineError(String details) {
+    return 'No se pudo cargar la cronología: $details';
   }
 }

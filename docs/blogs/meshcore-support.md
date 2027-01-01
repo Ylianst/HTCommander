@@ -74,6 +74,8 @@ on the platform: USB serial on Windows, macOS and Linux; Wi-Fi (TCP) everywhere
 except the browser build. Both wired links use the same framing: a direction
 byte (`<` to the radio, `>` from it) and a 16-bit little-endian length. USB
 runs at 115200 baud; the Wi-Fi firmware listens on TCP port 5000 by default.
+The dialog remembers the address and port of your last successful Wi-Fi
+connection, even after you connect over Bluetooth or USB.
 
 While the MeshCore connection dialog is open, no new automatic connection
 attempts start. You can still connect manually, and pending retries resume
@@ -101,9 +103,11 @@ platform needs the PIN shown on the device (123456 on boards without a screen):
 **Forget Pairing** is offered on Windows, Android and Linux.
 
 On Windows, each MeshCore BLE connection attempt first checks Windows' cached
-connected-device list, then listens passively for the selected device's
-advertisements for up to three seconds if it is not already connected.
-If it is not seen,
+connected-device list. If the device is not listed or the lookup times out,
+HTCommander listens passively for the selected device's advertisements for up to
+three seconds. If the lookup times out and no advertisement is seen, HTCommander
+reports the timeout rather than treating the companion as offline. Otherwise,
+when the lookup confirms no connection and no advertisement is seen,
 HTCommander reports it as unavailable and uses the existing reconnect backoff
 (5 seconds, doubling to a maximum of one minute), without attempting pairing or
 GATT discovery. This avoids repeatedly initiating BLE connections to a powered-off
@@ -135,8 +139,9 @@ The picker opens above the button and extends to the left. Choose a category
 and an emoji to insert it at the cursor or replace selected text. Emojis count
 toward the message's UTF-8 byte limit.
 
-Right-click a received MeshCore message and choose **React** to send an emoji
-reaction. HTCommander sends the MeshCore One text format and recognizes both
+Right-click or long-press a received MeshCore message and select 👍, ❤️, or 😂
+at the top of the menu to react immediately. Select **…** for the full emoji
+picker. HTCommander sends the MeshCore One text format and recognizes both
 MeshCore One reactions and meshcore-open's indexed `r:hash:index` format.
 Reaction messages are not shown as chat text; matching reactions are stored on
 their target message and shown as emoji counts.
@@ -391,9 +396,22 @@ The group dialog supports three types:
 | Hashtag | Hashtag name, such as `#field-day` | First 16 bytes of `SHA-256("#field-day")`. | Encrypted on air, but anyone who knows or guesses the name can derive the key. |
 | Private | Name and an imported or generated 16-byte secret | User-supplied or cryptographically random. | Private to holders of the secret. |
 
-Private groups need explicit **Copy Secret** and **Import Secret** actions.
-HTCommander should not put private group secrets in normal logs, crash reports,
-APRS cloud sync, contact exports or plaintext settings.
+With the radio connected, open a group conversation and select the round
+**Channel actions** button at the top right of the chat pane. It offers **Copy link**,
+**Show QR code**, **Edit**, **Remove**, and **Flood scope** on supported firmware.
+The same options are available under **Contacts and channels → Group**.
+Recipients can paste the link into **Import link** in HTCommander or scan the QR
+code in the MeshCore mobile app. Both contain the channel key, so share private
+channel invites only with people you trust. HTCommander should not put private
+group secrets in normal logs, crash reports, APRS cloud sync, contact exports or
+plaintext settings.
+
+Direct-message conversations with a radio contact have a matching round
+**Contact actions** button next to the contact avatar. It offers **Show QR
+code**, **Copy link**, **Edit**, **Routing**, **Save to radio** or **Broadcast
+contact**, **Block station** or **Unblock station**, and **Remove** for contacts
+saved on the radio. The contact QR code holds the same `meshcore://contact/add`
+link as **Copy link**. It contains only the public key, name and type.
 
 ### Map
 

@@ -7,7 +7,7 @@ The Terminal engine, independent of any UI. It connects to a Terminal station
 over a radio locked to "Terminal" usage and exchanges text using the
 connectionless AX.25 protocols (raw, raw compressed, APRS messages), a
 connected-mode AX.25 session (with YAPP file transfer), a XARA link, or a
-VardeFM connected byte stream. It can also wait for an incoming AX.25
+VardeFM or Data2G FM connected byte stream. It can also wait for an incoming AX.25
 connection, or connect to a radio-less local BBS instance as our own callsign.
 
 It is driven entirely through the DataBroker (device 1), so the Terminal tab
@@ -59,7 +59,13 @@ import '../utils/utf8_text_stream.dart';
 enum TerminalStatus { idle, connecting, connected, waiting, disconnecting }
 
 enum _XaraState { waitingForLock, connecting, connected, disconnecting }
-enum _VardeFmState { waitingForLock, connecting, connected, disconnecting }
+
+/// VardeFM and Data2G FM: the software modem carries a connected byte stream
+/// and both speak the same broker interface (`<prefix>Connect`, `Send`,
+/// `Disconnect`, `Abort`; `<prefix>Event`, `DataReceived`).
+enum _StreamModemState { waitingForLock, connecting, connected, disconnecting }
+
+bool _isStreamModem(TerminalProtocol p) => p.isVardeFm || p.isData2gFm;
 
 /// Notice kinds published in `TerminalNotice`; the UI turns them into text.
 abstract final class TerminalNotices {
@@ -150,9 +156,13 @@ class TerminalHandler {
   _XaraState? _xaraState;
   Timer? _xaraTimer;
   Timer? _xaraLockPollTimer;
-  _VardeFmState? _vardeFmState;
-  Timer? _vardeFmTimer;
-  Timer? _vardeFmLockPollTimer;
+  _StreamModemState? _streamState;
+  Timer? _streamTimer;
+  Timer? _streamLockPollTimer;
+  // The stream modem of the current/last connection: broker-name prefix and
+  // display name. Kept past _station so the final abort still reaches it.
+  String _streamPrefix = 'VardeFm';
+  String _streamLabel = 'VardeFM';
 
   bool _waiting = false;
   String? _remote;
@@ -190,8 +200,14 @@ class TerminalHandler {
     );
     _broker.subscribeMultiple(
       deviceId: DataBroker.allDevices,
-      names: const ['VardeFmEvent', 'VardeFmDataReceived', 'AudioState'],
-      callback: _onVardeFmDataOrEvent,
+      names: const [
+        'VardeFmEvent',
+        'VardeFmDataReceived',
+        'Data2gFmEvent',
+        'Data2gFmDataReceived',
+        'AudioState',
+      ],
+      callback: _onStreamModemDataOrEvent,
     );
     _broker.subscribeMultiple(
       deviceId: 1,
@@ -213,8 +229,8 @@ class TerminalHandler {
   void dispose() {
     if (_disposed) return;
     if (_xaraState != null) _finishXara(abort: true, notify: false);
-    if (_vardeFmState != null) {
-      _finishVardeFm(abort: true, notify: false);
+    if (_streamState != null) {
+      _finishStreamModem(abort: true, notify: false);
     }
     if (_localLink != null) _closeLocalBbs(notify: false);
     _yapp?.dispose();
@@ -257,11 +273,11 @@ class TerminalHandler {
         _ => TerminalStatus.connecting,
       };
     }
-    final v = _vardeFmState;
+    final v = _streamState;
     if (v != null) {
       return switch (v) {
-        _VardeFmState.connected => TerminalStatus.connected,
-        _VardeFmState.disconnecting => TerminalStatus.disconnecting,
+        _StreamModemState.connected => TerminalStatus.connected,
+        _StreamModemState.disconnecting => TerminalStatus.disconnecting,
         _ => TerminalStatus.connecting,
       };
     }
@@ -298,8 +314,8 @@ class TerminalHandler {
     if (_localLink != null) return true;
     if (_transfer != null) return false;
     if (_xaraState != null) return _xaraState == _XaraState.connected;
-    if (_vardeFmState != null) {
-      return _vardeFmState == _VardeFmState.connected;
+    if (_streamState != null) {
+      return _streamState == _StreamModemState.connected;
     }
     return activeRadioId > 0;
   }
@@ -503,19 +519,22 @@ class TerminalHandler {
       _session?.dispose();
       _session = null;
     }
-    if (station.terminalProtocol.isVardeFm) {
+    if (_isStreamModem(station.terminalProtocol)) {
+      final label = station.terminalProtocol.isData2gFm
+          ? 'Data2G FM'
+          : 'VardeFM';
       if (kIsWeb ||
           Platform.isIOS ||
           !(_broker.getValue<bool>(radioId, 'AudioState', false) ?? false)) {
         _notice(TerminalNotices.error, {
-          'error': 'VardeFM requires the radio audio channel',
+          'error': '$label requires the radio audio channel',
         });
         return;
       }
       if (AX25Address.parse(station.callsign) == null ||
           station.ax25Path.trim().isNotEmpty) {
         _notice(TerminalNotices.error, {
-          'error': 'VardeFM requires a valid callsign and a direct connection',
+          'error': '$label requires a valid callsign and a direct connection',
         });
         return;
       }
@@ -535,9 +554,16 @@ class TerminalHandler {
     _xaraState = station.terminalProtocol.isXara
         ? _XaraState.waitingForLock
         : null;
-    _vardeFmState = station.terminalProtocol.isVardeFm
-        ? _VardeFmState.waitingForLock
+    _streamState = _isStreamModem(station.terminalProtocol)
+        ? _StreamModemState.waitingForLock
         : null;
+    if (station.terminalProtocol.isData2gFm) {
+      _streamPrefix = 'Data2gFm';
+      _streamLabel = 'Data2G FM';
+    } else if (station.terminalProtocol.isVardeFm) {
+      _streamPrefix = 'VardeFm';
+      _streamLabel = 'VardeFM';
+    }
 
     // Lock the radio to Terminal usage, carrying the contact's modem so the
     // radio uses it for the duration of the lock without touching the global
@@ -555,6 +581,8 @@ class TerminalHandler {
             ? 'XARA'
             : station.terminalProtocol.isVardeFm
             ? 'VardeFM'
+            : station.terminalProtocol.isData2gFm
+            ? 'Data2GFM'
             : station.modem,
         xaraWide: station.terminalProtocol.isXara
             ? station.terminalProtocol == TerminalProtocol.xaraWide
@@ -572,8 +600,8 @@ class TerminalHandler {
 
     if (station.terminalProtocol.isXara) {
       _startXara(radioId, station);
-    } else if (station.terminalProtocol.isVardeFm) {
-      _startVardeFm(radioId, station);
+    } else if (_isStreamModem(station.terminalProtocol)) {
+      _startStreamModem(radioId, station);
     } else if (station.terminalProtocol == TerminalProtocol.x25Session) {
       _startSession(radioId, station);
     } else {
@@ -639,8 +667,8 @@ class TerminalHandler {
       _disconnectXara();
       return;
     }
-    if (_vardeFmState != null) {
-      _disconnectVardeFm();
+    if (_streamState != null) {
+      _disconnectStreamModem();
       return;
     }
     final radioId = activeRadioId;
@@ -691,8 +719,8 @@ class TerminalHandler {
       _finishXara(abort: true);
       return;
     }
-    if (_vardeFmState != null) {
-      _finishVardeFm(abort: true);
+    if (_streamState != null) {
+      _finishStreamModem(abort: true);
       return;
     }
     final radioId = _radioId > 0 ? _radioId : activeRadioId;
@@ -731,7 +759,7 @@ class TerminalHandler {
         _localLink == null &&
         _session?.currentState != AX25ConnectionState.connected &&
         _xaraState != _XaraState.connected &&
-        _vardeFmState != _VardeFmState.connected) {
+        _streamState != _StreamModemState.connected) {
       return;
     }
     final localLink = _localLink;
@@ -744,7 +772,7 @@ class TerminalHandler {
       return;
     }
     final radioId = activeRadioId;
-    if (radioId <= 0 && _xaraState == null && _vardeFmState == null) {
+    if (radioId <= 0 && _xaraState == null && _streamState == null) {
       _notice(TerminalNotices.notConnected);
       return;
     }
@@ -759,7 +787,7 @@ class TerminalHandler {
         station.terminalProtocol != TerminalProtocol.x25Session &&
         station.terminalProtocol != TerminalProtocol.xaraNarrow &&
         station.terminalProtocol != TerminalProtocol.xaraWide &&
-        !station.terminalProtocol.isVardeFm) {
+        !_isStreamModem(station.terminalProtocol)) {
       return;
     }
 
@@ -815,14 +843,15 @@ class TerminalHandler {
         );
         _countBytes(outgoing: bytes.length);
       case TerminalProtocol.vardeFm:
-        if (_vardeFmState != _VardeFmState.connected) {
+      case TerminalProtocol.data2gFm:
+        if (_streamState != _StreamModemState.connected) {
           _notice(TerminalNotices.notConnected);
           return;
         }
         final bytes = Uint8List.fromList(utf8.encode('$text\r'));
         _broker.dispatch(
           deviceId: _radioId,
-          name: 'VardeFmSend',
+          name: '${_streamPrefix}Send',
           data: bytes,
           store: false,
         );
@@ -885,8 +914,8 @@ class TerminalHandler {
     if (_xaraState != null && !_connectedRadios.contains(_radioId)) {
       _finishXara(abort: true);
     }
-    if (_vardeFmState != null && !_connectedRadios.contains(_radioId)) {
-      _finishVardeFm(abort: true);
+    if (_streamState != null && !_connectedRadios.contains(_radioId)) {
+      _finishStreamModem(abort: true);
     }
     _lockStates.removeWhere((id, _) => !_connectedRadios.contains(id));
     if (_radioId > 0 && !_connectedRadios.contains(_radioId)) {
@@ -905,12 +934,12 @@ class TerminalHandler {
         _finishXara(abort: true);
       }
     }
-    if (deviceId == _radioId && _vardeFmState != null) {
+    if (deviceId == _radioId && _streamState != null) {
       final lock = data is Map<String, dynamic>
           ? RadioLockState.fromJson(data)
           : null;
       if (lock == null || !lock.isLocked || lock.usage != 'Terminal') {
-        _finishVardeFm(abort: true);
+        _finishStreamModem(abort: true);
       }
     }
     if (data is Map<String, dynamic>) {
@@ -921,7 +950,7 @@ class TerminalHandler {
       if (deviceId == _radioId &&
           _session == null &&
           _xaraState == null &&
-          _vardeFmState == null &&
+          _streamState == null &&
           (!lock.isLocked || lock.usage != 'Terminal') &&
           _station != null &&
           _lockedOnce) {
@@ -953,7 +982,7 @@ class TerminalHandler {
     // Connected-mode sessions (the X25Session protocol and "Wait for
     // Connection") are handled entirely by the AX25Session, which has its own
     // UniqueDataFrame subscription; connectionless protocols are decoded here.
-    if (_session != null || _xaraState != null || _vardeFmState != null) return;
+    if (_session != null || _xaraState != null || _streamState != null) return;
 
     if (data is! TncDataFragment) return;
     if (!data.incoming) return;
@@ -971,8 +1000,8 @@ class TerminalHandler {
     final station = _station;
 
     if (_xaraState != null) _finishXara(abort: true, notify: false);
-    if (_vardeFmState != null) {
-      _finishVardeFm(abort: true, notify: false);
+    if (_streamState != null) {
+      _finishStreamModem(abort: true, notify: false);
     }
     _broker.dispatch(
       deviceId: deviceId,
@@ -1190,40 +1219,40 @@ class TerminalHandler {
     _publish();
   }
 
-  void _startVardeFm(int radioId, StationInfo station) {
-    if (_vardeFmState != _VardeFmState.waitingForLock) return;
+  void _startStreamModem(int radioId, StationInfo station) {
+    if (_streamState != _StreamModemState.waitingForLock) return;
     _notice(TerminalNotices.connecting, {'callsign': station.callsign});
     var lastDetails = _xaraLockReadiness(radioId, station).details;
-    _broker.logInfo('[Terminal] VardeFM lock wait (15s): $lastDetails');
-    _vardeFmTimer = Timer(const Duration(seconds: 15), () {
+    _broker.logInfo('[Terminal] $_streamLabel lock wait (15s): $lastDetails');
+    _streamTimer = Timer(const Duration(seconds: 15), () {
       _notice(TerminalNotices.error, {
-        'error': 'VardeFM radio lock timed out',
+        'error': '$_streamLabel radio lock timed out',
         'details': _xaraLockReadiness(radioId, station).details,
       });
-      _finishVardeFm(abort: true);
+      _finishStreamModem(abort: true);
     });
-    _vardeFmLockPollTimer = Timer.periodic(
+    _streamLockPollTimer = Timer.periodic(
       const Duration(milliseconds: 200),
       (timer) {
         final readiness = _xaraLockReadiness(radioId, station);
         if (readiness.details != lastDetails) {
           lastDetails = readiness.details;
-          _broker.logInfo('[Terminal] VardeFM lock wait changed: $lastDetails');
+          _broker.logInfo('[Terminal] $_streamLabel lock wait changed: $lastDetails');
         }
         if (!readiness.ready) return;
         _broker.logInfo(
-          '[Terminal] VardeFM lock confirmed; starting connection: $lastDetails',
+          '[Terminal] $_streamLabel lock confirmed; starting connection: $lastDetails',
         );
         timer.cancel();
-        _vardeFmTimer?.cancel();
-        _vardeFmState = _VardeFmState.connecting;
-        _vardeFmTimer = Timer(const Duration(seconds: 120), () {
-          _notice(TerminalNotices.error, {'error': 'VardeFM connection timed out'});
-          _finishVardeFm(abort: true);
+        _streamTimer?.cancel();
+        _streamState = _StreamModemState.connecting;
+        _streamTimer = Timer(const Duration(seconds: 120), () {
+          _notice(TerminalNotices.error, {'error': '$_streamLabel connection timed out'});
+          _finishStreamModem(abort: true);
         });
         _broker.dispatch(
           deviceId: radioId,
-          name: 'VardeFmConnect',
+          name: '${_streamPrefix}Connect',
           data: {'Remote': station.callsign.trim().toUpperCase()},
           store: false,
         );
@@ -1232,80 +1261,87 @@ class TerminalHandler {
     );
   }
 
-  void _onVardeFmDataOrEvent(int deviceId, String name, Object? data) {
-    if (_vardeFmState == null || deviceId != _radioId) return;
+  void _onStreamModemDataOrEvent(int deviceId, String name, Object? data) {
+    if (_streamState == null || deviceId != _radioId) return;
     if (name == 'AudioState') {
       if (data != true) {
         _notice(TerminalNotices.error, {
-          'error': 'VardeFM requires the radio audio channel',
+          'error': '$_streamLabel requires the radio audio channel',
         });
-        _finishVardeFm(abort: true);
+        _finishStreamModem(abort: true);
       }
       return;
     }
-    if (name == 'VardeFmDataReceived') {
-      if (_vardeFmState == _VardeFmState.connected && data is Uint8List) {
+    if (name == '${_streamPrefix}DataReceived') {
+      if (_streamState == _StreamModemState.connected && data is Uint8List) {
         _receivedText(data);
       }
       return;
     }
-    if (data is! Map) return;
+    if (name != '${_streamPrefix}Event' || data is! Map) return;
     switch (data['evt']) {
       case 'connected':
-        if (_vardeFmState != _VardeFmState.connecting) return;
-        _vardeFmTimer?.cancel();
+        // An incoming link belongs to the BBS, not to the call we are placing.
+        if (data['incoming'] == true) return;
+        if (_streamState != _StreamModemState.connecting) return;
+        _streamTimer?.cancel();
         _receivedUtf8 = Utf8TextStream();
-        _vardeFmState = _VardeFmState.connected;
+        _streamState = _StreamModemState.connected;
         _notice(TerminalNotices.connected);
         _publish();
       case 'disconnected':
-        _finishVardeFm();
+        _finishStreamModem();
+      case 'unableToConnect':
+        _notice(TerminalNotices.error, {
+          'error': '$_streamLabel could not start the connection',
+        });
+        _finishStreamModem(abort: true);
       case 'error':
         _notice(TerminalNotices.error, {
-          'error': 'VardeFM modem error',
+          'error': '$_streamLabel modem error',
           'details': data['error']?.toString(),
         });
-        _finishVardeFm(abort: true);
+        _finishStreamModem(abort: true);
     }
   }
 
-  void _disconnectVardeFm() {
+  void _disconnectStreamModem() {
     if (_pendingDisconnect) return;
-    if (_vardeFmState != _VardeFmState.connected) {
-      _finishVardeFm(abort: true);
+    if (_streamState != _StreamModemState.connected) {
+      _finishStreamModem(abort: true);
       return;
     }
     _pendingDisconnect = true;
-    _vardeFmState = _VardeFmState.disconnecting;
+    _streamState = _StreamModemState.disconnecting;
     _notice(TerminalNotices.disconnecting);
-    _vardeFmTimer?.cancel();
-    _vardeFmTimer = Timer(const Duration(seconds: 30), () {
-      _notice(TerminalNotices.error, {'error': 'VardeFM disconnect timed out'});
-      _finishVardeFm(abort: true);
+    _streamTimer?.cancel();
+    _streamTimer = Timer(const Duration(seconds: 30), () {
+      _notice(TerminalNotices.error, {'error': '$_streamLabel disconnect timed out'});
+      _finishStreamModem(abort: true);
     });
     _broker.dispatch(
       deviceId: _radioId,
-      name: 'VardeFmDisconnect',
+      name: '${_streamPrefix}Disconnect',
       data: null,
       store: false,
     );
     _publish();
   }
 
-  void _finishVardeFm({bool abort = false, bool notify = true}) {
-    _vardeFmTimer?.cancel();
-    _vardeFmTimer = null;
-    _vardeFmLockPollTimer?.cancel();
-    _vardeFmLockPollTimer = null;
+  void _finishStreamModem({bool abort = false, bool notify = true}) {
+    _streamTimer?.cancel();
+    _streamTimer = null;
+    _streamLockPollTimer?.cancel();
+    _streamLockPollTimer = null;
     final int radioId = _radioId;
-    _vardeFmState = null;
+    _streamState = null;
     _radioId = -1;
     _station = null;
     _pendingDisconnect = false;
     if (abort && radioId > 0) {
       _broker.dispatch(
         deviceId: radioId,
-        name: 'VardeFmAbort',
+        name: '${_streamPrefix}Abort',
         data: null,
         store: false,
       );
@@ -1641,6 +1677,7 @@ class TerminalHandler {
       case TerminalProtocol.xaraNarrow:
       case TerminalProtocol.xaraWide:
       case TerminalProtocol.vardeFm:
+      case TerminalProtocol.data2gFm:
         // Connected-mode data arrives through the session / modem callbacks.
         break;
     }

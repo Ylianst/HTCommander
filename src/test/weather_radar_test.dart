@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -8,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/services/data_broker_client.dart';
 import 'package:htcommander/services/host_bridge.dart';
 import 'package:htcommander/services/weather_radar_service.dart';
 import 'package:htcommander/services/weather_radar_tile_client.dart';
@@ -508,6 +510,56 @@ void main() {
       }),
     );
   });
+
+  testWidgets(
+    'background radar TLS errors keep the last frame and log once per outage',
+    (tester) async {
+      final errors = <String>[];
+      final broker = DataBrokerClient()
+        ..subscribe(
+          deviceId: 1,
+          name: 'LogError',
+          callback: (_, _, data) => errors.add(data! as String),
+        );
+      addTearDown(broker.dispose);
+      var fail = false;
+      var metadataRequests = 0;
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(_app());
+          await _settleAsyncNetwork(tester);
+          final initialLayer = tester.widget<TileLayer>(find.byType(TileLayer));
+
+          fail = true;
+          for (var i = 0; i < 2; i++) {
+            await tester.pump(const Duration(minutes: 5));
+            await _settleAsyncNetwork(tester);
+          }
+          expect(metadataRequests, 3);
+          expect(
+            tester.widget<TileLayer>(find.byType(TileLayer)).tileProvider,
+            same(initialLayer.tileProvider),
+          );
+          expect(errors, hasLength(1));
+          expect(errors.single, contains('Weather radar data request failed'));
+          expect(errors.single, contains('TLS connection failed'));
+          expect(errors.single, contains('CERTIFICATE_VERIFY_FAILED'));
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+        () => MockClient((request) async {
+          if (request.url.path == '/json/tms.json') {
+            metadataRequests++;
+            if (fail) {
+              throw const HandshakeException('CERTIFICATE_VERIFY_FAILED');
+            }
+            return http.Response(_metadata(DateTime.now().toUtc()), 200);
+          }
+          return http.Response.bytes(TileProvider.transparentImage, 200);
+        }),
+      );
+    },
+  );
 
   testWidgets(
     'metadata failures show unavailable status and recover on refresh',

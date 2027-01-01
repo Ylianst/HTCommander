@@ -1639,6 +1639,22 @@ class MeshCoreManager {
       await _loadHistory();
       if (gen != _generation) return;
 
+      // Preserve a previously saved Wi-Fi endpoint before replacing the
+      // last-device setting with a Bluetooth or USB connection.
+      final previous = _lastDevice();
+      final tcpTarget = transport == MeshCoreTransportKind.tcp
+          ? id
+          : previous?.transport == MeshCoreTransportKind.tcp
+          ? previous?.id
+          : null;
+      if (tcpTarget != null &&
+          tcpTarget != _broker.getValue<String>(0, 'MeshCoreLastTcpTarget')) {
+        _broker.dispatch(
+          deviceId: 0,
+          name: 'MeshCoreLastTcpTarget',
+          data: tcpTarget,
+        );
+      }
       _broker.dispatch(
         deviceId: 0,
         name: 'MeshCoreLastDevice',
