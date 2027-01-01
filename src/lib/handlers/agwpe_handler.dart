@@ -10,10 +10,11 @@ Flutter radio stack:
 
   * It starts / stops the TCP server based on the `agwpeServerEnabled` /
     `agwpeServerPort` settings (DataBroker device 0).
-  * It broadcasts received UI (`U`) and raw (`K`) frames to monitoring clients.
+  * It broadcasts received UI (`U`) and raw (`K`) frames to monitoring clients,
+    and transmits UI frames from `M`, `V`, and raw-UI `K` commands.
   * It registers callsigns (`X` / `x`), toggles monitoring (`m`), answers port
-    info (`G`), sends UNPROTO frames (`M`), and bridges connected-mode sessions
-    (`C` / `d` / `D`) to an [AX25Session].
+    info (`G`), sends UNPROTO frames (`M` / `V`), and bridges connected-mode
+    sessions (`C` / `d` / `D`) to an [AX25Session].
 
 The AGWPE feature is desktop-only; on the web the [AgwpeServer] facade resolves
 to an inert stub.
@@ -258,7 +259,13 @@ class AgwpeHandler {
         _handleRawMonitorToggle(server, clientId, state);
         break;
       case AgwpeDataKind.sendUnproto: // 'M'
-        _handleSendUnproto(server, clientId, frame);
+        _handleSendUnproto(server, clientId, frame, const <AX25Address>[]);
+        break;
+      case AgwpeDataKind.sendUnprotoVia: // 'V'
+        _handleSendUnprotoVia(server, clientId, frame);
+        break;
+      case AgwpeDataKind.rawTransmit: // 'K'
+        _handleRawTransmit(frame);
         break;
       case AgwpeDataKind.connectedData: // 'D'
         _handleConnectedData(state, frame);
@@ -349,29 +356,90 @@ class AgwpeHandler {
     );
   }
 
-  void _handleSendUnproto(AgwpeServer server, int clientId, AgwpeFrame frame) {
+  void _handleSendUnprotoVia(
+    AgwpeServer server,
+    int clientId,
+    AgwpeFrame frame,
+  ) {
+    if (frame.data.isEmpty) {
+      _broker.logInfo('[AgwpeHandler] Rejecting V frame without digi count');
+      return;
+    }
+
+    final digiCount = frame.data[0];
+    if (digiCount > 8 || frame.data.length < 1 + (digiCount * 10)) {
+      _broker.logInfo(
+        '[AgwpeHandler] Rejecting V frame with invalid digi count/length',
+      );
+      return;
+    }
+
+    final digis = <AX25Address>[];
+    for (var i = 0; i < digiCount; i++) {
+      final start = 1 + (i * 10);
+      final callsign = _readCallsignField(frame.data, start);
+      final digi = callsign == null ? null : AX25Address.parse(callsign);
+      if (digi == null) {
+        _broker.logInfo(
+          '[AgwpeHandler] Rejecting V frame with invalid digipeater',
+        );
+        return;
+      }
+      digis.add(digi);
+    }
+
+    final dataOffset = 1 + (digiCount * 10);
+    _handleSendUnproto(
+      server,
+      clientId,
+      AgwpeFrame(
+        port: frame.port,
+        pid: frame.pid,
+        callFrom: frame.callFrom,
+        callTo: frame.callTo,
+        data: Uint8List.sublistView(frame.data, dataOffset),
+      ),
+      digis,
+    );
+  }
+
+  void _handleSendUnproto(
+    AgwpeServer server,
+    int clientId,
+    AgwpeFrame frame,
+    List<AX25Address> digis,
+  ) {
     final radioDeviceId = _targetRadioDeviceId;
-    if (radioDeviceId < 0) return;
+    if (radioDeviceId < 0) {
+      _broker.logInfo('[AgwpeHandler] Cannot transmit UNPROTO without a radio');
+      return;
+    }
     final dest = AX25Address.parse(frame.callTo);
     final src = AX25Address.parse(frame.callFrom);
-    if (dest == null || src == null) return;
+    if (dest == null || src == null) {
+      _broker.logInfo('[AgwpeHandler] Rejecting UNPROTO with invalid address');
+      return;
+    }
 
-    final packet = AX25Packet.uiBytes(<AX25Address>[dest, src], frame.data);
+    final packet = AX25Packet.uiBytes(<AX25Address>[
+      dest,
+      src,
+      ...digis,
+    ], frame.data)..pid = frame.pid;
     _broker.dispatch(
       deviceId: radioDeviceId,
       name: 'TransmitDataFrame',
-      data: TransmitDataFrameData(
-        packet: packet,
-        channelId: -1,
-        regionId: -1,
-      ),
+      data: TransmitDataFrameData(packet: packet, channelId: -1, regionId: -1),
       store: false,
     );
 
     // Echo the UNPROTO back to the client as a 'T' response.
     final now = DateTime.now();
+    final path = digis.map((address) => address.toString()).join(',');
+    final via = path.isEmpty ? '' : ' Via $path';
     var str =
-        '${frame.port + 1}:Fm ${src.callSignWithId} To ${dest.callSignWithId} '
+        '${frame.port + 1}:Fm ${src.callSignWithId} To ${dest.callSignWithId}'
+        '$via '
         '<UI pid=${packet.pid} Len=${frame.data.length} >[${_timestamp(now)}]\r'
         '${_asciiString(frame.data)}';
     if (!str.endsWith('\r') && !str.endsWith('\n')) str += '\r';
@@ -388,9 +456,77 @@ class AgwpeHandler {
     );
   }
 
+  void _handleRawTransmit(AgwpeFrame frame) {
+    if (frame.data.isEmpty || frame.data[0] != 0) {
+      _broker.logInfo('[AgwpeHandler] Rejecting K frame with invalid port');
+      return;
+    }
+    final radioDeviceId = _targetRadioDeviceId;
+    if (radioDeviceId < 0) {
+      _broker.logInfo('[AgwpeHandler] Cannot transmit K frame without a radio');
+      return;
+    }
+
+    final packet = _decodeRawUiFrame(Uint8List.sublistView(frame.data, 1));
+    if (packet == null) {
+      _broker.logInfo(
+        '[AgwpeHandler] Rejecting K frame that is malformed or not UI',
+      );
+      return;
+    }
+
+    _broker.dispatch(
+      deviceId: radioDeviceId,
+      name: 'TransmitDataFrame',
+      data: TransmitDataFrameData(packet: packet, channelId: -1, regionId: -1),
+      store: false,
+    );
+  }
+
+  AX25Packet? _decodeRawUiFrame(Uint8List data) {
+    var offset = 0;
+    var addressCount = 0;
+    while (true) {
+      if (offset + 7 > data.length || addressCount == 10) return null;
+      final result = AX25Address.decodeAX25Address(data, offset);
+      if (result.address == null) return null;
+      addressCount++;
+      offset += 7;
+      if (result.last) break;
+    }
+
+    if (addressCount < 2 || offset + 2 > data.length) return null;
+    final control = data[offset];
+    if ((control & FrameType.uFrame) != FrameType.uFrame ||
+        (control & FrameType.uFrameMask) != FrameType.uFrameUi) {
+      return null;
+    }
+
+    final fragment = TncDataFragment(
+      finalFragment: true,
+      fragmentId: 0,
+      data: data,
+      channelId: -1,
+      regionId: -1,
+      frameType: FragmentFrameType.ax25,
+    );
+    final packet = AX25Packet.decode(fragment);
+    if (packet == null ||
+        packet.type != FrameType.uFrameUi ||
+        packet.addresses.length < 2) {
+      return null;
+    }
+    return packet;
+  }
+
   void _handleConnectedData(_AgwpeClientState state, AgwpeFrame frame) {
     final session = state.session;
-    if (session == null) return;
+    if (session == null) {
+      _broker.logInfo(
+        '[AgwpeHandler] Ignoring D frame without a connected session',
+      );
+      return;
+    }
     if (session.currentState != AX25ConnectionState.connected) return;
     if (frame.data.isEmpty) return;
     session.send(frame.data);
@@ -529,6 +665,14 @@ class AgwpeHandler {
   static String _timestamp(DateTime t) {
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+  }
+
+  static String? _readCallsignField(Uint8List data, int offset) {
+    final field = data.sublist(offset, offset + 10);
+    final end = field.indexOf(0);
+    final length = end < 0 ? field.length : end;
+    if (field.take(length).any((byte) => byte > 0x7F)) return null;
+    return String.fromCharCodes(field.take(length)).trim();
   }
 
   /// Encodes [text] as ASCII bytes, replacing any non-ASCII code unit with '?'.

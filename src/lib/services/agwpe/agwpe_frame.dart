@@ -27,11 +27,13 @@ class AgwpeDataKind {
   static const int version = 0x52; // 'R'
   static const int callsignHeard = 0x48; // 'H'
   static const int sendUnproto = 0x4D; // 'M'
+  static const int sendUnprotoVia = 0x56; // 'V'
   static const int unprotoResponse = 0x54; // 'T'
   static const int monitorUnproto = 0x55; // 'U'
   static const int connect = 0x43; // 'C'
   static const int disconnect = 0x64; // 'd'
   static const int connectedData = 0x44; // 'D'
+  static const int rawTransmit = 0x4B; // 'K'
 }
 
 /// Represents the 36-byte AGW PE API frame header and its optional payload.
