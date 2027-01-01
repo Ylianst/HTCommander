@@ -108,6 +108,25 @@ class TimelineIndex {
     return _byId![id];
   }
 
+  /// Finds the first recording on the same known channel starting less than
+  /// 30 seconds after the playback end, including clips outside the viewport.
+  TimelineEvent? nextRecording(String id, int playbackEnd) {
+    final current = event(id);
+    if (current == null ||
+        current.kind != 'Recording' ||
+        current.channel == null ||
+        playbackEnd <= current.start) {
+      return null;
+    }
+    final events = _rows![current.row]!.events;
+    for (var i = _lowerBound(events, playbackEnd); i < events.length; i++) {
+      final next = events[i];
+      if (next.start - playbackEnd >= 30000) break;
+      if (next.kind == 'Recording' && next.file != null) return next;
+    }
+    return null;
+  }
+
   void _invalidate() {
     _rows = null;
     _byId = null;

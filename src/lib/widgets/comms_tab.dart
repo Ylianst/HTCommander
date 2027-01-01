@@ -2929,101 +2929,15 @@ class _CommsTabState extends State<CommsTab>
   /// recording file to disk.
   Future<void> _saveAs(ChatMessage message) async {
     if (kIsWeb) return;
-    final l10n = AppLocalizations.of(context);
-
-    // Resolve the source file: an inline image or a stored recording.
-    String? sourcePath;
-    if (message.imagePath != null) {
-      sourcePath = message.imagePath;
-    } else if (message.icon == Icons.play_circle && message.filename != null) {
-      final base = await getApplicationSupportDirectory();
-      sourcePath =
-          '${base.path}${Platform.pathSeparator}recordings'
-          '${Platform.pathSeparator}${message.filename}';
-    }
-    if (sourcePath == null) return;
-
-    final sourceFile = File(sourcePath);
-    if (!await sourceFile.exists()) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.commsFileNoLongerExists)));
-      }
+    if (message.imagePath case final path?) {
+      await saveCommsMedia(context, File(path));
       return;
     }
-
-    // Derive a default file name and extension from the source path.
-    final baseName = sourcePath.split(Platform.pathSeparator).last;
-    final dotIndex = baseName.lastIndexOf('.');
-    final extension = dotIndex > 0 ? baseName.substring(dotIndex + 1) : '';
-
-    // Web and mobile require the file bytes up front; the picker writes the
-    // file itself. Desktop returns a path that we copy the source to.
-    final needsBytes = kIsWeb || Platform.isAndroid || Platform.isIOS;
-    Uint8List? sourceBytes;
-    if (needsBytes) {
-      try {
-        sourceBytes = await sourceFile.readAsBytes();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(l10n.errorSavingFile(e.toString()))),
-          );
-        }
-        return;
-      }
-    }
-
-    String? outputPath;
-    try {
-      outputPath = await FilePicker.saveFile(
-        dialogTitle: l10n.commsSaveAsTitle,
-        fileName: baseName,
-        type: extension.isNotEmpty ? FileType.custom : FileType.any,
-        allowedExtensions: extension.isNotEmpty ? [extension] : null,
-        bytes: sourceBytes,
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.errorOpeningFileDialog(e.toString()))),
-        );
-      }
-      return;
-    }
-
-    if (outputPath == null) return;
-
-    // On web/mobile the picker already wrote the bytes to the chosen location.
-    if (needsBytes) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.commonSavedTo(outputPath))));
-      }
-      return;
-    }
-
-    // Ensure the chosen path keeps the original extension.
-    if (extension.isNotEmpty &&
-        !outputPath.toLowerCase().endsWith('.${extension.toLowerCase()}')) {
-      outputPath = '$outputPath.$extension';
-    }
-
-    try {
-      await sourceFile.copy(outputPath);
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.commonSavedTo(outputPath))));
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.errorSavingFile(e.toString()))),
-        );
-      }
+    if (message.icon == Icons.play_circle && message.filename != null) {
+      final dir = await RecordingStorage.directory();
+      if (!mounted) return;
+      final file = File('${dir.path}${Platform.pathSeparator}${message.filename}');
+      await saveCommsMedia(context, file);
     }
   }
 

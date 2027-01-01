@@ -47,6 +47,7 @@ void main() {
           end: now - 3600000 + 20000,
           kind: 'Recording',
           title: 'W1AW recording',
+          channel: 'Ch1',
           file: 'rec.wav',
         ),
         TimelineEvent(
@@ -78,14 +79,19 @@ void main() {
           final request = data as Map;
           requests.add(request);
           Future.microtask(() {
-            if (request['type'] == 'detail') {
+            if (request['type'] == 'detail' ||
+                request['type'] == 'nextRecording') {
+              final id = request['id'] as String;
+              final event = request['type'] == 'detail'
+                  ? index.event(id)
+                  : index.nextRecording(id, request['end'] as int);
               responder.dispatch(
                 deviceId: 1,
                 name: timelineResponseEvent,
                 data: {
                   'requestId': request['requestId'],
                   'available': true,
-                  'event': index.event(request['id'] as String)?.toJson(),
+                  'event': event?.toJson(),
                 },
                 store: false,
               );
@@ -245,9 +251,21 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('hovering directly over an event shows its popup', (
+  testWidgets('right-clicking an SSTV event offers media actions and details', (
     tester,
   ) async {
+    index.appendSource('comms', [
+      TimelineEvent(
+        id: 'c:picture',
+        track: TimelineTrack.comms,
+        row: 'comms/Ch1',
+        start: now - 5400000,
+        kind: 'Picture',
+        title: 'Robot 36 image',
+        channel: 'Ch1',
+        file: 'robot.png',
+      ),
+    ]);
     await tester.binding.setSurfaceSize(const Size(1200, 700));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(app());
@@ -262,19 +280,34 @@ void main() {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset(lanes.left + 1, y));
-    var found = false;
-    for (var x = lanes.left + 200; x < lanes.right && !found; x += 2) {
+    Offset? target;
+    for (var x = lanes.left + 200; x < lanes.right && target == null; x += 2) {
       await mouse.moveTo(Offset(x, y));
       await tester.pump();
-      found = find.text('W1AW: hello').evaluate().isNotEmpty;
+      if (find.text('Robot 36 image').evaluate().isNotEmpty) {
+        target = Offset(x, y);
+      }
     }
-    expect(found, isTrue);
+    expect(target, isNotNull);
+    await tester.tapAt(
+      target!,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('View picture...'), findsOneWidget);
+    expect(find.text('Save as...'), findsOneWidget);
+    expect(find.text('Play Recording...'), findsNothing);
+    await tester.tap(find.text('Details...'));
+    await tester.pumpAndSettle();
+    expect(find.text('Message Details'), findsOneWidget);
+    expect(find.text('robot.png'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
 
-  testWidgets('double-clicking a recording plays, pauses, and resumes it', (
+  testWidgets('double-click playback continues to the next archived recording', (
     tester,
   ) async {
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
@@ -284,10 +317,13 @@ void main() {
     final messenger = tester.binding.defaultBinaryMessenger;
     final dir = Directory.systemTemp.createTempSync('timeline_dbl');
     final separator = Platform.pathSeparator;
-    File(
-      '${dir.path}${separator}recordings${separator}rec.wav',
-    ).createSync(recursive: true);
+    for (final name in ['rec.wav', 'next.wav']) {
+      File(
+        '${dir.path}${separator}recordings$separator$name',
+      ).createSync(recursive: true);
+    }
     final commands = <String>[];
+    final eventsChannels = <MethodChannel>[];
     Completer<void>? commandReceived;
     MethodChannel? playerEvents;
     addTearDown(() {
@@ -295,7 +331,7 @@ void main() {
       messenger.setMockMethodCallHandler(audioChannel, null);
       messenger.setMockMethodCallHandler(globalAudioChannel, null);
       messenger.setMockMethodCallHandler(globalEvents, null);
-      if (playerEvents case final channel?) {
+      for (final channel in eventsChannels) {
         messenger.setMockMethodCallHandler(channel, null);
       }
       dir.deleteSync(recursive: true);
@@ -313,6 +349,7 @@ void main() {
             'xyz.luan/audioplayers/events/${call.arguments['playerId']}',
           );
           playerEvents = channel;
+          eventsChannels.add(channel);
           messenger.setMockMethodCallHandler(channel, (_) async => null);
         case 'setSourceUrl':
           ui.channelBuffers.push(
@@ -334,8 +371,6 @@ void main() {
         case 'release':
           break;
         case 'dispose':
-          commandReceived?.complete();
-          commandReceived = null;
           break;
         default:
           fail('Unexpected audio call: ${call.method}');
@@ -402,10 +437,47 @@ void main() {
     expect(commands, ['resume', 'pause', 'resume']);
     expect(find.byTooltip('Pause'), findsOneWidget);
 
+    // The archive gained a clip after the visible marks were loaded.
+    final first = index.event('c:1')!;
+    index.appendSource('comms', [
+      TimelineEvent(
+        id: 'c:next',
+        track: TimelineTrack.comms,
+        row: first.row,
+        start: first.start + 50499,
+        end: first.start + 70499,
+        kind: 'Recording',
+        title: 'Next recording',
+        channel: first.channel,
+        file: 'next.wav',
+      ),
+    ]);
+    void audioEvent(String event, [Object? value]) {
+      ui.channelBuffers.push(
+        playerEvents!.name,
+        const StandardMethodCodec().encodeSuccessEnvelope({
+          'event': event,
+          'value': value,
+        }),
+        (_) {},
+      );
+    }
+
     await tester.runAsync(() async {
-      final disposed = commandReceived = Completer<void>();
+      final resumed = commandReceived = Completer<void>();
+      audioEvent('audio.onDuration', 20500);
+      audioEvent('audio.onComplete');
+      await Future<void>.delayed(Duration.zero);
+      await tester.pump();
+      await resumed.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pump();
+    expect(requests.last['end'], first.start + 20500);
+    expect(find.text('Next recording'), findsOneWidget);
+    expect(commands, ['resume', 'pause', 'resume', 'resume']);
+    await tester.runAsync(() async {
       await tester.pumpWidget(const SizedBox());
-      await disposed.future.timeout(const Duration(seconds: 2));
       await Future<void>.delayed(Duration.zero);
     });
     await tester.pump();

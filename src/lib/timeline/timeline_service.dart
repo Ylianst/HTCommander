@@ -44,8 +44,9 @@ class TimelineService {
   final Future<List<String>> Function() _sstvImages;
   final DataBrokerClient _broker = DataBrokerClient();
   final TimelineIndex index = TimelineIndex();
+  final _commsSource = CommsTimelineSource();
   late final List<TimelineSource> _sources = [
-    CommsTimelineSource(),
+    _commsSource,
     AprsRfTimelineSource(_localStation),
     AprsIsTimelineSource(_localStation),
     MeshCoreTimelineSource(),
@@ -234,7 +235,8 @@ class TimelineService {
       return {'error': 'Invalid timeline request'};
     }
     final requestId = data['requestId'] as String;
-    if (_database() == null) {
+    final query = _database();
+    if (query == null) {
       return {'requestId': requestId, 'available': false};
     }
     try {
@@ -245,11 +247,22 @@ class TimelineService {
         } else if (_lastCheck == null ||
             DateTime.now().difference(_lastCheck!) > staleAfter) {
           await _update();
+        } else if (type == 'nextRecording') {
+          // A just-saved reply may not have reached the debounced refresh yet.
+          await _updateSource(query, _commsSource, force: false);
         }
         _publishChange();
-        if (type == 'detail') {
+        if (type == 'detail' || type == 'nextRecording') {
           final id = data['id'];
-          final event = id is String ? index.event(id) : null;
+          if (id is! String) throw ArgumentError('Invalid timeline event ID');
+          final TimelineEvent? event;
+          if (type == 'nextRecording') {
+            final end = data['end'];
+            if (end is! int) throw ArgumentError('Invalid playback end time');
+            event = index.nextRecording(id, end);
+          } else {
+            event = index.event(id);
+          }
           return {
             'requestId': requestId,
             'available': true,

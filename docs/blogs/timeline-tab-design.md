@@ -66,8 +66,14 @@ event's icon becomes a
 [play/pause button, with a seek bar](../../src/lib/widgets/timeline_recording_player.dart)
 under the details, in the recording's color, with the current and total
 time. Double-click a recording on the timeline to play, pause, or resume it.
-Audio is loaded only when playback is requested. Closing the panel or
-selecting another event stops playback. Pictures get **View picture**. Files
+On completion, the Timeline selects and immediately plays the next recording
+on the same known channel if it starts less than 30 seconds after the clip
+ends. Audio is loaded only when playback is requested. Closing the panel or
+selecting another event stops playback.
+
+Right-click an event for **Details...** or to zoom to it. Recordings and SSTV
+pictures can be saved with **Save as...**; SSTV pictures also offer
+**View picture...**. Right-clicking a cluster lets you pick an event first. Files
 are checked when you use them: a pruned recording reports why it can't play instead of
 failing silently, and a missing picture simply has no button. The focus
 button next to the panel's close button frames whatever is selected.

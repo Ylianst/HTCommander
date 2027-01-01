@@ -32,6 +32,8 @@ class TimelineRecordingPlayer extends StatefulWidget {
     required this.color,
     required this.builder,
     this.playRequest = 0,
+    this.onComplete,
+    this.onPlayPressed,
   });
 
   /// Recording file name inside [RecordingStorage.directory].
@@ -47,6 +49,10 @@ class TimelineRecordingPlayer extends StatefulWidget {
   /// Toggles playback whenever it changes to a new non-zero value, e.g. when
   /// the recording is double-clicked on the timeline.
   final int playRequest;
+
+  /// Reports the clip's actual duration, rather than its rounded archive length.
+  final ValueChanged<Duration>? onComplete;
+  final VoidCallback? onPlayPressed;
 
   @override
   State<TimelineRecordingPlayer> createState() =>
@@ -118,6 +124,7 @@ class _TimelineRecordingPlayerState extends State<TimelineRecordingPlayer> {
             _playing = false;
             _position = _duration;
           });
+          widget.onComplete?.call(_duration);
         }
       }),
     ]);
@@ -182,7 +189,12 @@ class _TimelineRecordingPlayerState extends State<TimelineRecordingPlayer> {
       child: IconButton.filled(
         key: const ValueKey('timeline-play'),
         tooltip: _playing ? l10n.timelinePause : l10n.timelinePlay,
-        onPressed: error != null ? null : () => unawaited(_toggle()),
+        onPressed: error != null
+            ? null
+            : () {
+                widget.onPlayPressed?.call();
+                unawaited(_toggle());
+              },
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
           backgroundColor: widget.color,

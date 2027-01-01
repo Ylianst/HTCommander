@@ -17,12 +17,15 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:path_provider/path_provider.dart';
 
 import '../dialogs/image_view_dialog.dart';
+import '../dialogs/message_details_dialog.dart';
 import '../l10n/app_localizations.dart';
 import '../services/data_broker_client.dart';
+import '../services/recording_storage.dart';
 import '../services/window_service.dart';
 import '../timeline/timeline_event.dart';
 import '../timeline/timeline_scale.dart';
 import '../timeline/timeline_service.dart';
+import '../utils/comms_export.dart';
 import '../utils/format_utils.dart';
 import 'tab_menu_icon.dart';
 import 'tab_visibility.dart';
@@ -33,6 +36,8 @@ const _trackColors = {
   TimelineTrack.aprs: Color(0xFFFFA726),
   TimelineTrack.meshcore: Color(0xFFAB47BC),
 };
+
+enum _EventAction { details, play, view, save, zoom, copy }
 
 const _rowPalettes = {
   TimelineTrack.comms: [
@@ -195,6 +200,8 @@ class _TimelineTabState extends State<TimelineTab>
 
   String? _selectedId;
   String? _pendingDetailId;
+  String? _pendingNextId;
+  ({String id, Offset position})? _pendingMenu;
   TimelineEvent? _selected;
   String? _picturePath;
   _Glyph? _hover;
@@ -355,15 +362,38 @@ class _TimelineTabState extends State<TimelineTab>
   void _onResponse(Object? data) {
     if (data is! Map || !mounted) return;
     final id = data['requestId'];
+    if (id == null) return;
+    final menu = _pendingMenu;
+    if (menu != null && id == menu.id) {
+      _pendingMenu = null;
+      final event = _responseEvent(data);
+      if (event != null) unawaited(_showEventMenu(event, menu.position));
+      return;
+    }
+    if (id == _pendingNextId) {
+      _pendingNextId = null;
+      final event = _responseEvent(data, allowEmpty: true);
+      if (event != null) {
+        _playEvent(event);
+        if (event.start < _start || event.start >= _end) {
+          final center = event.start.toDouble();
+          _animateTo(center - _span / 2, center + _span / 2);
+        }
+      }
+      return;
+    }
     if (id == _pendingDetailId) {
       _pendingDetailId = null;
-      final raw = data['event'];
-      final event = raw is Map ? TimelineEvent.fromJson(raw) : null;
+      final event = _responseEvent(data);
+      if (event == null) {
+        setState(_clearSelection);
+        return;
+      }
       setState(() {
         _selected = event;
         _picturePath = null;
       });
-      if (event != null) unawaited(_resolvePicture(event));
+      unawaited(_resolvePicture(event));
       return;
     }
     if (id != _pendingViewId) return;
@@ -390,6 +420,22 @@ class _TimelineTabState extends State<TimelineTab>
     // Catch up with any pan/zoom that happened while this request was out.
     _ensureData();
   }
+
+  TimelineEvent? _responseEvent(Map data, {bool allowEmpty = false}) {
+    final l10n = AppLocalizations.of(context);
+    final raw = data['event'];
+    if (raw is Map) return TimelineEvent.fromJson(raw);
+    if (data['error'] case final error?) {
+      _notify(l10n.timelineError('$error'));
+    } else if (!allowEmpty || data['available'] != true) {
+      _notify(l10n.apdNoDetails);
+    }
+    return null;
+  }
+
+  void _notify(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
 
   _ViewData _parseView(
     Map data,
@@ -455,27 +501,52 @@ class _TimelineTabState extends State<TimelineTab>
     _animateTo(latest - span * 0.75, latest + span * 0.25);
   }
 
-  void _requestDetail(String id) {
-    final requestId = 'timeline-detail-${identityHashCode(this)}-$id';
-    _pendingDetailId = requestId;
-    _broker.dispatch(
-      deviceId: 1,
-      name: timelineRequestEvent,
-      data: {'requestId': requestId, 'type': 'detail', 'id': id},
-      store: false,
-    );
+  String _eventRequestId() =>
+      'timeline-event-${identityHashCode(this)}-${_requestSeq++}';
+
+  void _requestEvent(
+    String requestId,
+    String type,
+    String eventId, {
+    int? end,
+  }) => _broker.dispatch(
+    deviceId: 1,
+    name: timelineRequestEvent,
+    data: {'requestId': requestId, 'type': type, 'id': eventId, 'end': ?end},
+    store: false,
+  );
+
+  Future<File?> _mediaFile(TimelineEvent event) async {
+    final name = event.file;
+    if (kIsWeb || name == null) return null;
+    final separator = Platform.pathSeparator;
+    try {
+      final directory = switch (event.kind) {
+        'Recording' => (await RecordingStorage.directory()).path,
+        'Picture' =>
+          '${(await getApplicationSupportDirectory()).path}${separator}SSTV',
+        _ => null,
+      };
+      return directory == null ? null : File('$directory$separator$name');
+    } catch (error) {
+      if (error is! PlatformException &&
+          error is! MissingPlatformDirectoryException &&
+          error is! MissingPluginException) {
+        rethrow;
+      }
+      _broker.logError('Timeline: unable to locate $name: $error');
+      return null;
+    }
   }
 
   Future<void> _resolvePicture(TimelineEvent event) async {
-    final file = event.file;
-    if (kIsWeb || event.kind != 'Picture' || file == null) return;
-    final base = (await getApplicationSupportDirectory()).path;
-    final path =
-        '$base${Platform.pathSeparator}SSTV${Platform.pathSeparator}'
-        '$file';
-    if (!await File(path).exists()) return;
-    if (mounted && _selected?.id == event.id) {
-      setState(() => _picturePath = path);
+    if (event.kind != 'Picture') return;
+    final file = await _mediaFile(event);
+    if (file != null &&
+        await file.exists() &&
+        mounted &&
+        identical(_selected, event)) {
+      setState(() => _picturePath = file.path);
     }
   }
 
@@ -631,7 +702,11 @@ class _TimelineTabState extends State<TimelineTab>
   }
 
   void _select(TimelineMark mark) {
+    final requestId = _eventRequestId();
     setState(() {
+      _pendingMenu = null;
+      _pendingNextId = null;
+      _pendingDetailId = requestId;
       _selectedId = mark.id;
       if (_playRequestId != mark.id) _playRequestId = null;
       if (_selected?.id != mark.id) {
@@ -639,7 +714,35 @@ class _TimelineTabState extends State<TimelineTab>
         _picturePath = null;
       }
     });
-    _requestDetail(mark.id);
+    _requestEvent(requestId, 'detail', mark.id);
+  }
+
+  void _playEvent(TimelineEvent event) {
+    setState(() {
+      _pendingDetailId = null;
+      _pendingNextId = null;
+      _picturePath = null;
+      _lastTap = null;
+      _selectedId = event.id;
+      _selected = event;
+      _playRequestId = event.id;
+      _playRequest++;
+    });
+  }
+
+  void _onRecordingComplete(TimelineEvent event, Duration length) {
+    if (_selectedId != event.id ||
+        event.channel == null ||
+        length <= Duration.zero) {
+      return;
+    }
+    final requestId = _pendingNextId = _eventRequestId();
+    _requestEvent(
+      requestId,
+      'nextRecording',
+      event.id,
+      end: event.start + length.inMilliseconds,
+    );
   }
 
   void _clearSelection() {
@@ -648,6 +751,9 @@ class _TimelineTabState extends State<TimelineTab>
     _selected = null;
     _picturePath = null;
     _pendingDetailId = null;
+    _pendingNextId = null;
+    _pendingMenu = null;
+    _lastTap = null;
   }
 
   // ---------------------------------------------------------------------------
@@ -834,17 +940,32 @@ class _TimelineTabState extends State<TimelineTab>
       _animateTo(first - pad, last + pad);
       return;
     }
+    final picked = await _pickClusterEvent(
+      glyph.marks.take(40),
+      globalPosition,
+    );
+    if (picked != null && mounted) _select(picked);
+  }
+
+  RelativeRect _menuPosition(Offset globalPosition) {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    return RelativeRect.fromSize(
+      overlay.globalToLocal(globalPosition) & const Size(1, 1),
+      overlay.size,
+    );
+  }
+
+  Future<TimelineMark?> _pickClusterEvent(
+    Iterable<TimelineMark> marks,
+    Offset globalPosition,
+  ) {
     final l10n = AppLocalizations.of(context);
     final locale = l10n.localeName;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final picked = await showMenu<TimelineMark>(
+    return showMenu<TimelineMark>(
       context: context,
-      position: RelativeRect.fromRect(
-        globalPosition & const Size(1, 1),
-        Offset.zero & overlay.size,
-      ),
+      position: _menuPosition(globalPosition),
       items: [
-        for (final mark in glyph.marks.take(40))
+        for (final mark in marks)
           PopupMenuItem(
             value: mark,
             child: Text(
@@ -856,7 +977,135 @@ class _TimelineTabState extends State<TimelineTab>
           ),
       ],
     );
-    if (picked != null && mounted) _select(picked);
+  }
+
+  Future<void> _onLanesSecondaryTap(TapUpDetails details) async {
+    final position = details.localPosition - const Offset(0, _rulerHeight);
+    if (position.dx < _gutterWidth || position.dy < 0) return;
+    final glyph = _glyphAt(position);
+    if (glyph == null) return;
+    _lastTap = null;
+    _focus.requestFocus();
+    final mark = glyph.cluster
+        ? await _pickClusterEvent(glyph.marks, details.globalPosition)
+        : glyph.first;
+    if (mark == null || !mounted) return;
+    final requestId = _eventRequestId();
+    _pendingMenu = (id: requestId, position: details.globalPosition);
+    _requestEvent(requestId, 'detail', mark.id);
+  }
+
+  Future<void> _showEventMenu(TimelineEvent event, Offset position) async {
+    final l10n = AppLocalizations.of(context);
+    final hasMedia = !kIsWeb && event.file != null;
+    final canPlay = hasMedia && event.kind == 'Recording';
+    final canView = hasMedia && event.kind == 'Picture';
+    final message = event.body;
+    final action = await showMenu<_EventAction>(
+      context: context,
+      position: _menuPosition(position),
+      items: [
+        if (canPlay)
+          PopupMenuItem(
+            value: _EventAction.play,
+            child: Text(l10n.commsPlayRecording),
+          ),
+        if (canView)
+          PopupMenuItem(
+            value: _EventAction.view,
+            child: Text('${l10n.timelineViewPicture}...'),
+          ),
+        if (canPlay || canView)
+          PopupMenuItem(
+            value: _EventAction.save,
+            child: Text(l10n.commsSaveAsMenu),
+          ),
+        PopupMenuItem(
+          value: _EventAction.details,
+          child: Text(l10n.aprsDetails),
+        ),
+        PopupMenuItem(
+          value: _EventAction.zoom,
+          child: Text(l10n.timelineZoomToEvent),
+        ),
+        if (message != null)
+          PopupMenuItem(
+            value: _EventAction.copy,
+            child: Text(l10n.aprsCopyMessage),
+          ),
+      ],
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _EventAction.details:
+        await _showEventDetails(event, l10n);
+      case _EventAction.play:
+        _playEvent(event);
+      case _EventAction.view:
+      case _EventAction.save:
+        final file = await _mediaFile(event);
+        if (!mounted) return;
+        if (file == null) {
+          _notify(l10n.commsFileNoLongerExists);
+        } else if (action == _EventAction.save) {
+          await saveCommsMedia(context, file);
+        } else {
+          await _viewPicture(file);
+        }
+      case _EventAction.zoom:
+        _zoomToEvent(event);
+      case _EventAction.copy:
+        await Clipboard.setData(ClipboardData(text: message!));
+    }
+  }
+
+  Future<void> _showEventDetails(TimelineEvent event, AppLocalizations l10n) =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => MessageDetailsDialog(
+          items: [
+            MessageDetailItem(l10n.msgdFieldType, _kindName(l10n, event.kind)),
+            MessageDetailItem(
+              l10n.msgdFieldTime,
+              timelineTimestamp(event.start, l10n.localeName),
+            ),
+            MessageDetailItem(
+              l10n.msgdFieldDirection,
+              event.outgoing ? l10n.timelineSent : l10n.timelineReceived,
+            ),
+            if (event.isSpan)
+              MessageDetailItem(
+                l10n.msgdFieldDuration,
+                formatDurationClock(
+                  Duration(milliseconds: event.end! - event.start),
+                ),
+              ),
+            if (event.channel case final channel?)
+              MessageDetailItem(l10n.packetsColChannel, channel),
+            if (event.from case final from?)
+              MessageDetailItem(l10n.msgdFieldSource, from),
+            if (event.to case final to?)
+              MessageDetailItem(l10n.msgdFieldReceiver, to),
+            if (event.body ?? (event.title.isEmpty ? null : event.title)
+                case final text?)
+              MessageDetailItem(l10n.msgdFieldMessage, text),
+            if (event.file case final file?)
+              MessageDetailItem(l10n.msgdFieldFile, file),
+          ],
+        ),
+      );
+
+  Future<void> _viewPicture(File file) async {
+    final exists = await file.exists();
+    if (!mounted) return;
+    if (!exists) {
+      _notify(AppLocalizations.of(context).commsFileNoLongerExists);
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ImageViewDialog(filePath: file.path),
+    );
   }
 
   void _onHover(PointerHoverEvent event) {
@@ -1417,6 +1666,7 @@ class _TimelineTabState extends State<TimelineTab>
               localPosition: d.localPosition - const Offset(0, _rulerHeight),
             ),
           ),
+          onSecondaryTapUp: _onLanesSecondaryTap,
           child: ClipRect(
             child: Stack(
               children: [
@@ -1817,10 +2067,7 @@ class _TimelineTabState extends State<TimelineTab>
           Padding(
             padding: const EdgeInsets.only(left: 8),
             child: InkWell(
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (_) => ImageViewDialog(filePath: picture),
-              ),
+              onTap: () => _viewPicture(File(picture)),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: Image.file(
@@ -1858,10 +2105,7 @@ class _TimelineTabState extends State<TimelineTab>
             ),
             if (picture != null)
               TextButton.icon(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => ImageViewDialog(filePath: picture),
-                ),
+                onPressed: () => _viewPicture(File(picture)),
                 icon: const Icon(Icons.image),
                 label: Text(l10n.timelineViewPicture),
               ),
@@ -1887,6 +2131,8 @@ class _TimelineTabState extends State<TimelineTab>
               ),
               color: color,
               playRequest: _playRequestId == event.id ? _playRequest : 0,
+              onComplete: (length) => _onRecordingComplete(event, length),
+              onPlayPressed: () => _pendingNextId = null,
               builder: (_, playButton, seekBar) => layout(playButton, seekBar),
             )
           : layout(

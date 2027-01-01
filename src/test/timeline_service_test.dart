@@ -127,6 +127,46 @@ void main() {
     expect(rows['aprs/telemetry']!['n'], 2);
   });
 
+  test('continues on the same channel using the actual clip end', () async {
+    Future<void> recording(int time, String name, {String? channel = 'Ch1'}) =>
+        addComms(
+          time: time,
+          encoding: 'Recording',
+          channel: channel,
+          duration: 10,
+          filename: '$name.wav',
+        );
+
+    await recording(1000, 'first');
+    await recording(11000, 'overlap');
+    await recording(12000, 'other', channel: 'Ch2');
+    await addComms(time: 13000);
+    await addComms(time: 14000, encoding: 'Recording');
+    await recording(81499, 'exactly-30-seconds');
+    await recording(1000, 'unknown', channel: null);
+    await recording(12000, 'also-unknown', channel: null);
+    final rows = rowsByKey(await view(edges: [0, 10000]));
+    final first = (rows['comms/Ch1']!['m'] as List).single as Map;
+    final unknown = (rows['comms/']!['m'] as List).single as Map;
+    await recording(41499, 'second');
+
+    Future<Map?> next(Object? id, int end) async {
+      final response = await service.handle({
+        'requestId': '${nextRequest++}',
+        'type': 'nextRecording',
+        'id': id,
+        'end': end,
+      });
+      expect(response['available'], isTrue);
+      return response['event'] as Map?;
+    }
+
+    final second = (await next(first['i'], 11500))!;
+    expect(second['fl'], 'second.wav'); // 29,999 ms, outside the view.
+    expect(await next(second['i'], 51499), isNull); // 30,000 ms.
+    expect(await next(unknown['i'], 11000), isNull);
+  });
+
   test('groups MeshCore messages by channel with direct messages', () async {
     await db.db.insert('meshcore_radios', {
       'radio_key': 'r1',
