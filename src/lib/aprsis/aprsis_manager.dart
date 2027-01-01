@@ -1032,7 +1032,7 @@ class AprsIsManager {
 
   void _onAprsFrame(int deviceId, String name, Object? data) {
     if (data is! AprsFrameEventArgs) return;
-    if (data.historical) return;
+    if (data.historical || data.fragment?.passiveMonitor == true) return;
     // Our own tracked sends: the outbox and bulletin paths submit the internet
     // copy explicitly, so an RF echo must never be uploaded a second time.
     if (data.ax25Packet.tag?.startsWith('aprs-outbox:') == true ||

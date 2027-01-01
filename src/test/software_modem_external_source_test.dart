@@ -10,18 +10,28 @@ http://www.apache.org/licenses/LICENSE-2.0
 // DataFrame attributed to the given device id and channel name.
 //
 
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/aprsis/tnc2_codec.dart';
 import 'package:htcommander/hamlib/audio_buffer.dart';
 import 'package:htcommander/hamlib/audio_config.dart';
 import 'package:htcommander/hamlib/gen_tone.dart';
 import 'package:htcommander/hamlib/hdlc_send.dart';
+import 'package:htcommander/handlers/frame_deduplicator.dart';
+import 'package:htcommander/handlers/comms_handler.dart';
 import 'package:htcommander/radio/radio_models.dart';
 import 'package:htcommander/radio/software_modem.dart';
 import 'package:htcommander/radio/tnc_data_fragment.dart';
+import 'package:htcommander/sdr/sdr_fm_channel.dart';
+import 'package:htcommander/sdr/sdr_fm_router.dart';
+import 'package:htcommander/sdr/sdr_receiver.dart';
 import 'package:htcommander/services/data_broker.dart';
 import 'package:htcommander/services/data_broker_client.dart';
+import 'package:htcommander/services/db/app_database_io.dart';
 
 /// Encode a raw frame to mono AFSK 1200 PCM the way the software modem's
 /// transmit chain does, at [sampleRate], returned as little-endian 16-bit bytes.
@@ -94,6 +104,148 @@ Uint8List _pcmToBytes(Int16List pcm) {
 }
 
 void main() {
+  test(
+    'one SDR decodes two named FM packet channels from the same IQ',
+    () async {
+      const rate = 250000;
+      const offsets = [-50000, 50000];
+      const carriers = [...offsets, 110000];
+      const center = 145000000;
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      final modem = SoftwareModem()..init();
+      addTearDown(modem.dispose);
+      final router = SdrFmRouter(modem);
+      addTearDown(router.dispose);
+      final dedup = FrameDeduplicator();
+      addTearDown(dedup.dispose);
+      await AppDatabase.openInMemory();
+      addTearDown(AppDatabase.close);
+      final comms = CommsHandler()..init();
+      addTearDown(comms.dispose);
+      final receiver = SdrReceiver();
+      addTearDown(receiver.dispose);
+      addTearDown(() => receiver.saveFmChannels([]));
+      final broker = DataBrokerClient();
+      addTearDown(broker.dispose);
+      final frames = <TncDataFragment>[];
+      final commsChannels = <String>[];
+      final ready = Completer<void>();
+      broker.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: 'TextReady',
+        callback: (_, _, data) {
+          if (data case {
+            'text': 'FM test packet',
+            'channel': final String channel,
+          }) {
+            commsChannels.add(channel);
+          }
+        },
+      );
+      broker.subscribe(
+        deviceId: DataBroker.allDevices,
+        name: 'UniqueDataFrame',
+        callback: (_, _, data) {
+          if (data is TncDataFragment && data.passiveMonitor) {
+            frames.add(data);
+            if (frames.length == 2 && !ready.isCompleted) ready.complete();
+          }
+        },
+      );
+      await receiver.saveFmChannels([
+        for (final (index, offset) in offsets.indexed)
+          SdrFmChannel(
+            id: index + 1,
+            frequency: center + offset,
+            name: 'Packet ${index + 1}',
+            wide: index == 1,
+            usage: SdrFmUsage.afsk1200,
+            squelch: 9,
+            enabled: true,
+          ),
+        const SdrFmChannel(
+          id: 3,
+          frequency: center + 110000,
+          name: 'Outside',
+          wide: true,
+          usage: SdrFmUsage.afsk1200,
+          squelch: 0,
+          enabled: true,
+        ),
+      ]);
+
+      final accepted = server.first;
+      await receiver.connect(SdrTcpSource('127.0.0.1', server.port), (
+        frequency: center,
+        sampleRate: rate,
+        gain: null,
+        ppm: 0,
+        digitalAgc: false,
+      ));
+      final peer = await accepted;
+      addTearDown(peer.destroy);
+      peer.add([0x52, 0x54, 0x4c, 0x30, 0, 0, 0, 6, 0, 0, 0, 29, 128]);
+
+      final payload = Tnc2Codec.decode(
+        'N0CALL>TEST:FM test packet',
+      )!.toByteArray();
+      final pcm = ByteData.sublistView(_encodeAfsk1200(payload));
+      // Include initial capture settling and modem tail. The first header write
+      // already sent one I byte, so the first block begins with its Q partner.
+      var phase = 0.0;
+      const lead = rate ~/ 3;
+      final iq = Uint8List(2 * (lead + rate ~/ 2));
+      for (var i = 0; i < iq.length ~/ 2; i++) {
+        final audioIndex = (i - lead) * 32000 ~/ rate;
+        final deviation = i >= lead && audioIndex * 2 < pcm.lengthInBytes
+            ? pcm.getInt16(audioIndex * 2, Endian.little) * 2200 / 32768
+            : 0.0;
+        phase += 2 * math.pi * deviation / rate;
+        var re = 128.0;
+        var im = 128.0;
+        for (final offset in carriers) {
+          final angle = phase + 2 * math.pi * offset * i / rate;
+          re += 39 * math.cos(angle);
+          im += 39 * math.sin(angle);
+        }
+        iq[i * 2] = re.round();
+        iq[i * 2 + 1] = im.round();
+      }
+      for (var start = 1; start < iq.length; start += 9999) {
+        peer.add(
+          Uint8List.sublistView(iq, start, math.min(start + 9999, iq.length)),
+        );
+        await peer.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await ready.future.timeout(const Duration(seconds: 10));
+      await modem.receiveIdle;
+      expect(
+        frames.map((frame) => frame.channelName),
+        unorderedEquals(['Packet 1', 'Packet 2']),
+      );
+      expect(commsChannels, unorderedEquals(['Packet 1', 'Packet 2']));
+      for (final frame in frames) {
+        expect(frame.data, payload);
+      }
+      expect(receiver.fmState(receiver.fmChannels.last), SdrFmState.outOfRange);
+
+      receiver.configure((
+        frequency: center + 110000,
+        sampleRate: rate,
+        gain: null,
+        ppm: 0,
+        digitalAgc: false,
+      ));
+      expect(
+        receiver.fmState(receiver.fmChannels.first),
+        SdrFmState.outOfRange,
+      );
+      expect(receiver.fmState(receiver.fmChannels.last), SdrFmState.listening);
+    },
+  );
+
   test('saved AFSK modes migrate and route general and APRS audio', () async {
     const deviceId = 111;
     final client = DataBrokerClient();

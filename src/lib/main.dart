@@ -80,6 +80,9 @@ import 'meshcore/meshcore_manager.dart';
 import 'sdr/sdr_receiver.dart';
 import 'sdr/sdr_handoff.dart';
 import 'sdr/sdr_connection_preferences.dart';
+import 'sdr/sdr_fm_channel.dart';
+import 'sdr/sdr_fm_router_stub.dart'
+    if (dart.library.io) 'sdr/sdr_fm_router.dart';
 import 'radio/radio_transport.dart';
 // The soft-modem relies on an audio channel, which the web build does not have.
 // Use a no-op stub on web so the hamlib DSP code is never compiled for web.
@@ -519,6 +522,9 @@ Future<void> _startApp(List<String> args) async {
     final softwareModem = SoftwareModem();
     softwareModem.init();
     DataBroker.addDataHandler('SoftwareModem', softwareModem);
+    if (isDesktop) {
+      DataBroker.addDataHandler('SdrFmRouter', SdrFmRouter(softwareModem));
+    }
 
     // Register the Audio Receive Device manager so that user-configured
     // sound-card inputs are captured and decoded (receive-only) through the
@@ -1696,6 +1702,17 @@ class _MainFormState extends State<MainForm>
         if (target != null) unawaited(SdrConnectionPreferences.save(target));
       },
     );
+    _broker.subscribe(
+      deviceId: 1,
+      name: sdrFmSaveChannels,
+      callback: (_, _, data) {
+        if (decodeSdrFmSettings(data) == null) {
+          _broker.logError('SDR: Invalid FM channel save request.');
+          return;
+        }
+        _broker.dispatch(deviceId: 0, name: sdrFmChannelsKey, data: data);
+      },
+    );
     _childClosedSub = windowService.childClosed.listen((windowId) {
       if (windowId == _sdrWindowId) _resumeSdr();
     });
@@ -1768,7 +1785,12 @@ class _MainFormState extends State<MainForm>
     await receiver.connect(target.source, receiver.settings);
   }
 
-  SdrReceiver get _sdr => _sdrReceiver ??= SdrReceiver();
+  SdrReceiver get _sdr {
+    if (_sdrReceiver case final receiver?) return receiver;
+    final receiver = _sdrReceiver = SdrReceiver();
+    unawaited(receiver.loadFmChannels());
+    return receiver;
+  }
 
   /// Hands the SDR session to a new detached SDR window. rtl_tcp accepts one
   /// client and a USB dongle one process, so this window disconnects and the
@@ -1781,6 +1803,7 @@ class _MainFormState extends State<MainForm>
     final receiver = _sdr;
     publishSdrSession(sdrSessionOf(receiver));
     receiver.disconnect();
+    DataBroker.getDataHandler<SdrFmRouter>('SdrFmRouter')?.setDetached(true);
     String? windowId;
     try {
       windowId = (await windowService.createWindow('sdr'))?.windowId;
@@ -1800,6 +1823,7 @@ class _MainFormState extends State<MainForm>
   void _resumeSdr() {
     if (_sdrWindowId == null || !mounted) return;
     setState(() => _sdrWindowId = null);
+    DataBroker.getDataHandler<SdrFmRouter>('SdrFmRouter')?.setDetached(false);
     if (_isClosing) return;
     unawaited(
       resumeSdrSession(_sdr, readSdrSession(), allowConnect: _sdrSupport),

@@ -111,6 +111,66 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sdrOpenInSeparateWindow => 'SDR ????????????????';
 
   @override
+  String get sdrFmChannels => 'FM チャンネル';
+
+  @override
+  String get sdrFmNoChannels => '保存済みの FM チャンネルはありません。';
+
+  @override
+  String get sdrFmAdd => 'FM チャンネルを追加';
+
+  @override
+  String get sdrFmEdit => 'FM チャンネルを編集';
+
+  @override
+  String get sdrFmSave => '保存';
+
+  @override
+  String get sdrFmSaveError => 'FM チャンネルを保存できませんでした。';
+
+  @override
+  String get sdrFmEnabled => 'チャンネルを有効にする';
+
+  @override
+  String get sdrFmMonitor => '音声をモニター';
+
+  @override
+  String get sdrFmStopMonitor => '音声モニターを停止';
+
+  @override
+  String get sdrFmNameRequired => 'チャンネル名を入力してください。';
+
+  @override
+  String get sdrFmReservedName => 'APRS は予約されているため Comms チャンネル名には使用できません。';
+
+  @override
+  String get sdrFmUsage => '用途';
+
+  @override
+  String get sdrFmNarrow => '狭帯域 FM';
+
+  @override
+  String get sdrFmWide => '広帯域 FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => '受信範囲外';
+
+  @override
+  String get sdrFmCapacity => 'アクティブチャンネル数が上限に達しました';
+
+  @override
+  String get sdrFmSquelched => 'スケルチでミュート中';
+
+  @override
+  String get sdrFmListening => '受信中';
+
+  @override
   String get meshBlocked => 'ブロック済み';
 
   @override

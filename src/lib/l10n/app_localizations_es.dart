@@ -113,6 +113,67 @@ class AppLocalizationsEs extends AppLocalizations {
       'El SDR est? abierto en una ventana independiente.';
 
   @override
+  String get sdrFmChannels => 'Canales FM';
+
+  @override
+  String get sdrFmNoChannels => 'No hay canales FM guardados.';
+
+  @override
+  String get sdrFmAdd => 'Añadir canal FM';
+
+  @override
+  String get sdrFmEdit => 'Editar canal FM';
+
+  @override
+  String get sdrFmSave => 'Guardar';
+
+  @override
+  String get sdrFmSaveError => 'No se pudieron guardar los canales FM.';
+
+  @override
+  String get sdrFmEnabled => 'Activar canal';
+
+  @override
+  String get sdrFmMonitor => 'Escuchar voz';
+
+  @override
+  String get sdrFmStopMonitor => 'Dejar de escuchar la voz';
+
+  @override
+  String get sdrFmNameRequired => 'Introduce un nombre de canal.';
+
+  @override
+  String get sdrFmReservedName =>
+      'APRS está reservado y no se puede usar como nombre de canal de Comms.';
+
+  @override
+  String get sdrFmUsage => 'Uso';
+
+  @override
+  String get sdrFmNarrow => 'FM estrecha';
+
+  @override
+  String get sdrFmWide => 'FM ancha';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => 'Fuera del rango de captura';
+
+  @override
+  String get sdrFmCapacity => 'Límite de canales activos alcanzado';
+
+  @override
+  String get sdrFmSquelched => 'Silenciado por el squelch';
+
+  @override
+  String get sdrFmListening => 'En escucha';
+
+  @override
   String get meshBlocked => 'Bloqueados';
 
   @override

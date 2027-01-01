@@ -112,6 +112,67 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sdrOpenInSeparateWindow => 'SDR ?? ??? ????? ??? ???? ???';
 
   @override
+  String get sdrFmChannels => 'FM चैनल';
+
+  @override
+  String get sdrFmNoChannels => 'कोई सहेजा गया FM चैनल नहीं है।';
+
+  @override
+  String get sdrFmAdd => 'FM चैनल जोड़ें';
+
+  @override
+  String get sdrFmEdit => 'FM चैनल संपादित करें';
+
+  @override
+  String get sdrFmSave => 'सहेजें';
+
+  @override
+  String get sdrFmSaveError => 'FM चैनल सहेजे नहीं जा सके।';
+
+  @override
+  String get sdrFmEnabled => 'चैनल चालू करें';
+
+  @override
+  String get sdrFmMonitor => 'आवाज़ सुनें';
+
+  @override
+  String get sdrFmStopMonitor => 'आवाज़ सुनना बंद करें';
+
+  @override
+  String get sdrFmNameRequired => 'चैनल का नाम दर्ज करें।';
+
+  @override
+  String get sdrFmReservedName =>
+      'APRS आरक्षित है और इसे Comms चैनल का नाम नहीं बना सकते।';
+
+  @override
+  String get sdrFmUsage => 'उपयोग';
+
+  @override
+  String get sdrFmNarrow => 'संकीर्ण FM';
+
+  @override
+  String get sdrFmWide => 'चौड़ा FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => 'रिसेप्शन रेंज से बाहर';
+
+  @override
+  String get sdrFmCapacity => 'सक्रिय चैनलों की सीमा पूरी हुई';
+
+  @override
+  String get sdrFmSquelched => 'स्क्वेल्च से म्यूट';
+
+  @override
+  String get sdrFmListening => 'रिसेप्शन चालू है';
+
+  @override
   String get meshBlocked => 'अवरुद्ध';
 
   @override

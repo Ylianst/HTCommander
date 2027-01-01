@@ -6,8 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:htcommander/dialogs/radio_channel_dialog.dart';
 import 'package:htcommander/l10n/app_localizations.dart';
 import 'package:htcommander/radio/radio_models.dart';
+import 'package:htcommander/sdr/sdr_fm_channel.dart';
 import 'package:htcommander/sdr/sdr_receiver.dart';
 import 'package:htcommander/sdr/sdr_viewport.dart';
 import 'package:htcommander/sdr/usb/sdr_usb_device.dart';
@@ -26,6 +28,29 @@ class _Receiver extends SdrReceiver {
   final waterfallRows = StreamController<Uint8List>.broadcast(sync: true);
   VoidCallback? onRequestRow;
   int _revision = 0;
+
+  @override
+  List<SdrFmChannel> fmChannels = const [];
+
+  @override
+  int? fmMonitorId;
+
+  @override
+  Future<void> saveFmChannels(List<SdrFmChannel> channels) async {
+    fmChannels = channels;
+    if (!channels.any(
+      (channel) => channel.enabled && channel.id == fmMonitorId,
+    )) {
+      fmMonitorId = null;
+    }
+    notifyListeners();
+  }
+
+  @override
+  void monitorFm(int? id) {
+    fmMonitorId = id;
+    notifyListeners();
+  }
 
   @override
   Stream<Uint8List> get rows => waterfallRows.stream;
@@ -120,6 +145,147 @@ void main() {
   Finder field(String label) => find.widgetWithText(TextFormField, label);
   Finder overviewBand(int low, int high) =>
       find.byKey(ValueKey((low: low, high: high)));
+
+  Future<void> openFmChannels(WidgetTester tester) async {
+    await tester.tap(tabMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('FM Channels'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('FM editor seeds the view frequency and validates Comms names', (
+    tester,
+  ) async {
+    await pumpTab(tester);
+    tester
+        .state<SdrTabState>(find.byType(SdrTab))
+        .showFrequency(145123456, minSpanHz: 70000);
+    await tester.pumpAndSettle();
+    await openFmChannels(tester);
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('145.123456'), findsOneWidget);
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a channel name.'), findsOneWidget);
+
+    await tester.enterText(field('Channel name'), ' aprs ');
+    await tester.tap(find.text('Voice'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Comms (AFSK 1200)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('APRS is reserved'), findsOneWidget);
+    expect(receiver.fmChannels, isEmpty);
+
+    await tester.enterText(field('Channel name'), ' APRS packet ');
+    await tester.enterText(field('Frequency (MHz)'), '145,123457');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final saved = receiver.fmChannels.single;
+    expect(saved.name, 'APRS packet');
+    expect(saved.frequency, 145123457);
+    expect(saved.usage, SdrFmUsage.afsk1200);
+    expect(saved.wide, isTrue);
+    expect(saved.squelch, 2);
+    expect(receiver.settings.frequency, sdrDefaultSettings.frequency);
+    expect(find.textContaining('Disconnected'), findsOneWidget);
+  });
+
+  testWidgets('FM channel controls align on the right across channel types', (
+    tester,
+  ) async {
+    receiver.fmChannels = [
+      for (final (index, usage) in [SdrFmUsage.voice, SdrFmUsage.aprs].indexed)
+        SdrFmChannel(
+          id: index + 1,
+          frequency: 145500000,
+          name: 'Local ${usage.name} channel',
+          wide: false,
+          usage: usage,
+          squelch: 0,
+          enabled: true,
+        ),
+    ];
+    await pumpTab(tester);
+    await openFmChannels(tester);
+
+    final switches = <Offset>[];
+    final menus = <Offset>[];
+    for (final channel in receiver.fmChannels) {
+      final row = find.byKey(ValueKey(channel.id));
+      Finder inRow(Finder matching) =>
+          find.descendant(of: row, matching: matching);
+      final title = tester.getRect(inRow(find.text(channel.name)));
+      final toggle = tester.getRect(inRow(find.byType(Switch)));
+      final menu = tester.getCenter(inRow(find.byIcon(Icons.more_vert)));
+
+      expect(toggle.left, greaterThan(title.right));
+      expect(menu.dx, greaterThan(toggle.right));
+      expect(menu.dy, closeTo(toggle.center.dy, 1));
+      expect(menu.dy, inInclusiveRange(title.top, tester.getRect(row).bottom));
+      switches.add(toggle.center);
+      menus.add(menu);
+    }
+    expect(switches.first.dx, closeTo(switches.last.dx, 1));
+    expect(menus.first.dx, closeTo(menus.last.dx, 1));
+  });
+
+  testWidgets('FM controls switch voice monitors and edit saved channels', (
+    tester,
+  ) async {
+    SdrFmChannel channel(int id, String name) => SdrFmChannel(
+      id: id,
+      frequency: 145500000,
+      name: name,
+      wide: false,
+      usage: SdrFmUsage.voice,
+      squelch: 0,
+      enabled: true,
+    );
+    receiver.fmChannels = [channel(1, 'Repeater'), channel(2, 'Club net')];
+
+    await pumpTab(tester);
+    await openFmChannels(tester);
+    await tester.tap(find.byTooltip('Monitor voice').first);
+    await tester.pumpAndSettle();
+    expect(receiver.fmMonitorId, 1);
+    await tester.tap(find.byTooltip('Monitor voice'));
+    await tester.pumpAndSettle();
+    expect(receiver.fmMonitorId, 2);
+    expect(find.byTooltip('Stop monitoring voice'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch).last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Disabled'), findsOneWidget);
+    expect(receiver.fmMonitorId, isNull);
+
+    final channelMenus = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byIcon(Icons.more_vert),
+    );
+    await tester.tap(channelMenus.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Channel name'), 'Repeater output');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(receiver.fmChannels.first.id, 1);
+    expect(receiver.fmChannels.first.wide, isFalse);
+    expect(receiver.fmChannels.first.squelch, 0);
+    expect(find.text('Repeater output'), findsOneWidget);
+
+    await tester.tap(channelMenus.last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Club net'), findsNothing);
+    expect(receiver.fmChannels, hasLength(1));
+  });
 
   testWidgets('spectrum rows repaint only the trace layer', (tester) async {
     await receiver.connect(
@@ -1501,6 +1667,104 @@ void main() {
     },
   );
 
+  testWidgets(
+    'saved SDR FM channels have named receive-only spectrum markers',
+    (tester) async {
+      const frequency = 145350000;
+      final result = await showChannels(tester, [
+        RadioChannelInfo(
+          channelId: 1,
+          name: 'Bluetooth',
+          rxFreq: 144650000,
+          txFreq: 144650000,
+        ),
+      ]);
+      final plots = find.descendant(
+        of: find.byType(SdrSpectrum),
+        matching: find.byType(CustomPaint),
+      );
+      final previous = tester.widget<CustomPaint>(plots.first).painter!;
+
+      SdrFmChannel channel(
+        int id,
+        int hz,
+        String name, {
+        bool enabled = true,
+      }) => SdrFmChannel(
+        id: id,
+        frequency: hz,
+        name: name,
+        wide: true,
+        usage: SdrFmUsage.aprs,
+        squelch: 0,
+        enabled: enabled,
+      );
+      await receiver.saveFmChannels([
+        channel(1, frequency, 'Local APRS'),
+        channel(2, 433900000, 'Outside view'),
+      ]);
+      await tester.pump();
+
+      final painter = tester.widget<CustomPaint>(plots.first).painter!;
+      expect(painter.shouldRepaint(previous), isTrue);
+      final labels = {
+        for (final label in painter.semanticsBuilder!(
+          tester.getSize(plots.first),
+        ))
+          label.properties.label: label,
+      };
+      expect(labels.keys, unorderedEquals(['Bluetooth', 'Local APRS']));
+      final label = labels['Local APRS']!;
+      expect(label.rect.right, closeTo(result.x(frequency - 12500) - 2, 0.01));
+      expect(label.properties.onTap, isNull);
+      expect(labels['Bluetooth']!.properties.onTap, isNotNull);
+
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(plots.last)
+          .painter!
+          .paint(canvas, tester.getSize(plots.last));
+      final triangle = canvas.invocations
+          .map((call) => call.invocation)
+          .where((call) => call.memberName == #drawPath)
+          .map((call) => call.positionalArguments.first as Path)
+          .single;
+      expect(triangle.contains(Offset(result.x(frequency), 6)), isTrue);
+      expect(
+        triangle.getBounds().left,
+        closeTo(result.x(frequency - 12500), 0.01),
+      );
+      expect(
+        triangle.getBounds().right,
+        closeTo(result.x(frequency + 12500), 0.01),
+      );
+
+      await receiver.saveFmChannels([
+        channel(1, frequency, 'Local APRS', enabled: false),
+      ]);
+      await tester.pump();
+
+      final disabledOverlay = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(plots.last)
+          .painter!
+          .paint(disabledOverlay, tester.getSize(plots.last));
+      expect(
+        disabledOverlay.invocations.where(
+          (call) => call.invocation.memberName == #drawPath,
+        ),
+        isEmpty,
+      );
+      final disabledPainter = tester.widget<CustomPaint>(plots.first).painter!;
+      expect(
+        disabledPainter.semanticsBuilder!(tester.getSize(plots.first)).map(
+          (label) => label.properties.label,
+        ),
+        contains('Local APRS'),
+      );
+    },
+  );
+
   testWidgets('VFO selections mark RX in white and split TX in light gray', (
     tester,
   ) async {
@@ -1912,6 +2176,93 @@ void main() {
       (100, 'ChannelChangeVfoB', 4),
       (100, 'ChannelChangeVfoA', 7),
     ]);
+  });
+
+  testWidgets('double-click or right-click Edit opens the channel editor', (
+    tester,
+  ) async {
+    const fm = 145350000;
+    final result = await showChannels(tester, [
+      RadioChannelInfo(
+        channelId: 4,
+        name: 'Alpha',
+        rxFreq: 145000000,
+        txFreq: 145000000,
+      ),
+    ]);
+    await receiver.saveFmChannels([
+      SdrFmChannel(
+        id: 9,
+        frequency: fm,
+        name: 'Local APRS',
+        wide: false,
+        usage: SdrFmUsage.aprs,
+        squelch: 0,
+        enabled: false,
+      ),
+    ]);
+    await tester.pump();
+    final requests = <String>[];
+    final client = DataBrokerClient();
+    addTearDown(client.dispose);
+    client.subscribe(
+      deviceId: DataBroker.allDevices,
+      name: 'ChannelChangeVfoA',
+      callback: (_, name, _) => requests.add(name),
+    );
+    final origin = tester.getTopLeft(find.byType(SdrSpectrum));
+    final lane = result.labels['Alpha']!.center.dy;
+    final alpha = origin + Offset(result.x(145000000), lane);
+    final local = origin + Offset(result.x(fm), lane);
+
+    // Single clicks on different channels are not a double-click.
+    await tester.tapAt(alpha);
+    await tester.tapAt(local);
+    await tester.pump(kDoubleTapTimeout);
+    expect(find.byType(RadioChannelDialog), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(requests, ['ChannelChangeVfoA']);
+
+    await tester.tapAt(alpha);
+    await tester.tapAt(alpha);
+    await tester.pumpAndSettle();
+    final radioDialog = find.byType(RadioChannelDialog);
+    expect(radioDialog, findsOneWidget);
+    expect(tester.widget<RadioChannelDialog>(radioDialog).channelId, 4);
+    Navigator.of(tester.element(radioDialog)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tapAt(alpha, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit...'));
+    await tester.pumpAndSettle();
+    expect(radioDialog, findsOneWidget);
+    Navigator.of(tester.element(radioDialog)).pop();
+    await tester.pumpAndSettle();
+
+    // SDR channels offer only Edit, even while disabled.
+    await tester.tapAt(local, buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Set VFO A'), findsNothing);
+    await tester.tap(find.text('Edit...'));
+    await tester.pumpAndSettle();
+    expect(find.text('145.350'), findsOneWidget);
+    await tester.enterText(field('Channel name'), 'Edited');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(receiver.fmChannels.single.name, 'Edited');
+    expect(receiver.fmChannels.single.enabled, isFalse);
+
+    await tester.tapAt(local);
+    await tester.tapAt(local);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextFormField>(field('Channel name')).controller!.text,
+      'Edited',
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(2));
   });
 
   testWidgets(

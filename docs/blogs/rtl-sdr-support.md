@@ -5,7 +5,8 @@ a live waterfall for one RTL-SDR receiver on Windows, Linux, or macOS, either
 plugged in over **USB** or served by **`rtl_tcp`**.
 This post explains how to use it and outlines future work: FM demodulation,
 integration with the existing audio decoders, and listening to several channels
-within the displayed bandwidth.*
+within the captured bandwidth. For the updated design, see
+[One SDR, Many FM Channels](sdr-fm-demodulation.md).*
 
 ---
 

@@ -188,6 +188,12 @@ Receive-only SDR dongles as radios in HTCommander.
    squelch, fitting an `SdrRadio` into the Data Broker so channels tune like
    a handheld, and a roadmap to a waterfall and multi-channel monitoring.
 
+2. **[One SDR, Many FM Channels: From Waterfall to Voice and Packets](sdr-fm-demodulation.md)**
+   How FM demodulation turns IQ into audio, and a plan to listen to multiple
+   saved channels at once, with per-channel squelch and routing to APRS, Comms
+   voice, or Comms software modems. Only channels inside the usable SDR capture
+   run.
+
 ---
 
 ## Messaging & Security

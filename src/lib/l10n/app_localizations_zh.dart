@@ -109,6 +109,66 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sdrOpenInSeparateWindow => 'SDR ???????????';
 
   @override
+  String get sdrFmChannels => 'FM 频道';
+
+  @override
+  String get sdrFmNoChannels => '没有已保存的 FM 频道。';
+
+  @override
+  String get sdrFmAdd => '添加 FM 频道';
+
+  @override
+  String get sdrFmEdit => '编辑 FM 频道';
+
+  @override
+  String get sdrFmSave => '保存';
+
+  @override
+  String get sdrFmSaveError => '无法保存 FM 频道。';
+
+  @override
+  String get sdrFmEnabled => '启用频道';
+
+  @override
+  String get sdrFmMonitor => '监听语音';
+
+  @override
+  String get sdrFmStopMonitor => '停止监听语音';
+
+  @override
+  String get sdrFmNameRequired => '请输入频道名称。';
+
+  @override
+  String get sdrFmReservedName => 'APRS 是保留名称，不能用作 Comms 频道名称。';
+
+  @override
+  String get sdrFmUsage => '用途';
+
+  @override
+  String get sdrFmNarrow => '窄带 FM';
+
+  @override
+  String get sdrFmWide => '宽带 FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => '超出接收范围';
+
+  @override
+  String get sdrFmCapacity => '已达活动频道数上限';
+
+  @override
+  String get sdrFmSquelched => '静噪中';
+
+  @override
+  String get sdrFmListening => '接收中';
+
+  @override
   String get meshBlocked => '已屏蔽';
 
   @override

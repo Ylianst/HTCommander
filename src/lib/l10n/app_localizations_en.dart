@@ -112,6 +112,67 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sdrOpenInSeparateWindow => 'The SDR is open in a separate window.';
 
   @override
+  String get sdrFmChannels => 'FM Channels';
+
+  @override
+  String get sdrFmNoChannels => 'No saved FM channels.';
+
+  @override
+  String get sdrFmAdd => 'Add FM Channel';
+
+  @override
+  String get sdrFmEdit => 'Edit FM Channel';
+
+  @override
+  String get sdrFmSave => 'Save';
+
+  @override
+  String get sdrFmSaveError => 'Could not save the FM channels.';
+
+  @override
+  String get sdrFmEnabled => 'Enable channel';
+
+  @override
+  String get sdrFmMonitor => 'Monitor voice';
+
+  @override
+  String get sdrFmStopMonitor => 'Stop monitoring voice';
+
+  @override
+  String get sdrFmNameRequired => 'Enter a channel name.';
+
+  @override
+  String get sdrFmReservedName =>
+      'APRS is reserved and cannot be used as a Comms channel name.';
+
+  @override
+  String get sdrFmUsage => 'Usage';
+
+  @override
+  String get sdrFmNarrow => 'Narrow FM';
+
+  @override
+  String get sdrFmWide => 'Wide FM';
+
+  @override
+  String get sdrFmAfsk1200 => 'Comms (AFSK 1200)';
+
+  @override
+  String get sdrFmPsk2400 => 'Comms (PSK 2400)';
+
+  @override
+  String get sdrFmOutOfRange => 'Outside capture range';
+
+  @override
+  String get sdrFmCapacity => 'Active channel limit reached';
+
+  @override
+  String get sdrFmSquelched => 'Squelched';
+
+  @override
+  String get sdrFmListening => 'Listening';
+
+  @override
   String get meshBlocked => 'Blocked';
 
   @override

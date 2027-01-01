@@ -304,6 +304,126 @@ abstract class AppLocalizations {
   /// **'The SDR is open in a separate window.'**
   String get sdrOpenInSeparateWindow;
 
+  /// No description provided for @sdrFmChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'FM Channels'**
+  String get sdrFmChannels;
+
+  /// No description provided for @sdrFmNoChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved FM channels.'**
+  String get sdrFmNoChannels;
+
+  /// No description provided for @sdrFmAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add FM Channel'**
+  String get sdrFmAdd;
+
+  /// No description provided for @sdrFmEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit FM Channel'**
+  String get sdrFmEdit;
+
+  /// No description provided for @sdrFmSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get sdrFmSave;
+
+  /// No description provided for @sdrFmSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the FM channels.'**
+  String get sdrFmSaveError;
+
+  /// No description provided for @sdrFmEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable channel'**
+  String get sdrFmEnabled;
+
+  /// No description provided for @sdrFmMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Monitor voice'**
+  String get sdrFmMonitor;
+
+  /// No description provided for @sdrFmStopMonitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop monitoring voice'**
+  String get sdrFmStopMonitor;
+
+  /// No description provided for @sdrFmNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a channel name.'**
+  String get sdrFmNameRequired;
+
+  /// No description provided for @sdrFmReservedName.
+  ///
+  /// In en, this message translates to:
+  /// **'APRS is reserved and cannot be used as a Comms channel name.'**
+  String get sdrFmReservedName;
+
+  /// No description provided for @sdrFmUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get sdrFmUsage;
+
+  /// No description provided for @sdrFmNarrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Narrow FM'**
+  String get sdrFmNarrow;
+
+  /// No description provided for @sdrFmWide.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide FM'**
+  String get sdrFmWide;
+
+  /// No description provided for @sdrFmAfsk1200.
+  ///
+  /// In en, this message translates to:
+  /// **'Comms (AFSK 1200)'**
+  String get sdrFmAfsk1200;
+
+  /// No description provided for @sdrFmPsk2400.
+  ///
+  /// In en, this message translates to:
+  /// **'Comms (PSK 2400)'**
+  String get sdrFmPsk2400;
+
+  /// No description provided for @sdrFmOutOfRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Outside capture range'**
+  String get sdrFmOutOfRange;
+
+  /// No description provided for @sdrFmCapacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Active channel limit reached'**
+  String get sdrFmCapacity;
+
+  /// No description provided for @sdrFmSquelched.
+  ///
+  /// In en, this message translates to:
+  /// **'Squelched'**
+  String get sdrFmSquelched;
+
+  /// No description provided for @sdrFmListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get sdrFmListening;
+
   /// No description provided for @meshBlocked.
   ///
   /// In en, this message translates to:
