@@ -4,7 +4,7 @@
 every FM "easy sat" is right now, when it will next rise over you, and what
 Doppler-shifted frequencies you'll need to work it. This post walks the whole
 feature as it stands today: the orbital math, the two data sources that feed it,
-the tab and the map overlay — and the honest ledger of what's still missing,
+the Satellite tab — and the honest ledger of what's still missing,
 including a native radio command nobody has fully decoded yet.*
 
 ---
@@ -46,18 +46,8 @@ for a tracking panel in the same channel colors: a countdown to the next pass
 range, altitude and the Doppler-corrected uplink. Leaving satellite mode brings
 the channels back.
 
-Flip over to the **Map** tab and turn on *Show Satellites*: each bird is drawn at
-its sub-point with its radio-horizon **footprint circle**, and the selected
-satellite gets its **ground track** — the path it traces over the Earth for the
-next ~50 minutes either side of now.
-
-Satellite markers/footprints, satellite ground tracks, and aircraft update in
-independent map layers. Station markers, MeshCore markers, and station tracks
-are cached until their data, filters, or display settings change, so a moving
-satellite does not rebuild unrelated markers or re-sort them. Stations,
-MeshCore nodes, and Winlink gateways retain their shared north-to-south overlap
-ordering; gateway visibility follows the map camera. Hidden map tabs defer live
-layer rendering until shown again.
+Use the **Satellite** tab rather than the main **Map** tab to see satellites
+and their orbits.
 
 It works **offline on first run** (a small seed of orbital data ships in the
 app) and quietly refreshes itself from the internet when it can.
@@ -86,14 +76,12 @@ flowchart LR
   end
   subgraph UI["UI"]
     TAB["Satellite tab"]
-    MAP["Map overlay"]
   end
   SEED -. first run .-> TLE
   SEED -. first run .-> TR
   TLE --> H
   TR --> H
-  H -- "positions / passes / ground track" --> TAB
-  H -- "positions / ground track" --> MAP
+  H -- "positions / passes" --> TAB
 ```
 
 **Data layer.** Two small repositories load orbital elements and transponder
@@ -124,8 +112,8 @@ package implementation. Web/iOS and explicit `useNative: false` retain Dart.
 See [native satellite propagation](../native-satellite.md) for numerical
 parity bounds, dependency-upgrade requirements, and measured performance.
 
-**UI.** The tab and the map overlay are pure display + selection. They subscribe
-to the handler's broadcasts and never do orbital math themselves.
+**UI.** The Satellite tab subscribes to the handler's broadcasts for live
+positions and passes. Its globe computes orbit geometry separately.
 
 ---
 

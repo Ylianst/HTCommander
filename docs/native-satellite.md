@@ -83,8 +83,7 @@ SIMD/float32 reassociation is intentionally not used for this sensitive kernel.
   one-second tracking cadence are unchanged.
 - Globe orbit samples retain their exact timestamps/counts, 120-second
   refresh/cache policy and existing snapshot-time Earth rotation. Bad
-  satellites remain independently skippable. Ground tracks batch their
-  original 101 samples; failed samples are still individually skipped.
+  satellites remain independently skippable.
 - Web's cooperative yielding and ordered local worker fallback are retained.
 
 Scalar FFI calls and Dart result allocation can outweigh native savings for

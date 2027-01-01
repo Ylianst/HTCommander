@@ -500,7 +500,7 @@ Future<void> _startApp(List<String> args) async {
 
   // Register the satellite handler so that amateur satellites are tracked from
   // cached/seed TLEs, their live positions and upcoming passes published for
-  // the satellite tab and map overlay, and their FM up/downlink offered for the
+  // the satellite tab, and their FM up/downlink offered for the
   // radio. Refreshes TLEs (CelesTrak) and transponders (SatNOGS) in the
   // background, self-gated to respect upstream rate limits.
   final satelliteHandler = SatelliteHandler(mirrorHost: HostBridge.isHosted);

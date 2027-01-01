@@ -1297,7 +1297,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapLayerTracks.
   ///
   /// In en, this message translates to:
-  /// **'Tracks'**
+  /// **'APRS Tracks'**
   String get mapLayerTracks;
 
   /// No description provided for @mapLayerAirplanes.
@@ -1306,23 +1306,17 @@ abstract class AppLocalizations {
   /// **'Airplanes'**
   String get mapLayerAirplanes;
 
-  /// No description provided for @mapLayerSatellites.
+  /// No description provided for @mapLayerAprsIs.
   ///
   /// In en, this message translates to:
-  /// **'Satellites'**
-  String get mapLayerSatellites;
+  /// **'APRS-IS'**
+  String get mapLayerAprsIs;
 
-  /// No description provided for @mapLayerInternetTraffic.
+  /// No description provided for @mapLayerAprsRf.
   ///
   /// In en, this message translates to:
-  /// **'Internet Traffic'**
-  String get mapLayerInternetTraffic;
-
-  /// No description provided for @mapLayerAprsSymbols.
-  ///
-  /// In en, this message translates to:
-  /// **'APRS Symbols'**
-  String get mapLayerAprsSymbols;
+  /// **'APRS-RF'**
+  String get mapLayerAprsRf;
 
   /// No description provided for @mapLayerWinlinkGateways.
   ///
@@ -7441,8 +7435,14 @@ abstract class AppLocalizations {
   /// No description provided for @mapShowTracks.
   ///
   /// In en, this message translates to:
-  /// **'Show Tracks'**
+  /// **'Show APRS Tracks'**
   String get mapShowTracks;
+
+  /// No description provided for @mapShowAprsRf.
+  ///
+  /// In en, this message translates to:
+  /// **'Show APRS-RF'**
+  String get mapShowAprsRf;
 
   /// No description provided for @mapShowMarkers.
   ///
@@ -7723,7 +7723,7 @@ abstract class AppLocalizations {
   /// No description provided for @aprsShowAprsIs.
   ///
   /// In en, this message translates to:
-  /// **'Show Internet Traffic'**
+  /// **'Show APRS-IS'**
   String get aprsShowAprsIs;
 
   /// No description provided for @aprsMessengerMode.

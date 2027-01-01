@@ -660,19 +660,16 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mapLayers => 'レイヤー';
 
   @override
-  String get mapLayerTracks => '軌跡';
+  String get mapLayerTracks => 'APRS軌跡';
 
   @override
   String get mapLayerAirplanes => '航空機';
 
   @override
-  String get mapLayerSatellites => '衛星';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => 'インターネットトラフィック';
-
-  @override
-  String get mapLayerAprsSymbols => 'APRSシンボル';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Winlink ゲートウェイ';
@@ -4080,7 +4077,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mapCenterGps => 'GPS を中心に表示';
 
   @override
-  String get mapShowTracks => '軌跡を表示';
+  String get mapShowTracks => 'APRS軌跡を表示';
+
+  @override
+  String get mapShowAprsRf => 'APRS-RFを表示';
 
   @override
   String get mapShowMarkers => 'マーカーを表示';
@@ -4226,7 +4226,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get aprsShowAll => 'テレメトリを表示';
 
   @override
-  String get aprsShowAprsIs => 'インターネットトラフィックを表示';
+  String get aprsShowAprsIs => 'APRS-ISを表示';
 
   @override
   String get aprsMessengerMode => 'メッセンジャーモード';

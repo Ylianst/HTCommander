@@ -650,19 +650,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapLayers => '图层';
 
   @override
-  String get mapLayerTracks => '轨迹';
+  String get mapLayerTracks => 'APRS 轨迹';
 
   @override
   String get mapLayerAirplanes => '飞机';
 
   @override
-  String get mapLayerSatellites => '卫星';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => '互联网流量';
-
-  @override
-  String get mapLayerAprsSymbols => 'APRS 符号';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Winlink 网关';
@@ -4028,7 +4025,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mapCenterGps => '以 GPS 为中心';
 
   @override
-  String get mapShowTracks => '显示轨迹';
+  String get mapShowTracks => '显示 APRS 轨迹';
+
+  @override
+  String get mapShowAprsRf => '显示 APRS-RF';
 
   @override
   String get mapShowMarkers => '显示标记';
@@ -4173,7 +4173,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aprsShowAll => '显示遥测';
 
   @override
-  String get aprsShowAprsIs => '显示互联网流量';
+  String get aprsShowAprsIs => '显示 APRS-IS';
 
   @override
   String get aprsMessengerMode => '信使模式';

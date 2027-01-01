@@ -665,19 +665,16 @@ class AppLocalizationsHi extends AppLocalizations {
   String get mapLayers => 'परतें';
 
   @override
-  String get mapLayerTracks => 'ट्रैक';
+  String get mapLayerTracks => 'APRS ट्रैक';
 
   @override
   String get mapLayerAirplanes => 'विमान';
 
   @override
-  String get mapLayerSatellites => 'उपग्रह';
+  String get mapLayerAprsIs => 'APRS-IS';
 
   @override
-  String get mapLayerInternetTraffic => 'इंटरनेट ट्रैफ़िक';
-
-  @override
-  String get mapLayerAprsSymbols => 'APRS प्रतीक';
+  String get mapLayerAprsRf => 'APRS-RF';
 
   @override
   String get mapLayerWinlinkGateways => 'Winlink गेटवे';
@@ -4162,7 +4159,10 @@ class AppLocalizationsHi extends AppLocalizations {
   String get mapCenterGps => 'GPS पर केंद्रित करें';
 
   @override
-  String get mapShowTracks => 'ट्रैक दिखाएँ';
+  String get mapShowTracks => 'APRS ट्रैक दिखाएँ';
+
+  @override
+  String get mapShowAprsRf => 'APRS-RF दिखाएँ';
 
   @override
   String get mapShowMarkers => 'मार्कर दिखाएँ';
@@ -4311,7 +4311,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aprsShowAll => 'टेलीमेट्री दिखाएँ';
 
   @override
-  String get aprsShowAprsIs => 'इंटरनेट ट्रैफ़िक दिखाएं';
+  String get aprsShowAprsIs => 'APRS-IS दिखाएँ';
 
   @override
   String get aprsMessengerMode => 'मैसेंजर मोड';
