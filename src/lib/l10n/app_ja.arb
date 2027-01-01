@@ -1607,6 +1607,19 @@
     }
   },
   "sstvMode": "モード:",
+  "sstvDragCrop": "写真をドラッグして切り抜き位置を調整できます。",
+  "sstvDragText": "文字をタップして選択、ドラッグして移動できます。",
+  "sstvAddText": "文字を追加",
+  "sstvOverlayText": "重ねる文字",
+  "sstvFont": "フォント",
+  "sstvFontSans": "サンセリフ",
+  "sstvFontSerif": "セリフ",
+  "sstvFontMono": "等幅",
+  "sstvFontSize": "文字サイズ",
+  "sstvTextColor": "文字色",
+  "sstvBackgroundColor": "背景色",
+  "sstvBackgroundOpacity": "背景の不透明度",
+  "sstvRenderFailed": "画像を準備できませんでした。もう一度お試しください。",
   "sstvTransmitTime": "送信時間: 約 {time}",
   "@sstvTransmitTime": {
     "placeholders": {

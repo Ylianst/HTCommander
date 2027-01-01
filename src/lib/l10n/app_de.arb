@@ -1607,6 +1607,19 @@
     }
   },
   "sstvMode": "Modus:",
+  "sstvDragCrop": "Ziehe das Foto, um den Ausschnitt anzupassen.",
+  "sstvDragText": "Tippe auf Text, um ihn auszuwählen, oder ziehe ihn, um ihn zu verschieben.",
+  "sstvAddText": "Text hinzufügen",
+  "sstvOverlayText": "Text im Bild",
+  "sstvFont": "Schriftart",
+  "sstvFontSans": "Serifenlos",
+  "sstvFontSerif": "Mit Serifen",
+  "sstvFontMono": "Feste Zeichenbreite",
+  "sstvFontSize": "Schriftgröße",
+  "sstvTextColor": "Textfarbe",
+  "sstvBackgroundColor": "Hintergrundfarbe",
+  "sstvBackgroundOpacity": "Deckkraft des Hintergrunds",
+  "sstvRenderFailed": "Das Bild konnte nicht vorbereitet werden. Bitte versuche es erneut.",
   "sstvTransmitTime": "Sendezeit: ~{time}",
   "@sstvTransmitTime": {
     "placeholders": {

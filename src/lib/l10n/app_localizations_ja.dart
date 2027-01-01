@@ -5137,6 +5137,45 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sstvMode => 'モード:';
 
   @override
+  String get sstvDragCrop => '写真をドラッグして切り抜き位置を調整できます。';
+
+  @override
+  String get sstvDragText => '文字をタップして選択、ドラッグして移動できます。';
+
+  @override
+  String get sstvAddText => '文字を追加';
+
+  @override
+  String get sstvOverlayText => '重ねる文字';
+
+  @override
+  String get sstvFont => 'フォント';
+
+  @override
+  String get sstvFontSans => 'サンセリフ';
+
+  @override
+  String get sstvFontSerif => 'セリフ';
+
+  @override
+  String get sstvFontMono => '等幅';
+
+  @override
+  String get sstvFontSize => '文字サイズ';
+
+  @override
+  String get sstvTextColor => '文字色';
+
+  @override
+  String get sstvBackgroundColor => '背景色';
+
+  @override
+  String get sstvBackgroundOpacity => '背景の不透明度';
+
+  @override
+  String get sstvRenderFailed => '画像を準備できませんでした。もう一度お試しください。';
+
+  @override
   String sstvTransmitTime(String time) {
     return '送信時間: 約 $time';
   }

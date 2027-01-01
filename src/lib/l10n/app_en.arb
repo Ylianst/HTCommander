@@ -2668,6 +2668,19 @@
     }
   },
   "sstvMode": "Mode:",
+  "sstvDragCrop": "Drag the photo to adjust the crop.",
+  "sstvDragText": "Tap text to select it, or drag it to move it.",
+  "sstvAddText": "Add text",
+  "sstvOverlayText": "Overlay text",
+  "sstvFont": "Font",
+  "sstvFontSans": "Sans serif",
+  "sstvFontSerif": "Serif",
+  "sstvFontMono": "Monospace",
+  "sstvFontSize": "Font size",
+  "sstvTextColor": "Text color",
+  "sstvBackgroundColor": "Background color",
+  "sstvBackgroundOpacity": "Background opacity",
+  "sstvRenderFailed": "Could not prepare the image. Please try again.",
   "sstvTransmitTime": "Transmit time: ~{time}",
   "@sstvTransmitTime": {
     "placeholders": {

@@ -5226,6 +5226,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sstvMode => 'Mode:';
 
   @override
+  String get sstvDragCrop => 'Drag the photo to adjust the crop.';
+
+  @override
+  String get sstvDragText => 'Tap text to select it, or drag it to move it.';
+
+  @override
+  String get sstvAddText => 'Add text';
+
+  @override
+  String get sstvOverlayText => 'Overlay text';
+
+  @override
+  String get sstvFont => 'Font';
+
+  @override
+  String get sstvFontSans => 'Sans serif';
+
+  @override
+  String get sstvFontSerif => 'Serif';
+
+  @override
+  String get sstvFontMono => 'Monospace';
+
+  @override
+  String get sstvFontSize => 'Font size';
+
+  @override
+  String get sstvTextColor => 'Text color';
+
+  @override
+  String get sstvBackgroundColor => 'Background color';
+
+  @override
+  String get sstvBackgroundOpacity => 'Background opacity';
+
+  @override
+  String get sstvRenderFailed =>
+      'Could not prepare the image. Please try again.';
+
+  @override
   String sstvTransmitTime(String time) {
     return 'Transmit time: ~$time';
   }

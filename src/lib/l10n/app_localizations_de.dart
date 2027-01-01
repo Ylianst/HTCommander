@@ -5291,6 +5291,47 @@ class AppLocalizationsDe extends AppLocalizations {
   String get sstvMode => 'Modus:';
 
   @override
+  String get sstvDragCrop => 'Ziehe das Foto, um den Ausschnitt anzupassen.';
+
+  @override
+  String get sstvDragText =>
+      'Tippe auf Text, um ihn auszuwählen, oder ziehe ihn, um ihn zu verschieben.';
+
+  @override
+  String get sstvAddText => 'Text hinzufügen';
+
+  @override
+  String get sstvOverlayText => 'Text im Bild';
+
+  @override
+  String get sstvFont => 'Schriftart';
+
+  @override
+  String get sstvFontSans => 'Serifenlos';
+
+  @override
+  String get sstvFontSerif => 'Mit Serifen';
+
+  @override
+  String get sstvFontMono => 'Feste Zeichenbreite';
+
+  @override
+  String get sstvFontSize => 'Schriftgröße';
+
+  @override
+  String get sstvTextColor => 'Textfarbe';
+
+  @override
+  String get sstvBackgroundColor => 'Hintergrundfarbe';
+
+  @override
+  String get sstvBackgroundOpacity => 'Deckkraft des Hintergrunds';
+
+  @override
+  String get sstvRenderFailed =>
+      'Das Bild konnte nicht vorbereitet werden. Bitte versuche es erneut.';
+
+  @override
   String sstvTransmitTime(String time) {
     return 'Sendezeit: ~$time';
   }

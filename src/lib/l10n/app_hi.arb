@@ -1607,6 +1607,19 @@
     }
   },
   "sstvMode": "मोड:",
+  "sstvDragCrop": "क्रॉप समायोजित करने के लिए फ़ोटो खींचें।",
+  "sstvDragText": "टेक्स्ट चुनने के लिए उसे टैप करें या जगह बदलने के लिए खींचें।",
+  "sstvAddText": "टेक्स्ट जोड़ें",
+  "sstvOverlayText": "इमेज पर टेक्स्ट",
+  "sstvFont": "फ़ॉन्ट",
+  "sstvFontSans": "सैंस सेरिफ़",
+  "sstvFontSerif": "सेरिफ़",
+  "sstvFontMono": "मोनोस्पेस",
+  "sstvFontSize": "फ़ॉन्ट का आकार",
+  "sstvTextColor": "टेक्स्ट का रंग",
+  "sstvBackgroundColor": "पृष्ठभूमि का रंग",
+  "sstvBackgroundOpacity": "पृष्ठभूमि की अपारदर्शिता",
+  "sstvRenderFailed": "इमेज तैयार नहीं हो सकी। कृपया फिर कोशिश करें।",
   "sstvTransmitTime": "ट्रांसमिट समय: ~{time}",
   "@sstvTransmitTime": {
     "placeholders": {

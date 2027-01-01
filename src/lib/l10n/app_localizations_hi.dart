@@ -5241,6 +5241,47 @@ class AppLocalizationsHi extends AppLocalizations {
   String get sstvMode => 'मोड:';
 
   @override
+  String get sstvDragCrop => 'क्रॉप समायोजित करने के लिए फ़ोटो खींचें।';
+
+  @override
+  String get sstvDragText =>
+      'टेक्स्ट चुनने के लिए उसे टैप करें या जगह बदलने के लिए खींचें।';
+
+  @override
+  String get sstvAddText => 'टेक्स्ट जोड़ें';
+
+  @override
+  String get sstvOverlayText => 'इमेज पर टेक्स्ट';
+
+  @override
+  String get sstvFont => 'फ़ॉन्ट';
+
+  @override
+  String get sstvFontSans => 'सैंस सेरिफ़';
+
+  @override
+  String get sstvFontSerif => 'सेरिफ़';
+
+  @override
+  String get sstvFontMono => 'मोनोस्पेस';
+
+  @override
+  String get sstvFontSize => 'फ़ॉन्ट का आकार';
+
+  @override
+  String get sstvTextColor => 'टेक्स्ट का रंग';
+
+  @override
+  String get sstvBackgroundColor => 'पृष्ठभूमि का रंग';
+
+  @override
+  String get sstvBackgroundOpacity => 'पृष्ठभूमि की अपारदर्शिता';
+
+  @override
+  String get sstvRenderFailed =>
+      'इमेज तैयार नहीं हो सकी। कृपया फिर कोशिश करें।';
+
+  @override
   String sstvTransmitTime(String time) {
     return 'ट्रांसमिट समय: ~$time';
   }

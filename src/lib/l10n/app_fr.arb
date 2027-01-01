@@ -1607,6 +1607,19 @@
     }
   },
   "sstvMode": "Mode :",
+  "sstvDragCrop": "Faites glisser la photo pour ajuster le cadrage.",
+  "sstvDragText": "Touchez le texte pour le sélectionner ou faites-le glisser pour le déplacer.",
+  "sstvAddText": "Ajouter du texte",
+  "sstvOverlayText": "Texte superposé",
+  "sstvFont": "Police",
+  "sstvFontSans": "Sans empattement",
+  "sstvFontSerif": "Avec empattement",
+  "sstvFontMono": "À chasse fixe",
+  "sstvFontSize": "Taille du texte",
+  "sstvTextColor": "Couleur du texte",
+  "sstvBackgroundColor": "Couleur de fond",
+  "sstvBackgroundOpacity": "Opacité du fond",
+  "sstvRenderFailed": "Impossible de préparer l’image. Veuillez réessayer.",
   "sstvTransmitTime": "Temps de transmission : ~{time}",
   "@sstvTransmitTime": {
     "placeholders": {

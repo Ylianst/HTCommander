@@ -1607,6 +1607,19 @@
     }
   },
   "sstvMode": "Modo:",
+  "sstvDragCrop": "Arrastra la foto para ajustar el recorte.",
+  "sstvDragText": "Toca el texto para seleccionarlo o arrástralo para moverlo.",
+  "sstvAddText": "Añadir texto",
+  "sstvOverlayText": "Texto superpuesto",
+  "sstvFont": "Fuente",
+  "sstvFontSans": "Sin serifas",
+  "sstvFontSerif": "Con serifas",
+  "sstvFontMono": "Monoespaciada",
+  "sstvFontSize": "Tamaño de fuente",
+  "sstvTextColor": "Color del texto",
+  "sstvBackgroundColor": "Color de fondo",
+  "sstvBackgroundOpacity": "Opacidad del fondo",
+  "sstvRenderFailed": "No se pudo preparar la imagen. Inténtalo de nuevo.",
   "sstvTransmitTime": "Tiempo de transmisión: ~{time}",
   "@sstvTransmitTime": {
     "placeholders": {

@@ -5065,6 +5065,45 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sstvMode => '模式：';
 
   @override
+  String get sstvDragCrop => '拖动照片以调整裁剪范围。';
+
+  @override
+  String get sstvDragText => '点按文字可选中，拖动可移动。';
+
+  @override
+  String get sstvAddText => '添加文字';
+
+  @override
+  String get sstvOverlayText => '叠加文字';
+
+  @override
+  String get sstvFont => '字体';
+
+  @override
+  String get sstvFontSans => '无衬线';
+
+  @override
+  String get sstvFontSerif => '衬线';
+
+  @override
+  String get sstvFontMono => '等宽';
+
+  @override
+  String get sstvFontSize => '字号';
+
+  @override
+  String get sstvTextColor => '文字颜色';
+
+  @override
+  String get sstvBackgroundColor => '背景颜色';
+
+  @override
+  String get sstvBackgroundOpacity => '背景不透明度';
+
+  @override
+  String get sstvRenderFailed => '无法准备图像。请重试。';
+
+  @override
   String sstvTransmitTime(String time) {
     return '发送时间：~$time';
   }

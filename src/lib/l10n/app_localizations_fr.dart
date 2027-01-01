@@ -5285,6 +5285,47 @@ class AppLocalizationsFr extends AppLocalizations {
   String get sstvMode => 'Mode :';
 
   @override
+  String get sstvDragCrop => 'Faites glisser la photo pour ajuster le cadrage.';
+
+  @override
+  String get sstvDragText =>
+      'Touchez le texte pour le sélectionner ou faites-le glisser pour le déplacer.';
+
+  @override
+  String get sstvAddText => 'Ajouter du texte';
+
+  @override
+  String get sstvOverlayText => 'Texte superposé';
+
+  @override
+  String get sstvFont => 'Police';
+
+  @override
+  String get sstvFontSans => 'Sans empattement';
+
+  @override
+  String get sstvFontSerif => 'Avec empattement';
+
+  @override
+  String get sstvFontMono => 'À chasse fixe';
+
+  @override
+  String get sstvFontSize => 'Taille du texte';
+
+  @override
+  String get sstvTextColor => 'Couleur du texte';
+
+  @override
+  String get sstvBackgroundColor => 'Couleur de fond';
+
+  @override
+  String get sstvBackgroundOpacity => 'Opacité du fond';
+
+  @override
+  String get sstvRenderFailed =>
+      'Impossible de préparer l’image. Veuillez réessayer.';
+
+  @override
   String sstvTransmitTime(String time) {
     return 'Temps de transmission : ~$time';
   }

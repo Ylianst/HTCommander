@@ -1607,6 +1607,19 @@
     }
   },
   "sstvMode": "模式：",
+  "sstvDragCrop": "拖动照片以调整裁剪范围。",
+  "sstvDragText": "点按文字可选中，拖动可移动。",
+  "sstvAddText": "添加文字",
+  "sstvOverlayText": "叠加文字",
+  "sstvFont": "字体",
+  "sstvFontSans": "无衬线",
+  "sstvFontSerif": "衬线",
+  "sstvFontMono": "等宽",
+  "sstvFontSize": "字号",
+  "sstvTextColor": "文字颜色",
+  "sstvBackgroundColor": "背景颜色",
+  "sstvBackgroundOpacity": "背景不透明度",
+  "sstvRenderFailed": "无法准备图像。请重试。",
   "sstvTransmitTime": "发送时间：~{time}",
   "@sstvTransmitTime": {
     "placeholders": {

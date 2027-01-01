@@ -5283,6 +5283,47 @@ class AppLocalizationsPl extends AppLocalizations {
   String get sstvMode => 'Tryb:';
 
   @override
+  String get sstvDragCrop => 'Przeciągnij zdjęcie, aby zmienić kadr.';
+
+  @override
+  String get sstvDragText =>
+      'Dotknij tekstu, aby go zaznaczyć, lub przeciągnij, aby go przesunąć.';
+
+  @override
+  String get sstvAddText => 'Dodaj tekst';
+
+  @override
+  String get sstvOverlayText => 'Tekst na obrazie';
+
+  @override
+  String get sstvFont => 'Krój pisma';
+
+  @override
+  String get sstvFontSans => 'Bezszeryfowy';
+
+  @override
+  String get sstvFontSerif => 'Szeryfowy';
+
+  @override
+  String get sstvFontMono => 'O stałej szerokości';
+
+  @override
+  String get sstvFontSize => 'Rozmiar czcionki';
+
+  @override
+  String get sstvTextColor => 'Kolor tekstu';
+
+  @override
+  String get sstvBackgroundColor => 'Kolor tła';
+
+  @override
+  String get sstvBackgroundOpacity => 'Krycie tła';
+
+  @override
+  String get sstvRenderFailed =>
+      'Nie udało się przygotować obrazu. Spróbuj ponownie.';
+
+  @override
   String sstvTransmitTime(String time) {
     return 'Czas transmisji: ~$time';
   }

@@ -6,6 +6,18 @@ Handi-Talky Commander has built-in support to transmit and receive SSTV with a w
 
 On the receive side, incoming SSTV transmissions are automatically detected and will show up on the "Communication" tab as the image is received. Once received, double click on the image to have a larger view of it.
 
+## Prepare an image to send
+
+In **Send SSTV Image**, choose a mode. The preview shows the frame that will
+be sent. If the photo is wider or taller than that frame, drag the photo to
+choose which part to keep.
+
+Choose **Add text** to put a callsign, greeting, or other caption on the image.
+Pick a font, size, text color, and background color. Set the background
+opacity to 0% for text with no background. Drag the text to place it, or select
+it and use the edit or delete button. You can add more than one caption.
+**Send** includes the crop and text in both the transmission and the saved image.
+
 ## Receive signal report
 
 After reception finishes, right-click the SSTV image and choose **Details...**

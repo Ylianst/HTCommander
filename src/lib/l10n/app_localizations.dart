@@ -9358,6 +9358,84 @@ abstract class AppLocalizations {
   /// **'Mode:'**
   String get sstvMode;
 
+  /// No description provided for @sstvDragCrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the photo to adjust the crop.'**
+  String get sstvDragCrop;
+
+  /// No description provided for @sstvDragText.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap text to select it, or drag it to move it.'**
+  String get sstvDragText;
+
+  /// No description provided for @sstvAddText.
+  ///
+  /// In en, this message translates to:
+  /// **'Add text'**
+  String get sstvAddText;
+
+  /// No description provided for @sstvOverlayText.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlay text'**
+  String get sstvOverlayText;
+
+  /// No description provided for @sstvFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Font'**
+  String get sstvFont;
+
+  /// No description provided for @sstvFontSans.
+  ///
+  /// In en, this message translates to:
+  /// **'Sans serif'**
+  String get sstvFontSans;
+
+  /// No description provided for @sstvFontSerif.
+  ///
+  /// In en, this message translates to:
+  /// **'Serif'**
+  String get sstvFontSerif;
+
+  /// No description provided for @sstvFontMono.
+  ///
+  /// In en, this message translates to:
+  /// **'Monospace'**
+  String get sstvFontMono;
+
+  /// No description provided for @sstvFontSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Font size'**
+  String get sstvFontSize;
+
+  /// No description provided for @sstvTextColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Text color'**
+  String get sstvTextColor;
+
+  /// No description provided for @sstvBackgroundColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Background color'**
+  String get sstvBackgroundColor;
+
+  /// No description provided for @sstvBackgroundOpacity.
+  ///
+  /// In en, this message translates to:
+  /// **'Background opacity'**
+  String get sstvBackgroundOpacity;
+
+  /// No description provided for @sstvRenderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not prepare the image. Please try again.'**
+  String get sstvRenderFailed;
+
   /// No description provided for @sstvTransmitTime.
   ///
   /// In en, this message translates to:
