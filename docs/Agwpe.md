@@ -42,56 +42,55 @@ parse the stream using `dataLen`, not assume one read equals one frame.
 Calls in the header are limited to 10 bytes. The server accepts payloads up to
 1 MiB; an oversized length closes that client connection.
 
-## Client-to-server commands
+## Commands and responses
 
-The following commands are implemented. Unless noted otherwise, an invalid
-request is ignored and logged by the server.
+Unless noted otherwise, requests use port 0. The server exposes one logical
+port, so requests for other port numbers are not routed to a different radio.
+Malformed transmission and connection requests are rejected and logged.
 
-| Data kind | Command | Behavior and payload |
+| Data kind | Direction | Behavior |
 | --- | --- | --- |
-| `G` | Get port information | Replies with a `G` frame whose ASCII data is `1;Port1 Handi-Talky Commander;`. |
-| `X` | Register callsign | Uses `CallFrom` as the callsign. Replies with an `X` frame containing one byte: `1` for success or `0` if empty or already registered. A callsign can be registered by only one connected client at a time. |
-| `x` | Unregister callsign | Removes the callsign in `CallFrom` from this client's registrations. No reply is sent. |
-| `m` | Toggle decoded monitoring | Toggles delivery of decoded UI monitor frames to this client. No acknowledgement is sent. |
-| `k` | Toggle raw monitoring | Toggles delivery of raw monitor frames to this client. No acknowledgement is sent. |
-| `M` | Send unproto UI frame | Sends `Data` as the UI information field. `CallFrom` is the source, `CallTo` the destination, and the header PID is used as the AX.25 PID. Replies with a `T` transmit echo. |
-| `V` | Send unproto UI frame via digipeaters | `Data` is one byte with the digipeater count (0–8), followed by that many 10-byte ASCII callsign fields, then the information field. Callsign fields are NUL padded. Source, destination, and PID are in the header. Replies with a `T` transmit echo containing the `Via` path. |
-| `K` | Send raw UI frame | `Data` starts with a port byte (`0`), followed by a complete AX.25 UI frame without FCS or a KISS wrapper. Only valid UI frames with at least destination and source addresses are transmitted; other frame types and malformed frames are rejected. No transmit echo is sent. |
-| `C` | Connect | Starts an AX.25 connected-mode session from `CallFrom` to `CallTo`. A `C` frame is sent when connected; a `d` frame is sent if the request is rejected or the session disconnects. Digipeater paths for connect requests are not implemented. |
-| `d` | Disconnect | Requests disconnection of this client's session and replies with a `d` frame. A further `d` may be sent when the session's disconnected state is reported. |
-| `D` | Connected-mode data | Sends `Data` over this client's active connected session. Data is ignored unless the session is connected. |
+| `P` | Client to server | Ignored. The server is loopback-only and does not use AGWPE login credentials. |
+| `R` | Both | The client requests version information; the server replies with major 1, minor 0 in the standard 8-byte payload. |
+| `G` | Both | The client requests port information; the server replies with `1;Port1 Handi-Talky Commander;`. |
+| `g` | Both | Replies with 12 bytes of port capabilities. Traffic level is `0xFF` (not auto-updated); unavailable hardware settings are zero. |
+| `H` | Both | Returns 20 heard-station records. The station cache is populated from received AX.25 frames since server startup; unused records are empty. |
+| `y` | Both | Returns the first connected radio's queued TNC-fragment count as a little-endian 32-bit value. The radio queue counts transport fragments, not AGWPE frames. |
+| `Y` | Both | Returns the selected connection's outstanding AX.25 send-buffer count as a little-endian 32-bit value. |
+| `X` | Both | Registers the callsign in `CallFrom`; the reply contains one byte (`1` success, `0` failure). Callsigns are unique across connected clients. |
+| `x` | Client to server | Unregisters `CallFrom`. No reply is sent. Existing links are allowed to finish. |
+| `m` | Client to server | Toggles decoded monitor delivery (`U`, `I`, `S`, and `T`) for this client. No acknowledgement is sent. |
+| `k` | Client to server | Toggles raw monitor delivery (`K`) for this client. No acknowledgement is sent. |
+| `M` | Client to server | Sends a UI frame with `Data` as the information field. `CallFrom`, `CallTo`, and PID specify the source, destination, and PID. PID zero is treated as `0xF0`. |
+| `V` | Client to server | Sends a UI frame via digipeaters. `Data` is a count byte (0–8), followed by that many 10-byte NUL-padded callsigns and the information field. Source, destination, and PID are in the header. |
+| `K` | Both | Client transmit data starts with a port byte (`0`), followed by any valid raw AX.25 frame without FCS or KISS wrapping. Monitor data starts with the port byte, followed by the raw frame. |
+| `C` | Both | Starts a standard connected session. The source callsign must be registered. `C` reports a successful connection; `d` reports failure or disconnection. |
+| `v` | Client to server | Starts a connected session via one to seven digipeaters, encoded like the path portion of `V`. |
+| `c` | Client to server | Starts a connected session using the PID in the header (PID zero defaults to `0xF0`). |
+| `D` | Both | Sends or receives connected data. The header PID is preserved, including for non-standard-PID (`c`) connections. |
+| `d` | Both | Requests disconnect for the connection identified by `CallFrom`/`CallTo`; the response is sent when the link disconnects. |
 
-`M`, `V`, and `K` all transmit UI frames, but use different payload layouts.
-Use `V` when the client wants to provide a digipeater path without constructing
-raw AX.25 addresses.
+`C`, `v`, and `c` connections are tracked by callsign pair, allowing multiple
+connections per client. Registered callsigns also accept incoming AX.25
+connections. `Y` and `D` use the callsign pair in the request header to select
+the link.
 
-## Server-to-client frames
+## Monitoring details
 
-| Data kind | Meaning | Delivery |
-| --- | --- | --- |
-| `G` | Port information response | Sent only in reply to `G`. |
-| `X` | Callsign registration response | Sent only in reply to `X`; data is one success byte. |
-| `T` | UNPROTO transmit echo | Sent to the client that sent `M` or `V`. Its data is an ASCII monitor-style line and information text; for `V`, the line includes `Via digi1,digi2,...`. |
-| `U` | Decoded monitor frame | Broadcast to clients with decoded monitoring enabled. Includes source, destination, PID, information length, timestamp, and the digipeater path. A digipeater with its AX.25 H bit set is marked with `*`. Only received UI frames are sent as `U`. |
-| `K` | Raw monitor frame | Broadcast to clients with raw monitoring enabled. Data contains the received frame bytes without a KISS wrapper, FCS, or leading port byte. It can include received AX.25 frame types other than UI. |
-| `C` | Connected | Sent when a requested AX.25 session becomes connected. |
-| `d` | Disconnected | Sent when the session disconnects (and as the response to a client `d`). |
-| `D` | Connected-mode data | Carries data received on the connected session. |
+Decoded monitor frames are sent in the standard monitor-text-plus-data format:
+an ASCII header ending in CR, followed by the original information bytes and a
+trailing CR. `U` reports UI frames, `I` reports connected information frames,
+`S` reports supervisory and other unnumbered frames, and `T` reports outgoing
+UI frames observed by the radio. `T` is an outgoing-frame echo, not confirmation
+that the frame was successfully delivered over the air.
 
-The data kind `K` is intentionally bidirectional: client-to-server `K` means
-raw UI transmit, while server-to-client `K` means raw monitoring. Raw monitoring
-is sent before UI decoding, so it is not restricted to frames that can be
-displayed as decoded monitor text.
+Raw `K` monitoring includes the leading port byte (`0` for `Port1`) and
+preserves the AX.25 bytes. The bidirectional `K` command transmits raw AX.25
+frames of any supported AX.25 type, not just UI frames.
 
-Decoded monitor text and `T` echoes are ASCII; non-ASCII bytes are replaced
-with `?`. Raw `K` monitor data preserves the received bytes.
-
-## Scope and unsupported commands
-
-Monitoring settings and connected sessions are maintained independently for
-each TCP client. `C` creates one connected-mode session per client; `D` data is
-passed to the AX.25 session only after it reaches the connected state.
-
-This is the subset of AGWPE implemented by Handi-Talky Commander, not a complete
-AGWPE server. Commands not listed above (including port-capability queries,
-version queries, and callsign-heard queries) are not implemented.
+The AGWPE API includes richer hardware-specific port capabilities, actual RF
+queue counts, remote login, and persistent heard-station history. HTCommander
+does not expose hardware settings that are unavailable from its radio API;
+queue counts are transport-fragment counts, and heard records are retained
+only for the lifetime of the server. Consequently, the server implements the
+common AGWPE TCP/IP commands but is not a complete substitute for AGWPE.
