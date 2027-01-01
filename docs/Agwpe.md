@@ -1,7 +1,5 @@
 # AGWPE Protocol
 
-![image](https://github.com/Ylianst/HTCommander/blob/main/docs/images/ht-agwpe.png?raw=true)
-
 Handi-Talky Commander provides a local AGW Packet Engine (AGWPE) TCP server
 for packet-radio applications.
 
