@@ -26,6 +26,15 @@ class SdrFmRouter {
     );
     _broker.subscribe(
       deviceId: 1,
+      name: sdrFmGap,
+      callback: (_, _, data) {
+        if (data != _detached) return;
+        _resetStreams();
+        _speakerQueue.clear();
+      },
+    );
+    _broker.subscribe(
+      deviceId: 1,
       name: sdrFmMonitor,
       callback: (_, _, data) {
         if (data == _detached) _stopSpeaker();
@@ -41,6 +50,12 @@ class SdrFmRouter {
   int _nextSourceId = 0x100000;
   PcmPlayer? _player;
   final _speakerQueue = Queue<Uint8List>();
+  static const _sampleRate = 32000;
+  // Leave headroom below the shared Windows output's 800 ms queue limit.
+  static const _maxBufferedFrames = _sampleRate * 600 ~/ 1000;
+  int _bufferedFrames = 0;
+  bool _setupFailed = false;
+  bool _feedFailed = false;
   bool _playing = false;
   int _playerGeneration = 0;
   bool _detached = false;
@@ -67,7 +82,7 @@ class SdrFmRouter {
           _endVoice(id);
         } else if (pcm != null && pcm.isNotEmpty) {
           _voice(id, channel, pcm);
-          if (monitor) {
+          if (monitor && !_setupFailed) {
             if (_speakerQueue.length == 8) _speakerQueue.removeFirst();
             _speakerQueue.add(pcm);
             unawaited(_play());
@@ -139,33 +154,56 @@ class SdrFmRouter {
           var attached = false;
           try {
             await player.setup(
-              sampleRate: 32000,
+              sampleRate: _sampleRate,
               channelCount: 1,
               deviceId: _broker.getValue<String>(0, 'OutputAudioDevice'),
             );
             if (generation != _playerGeneration) continue;
+            player.setFeedCallback((remaining) => _bufferedFrames = remaining);
             player.start();
             _player = player;
             attached = true;
+          } on Exception catch (error) {
+            if (generation == _playerGeneration) {
+              _setupFailed = true;
+              _speakerQueue.clear();
+              _broker.logError('SDR FM: Could not open audio output: $error');
+            }
+            continue;
           } finally {
-            if (!attached) await player.release();
+            if (!attached) await _releaseSpeaker(player);
           }
         }
         final pcm = _speakerQueue.removeFirst();
+        final frames = pcm.length ~/ 2;
+        if (_bufferedFrames + frames > _maxBufferedFrames) continue;
         final samples = pcm.offsetInBytes.isEven
-            ? Int16List.view(pcm.buffer, pcm.offsetInBytes, pcm.length ~/ 2)
-            : Int16List.sublistView(Uint8List.fromList(pcm));
-        await player.feed(samples);
+            ? Int16List.view(pcm.buffer, pcm.offsetInBytes, frames)
+            : Int16List.sublistView(Uint8List.fromList(pcm), 0, frames * 2);
+        _bufferedFrames += frames;
+        try {
+          await player.feed(samples);
+          if (generation == _playerGeneration) _feedFailed = false;
+        } on Exception catch (error) {
+          if (generation != _playerGeneration) continue;
+          _bufferedFrames = 0;
+          if (!_feedFailed) {
+            _broker.logError('SDR FM: Could not feed audio output: $error');
+            _feedFailed = true;
+          }
+        }
       }
-    } on Exception catch (error) {
-      _broker.logError('SDR FM: Could not play audio: $error');
-      _stopSpeaker();
     } finally {
       _playing = false;
     }
   }
 
   void reset() {
+    _resetStreams();
+    _stopSpeaker();
+  }
+
+  void _resetStreams() {
     for (final id in _runs.keys.toList()) {
       _endVoice(id);
     }
@@ -173,15 +211,28 @@ class SdrFmRouter {
       _modem.unregisterExternalSource(id);
     }
     _modems.clear();
-    _stopSpeaker();
   }
 
   void _stopSpeaker() {
     _speakerQueue.clear();
     _playerGeneration++;
+    _bufferedFrames = 0;
+    _setupFailed = false;
+    _feedFailed = false;
     final player = _player;
     _player = null;
-    if (player != null) unawaited(player.release());
+    if (player != null) {
+      player.setFeedCallback(null);
+      unawaited(_releaseSpeaker(player));
+    }
+  }
+
+  Future<void> _releaseSpeaker(PcmPlayer player) async {
+    try {
+      await player.release();
+    } on Exception catch (error) {
+      _broker.logError('SDR FM: Could not release audio output: $error');
+    }
   }
 
   void dispose() {

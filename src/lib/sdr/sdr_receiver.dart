@@ -237,7 +237,7 @@ class SdrReceiver extends ChangeNotifier {
     if (batch.gap) {
       DataBroker.dispatch(
         deviceId: 1,
-        name: sdrFmReset,
+        name: sdrFmGap,
         data: DataBroker.isClient,
         store: false,
       );
@@ -331,7 +331,7 @@ class SdrReceiver extends ChangeNotifier {
         if (discontinuity.fmGapRevision == _fmRevision) {
           DataBroker.dispatch(
             deviceId: 1,
-            name: sdrFmReset,
+            name: sdrFmGap,
             data: DataBroker.isClient,
             store: false,
           );

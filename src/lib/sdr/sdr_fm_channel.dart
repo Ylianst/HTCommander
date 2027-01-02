@@ -17,6 +17,7 @@ const sdrFmChannelsKey = 'SdrFmChannels';
 const sdrFmSaveChannels = 'SdrFmSaveChannels';
 const sdrFmAudio = 'SdrFmAudio';
 const sdrFmReset = 'SdrFmReset';
+const sdrFmGap = 'SdrFmGap';
 const sdrFmMonitor = 'SdrFmMonitor';
 
 class SdrFmChannel {

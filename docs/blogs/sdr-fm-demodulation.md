@@ -13,6 +13,10 @@ decoders continue to listen even when that channel's squelch indicator is
 closed. If more than four channels fit, the first four enabled entries run;
 the dialog marks the others as over capacity.
 
+If playback falls behind, the speaker drops excess audio rather than building
+up delay. A gap in SDR samples ends the current Comms audio run without
+reopening the speaker.
+
 Saved channels in the visible spectrum appear by name alongside any Bluetooth
 radio channel markers. Enabled SDR channels also show cyan receive triangles.
 Double-click a channel's marker or name, or right-click it and choose
