@@ -3309,6 +3309,23 @@ class AppLocalizationsEs extends AppLocalizations {
   String get menuCustomizeTabs => 'Personalizar pestañas...';
 
   @override
+  String get commonSave => 'Guardar';
+
+  @override
+  String get radioReorder => 'Reordenar...';
+
+  @override
+  String get radioReorderTitle => 'Reordenar canales';
+
+  @override
+  String get radioReorderHint =>
+      'Arrastra los controles o usa las flechas para cambiar el orden de los canales.';
+
+  @override
+  String get radioReorderChanged =>
+      'La lista de canales ha cambiado. Vuelve a abrir el diálogo para intentarlo de nuevo.';
+
+  @override
   String get tabCustomizeTitle => 'Personalizar pestañas';
 
   @override

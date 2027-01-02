@@ -3281,6 +3281,23 @@ class AppLocalizationsHi extends AppLocalizations {
   String get menuCustomizeTabs => 'टैब मनमुताबिक बनाएँ...';
 
   @override
+  String get commonSave => 'सहेजें';
+
+  @override
+  String get radioReorder => 'क्रम बदलें...';
+
+  @override
+  String get radioReorderTitle => 'चैनलों का क्रम बदलें';
+
+  @override
+  String get radioReorderHint =>
+      'चैनलों का क्रम बदलने के लिए हैंडल खींचें या तीरों का उपयोग करें।';
+
+  @override
+  String get radioReorderChanged =>
+      'चैनलों की सूची बदल गई है। फिर से कोशिश करने के लिए इस डायलॉग को दोबारा खोलें।';
+
+  @override
   String get tabCustomizeTitle => 'टैब मनमुताबिक बनाएँ';
 
   @override

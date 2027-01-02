@@ -129,6 +129,17 @@ void main() {
       await choose('Show All Channels');
       expect(find.text('Ch 2'), findsOneWidget);
 
+      await tester.tap(
+        find.text('Ch 2'),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edit...'), findsOneWidget);
+      expect(find.text('Reorder...'), findsNothing);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
       await openMenu();
       await choose('Edit...');
       expect(find.text('146.520'), findsOneWidget);

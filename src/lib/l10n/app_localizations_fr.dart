@@ -3310,6 +3310,23 @@ class AppLocalizationsFr extends AppLocalizations {
   String get menuCustomizeTabs => 'Personnaliser les onglets...';
 
   @override
+  String get commonSave => 'Enregistrer';
+
+  @override
+  String get radioReorder => 'Réorganiser...';
+
+  @override
+  String get radioReorderTitle => 'Réorganiser les canaux';
+
+  @override
+  String get radioReorderHint =>
+      'Faites glisser les poignées ou utilisez les flèches pour modifier l\'ordre des canaux.';
+
+  @override
+  String get radioReorderChanged =>
+      'La liste des canaux a changé. Rouvrez la boîte de dialogue pour réessayer.';
+
+  @override
   String get tabCustomizeTitle => 'Personnaliser les onglets';
 
   @override

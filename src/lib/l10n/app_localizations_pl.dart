@@ -3304,6 +3304,23 @@ class AppLocalizationsPl extends AppLocalizations {
   String get menuCustomizeTabs => 'Dostosuj karty...';
 
   @override
+  String get commonSave => 'Zapisz';
+
+  @override
+  String get radioReorder => 'Zmień kolejność...';
+
+  @override
+  String get radioReorderTitle => 'Zmień kolejność kanałów';
+
+  @override
+  String get radioReorderHint =>
+      'Przeciągnij uchwyty lub użyj strzałek, aby zmienić kolejność kanałów.';
+
+  @override
+  String get radioReorderChanged =>
+      'Lista kanałów się zmieniła. Otwórz ponownie okno zmiany kolejności, aby spróbować jeszcze raz.';
+
+  @override
   String get tabCustomizeTitle => 'Dostosuj karty';
 
   @override

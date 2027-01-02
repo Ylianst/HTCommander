@@ -3216,6 +3216,21 @@ class AppLocalizationsJa extends AppLocalizations {
   String get menuCustomizeTabs => 'タブをカスタマイズ...';
 
   @override
+  String get commonSave => '保存';
+
+  @override
+  String get radioReorder => '並べ替え...';
+
+  @override
+  String get radioReorderTitle => 'チャンネルの並べ替え';
+
+  @override
+  String get radioReorderHint => 'ハンドルをドラッグするか、矢印ボタンでチャンネルの順序を変更できます。';
+
+  @override
+  String get radioReorderChanged => 'チャンネル一覧が変更されました。並べ替え画面を開き直してください。';
+
+  @override
   String get tabCustomizeTitle => 'タブをカスタマイズ';
 
   @override

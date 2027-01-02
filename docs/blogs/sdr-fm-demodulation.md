@@ -19,6 +19,22 @@ selected. Packet decoders continue listening even when that channel's squelch
 indicator is closed. If more than four channels fit, the selected channel gets
 priority, followed by the first enabled channels.
 
+Unselected, enabled channels in range use the same tile highlight as
+Bluetooth VFO B, even if they are beyond the four-channel demodulation limit.
+
+To import a shared FM channel, copy it from a Bluetooth radio, then right-click
+or long-press an SDR channel tile (or **+**) and choose **Paste**. You can also
+drag a shared channel from APRS or Comms onto the SDR channel grid. Review the
+new channel and select **Save**. The editor keeps the name, RX frequency and FM
+bandwidth, ignores transmit settings and tones, and defaults to **Voice**
+with squelch **2**. If the name is **APRS**, rename it to save it as a voice
+channel or select **APRS** usage.
+
+To change the order, right-click or long-press a channel tile and select
+**Reorder...**. Drag the handles or use the up and down arrows, then select
+**Save**. This also works for EchoLink favorites and saved AllStarLink nodes
+in the Radio tab, but not for Bluetooth radio channels.
+
 If playback falls behind, the speaker drops excess audio rather than building
 up delay. A gap in SDR samples ends the current Comms audio run without
 reopening the speaker.

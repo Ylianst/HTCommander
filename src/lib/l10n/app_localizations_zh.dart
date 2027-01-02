@@ -3174,6 +3174,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuCustomizeTabs => '自定义标签页...';
 
   @override
+  String get commonSave => '保存';
+
+  @override
+  String get radioReorder => '重新排序...';
+
+  @override
+  String get radioReorderTitle => '重新排列频道';
+
+  @override
+  String get radioReorderHint => '拖动手柄或使用箭头按钮更改频道顺序。';
+
+  @override
+  String get radioReorderChanged => '频道列表已更改。请重新打开排序对话框后重试。';
+
+  @override
   String get tabCustomizeTitle => '自定义标签页';
 
   @override

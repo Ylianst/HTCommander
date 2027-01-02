@@ -3270,6 +3270,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuCustomizeTabs => 'Customize Tabs...';
 
   @override
+  String get commonSave => 'Save';
+
+  @override
+  String get radioReorder => 'Reorder...';
+
+  @override
+  String get radioReorderTitle => 'Reorder Channels';
+
+  @override
+  String get radioReorderHint =>
+      'Drag the handles or use the arrows to change the channel order.';
+
+  @override
+  String get radioReorderChanged =>
+      'The channel list changed. Reopen Reorder to try again.';
+
+  @override
   String get tabCustomizeTitle => 'Customize Tabs';
 
   @override

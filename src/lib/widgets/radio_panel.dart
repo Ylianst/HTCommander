@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +19,7 @@ import '../dialogs/vfo_frequency_dialog.dart';
 import '../dialogs/digipeater_dialog.dart';
 import '../dialogs/echolink_channel_dialog.dart';
 import '../dialogs/allstar_node_dialog.dart' show showAllStarNodeDialog;
+import '../dialogs/reorder_channels_dialog.dart';
 import '../utils/channel_colors.dart';
 import '../utils/channel_share.dart';
 import '../utils/web_channel_import/web_channel_import.dart';
@@ -32,7 +34,7 @@ import 'sdr_fm_channels_dialog.dart';
 
 const vfoLabelTextStyle = TextStyle(fontSize: 22, fontWeight: FontWeight.w400);
 
-enum _SdrChannelAction { edit, delete, toggleEnabled }
+enum _SdrChannelAction { edit, delete, toggleEnabled, reorder, paste }
 
 /// Radio panel control widget - displays radio image, VFO frequencies, and status
 class RadioPanelControl extends StatefulWidget {
@@ -1803,10 +1805,39 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         'channels': [for (final channel in channels) channel.toJson()],
       });
 
-  Future<void> _editSdrChannel([SdrFmChannel? channel]) async {
+  Future<void> _reorderChannels<T>({
+    required List<T> Function() readChannels,
+    required Object Function(T) channelKey,
+    required ({String title, String subtitle}) Function(T) describe,
+    required void Function(List<T>) save,
+  }) async {
+    final deviceId = widget.deviceId;
+    final channels = readChannels();
+    final keys = channels.map(channelKey).toList();
+    final labels = channels.map(describe).toList();
+    final order = await showDialog<List<int>>(
+      context: context,
+      builder: (context) => ReorderChannelsDialog(channels: labels),
+    );
+    if (!mounted || order == null || widget.deviceId != deviceId) return;
+    // Apply the order to the live records so edits made while open are kept.
+    final current = readChannels();
+    if (!listEquals(keys, current.map(channelKey).toList())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).radioReorderChanged)),
+      );
+      return;
+    }
+    save([for (final index in order) current[index]]);
+  }
+
+  Future<void> _editSdrChannel({
+    SdrFmChannel? channel,
+    SdrFmChannel? draft,
+  }) async {
     final edited = await showSdrFmChannelEditorDialog(
       context,
-      channel: channel,
+      channel: channel ?? draft,
       seedFrequency: _sdrCenterFrequency ?? 145000000,
     );
     if (!mounted || edited == null || !_isSdr) return;
@@ -1836,10 +1867,63 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     ]);
   }
 
+  bool _canImportSdrChannel(radio.RadioChannelInfo channel) =>
+      channel.rxMod == radio.RadioModulationType.fm &&
+      channel.rxFreq > 0 &&
+      channel.rxFreq <= 0xffffffff;
+
+  void _reportSdrImportError(String reason) {
+    _broker.logError('SDR radio: $reason');
+    if (!mounted || !_isSdr) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context).sdrInvalidValue)),
+    );
+  }
+
+  Future<void> _importSdrChannel(radio.RadioChannelInfo channel) async {
+    if (!_isSdr) return;
+    if (!_canImportSdrChannel(channel)) {
+      _reportSdrImportError('Shared channel has invalid FM RX settings.');
+      return;
+    }
+    await _editSdrChannel(
+      draft: SdrFmChannel(
+        id: 0,
+        frequency: channel.rxFreq,
+        name: channel.name.trim(),
+        wide: channel.bandwidth == radio.RadioBandwidthType.wide,
+        usage: SdrFmUsage.voice,
+        squelch: 2,
+        enabled: true,
+      ),
+    );
+  }
+
+  Future<void> _pasteSdrChannel() async {
+    final ClipboardData? data;
+    try {
+      data = await Clipboard.getData(Clipboard.kTextPlain);
+    } on PlatformException catch (error) {
+      _reportSdrImportError('Could not read the clipboard: $error');
+      return;
+    }
+    if (!mounted || !_isSdr) return;
+    final matches = ChannelShare.findAll(data?.text ?? '');
+    final channel = matches
+        .map((match) => match.channel)
+        .where(_canImportSdrChannel)
+        .firstOrNull;
+    if (channel == null) {
+      _reportSdrImportError('Clipboard does not contain a shared FM channel.');
+      return;
+    }
+    await _importSdrChannel(channel);
+  }
+
   Future<void> _showSdrChannelMenu(
-    Offset position,
-    SdrFmChannel channel,
-  ) async {
+    Offset position, [
+    SdrFmChannel? channel,
+  ]) async {
     final l10n = AppLocalizations.of(context);
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final selected = await showMenu<_SdrChannelAction>(
@@ -1849,34 +1933,58 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         Offset.zero & overlay.size,
       ),
       items: [
-        CheckedPopupMenuItem(
-          value: _SdrChannelAction.toggleEnabled,
-          checked: channel.enabled,
-          child: Text(l10n.sdrFmEnabled),
-        ),
+        if (channel != null) ...[
+          CheckedPopupMenuItem(
+            value: _SdrChannelAction.toggleEnabled,
+            checked: channel.enabled,
+            child: Text(l10n.sdrFmEnabled),
+          ),
+          PopupMenuItem(
+            value: _SdrChannelAction.edit,
+            child: Text(l10n.commonEdit),
+          ),
+          PopupMenuItem(
+            value: _SdrChannelAction.reorder,
+            child: Text(l10n.radioReorder),
+          ),
+          PopupMenuItem(
+            value: _SdrChannelAction.delete,
+            child: Text(l10n.commonDelete),
+          ),
+        ],
         PopupMenuItem(
-          value: _SdrChannelAction.edit,
-          child: Text(l10n.commonEdit),
-        ),
-        PopupMenuItem(
-          value: _SdrChannelAction.delete,
-          child: Text(l10n.commonDelete),
+          value: _SdrChannelAction.paste,
+          child: Text(MaterialLocalizations.of(context).pasteButtonLabel),
         ),
       ],
     );
-    if (!mounted || !_isSdr || selected == null) return;
-    switch (selected) {
-      case _SdrChannelAction.edit:
-        await _editSdrChannel(channel);
-      case _SdrChannelAction.delete:
+    if (!mounted || !_isSdr) return;
+    switch ((selected, channel)) {
+      case (_SdrChannelAction.paste, _):
+        await _pasteSdrChannel();
+      case (_SdrChannelAction.edit, final SdrFmChannel channel):
+        await _editSdrChannel(channel: channel);
+      case (_SdrChannelAction.delete, final SdrFmChannel channel):
         _saveSdrChannels(
           _sdrChannels.where((existing) => existing.id != channel.id),
         );
-      case _SdrChannelAction.toggleEnabled:
+      case (_SdrChannelAction.toggleEnabled, final SdrFmChannel channel):
         _sdrCommand('setEnabled', {
           'id': channel.id,
           'enabled': !channel.enabled,
         });
+      case (_SdrChannelAction.reorder, SdrFmChannel()):
+        await _reorderChannels<SdrFmChannel>(
+          readChannels: () => _sdrChannels,
+          channelKey: (channel) => channel.id,
+          describe: (channel) => (
+            title: channel.name,
+            subtitle: _formatSdrFrequency(channel.frequency),
+          ),
+          save: _saveSdrChannels,
+        );
+      default:
+        break;
     }
   }
 
@@ -1889,7 +1997,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     final selectedId = _sdrInfo['selectedId'];
     final rowCount = (channels.length + 3) ~/ 3;
     final tileHeight = fill ? 44.0 : (maxHeight / rowCount).clamp(40.0, 50.0);
-    return SizedBox(
+    final grid = SizedBox(
       height: fill ? maxHeight : math.min(maxHeight, tileHeight * rowCount),
       child: ColoredBox(
         color: palette.base,
@@ -1905,12 +2013,27 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
               return _buildAddChannelTile(
                 _editSdrChannel,
                 tooltip: l10n.commonAdd,
+                onContextMenu: _showSdrChannelMenu,
               );
             }
             final channel = channels[index];
+            final entry = entries is List ? entries[index] : null;
+            final stateName = switch (entry) {
+              {'state': final String name} => name,
+              _ => null,
+            };
+            final state = SdrFmState.values
+                .where((state) => state.name == stateName)
+                .firstOrNull;
+            final inRange = switch (state) {
+              SdrFmState.capacity ||
+              SdrFmState.squelched ||
+              SdrFmState.listening => true,
+              _ => false,
+            };
             final tile = GestureDetector(
               onTap: () => _sdrCommand('select', {'id': channel.id}),
-              onDoubleTap: () => _editSdrChannel(channel),
+              onDoubleTap: () => _editSdrChannel(channel: channel),
               onSecondaryTapDown: (d) =>
                   _showSdrChannelMenu(d.globalPosition, channel),
               onLongPressStart: (d) =>
@@ -1920,25 +2043,33 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
                 frequency: _formatSdrFrequency(channel.frequency),
                 background: channel.id == selectedId
                     ? palette.selected
+                    : channel.enabled && inRange
+                    ? palette.channelB
                     : palette.base,
               ),
             );
-            if (entries is List) {
-              if (entries[index] case {'state': final String stateName}) {
-                final state = SdrFmState.values
-                    .where((state) => state.name == stateName)
-                    .firstOrNull;
-                if (state == null) return tile;
-                return Tooltip(
-                  message: sdrFmStateLabel(l10n, state),
-                  triggerMode: TooltipTriggerMode.manual,
-                  child: tile,
-                );
-              }
-            }
-            return tile;
+            if (state == null) return tile;
+            return Tooltip(
+              message: sdrFmStateLabel(l10n, state),
+              triggerMode: TooltipTriggerMode.manual,
+              child: tile,
+            );
           },
         ),
+      ),
+    );
+    return DragTarget<radio.RadioChannelInfo>(
+      onAcceptWithDetails: (details) => _importSdrChannel(details.data),
+      builder: (context, candidates, _) => Container(
+        foregroundDecoration: candidates.isEmpty
+            ? null
+            : BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 2,
+                ),
+              ),
+        child: grid,
       ),
     );
   }
@@ -2344,10 +2475,20 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
-  Widget _buildAddChannelTile(VoidCallback onTap, {String? tooltip}) {
+  Widget _buildAddChannelTile(
+    VoidCallback onTap, {
+    String? tooltip,
+    ValueChanged<Offset>? onContextMenu,
+  }) {
     final palette = ChannelPalette.of(context);
     final tile = GestureDetector(
       onTap: onTap,
+      onSecondaryTapDown: onContextMenu == null
+          ? null
+          : (details) => onContextMenu(details.globalPosition),
+      onLongPressStart: onContextMenu == null
+          ? null
+          : (details) => onContextMenu(details.globalPosition),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
@@ -2376,9 +2517,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         : palette.border;
     final Color bgColor = highlighted ? palette.selected : palette.base;
 
-    final String name = node['Name']?.toString().isNotEmpty == true
-        ? node['Name'].toString()
-        : (node['NodeNumber']?.toString() ?? '?');
+    final String name = _allStarNodeLabel(node);
     final String number = node['NodeNumber']?.toString() ?? '';
 
     return GestureDetector(
@@ -2438,6 +2577,11 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
 
   // --- AllStarLink channel management (persisted on device 0) --------------
 
+  String _allStarNodeLabel(Map<String, Object?> node) =>
+      node['Name']?.toString().isNotEmpty == true
+      ? node['Name'].toString()
+      : (node['NodeNumber']?.toString() ?? '?');
+
   Future<void> _addAllStarNodeViaDialog() async {
     final AllStarNode? node = await showAllStarNodeDialog(context);
     if (node == null || !mounted) return;
@@ -2475,7 +2619,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
-  void _showAllStarNodeMenu(
+  Future<void> _showAllStarNodeMenu(
     Offset globalPosition,
     Map<String, Object?> node,
   ) async {
@@ -2493,12 +2637,30 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
           child: Text(l10n.settingsAllStarEditNode),
         ),
         PopupMenuItem<String>(
+          value: 'reorder',
+          child: Text(l10n.radioReorder),
+        ),
+        PopupMenuItem<String>(
           value: 'remove',
           child: Text(l10n.settingsAllStarDeleteNode),
         ),
       ],
     );
-    if (selected == 'edit') {
+    if (!mounted || widget.deviceId != allStarDeviceId) return;
+    if (selected == 'reorder') {
+      await _reorderChannels<Map<String, Object?>>(
+        readChannels: () => _allStarNodes,
+        channelKey: (node) => (node['NodeNumber'], node['Host']),
+        describe: (node) => (
+          title: _allStarNodeLabel(node),
+          subtitle: switch (node['NodeNumber']?.toString() ?? '') {
+            '' => '',
+            final number => '#$number',
+          },
+        ),
+        save: _persistAllStarNodes,
+      );
+    } else if (selected == 'edit') {
       _editAllStarNode(node);
     } else if (selected == 'remove') {
       _removeAllStarNode(node);
@@ -2930,11 +3092,12 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
-  void _showEchoLinkFavoriteMenu(
+  Future<void> _showEchoLinkFavoriteMenu(
     Offset globalPosition,
     StationData favorite,
     StationData? live,
   ) async {
+    final l10n = AppLocalizations.of(context);
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final bool isConnected =
         _echoLinkConnected != null &&
@@ -2967,6 +3130,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             enabled: canConnect,
             child: const Text('Connect'),
           ),
+        PopupMenuItem<String>(
+          value: 'reorder',
+          child: Text(l10n.radioReorder),
+        ),
         const PopupMenuItem<String>(
           value: 'remove',
           child: Text('Remove from favorites'),
@@ -2974,7 +3141,16 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       ],
     );
 
-    if (selected == 'disconnect') {
+    if (!mounted || widget.deviceId != echoLinkDeviceId) return;
+    if (selected == 'reorder') {
+      await _reorderChannels<StationData>(
+        readChannels: () => _echoLinkFavorites,
+        channelKey: (station) => station.callsign.toUpperCase(),
+        describe: (station) =>
+            (title: station.callsign, subtitle: station.description),
+        save: _saveEchoLinkFavorites,
+      );
+    } else if (selected == 'disconnect') {
       _echoLinkDispatch('EchoLinkDisconnect');
       setState(() => _echoLinkPendingConnect = null);
     } else if (selected == 'connect' && live != null) {

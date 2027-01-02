@@ -3323,6 +3323,23 @@ class AppLocalizationsDe extends AppLocalizations {
   String get menuCustomizeTabs => 'Tabs anpassen...';
 
   @override
+  String get commonSave => 'Speichern';
+
+  @override
+  String get radioReorder => 'Neu anordnen...';
+
+  @override
+  String get radioReorderTitle => 'Kanäle neu anordnen';
+
+  @override
+  String get radioReorderHint =>
+      'Ziehe an den Griffen oder verwende die Pfeile, um die Kanalreihenfolge zu ändern.';
+
+  @override
+  String get radioReorderChanged =>
+      'Die Kanalliste wurde geändert. Öffne den Dialog erneut, um es noch einmal zu versuchen.';
+
+  @override
   String get tabCustomizeTitle => 'Tabs anpassen';
 
   @override

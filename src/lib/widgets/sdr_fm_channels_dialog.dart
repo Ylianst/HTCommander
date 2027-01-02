@@ -300,7 +300,9 @@ class _ChannelEditorState extends State<_ChannelEditor> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: Text(widget.channel == null ? l10n.sdrFmAdd : l10n.sdrFmEdit),
+      title: Text(
+        (widget.channel?.id ?? 0) == 0 ? l10n.sdrFmAdd : l10n.sdrFmEdit,
+      ),
       scrollable: true,
       content: SizedBox(
         width: 360,
@@ -321,8 +323,7 @@ class _ChannelEditorState extends State<_ChannelEditor> {
                 validator: (value) {
                   final name = value?.trim() ?? '';
                   if (name.isEmpty) return l10n.sdrFmNameRequired;
-                  if ((_usage == SdrFmUsage.afsk1200 ||
-                          _usage == SdrFmUsage.psk2400) &&
+                  if (_usage != SdrFmUsage.aprs &&
                       name.toUpperCase() == 'APRS') {
                     return l10n.sdrFmReservedName;
                   }

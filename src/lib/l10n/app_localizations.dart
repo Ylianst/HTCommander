@@ -5914,6 +5914,36 @@ abstract class AppLocalizations {
   /// **'Customize Tabs...'**
   String get menuCustomizeTabs;
 
+  /// No description provided for @commonSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get commonSave;
+
+  /// No description provided for @radioReorder.
+  ///
+  /// In en, this message translates to:
+  /// **'Reorder...'**
+  String get radioReorder;
+
+  /// No description provided for @radioReorderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reorder Channels'**
+  String get radioReorderTitle;
+
+  /// No description provided for @radioReorderHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the handles or use the arrows to change the channel order.'**
+  String get radioReorderHint;
+
+  /// No description provided for @radioReorderChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The channel list changed. Reopen Reorder to try again.'**
+  String get radioReorderChanged;
+
   /// No description provided for @tabCustomizeTitle.
   ///
   /// In en, this message translates to:

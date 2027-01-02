@@ -3315,6 +3315,23 @@ class AppLocalizationsIt extends AppLocalizations {
   String get menuCustomizeTabs => 'Personalizza schede...';
 
   @override
+  String get commonSave => 'Salva';
+
+  @override
+  String get radioReorder => 'Riordina...';
+
+  @override
+  String get radioReorderTitle => 'Riordina canali';
+
+  @override
+  String get radioReorderHint =>
+      'Trascina le maniglie o usa le frecce per cambiare l\'ordine dei canali.';
+
+  @override
+  String get radioReorderChanged =>
+      'L\'elenco dei canali è cambiato. Riapri la finestra per riprovare.';
+
+  @override
   String get tabCustomizeTitle => 'Personalizza schede';
 
   @override
