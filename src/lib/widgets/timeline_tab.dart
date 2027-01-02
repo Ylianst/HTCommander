@@ -166,7 +166,8 @@ class _TimelineTabState extends State<TimelineTab>
         AutomaticKeepAliveClientMixin,
         TabVisibilityStateMixin,
         TickerProviderStateMixin {
-  static const double _gutterWidth = 176;
+  // Matches _MainFormState.compactWidthThreshold (phone-sized layout).
+  static const double _compactWidthThreshold = 800;
   static const double _headerLaneHeight = 30;
   static const double _rowLaneHeight = 30;
   static const double _rulerHeight = 40;
@@ -183,6 +184,9 @@ class _TimelineTabState extends State<TimelineTab>
   late double _end;
   double _scrollY = 0;
   double _laneWidth = 0;
+  bool _compact = false;
+
+  double get _gutterWidth => _compact ? 104 : 176;
   double _viewportHeight = 0;
 
   Set<TimelineTrack> _tracks = TimelineTrack.values.toSet();
@@ -762,6 +766,15 @@ class _TimelineTabState extends State<TimelineTab>
 
   double _timeAt(double x) => _start + x / math.max(1, _laneWidth) * _span;
 
+  /// A scale recognizer only claims a one-finger drag after twice the touch
+  /// slop, while the enclosing TabBarView claims horizontal drags after one,
+  /// so touch pans would switch tabs. Shrink the slop so panning wins.
+  static DeviceGestureSettings _panGestureSettings(BuildContext context) {
+    final touchSlop =
+        MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
+    return DeviceGestureSettings(touchSlop: math.max(1, touchSlop / 2 - 1));
+  }
+
   void _onScaleStart(ScaleStartDetails details) {
     _stopMotion();
     _gestureSpan = _span;
@@ -1293,6 +1306,7 @@ class _TimelineTabState extends State<TimelineTab>
   Widget build(BuildContext context) {
     super.build(context);
     final l10n = AppLocalizations.of(context);
+    _compact = MediaQuery.sizeOf(context).width < _compactWidthThreshold;
     return Focus(
       focusNode: _focus,
       onKeyEvent: _onKey,
@@ -1600,7 +1614,7 @@ class _TimelineTabState extends State<TimelineTab>
                       size: 12,
                     ),
                     label: Text(
-                      view == null
+                      view == null || _compact
                           ? _trackName(l10n, track)
                           : '${_trackName(l10n, track)} · '
                                 '${number.format(view.totals[track.name] ?? 0)}',
@@ -1656,9 +1670,6 @@ class _TimelineTabState extends State<TimelineTab>
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onScaleStart: _onScaleStart,
-          onScaleUpdate: _onScaleUpdate,
-          onScaleEnd: _onScaleEnd,
           onTapUp: (d) => _onLanesTap(
             TapUpDetails(
               kind: d.kind,
@@ -1667,96 +1678,120 @@ class _TimelineTabState extends State<TimelineTab>
             ),
           ),
           onSecondaryTapUp: _onLanesSecondaryTap,
-          child: ClipRect(
-            child: Stack(
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: _rulerHeight,
-                  child: CustomPaint(
-                    painter: _RulerPainter(
-                      start: _start,
-                      end: _end,
-                      laneLeft: _gutterWidth,
-                      ticks: ticks,
-                      contextTicks: contextTicks,
-                      format: format,
-                      now: now,
-                      textColor: scheme.onSurface,
-                      mutedColor: scheme.onSurfaceVariant,
-                      lineColor: scheme.outlineVariant,
-                      background: scheme.surfaceContainerLow,
-                    ),
+          onLongPressStart: (d) {
+            HapticFeedback.selectionClick();
+            _onLanesSecondaryTap(
+              TapUpDetails(
+                kind: PointerDeviceKind.touch,
+                globalPosition: d.globalPosition,
+                localPosition: d.localPosition,
+              ),
+            );
+          },
+          child: RawGestureDetector(
+            behavior: HitTestBehavior.opaque,
+            gestures: {
+              ScaleGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<ScaleGestureRecognizer>(
+                    () => ScaleGestureRecognizer(debugOwner: this),
+                    (recognizer) => recognizer
+                      ..gestureSettings = _panGestureSettings(context)
+                      ..onStart = _onScaleStart
+                      ..onUpdate = _onScaleUpdate
+                      ..onEnd = _onScaleEnd,
                   ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: _rulerHeight,
-                  bottom: 0,
-                  child: CustomPaint(
-                    key: const ValueKey('timeline-lanes'),
-                    painter: _LanesPainter(
-                      lanes: lanes,
-                      glyphs: _glyphs,
-                      edges: view?.edges,
-                      start: _start,
-                      end: _end,
-                      laneLeft: _gutterWidth,
-                      scrollY: _scrollY,
-                      contentHeight: _contentHeight,
-                      ticks: ticks,
-                      contextTicks: contextTicks,
-                      now: now,
-                      selectedId: _selectedId,
-                      hoverGlyph: hover,
-                      scheme: scheme,
-                      textDirection: Directionality.of(context),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  width: _gutterWidth,
-                  top: _rulerHeight,
-                  bottom: 0,
-                  child: ClipRect(
-                    child: Stack(
-                      children: [
-                        for (final lane in lanes)
-                          if (lane.bottom >= _scrollY &&
-                              lane.top <= _scrollY + _viewportHeight)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              top: lane.top - _scrollY,
-                              height: lane.height,
-                              child: _buildGutterLabel(l10n, theme, lane),
-                            ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (emptyMessage != null)
+            },
+            child: ClipRect(
+              child: Stack(
+                children: [
                   Positioned(
-                    left: _gutterWidth,
+                    left: 0,
                     right: 0,
-                    top: _rulerHeight + _contentHeight - _scrollY,
-                    bottom: 0,
-                    child: IgnorePointer(
-                      child: _message(
-                        theme,
-                        view == null && _error == null && _tracks.isNotEmpty
-                            ? Icons.hourglass_top
-                            : Icons.view_timeline_outlined,
-                        emptyMessage,
+                    top: 0,
+                    height: _rulerHeight,
+                    child: CustomPaint(
+                      painter: _RulerPainter(
+                        start: _start,
+                        end: _end,
+                        laneLeft: _gutterWidth,
+                        ticks: ticks,
+                        contextTicks: contextTicks,
+                        format: format,
+                        now: now,
+                        textColor: scheme.onSurface,
+                        mutedColor: scheme.onSurfaceVariant,
+                        lineColor: scheme.outlineVariant,
+                        background: scheme.surfaceContainerLow,
                       ),
                     ),
                   ),
-                if (hover != null) _buildHoverCard(theme, l10n, hover),
-              ],
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: _rulerHeight,
+                    bottom: 0,
+                    child: CustomPaint(
+                      key: const ValueKey('timeline-lanes'),
+                      painter: _LanesPainter(
+                        lanes: lanes,
+                        glyphs: _glyphs,
+                        edges: view?.edges,
+                        start: _start,
+                        end: _end,
+                        laneLeft: _gutterWidth,
+                        scrollY: _scrollY,
+                        contentHeight: _contentHeight,
+                        ticks: ticks,
+                        contextTicks: contextTicks,
+                        now: now,
+                        selectedId: _selectedId,
+                        hoverGlyph: hover,
+                        scheme: scheme,
+                        textDirection: Directionality.of(context),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    width: _gutterWidth,
+                    top: _rulerHeight,
+                    bottom: 0,
+                    child: ClipRect(
+                      child: Stack(
+                        children: [
+                          for (final lane in lanes)
+                            if (lane.bottom >= _scrollY &&
+                                lane.top <= _scrollY + _viewportHeight)
+                              Positioned(
+                                left: 0,
+                                right: 0,
+                                top: lane.top - _scrollY,
+                                height: lane.height,
+                                child: _buildGutterLabel(l10n, theme, lane),
+                              ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (emptyMessage != null)
+                    Positioned(
+                      left: _gutterWidth,
+                      right: 0,
+                      top: _rulerHeight + _contentHeight - _scrollY,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        child: _message(
+                          theme,
+                          view == null && _error == null && _tracks.isNotEmpty
+                              ? Icons.hourglass_top
+                              : Icons.view_timeline_outlined,
+                          emptyMessage,
+                        ),
+                      ),
+                    ),
+                  if (hover != null) _buildHoverCard(theme, l10n, hover),
+                ],
+              ),
             ),
           ),
         ),
@@ -1778,7 +1813,7 @@ class _TimelineTabState extends State<TimelineTab>
           key: ValueKey('timeline-track-${lane.track.name}'),
           onTap: () => _toggleCollapsed(lane.track),
           child: Padding(
-            padding: const EdgeInsets.only(left: 2, right: 8),
+            padding: EdgeInsets.only(left: 2, right: _compact ? 4 : 8),
             child: Row(
               children: [
                 Icon(
@@ -1803,12 +1838,13 @@ class _TimelineTabState extends State<TimelineTab>
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
-                Text(
-                  number.format(total),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                if (!_compact)
+                  Text(
+                    number.format(total),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -1823,7 +1859,10 @@ class _TimelineTabState extends State<TimelineTab>
       waitDuration: const Duration(milliseconds: 600),
       child: Container(
         color: scheme.surface,
-        padding: const EdgeInsets.only(left: 14, right: 8),
+        padding: EdgeInsets.only(
+          left: _compact ? 6 : 14,
+          right: _compact ? 4 : 8,
+        ),
         child: Row(
           children: [
             Container(
@@ -1834,7 +1873,7 @@ class _TimelineTabState extends State<TimelineTab>
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(width: 8),
+            SizedBox(width: _compact ? 6 : 8),
             Expanded(
               child: Text.rich(
                 TextSpan(
@@ -1852,12 +1891,13 @@ class _TimelineTabState extends State<TimelineTab>
                 style: const TextStyle(fontSize: 13),
               ),
             ),
-            Text(
-              number.format(row.total),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: scheme.outline,
+            if (!_compact)
+              Text(
+                number.format(row.total),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.outline,
+                ),
               ),
-            ),
           ],
         ),
       ),
