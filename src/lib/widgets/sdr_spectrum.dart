@@ -6,8 +6,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart'
     show
+        computeHitSlop,
+        GestureBinding,
         kDoubleTapSlop,
         kDoubleTapTimeout,
+        kLongPressTimeout,
         kPrimaryButton,
         kSecondaryButton,
         kTouchSlop;
@@ -804,8 +807,8 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   RadioChannelInfo? _vfoChannel;
   Set<int> _selectedChannels = const {};
   bool _hoverChannel = false;
-  Offset? _tapStart;
-  int _tapButton = 0;
+  ({int pointer, int buttons, Offset start})? _press;
+  Timer? _holdTimer;
   ({_ChannelTarget target, Offset position})? _lastClick;
   Timer? _lastClickTimer;
 
@@ -897,18 +900,27 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   @override
   void dispose() {
     widget.receiver.removeListener(_receiverChanged);
+    _holdTimer?.cancel();
     _lastClickTimer?.cancel();
     unawaited(_rows.cancel());
     _broker.dispose();
     super.dispose();
   }
 
-  /// Channel whose yellow block or drawn label in the channel lane is at
-  /// [position], or null.
-  _ChannelTarget? _channelAt(Offset position, Size size) {
+  /// Context gestures also hit the frequency column above a channel block.
+  _ChannelTarget? _channelAt(
+    Offset position,
+    Size size, {
+    bool includeAbove = false,
+  }) {
     final axisTop = size.height - _SpectrumPainter._axisHeight;
     final channelTop = axisTop - _SpectrumPainter._laneHeight;
-    if (position.dy < channelTop || position.dy > axisTop) return null;
+    final inLane = position.dy >= channelTop;
+    if (position.dy < 0 ||
+        position.dy > axisTop ||
+        (!inLane && !includeAbove)) {
+      return null;
+    }
     final markers = _visibleSpectrumMarkers(
       settings: widget.receiver.settings,
       viewport: widget.viewport,
@@ -935,6 +947,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
       final half = math.max(minHalfWidth, (marker.right - marker.left) / 2);
       if (x >= center - half && x <= center + half) return hit;
     }
+    if (!inLane) return null;
     for (final label in _SpectrumPainter._layoutChannelLabels(
       markers,
       size.width,
@@ -981,7 +994,16 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     _ChannelTarget target,
     Offset globalPosition,
   ) async {
+    _lastClickTimer?.cancel();
+    _lastClick = null;
     final l10n = AppLocalizations.of(context);
+    final receiver = widget.receiver;
+    SdrFmChannel? fmChannel() => receiver.fmChannels
+        .where((channel) => channel.id == target.id)
+        .firstOrNull;
+    final channel = target.fm ? fmChannel() : null;
+    if (target.fm && channel == null) return;
+    final monitoring = receiver.fmMonitorId == target.id;
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final action = await showMenu<_ChannelMenuAction>(
@@ -1002,18 +1024,54 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
           ),
           const PopupMenuDivider(),
         ],
+        if (channel != null) ...[
+          CheckedPopupMenuItem(
+            value: _ChannelMenuAction.toggleEnabled,
+            checked: channel.enabled,
+            child: Text(l10n.sdrFmEnabled),
+          ),
+          if (channel.usage == SdrFmUsage.voice)
+            PopupMenuItem(
+              value: _ChannelMenuAction.toggleMonitor,
+              enabled: channel.enabled,
+              child: Text(
+                monitoring ? l10n.sdrFmStopMonitor : l10n.sdrFmMonitor,
+              ),
+            ),
+          const PopupMenuDivider(),
+        ],
         PopupMenuItem(
           value: _ChannelMenuAction.edit,
           child: Text(l10n.commonEditEllipsis),
         ),
       ],
     );
-    if (action == null || !mounted) return;
+    if (action == null || !mounted || widget.receiver != receiver) return;
     switch (action) {
       case _ChannelMenuAction.vfoA:
         _selectChannel(target.id);
       case _ChannelMenuAction.vfoB:
         _selectChannel(target.id, vfoB: true);
+      case _ChannelMenuAction.toggleEnabled:
+        if (channel == null) return;
+        try {
+          await receiver.setFmChannelEnabled(target.id, !channel.enabled);
+        } on Exception {
+          if (!mounted) return;
+          ScaffoldMessenger.maybeOf(
+            context,
+          )?.showSnackBar(SnackBar(content: Text(l10n.sdrFmSaveError)));
+        }
+      case _ChannelMenuAction.toggleMonitor:
+        final current = fmChannel();
+        if (current == null ||
+            !current.enabled ||
+            current.usage != SdrFmUsage.voice) {
+          return;
+        }
+        if (!monitoring || receiver.fmMonitorId == target.id) {
+          receiver.monitorFm(monitoring ? null : target.id);
+        }
       case _ChannelMenuAction.edit:
         await _editChannel(target);
     }
@@ -1034,6 +1092,77 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     if (!target.fm) _selectChannel(target.id);
   }
 
+  void _clearPress() {
+    _press = null;
+    _holdTimer?.cancel();
+    _holdTimer = null;
+  }
+
+  void _startPress(PointerDownEvent event, Size size) {
+    if (_press != null) {
+      _clearPress();
+      return;
+    }
+    if (event.buttons != kPrimaryButton && event.buttons != kSecondaryButton) {
+      return;
+    }
+    _press = (
+      pointer: event.pointer,
+      buttons: event.buttons,
+      start: event.localPosition,
+    );
+    if (event.buttons != kPrimaryButton ||
+        event.kind != ui.PointerDeviceKind.touch) {
+      return;
+    }
+    final target = _channelAt(event.localPosition, size, includeAbove: true);
+    if (target == null) return;
+    _holdTimer = Timer(kLongPressTimeout, () {
+      if (_channelAt(event.localPosition, size, includeAbove: true) != target) {
+        return;
+      }
+      _clearPress();
+      // The held pointer must not pan the plot after the menu opens.
+      GestureBinding.instance.cancelPointer(event.pointer);
+      unawaited(_showChannelMenu(target, event.position));
+    });
+  }
+
+  void _movePress(PointerMoveEvent event) {
+    final press = _press;
+    if (press == null || press.pointer != event.pointer) return;
+    final slop = event.kind == ui.PointerDeviceKind.touch
+        ? math.min(
+            kTouchSlop,
+            computeHitSlop(event.kind, MediaQuery.gestureSettingsOf(context)),
+          )
+        : kTouchSlop;
+    if (event.buttons != press.buttons ||
+        (event.localPosition - press.start).distance > slop) {
+      _clearPress();
+    }
+  }
+
+  void _endPress(PointerUpEvent event, Size size) {
+    final press = _press;
+    if (press == null || press.pointer != event.pointer) return;
+    _clearPress();
+    if ((event.localPosition - press.start).distance > kTouchSlop) return;
+
+    final secondary = press.buttons == kSecondaryButton;
+    final target = _channelAt(press.start, size, includeAbove: secondary);
+    if (target == null ||
+        target !=
+            _channelAt(event.localPosition, size, includeAbove: secondary)) {
+      return;
+    }
+    if (secondary) {
+      unawaited(_showChannelMenu(target, event.position));
+    } else {
+      _primaryClick(target, event);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -1051,33 +1180,12 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
           child: Listener(
             // A Listener stays out of the gesture arena so the parent's
             // horizontal pan drag keeps winning immediately.
-            onPointerDown: (event) {
-              _tapButton = event.buttons;
-              _tapStart =
-                  event.buttons == kPrimaryButton ||
-                      event.buttons == kSecondaryButton
-                  ? event.localPosition
-                  : null;
+            onPointerDown: (event) => _startPress(event, size),
+            onPointerMove: _movePress,
+            onPointerCancel: (event) {
+              if (_press?.pointer == event.pointer) _clearPress();
             },
-            onPointerCancel: (_) => _tapStart = null,
-            onPointerUp: (event) {
-              final start = _tapStart;
-              _tapStart = null;
-              if (start == null ||
-                  (event.localPosition - start).distance > kTouchSlop) {
-                return;
-              }
-              final channel = _channelAt(start, size);
-              if (channel == null ||
-                  channel != _channelAt(event.localPosition, size)) {
-                return;
-              }
-              if (_tapButton == kSecondaryButton) {
-                unawaited(_showChannelMenu(channel, event.position));
-              } else {
-                _primaryClick(channel, event);
-              }
-            },
+            onPointerUp: (event) => _endPress(event, size),
             child: _buildPlot(context),
           ),
         );
@@ -1145,7 +1253,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
 /// A Bluetooth radio channel slot or a saved SDR FM channel id.
 typedef _ChannelTarget = ({int id, bool fm});
 
-enum _ChannelMenuAction { vfoA, vfoB, edit }
+enum _ChannelMenuAction { vfoA, vfoB, toggleEnabled, toggleMonitor, edit }
 
 typedef _ChannelMarker = ({
   int? channelId,

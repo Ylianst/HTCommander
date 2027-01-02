@@ -2114,7 +2114,7 @@ void main() {
     expect(tester.widget<IconButton>(button).isSelected, isFalse);
   });
 
-  testWidgets('channel block or label: tap sets VFO A, right-click menu', (
+  testWidgets('channel tap selects; right-click also works above a marker', (
     tester,
   ) async {
     final result = await showChannels(tester, [
@@ -2141,6 +2141,7 @@ void main() {
     final charlieBlock =
         origin +
         Offset(result.x(145500000), result.labels['Charlie']!.center.dy);
+    final aboveCharlie = origin + Offset(result.x(145500000), 20);
 
     await tester.tapAt(alphaLabel);
     await tester.tapAt(charlieBlock);
@@ -2155,19 +2156,28 @@ void main() {
     requests.clear();
 
     // Right-click offers both VFOs.
-    await tester.tapAt(alphaLabel, buttons: kSecondaryButton);
+    await tester.tapAt(
+      alphaLabel,
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
     await tester.pumpAndSettle();
     expect(requests, isEmpty);
     await tester.tap(find.text('Set VFO B'));
     await tester.pumpAndSettle();
-    await tester.tapAt(charlieBlock, buttons: kSecondaryButton);
+    await tester.tapAt(
+      aboveCharlie,
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set VFO A'));
     await tester.pumpAndSettle();
-    // Not on a channel: no menu.
+    // The label alone doesn't extend upwards into the graph.
     await tester.tapAt(
-      origin + Offset(result.x(145000000), 20),
+      Offset(alphaLabel.dx, aboveCharlie.dy),
       buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
     );
     await tester.pumpAndSettle();
     expect(find.text('Set VFO A'), findsNothing);
@@ -2176,6 +2186,71 @@ void main() {
       (100, 'ChannelChangeVfoB', 4),
       (100, 'ChannelChangeVfoA', 7),
     ]);
+  });
+
+  testWidgets('touch hold opens a channel menu without selecting or panning', (
+    tester,
+  ) async {
+    const frequency = 145000000;
+    final result = await showChannels(tester, [
+      RadioChannelInfo(
+        channelId: 4,
+        name: 'Alpha',
+        rxFreq: frequency,
+        txFreq: frequency,
+      ),
+    ]);
+    final requests = <Object?>[];
+    final client = DataBrokerClient();
+    addTearDown(client.dispose);
+    client.subscribe(
+      deviceId: 100,
+      name: 'ChannelChangeVfoA',
+      callback: (_, _, data) => requests.add(data),
+    );
+    final spectrum = find.byType(SdrSpectrum);
+    final origin = tester.getTopLeft(spectrum);
+    final marker =
+        origin + Offset(result.x(frequency), result.labels['Alpha']!.center.dy);
+    final above = Offset(marker.dx, origin.dy + 20);
+    final menuItem = find.text('Set VFO A');
+
+    final heldMarker = await tester.startGesture(marker);
+    await tester.pump(kLongPressTimeout - const Duration(milliseconds: 1));
+    expect(menuItem, findsNothing);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+    expect(menuItem, findsOneWidget);
+    await heldMarker.moveBy(const Offset(80, 0));
+    await heldMarker.up();
+    await tester.pumpAndSettle();
+    expect(menuItem, findsOneWidget);
+    expect(receiver.settings, sdrDefaultSettings);
+    expect(requests, isEmpty);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    final heldPlot = await tester.startGesture(above);
+    await tester.pump(kLongPressTimeout);
+    await heldPlot.up();
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    await tester.tap(menuItem);
+    await tester.pumpAndSettle();
+    expect(requests, [4]);
+
+    final drag = await tester.startGesture(above);
+    await drag.moveBy(const Offset(-40, 0));
+    await drag.moveBy(const Offset(-80, 0));
+    await tester.pump(kLongPressTimeout);
+    expect(menuItem, findsNothing);
+    expect(
+      tester.widget<SdrSpectrum>(spectrum).viewport.offsetHz,
+      greaterThan(0),
+    );
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(requests, [4]);
   });
 
   testWidgets('double-click or right-click Edit opens the channel editor', (
@@ -2240,10 +2315,16 @@ void main() {
     Navigator.of(tester.element(radioDialog)).pop();
     await tester.pumpAndSettle();
 
-    // SDR channels offer only Edit, even while disabled.
-    await tester.tapAt(local, buttons: kSecondaryButton);
+    // The graph above a packet channel offers Enable and Edit, but no monitor.
+    await tester.tapAt(
+      Offset(local.dx, origin.dy + 20),
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
     await tester.pumpAndSettle();
     expect(find.text('Set VFO A'), findsNothing);
+    expect(find.text('Enable channel'), findsOneWidget);
+    expect(find.text('Monitor voice'), findsNothing);
     await tester.tap(find.text('Edit...'));
     await tester.pumpAndSettle();
     expect(find.text('145.350'), findsOneWidget);
@@ -2263,6 +2344,68 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(requests, hasLength(2));
+  });
+
+  testWidgets('FM context menu toggles enablement and voice monitoring', (
+    tester,
+  ) async {
+    const frequency = 145350000;
+    await receiver.saveFmChannels([
+      const SdrFmChannel(
+        id: 9,
+        frequency: frequency,
+        name: 'Local voice',
+        wide: true,
+        usage: SdrFmUsage.voice,
+        squelch: 3,
+        enabled: false,
+      ),
+    ]);
+    final result = await showChannels(tester, []);
+    final origin = tester.getTopLeft(find.byType(SdrSpectrum));
+    final point = origin + Offset(result.x(frequency), 20);
+    final enable = find.byWidgetPredicate(
+      (widget) => widget is CheckedPopupMenuItem,
+    );
+    final monitor = find.ancestor(
+      of: find.text('Monitor voice'),
+      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+    );
+    Future<void> openMenu() async {
+      await tester.tapAt(
+        point,
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await openMenu();
+    expect(tester.widget<CheckedPopupMenuItem>(enable).checked, isFalse);
+    expect(tester.widget<PopupMenuItem>(monitor).enabled, isFalse);
+    await tester.tap(enable);
+    await tester.pumpAndSettle();
+    expect(receiver.fmChannels.single.enabled, isTrue);
+
+    await openMenu();
+    expect(tester.widget<CheckedPopupMenuItem>(enable).checked, isTrue);
+    await tester.tap(monitor);
+    await tester.pumpAndSettle();
+    expect(receiver.fmMonitorId, 9);
+
+    await openMenu();
+    await tester.tap(find.text('Stop monitoring voice'));
+    await tester.pumpAndSettle();
+    expect(receiver.fmMonitorId, isNull);
+
+    await openMenu();
+    await tester.tap(monitor);
+    await tester.pumpAndSettle();
+    await openMenu();
+    await tester.tap(enable);
+    await tester.pumpAndSettle();
+    expect(receiver.fmChannels.single.enabled, isFalse);
+    expect(receiver.fmMonitorId, isNull);
   });
 
   testWidgets(

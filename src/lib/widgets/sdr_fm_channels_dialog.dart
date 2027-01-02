@@ -54,19 +54,22 @@ class _SdrFmChannelsDialogState extends State<SdrFmChannelsDialog> {
   bool _saveFailed = false;
   int _lastId = DateTime.now().millisecondsSinceEpoch;
 
-  Future<void> _save(List<SdrFmChannel> channels) async {
+  Future<void> _save(Future<void> Function() save) async {
     setState(() {
       _saving = true;
       _saveFailed = false;
     });
     try {
-      await widget.receiver.saveFmChannels(channels);
+      await save();
     } catch (_) {
       if (mounted) setState(() => _saveFailed = true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  Future<void> _saveChannels(List<SdrFmChannel> channels) =>
+      _save(() => widget.receiver.saveFmChannels(channels));
 
   Future<void> _edit([SdrFmChannel? channel]) async {
     final edited = await showDialog<SdrFmChannel>(
@@ -80,7 +83,7 @@ class _SdrFmChannelsDialogState extends State<SdrFmChannelsDialog> {
       for (final existing in channels) {
         if (existing.id > _lastId) _lastId = existing.id;
       }
-      await _save([
+      await _saveChannels([
         ...channels,
         SdrFmChannel(
           id: ++_lastId,
@@ -93,30 +96,14 @@ class _SdrFmChannelsDialogState extends State<SdrFmChannelsDialog> {
         ),
       ]);
     } else if (channels.any((existing) => existing.id == channel.id)) {
-      await _save([
+      await _saveChannels([
         for (final existing in channels)
           existing.id == channel.id ? edited : existing,
       ]);
     }
   }
 
-  Future<void> _setEnabled(SdrFmChannel channel, bool enabled) => _save([
-    for (final existing in widget.receiver.fmChannels)
-      if (existing.id == channel.id)
-        SdrFmChannel(
-          id: existing.id,
-          frequency: existing.frequency,
-          name: existing.name,
-          wide: existing.wide,
-          usage: existing.usage,
-          squelch: existing.squelch,
-          enabled: enabled,
-        )
-      else
-        existing,
-  ]);
-
-  Future<void> _delete(SdrFmChannel channel) => _save([
+  Future<void> _delete(SdrFmChannel channel) => _saveChannels([
     for (final existing in widget.receiver.fmChannels)
       if (existing.id != channel.id) existing,
   ]);
@@ -177,7 +164,12 @@ class _SdrFmChannelsDialogState extends State<SdrFmChannelsDialog> {
                           value: channel.enabled,
                           onChanged: _saving
                               ? null
-                              : (enabled) => _setEnabled(channel, enabled),
+                              : (enabled) => _save(
+                                  () => receiver.setFmChannelEnabled(
+                                    channel.id,
+                                    enabled,
+                                  ),
+                                ),
                         ),
                       ),
                       PopupMenuButton<_ChannelAction>(

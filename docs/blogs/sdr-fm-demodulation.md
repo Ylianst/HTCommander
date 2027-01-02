@@ -19,9 +19,12 @@ reopening the speaker.
 
 Saved channels in the visible spectrum appear by name alongside any Bluetooth
 radio channel markers. Enabled SDR channels also show cyan receive triangles.
-Double-click a channel's marker or name, or right-click it and choose
-**Edit...**, to open the SDR FM editor (or the radio's channel editor for a
-Bluetooth radio channel).
+Right-click or touch and hold a channel's marker, name, or the area directly
+above its marker in the amplitude graph to open its context menu. Choose
+**Edit...** to open the SDR FM editor (or the radio's channel editor for a
+Bluetooth radio channel). You can also double-click the marker or name to edit.
+For saved SDR FM channels, **Enable channel** toggles the setting, and you can
+start or stop monitoring an enabled voice channel.
 
 The native DSP uses SIMD where available to turn blocks of IQ directly into
 32 kHz PCM. The Dart worker sends only audio blocks and state to the rest of

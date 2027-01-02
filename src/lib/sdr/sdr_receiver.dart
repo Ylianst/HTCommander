@@ -188,6 +188,30 @@ class SdrReceiver extends ChangeNotifier {
     if (DataBroker.isClient) _loadFmValue(value);
   }
 
+  Future<void> setFmChannelEnabled(int id, bool enabled) async {
+    final channels = fmChannels;
+    if (!channels.any(
+      (channel) => channel.id == id && channel.enabled != enabled,
+    )) {
+      return;
+    }
+    await saveFmChannels([
+      for (final channel in channels)
+        if (channel.id == id)
+          SdrFmChannel(
+            id: channel.id,
+            frequency: channel.frequency,
+            name: channel.name,
+            wide: channel.wide,
+            usage: channel.usage,
+            squelch: channel.squelch,
+            enabled: enabled,
+          )
+        else
+          channel,
+    ]);
+  }
+
   void monitorFm(int? id) {
     if (id == _fmMonitorId) return;
     _fmMonitorId = id;
