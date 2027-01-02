@@ -47,7 +47,7 @@ class SdrFmRouter {
   final _modems = <int>{};
   final _runs = <int, int>{};
   final _sourceIds = <int, int>{};
-  int _nextSourceId = 0x100000;
+  int _nextSourceId = sdrFmAudioDeviceIdStart;
   PcmPlayer? _player;
   final _speakerQueue = Queue<Uint8List>();
   static const _sampleRate = 32000;

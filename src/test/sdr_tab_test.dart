@@ -146,145 +146,13 @@ void main() {
   Finder overviewBand(int low, int high) =>
       find.byKey(ValueKey((low: low, high: high)));
 
-  Future<void> openFmChannels(WidgetTester tester) async {
+  testWidgets('FM channel management is not exposed from the SDR tab', (
+    tester,
+  ) async {
+    await pumpTab(tester);
     await tester.tap(tabMenu);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('FM Channels'));
-    await tester.pumpAndSettle();
-  }
-
-  testWidgets('FM editor seeds the view frequency and validates Comms names', (
-    tester,
-  ) async {
-    await pumpTab(tester);
-    tester
-        .state<SdrTabState>(find.byType(SdrTab))
-        .showFrequency(145123456, minSpanHz: 70000);
-    await tester.pumpAndSettle();
-    await openFmChannels(tester);
-    await tester.tap(find.text('Add'));
-    await tester.pumpAndSettle();
-    expect(find.text('145.123456'), findsOneWidget);
-
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.text('Enter a channel name.'), findsOneWidget);
-
-    await tester.enterText(field('Channel name'), ' aprs ');
-    await tester.tap(find.text('Voice'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Comms (AFSK 1200)').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('APRS is reserved'), findsOneWidget);
-    expect(receiver.fmChannels, isEmpty);
-
-    await tester.enterText(field('Channel name'), ' APRS packet ');
-    await tester.enterText(field('Frequency (MHz)'), '145,123457');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-
-    final saved = receiver.fmChannels.single;
-    expect(saved.name, 'APRS packet');
-    expect(saved.frequency, 145123457);
-    expect(saved.usage, SdrFmUsage.afsk1200);
-    expect(saved.wide, isTrue);
-    expect(saved.squelch, 2);
-    expect(receiver.settings.frequency, sdrDefaultSettings.frequency);
-    expect(find.textContaining('Disconnected'), findsOneWidget);
-  });
-
-  testWidgets('FM channel controls align on the right across channel types', (
-    tester,
-  ) async {
-    receiver.fmChannels = [
-      for (final (index, usage) in [SdrFmUsage.voice, SdrFmUsage.aprs].indexed)
-        SdrFmChannel(
-          id: index + 1,
-          frequency: 145500000,
-          name: 'Local ${usage.name} channel',
-          wide: false,
-          usage: usage,
-          squelch: 0,
-          enabled: true,
-        ),
-    ];
-    await pumpTab(tester);
-    await openFmChannels(tester);
-
-    final switches = <Offset>[];
-    final menus = <Offset>[];
-    for (final channel in receiver.fmChannels) {
-      final row = find.byKey(ValueKey(channel.id));
-      Finder inRow(Finder matching) =>
-          find.descendant(of: row, matching: matching);
-      final title = tester.getRect(inRow(find.text(channel.name)));
-      final toggle = tester.getRect(inRow(find.byType(Switch)));
-      final menu = tester.getCenter(inRow(find.byIcon(Icons.more_vert)));
-
-      expect(toggle.left, greaterThan(title.right));
-      expect(menu.dx, greaterThan(toggle.right));
-      expect(menu.dy, closeTo(toggle.center.dy, 1));
-      expect(menu.dy, inInclusiveRange(title.top, tester.getRect(row).bottom));
-      switches.add(toggle.center);
-      menus.add(menu);
-    }
-    expect(switches.first.dx, closeTo(switches.last.dx, 1));
-    expect(menus.first.dx, closeTo(menus.last.dx, 1));
-  });
-
-  testWidgets('FM controls switch voice monitors and edit saved channels', (
-    tester,
-  ) async {
-    SdrFmChannel channel(int id, String name) => SdrFmChannel(
-      id: id,
-      frequency: 145500000,
-      name: name,
-      wide: false,
-      usage: SdrFmUsage.voice,
-      squelch: 0,
-      enabled: true,
-    );
-    receiver.fmChannels = [channel(1, 'Repeater'), channel(2, 'Club net')];
-
-    await pumpTab(tester);
-    await openFmChannels(tester);
-    await tester.tap(find.byTooltip('Monitor voice').first);
-    await tester.pumpAndSettle();
-    expect(receiver.fmMonitorId, 1);
-    await tester.tap(find.byTooltip('Monitor voice'));
-    await tester.pumpAndSettle();
-    expect(receiver.fmMonitorId, 2);
-    expect(find.byTooltip('Stop monitoring voice'), findsOneWidget);
-
-    await tester.tap(find.byType(Switch).last);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Disabled'), findsOneWidget);
-    expect(receiver.fmMonitorId, isNull);
-
-    final channelMenus = find.descendant(
-      of: find.byType(AlertDialog),
-      matching: find.byIcon(Icons.more_vert),
-    );
-    await tester.tap(channelMenus.first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    await tester.enterText(field('Channel name'), 'Repeater output');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(receiver.fmChannels.first.id, 1);
-    expect(receiver.fmChannels.first.wide, isFalse);
-    expect(receiver.fmChannels.first.squelch, 0);
-    expect(find.text('Repeater output'), findsOneWidget);
-
-    await tester.tap(channelMenus.last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
-    expect(find.text('Club net'), findsNothing);
-    expect(receiver.fmChannels, hasLength(1));
+    expect(find.text('FM Channels'), findsNothing);
   });
 
   testWidgets('spectrum rows repaint only the trace layer', (tester) async {
@@ -2253,7 +2121,7 @@ void main() {
     expect(requests, [4]);
   });
 
-  testWidgets('double-click or right-click Edit opens the channel editor', (
+  testWidgets('Radio channels are editable but FM markers are informational', (
     tester,
   ) async {
     const fm = 145350000;
@@ -2315,7 +2183,7 @@ void main() {
     Navigator.of(tester.element(radioDialog)).pop();
     await tester.pumpAndSettle();
 
-    // The graph above a packet channel offers Enable and Edit, but no monitor.
+    // FM markers no longer expose channel-management actions on the SDR tab.
     await tester.tapAt(
       Offset(local.dx, origin.dy + 20),
       buttons: kSecondaryButton,
@@ -2323,32 +2191,20 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Set VFO A'), findsNothing);
-    expect(find.text('Enable channel'), findsOneWidget);
+    expect(find.text('Enable channel'), findsNothing);
     expect(find.text('Monitor voice'), findsNothing);
-    await tester.tap(find.text('Edit...'));
-    await tester.pumpAndSettle();
-    expect(find.text('145.350'), findsOneWidget);
-    await tester.enterText(field('Channel name'), 'Edited');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(receiver.fmChannels.single.name, 'Edited');
+    expect(find.text('Edit...'), findsNothing);
+    expect(receiver.fmChannels.single.name, 'Local APRS');
     expect(receiver.fmChannels.single.enabled, isFalse);
 
     await tester.tapAt(local);
     await tester.tapAt(local);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextFormField>(field('Channel name')).controller!.text,
-      'Edited',
-    );
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(requests, hasLength(2));
   });
 
-  testWidgets('FM context menu toggles enablement and voice monitoring', (
-    tester,
-  ) async {
+  testWidgets('FM markers do not expose context-menu actions', (tester) async {
     const frequency = 145350000;
     await receiver.saveFmChannels([
       const SdrFmChannel(
@@ -2364,46 +2220,15 @@ void main() {
     final result = await showChannels(tester, []);
     final origin = tester.getTopLeft(find.byType(SdrSpectrum));
     final point = origin + Offset(result.x(frequency), 20);
-    final enable = find.byWidgetPredicate(
-      (widget) => widget is CheckedPopupMenuItem,
+    await tester.tapAt(
+      point,
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
     );
-    final monitor = find.ancestor(
-      of: find.text('Monitor voice'),
-      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
-    );
-    Future<void> openMenu() async {
-      await tester.tapAt(
-        point,
-        buttons: kSecondaryButton,
-        kind: PointerDeviceKind.mouse,
-      );
-      await tester.pumpAndSettle();
-    }
-
-    await openMenu();
-    expect(tester.widget<CheckedPopupMenuItem>(enable).checked, isFalse);
-    expect(tester.widget<PopupMenuItem>(monitor).enabled, isFalse);
-    await tester.tap(enable);
     await tester.pumpAndSettle();
-    expect(receiver.fmChannels.single.enabled, isTrue);
-
-    await openMenu();
-    expect(tester.widget<CheckedPopupMenuItem>(enable).checked, isTrue);
-    await tester.tap(monitor);
-    await tester.pumpAndSettle();
-    expect(receiver.fmMonitorId, 9);
-
-    await openMenu();
-    await tester.tap(find.text('Stop monitoring voice'));
-    await tester.pumpAndSettle();
-    expect(receiver.fmMonitorId, isNull);
-
-    await openMenu();
-    await tester.tap(monitor);
-    await tester.pumpAndSettle();
-    await openMenu();
-    await tester.tap(enable);
-    await tester.pumpAndSettle();
+    expect(find.text('Enable channel'), findsNothing);
+    expect(find.text('Monitor voice'), findsNothing);
+    expect(find.text('Edit...'), findsNothing);
     expect(receiver.fmChannels.single.enabled, isFalse);
     expect(receiver.fmMonitorId, isNull);
   });

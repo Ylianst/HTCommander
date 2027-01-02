@@ -72,10 +72,16 @@ class SdrFmWorker {
     List<SdrFmChannel> channels,
     int center,
     int rate, {
+    int? selectedId,
     int discardBytes = 0,
   }) {
     close();
-    final eligible = sdrFmEligible(channels, center, rate).toList();
+    final eligible = sdrFmEligible(
+      channels,
+      center,
+      rate,
+      selectedId: selectedId,
+    ).toList();
     if (eligible.isEmpty) return;
     try {
       final size = 2 * (rate ~/ 50);

@@ -81,6 +81,7 @@ import 'sdr/sdr_receiver.dart';
 import 'sdr/sdr_handoff.dart';
 import 'sdr/sdr_connection_preferences.dart';
 import 'sdr/sdr_fm_channel.dart';
+import 'sdr/sdr_radio_controller.dart';
 import 'sdr/sdr_fm_router_stub.dart'
     if (dart.library.io) 'sdr/sdr_fm_router.dart';
 import 'radio/radio_transport.dart';
@@ -1242,6 +1243,7 @@ class _MainFormState extends State<MainForm>
   bool _meshCoreSupport = false;
   bool _sdrSupport = false;
   SdrReceiver? _sdrReceiver;
+  SdrRadioController? _sdrRadioController;
   // Set while a detached window owns the SDR session; empty while it opens.
   String? _sdrWindowId;
   StreamSubscription<String>? _childClosedSub;
@@ -1338,6 +1340,9 @@ class _MainFormState extends State<MainForm>
   // True when AllStarLink is shown only because it was auto-selected as a
   // fallback; a real radio takes over when it connects.
   bool _allStarAutoSelected = false;
+
+  bool _sdrOnline = false;
+  bool _sdrAutoSelected = false;
 
   // Current radio panel device ID (the radio being displayed/controlled)
   int _currentRadioDeviceId = -1;
@@ -1443,6 +1448,10 @@ class _MainFormState extends State<MainForm>
 
     // Load settings from DataBroker
     _loadSettingsFromBroker();
+    _sdrRadioController = SdrRadioController(
+      () => _sdr,
+      isActive: () => _sdrWindowId == null,
+    );
 
     // Subscribe to settings changes
     _broker.subscribeMultiple(
@@ -1531,6 +1540,16 @@ class _MainFormState extends State<MainForm>
     if (_allStarOnline) {
       _maybeAutoSelectAllStar();
     }
+
+    _broker.subscribe(
+      deviceId: sdrRadioDeviceId,
+      name: 'State',
+      callback: _onSdrStateChanged,
+    );
+    _sdrOnline = _isAllStarOnlineState(
+      _broker.getValue<String>(sdrRadioDeviceId, 'State'),
+    );
+    if (_sdrOnline) _maybeAutoSelectSdr();
 
     // Subscribe to RadioConnect request (from RadioPanelControl)
     _broker.subscribe(
@@ -1713,6 +1732,21 @@ class _MainFormState extends State<MainForm>
         _broker.dispatch(deviceId: 0, name: sdrFmChannelsKey, data: data);
       },
     );
+    _broker.subscribe(
+      deviceId: 1,
+      name: sdrFmSaveSelectedChannel,
+      callback: (_, _, data) {
+        if (data != null && data is! int) {
+          _broker.logError('SDR: Invalid selected FM channel save request.');
+          return;
+        }
+        _broker.dispatch(
+          deviceId: 0,
+          name: sdrFmSelectedChannelKey,
+          data: data,
+        );
+      },
+    );
     _childClosedSub = windowService.childClosed.listen((windowId) {
       if (windowId == _sdrWindowId) _resumeSdr();
     });
@@ -1786,9 +1820,9 @@ class _MainFormState extends State<MainForm>
   }
 
   SdrReceiver get _sdr {
-    if (_sdrReceiver case final receiver?) return receiver;
-    final receiver = _sdrReceiver = SdrReceiver();
+    final receiver = _sdrReceiver ??= SdrReceiver();
     unawaited(receiver.loadFmChannels());
+    _sdrRadioController?.bind(receiver);
     return receiver;
   }
 
@@ -2057,6 +2091,13 @@ class _MainFormState extends State<MainForm>
           _currentRadioDeviceId = ids.first;
           _loadBatteryForCurrentRadio();
           _loadSettingsForCurrentRadio();
+        } else if (_currentRadioDeviceId == sdrRadioDeviceId &&
+            _sdrAutoSelected &&
+            ids.isNotEmpty) {
+          _sdrAutoSelected = false;
+          _currentRadioDeviceId = ids.first;
+          _loadBatteryForCurrentRadio();
+          _loadSettingsForCurrentRadio();
         }
         // If current radio disconnected, switch to another or reset. EchoLink
         // (device 200) is not part of this list, so leave it selected when it
@@ -2064,17 +2105,23 @@ class _MainFormState extends State<MainForm>
         if (_currentRadioDeviceId >= 0 &&
             _currentRadioDeviceId != echoLinkDeviceId &&
             _currentRadioDeviceId != allStarDeviceId &&
+            _currentRadioDeviceId != sdrRadioDeviceId &&
             !ids.contains(_currentRadioDeviceId)) {
           _currentRadioDeviceId = ids.isNotEmpty
               ? ids.first
               : (_echoLinkOnline
                     ? echoLinkDeviceId
-                    : (_allStarOnline ? allStarDeviceId : -1));
+                    : (_allStarOnline
+                          ? allStarDeviceId
+                          : (_sdrOnline ? sdrRadioDeviceId : -1)));
           if (_currentRadioDeviceId == echoLinkDeviceId) {
             _echoLinkAutoSelected = true;
           }
           if (_currentRadioDeviceId == allStarDeviceId) {
             _allStarAutoSelected = true;
+          }
+          if (_currentRadioDeviceId == sdrRadioDeviceId) {
+            _sdrAutoSelected = true;
           }
           // Load battery percentage for the newly selected radio (or reset)
           _loadBatteryForCurrentRadio();
@@ -2125,15 +2172,18 @@ class _MainFormState extends State<MainForm>
     if (radioId == _currentRadioDeviceId) return;
     if (radioId != echoLinkDeviceId &&
         radioId != allStarDeviceId &&
+        radioId != sdrRadioDeviceId &&
         !_connectedRadioIds.contains(radioId)) {
       return;
     }
     if (radioId == echoLinkDeviceId && !_echoLinkOnline) return;
     if (radioId == allStarDeviceId && !_allStarOnline) return;
+    if (radioId == sdrRadioDeviceId && !_sdrOnline) return;
     setState(() {
       _currentRadioDeviceId = radioId;
       // An explicit choice is never treated as an auto-selection fallback.
       _echoLinkAutoSelected = false;
+      _sdrAutoSelected = false;
       _loadBatteryForCurrentRadio();
       _loadSettingsForCurrentRadio();
     });
@@ -2163,7 +2213,9 @@ class _MainFormState extends State<MainForm>
         _echoLinkAutoSelected = false;
         _currentRadioDeviceId = _connectedRadioIds.isNotEmpty
             ? _connectedRadioIds.first
-            : -1;
+            : (_allStarOnline
+                  ? allStarDeviceId
+                  : (_sdrOnline ? sdrRadioDeviceId : -1));
         _broker.dispatch(
           deviceId: 1,
           name: 'SelectedRadioDeviceId',
@@ -2195,7 +2247,9 @@ class _MainFormState extends State<MainForm>
         _echoLinkAutoSelected = false;
         _currentRadioDeviceId = _connectedRadioIds.isNotEmpty
             ? _connectedRadioIds.first
-            : -1;
+            : (_allStarOnline
+                  ? allStarDeviceId
+                  : (_sdrOnline ? sdrRadioDeviceId : -1));
         _loadBatteryForCurrentRadio();
         _loadSettingsForCurrentRadio();
         _broker.dispatch(
@@ -2244,7 +2298,9 @@ class _MainFormState extends State<MainForm>
         _allStarAutoSelected = false;
         _currentRadioDeviceId = _connectedRadioIds.isNotEmpty
             ? _connectedRadioIds.first
-            : -1;
+            : (_echoLinkOnline
+                  ? echoLinkDeviceId
+                  : (_sdrOnline ? sdrRadioDeviceId : -1));
         _broker.dispatch(
           deviceId: 1,
           name: 'SelectedRadioDeviceId',
@@ -2266,7 +2322,9 @@ class _MainFormState extends State<MainForm>
         _allStarAutoSelected = false;
         _currentRadioDeviceId = _connectedRadioIds.isNotEmpty
             ? _connectedRadioIds.first
-            : -1;
+            : (_echoLinkOnline
+                  ? echoLinkDeviceId
+                  : (_sdrOnline ? sdrRadioDeviceId : -1));
         _loadBatteryForCurrentRadio();
         _loadSettingsForCurrentRadio();
         _broker.dispatch(
@@ -2294,6 +2352,47 @@ class _MainFormState extends State<MainForm>
       deviceId: 1,
       name: 'SelectedRadioDeviceId',
       data: allStarDeviceId,
+    );
+  }
+
+  void _onSdrStateChanged(int deviceId, String name, Object? data) {
+    final online = _isAllStarOnlineState(data is String ? data : null);
+    if (online == _sdrOnline) return;
+    setState(() {
+      _sdrOnline = online;
+      if (online) {
+        _maybeAutoSelectSdr();
+      } else if (_currentRadioDeviceId == sdrRadioDeviceId) {
+        _sdrAutoSelected = false;
+        _currentRadioDeviceId = _connectedRadioIds.isNotEmpty
+            ? _connectedRadioIds.first
+            : (_echoLinkOnline
+                  ? echoLinkDeviceId
+                  : (_allStarOnline ? allStarDeviceId : -1));
+        _loadBatteryForCurrentRadio();
+        _loadSettingsForCurrentRadio();
+        _broker.dispatch(
+          deviceId: 1,
+          name: 'SelectedRadioDeviceId',
+          data: _currentRadioDeviceId,
+        );
+      }
+    });
+  }
+
+  void _maybeAutoSelectSdr() {
+    if (!_sdrOnline || _connectedRadioIds.isNotEmpty) return;
+    if (_currentRadioDeviceId >= 0 &&
+        _currentRadioDeviceId != sdrRadioDeviceId) {
+      return;
+    }
+    if (_currentRadioDeviceId == sdrRadioDeviceId) return;
+    _currentRadioDeviceId = sdrRadioDeviceId;
+    _sdrAutoSelected = true;
+    _broker.dispatch(
+      deviceId: 1,
+      name: 'SelectedRadioDeviceId',
+      data: sdrRadioDeviceId,
     );
   }
 
@@ -3044,7 +3143,9 @@ class _MainFormState extends State<MainForm>
     if (result == null || result.files.isEmpty) return null;
     final file = result.files.single;
     final bytes = file.bytes;
-    if (bytes != null) return utf8.decode(bytes, allowMalformed: allowMalformed);
+    if (bytes != null) {
+      return utf8.decode(bytes, allowMalformed: allowMalformed);
+    }
     final path = file.path;
     if (!kIsWeb && path != null) return File(path).readAsString();
     throw const FormatException('The picker returned no file data');
@@ -3072,7 +3173,10 @@ class _MainFormState extends State<MainForm>
     // mobile, where a filesystem path may not be available.
     final String? content;
     try {
-      content = await _pickRadioImportFile('Import Channels', allowMalformed: true);
+      content = await _pickRadioImportFile(
+        'Import Channels',
+        allowMalformed: true,
+      );
     } on Exception catch (e) {
       if (mounted) {
         messenger?.showSnackBar(
@@ -3272,9 +3376,9 @@ class _MainFormState extends State<MainForm>
 
   void _showRadioBackupMessage(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -3388,8 +3492,7 @@ class _MainFormState extends State<MainForm>
     final pfTable = backup.pfTable;
     if (pfTable != null && pfTable.isNotEmpty) {
       final effectBytes = <int>[
-        for (final slot in pfTable)
-          slot['effectValue'] as int,
+        for (final slot in pfTable) slot['effectValue'] as int,
       ];
       _broker.dispatch(
         deviceId: deviceId,
@@ -3602,6 +3705,7 @@ class _MainFormState extends State<MainForm>
   void dispose() {
     _tabController.removeListener(_onTabChanged);
     unawaited(_childClosedSub?.cancel());
+    _sdrRadioController?.dispose();
     _sdrReceiver?.dispose();
     _broker.dispose();
     NotificationService.instance.onTap = null;
@@ -3647,7 +3751,8 @@ class _MainFormState extends State<MainForm>
   bool get _canDisconnect =>
       _hasConnectedRadio ||
       (_isEchoLink && _echoLinkOnline) ||
-      (_isAllStar && _allStarOnline);
+      (_isAllStar && _allStarOnline) ||
+      (_isSdr && _sdrOnline);
 
   /// Whether the currently displayed radio is the internet-only EchoLink
   /// radio, which does not support physical-radio features (dual-watch, scan,
@@ -3657,6 +3762,8 @@ class _MainFormState extends State<MainForm>
   /// Whether the currently displayed radio is the internet-only AllStarLink
   /// radio, which likewise does not support physical-radio features.
   bool get _isAllStar => _currentRadioDeviceId == allStarDeviceId;
+
+  bool get _isSdr => _currentRadioDeviceId == sdrRadioDeviceId;
 
   /// Whether GPS serial port is configured.
   bool get _hasGpsConfigured {
@@ -3674,6 +3781,7 @@ class _MainFormState extends State<MainForm>
     // the switcher as a selectable radio when available.
     if (deviceId == echoLinkDeviceId) return 'EchoLink';
     if (deviceId == allStarDeviceId) return 'AllStarLink';
+    if (deviceId == sdrRadioDeviceId) return 'SDR';
     final radios = DataBroker.getValueDynamic(1, 'ConnectedRadios', null);
     if (radios is List) {
       for (final radio in radios) {
@@ -3696,6 +3804,9 @@ class _MainFormState extends State<MainForm>
     }
     if (_allStarOnline && !ids.contains(allStarDeviceId)) {
       ids.add(allStarDeviceId);
+    }
+    if (_sdrOnline && !ids.contains(sdrRadioDeviceId)) {
+      ids.add(sdrRadioDeviceId);
     }
     return ids;
   }
@@ -3777,7 +3888,8 @@ class _MainFormState extends State<MainForm>
         children: [
           AppMenuAction(
             label: l10n.menuConnect,
-            onPressed: _usesWebRadioPicker &&
+            onPressed:
+                _usesWebRadioPicker &&
                     (_webRadioConnecting || _hasConnectedRadio)
                 ? null
                 : _onConnect,
@@ -5169,6 +5281,7 @@ class _MainFormState extends State<MainForm>
     final List<CompatibleDevice> internetDevices = <CompatibleDevice>[
       if (_echoLinkAvailable) _echoLinkCompatibleDevice(),
       if (_allStarAvailable) _allStarCompatibleDevice(),
+      if (_sdrSupport) CompatibleDevice(name: 'SDR', mac: 'SDR', isSdr: true),
     ];
 
     setState(() => _statusText = '');
@@ -5368,6 +5481,16 @@ class _MainFormState extends State<MainForm>
       return;
     }
 
+    if (_isSdr && _sdrOnline) {
+      _broker.dispatch(
+        deviceId: 1,
+        name: sdrRadioCommand,
+        data: const {'action': 'disconnect'},
+        store: false,
+      );
+      return;
+    }
+
     if (_connectedRadioIds.isEmpty) return;
 
     final bluetoothService = BluetoothService();
@@ -5425,7 +5548,8 @@ class _MainFormState extends State<MainForm>
 
   void _scheduleStartupTipsAndUpdates() {
     const ready = HostBridge.hostSettingsReadyValue;
-    if (DataBroker.device0RemoteMode && _broker.getValue<bool>(1, ready) != true) {
+    if (DataBroker.device0RemoteMode &&
+        _broker.getValue<bool>(1, ready) != true) {
       _broker.subscribe(
         deviceId: 1,
         name: ready,
@@ -5546,7 +5670,10 @@ class _MainFormState extends State<MainForm>
 
   void _onFirmwareUpdate() {
     final id = _currentRadioDeviceId;
-    if (id <= 0 || id == echoLinkDeviceId || id == allStarDeviceId) {
+    if (id <= 0 ||
+        id == echoLinkDeviceId ||
+        id == allStarDeviceId ||
+        id == sdrRadioDeviceId) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(AppLocalizations.of(context).commonNoRadioConnected),

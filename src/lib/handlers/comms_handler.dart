@@ -49,6 +49,7 @@ import '../aprs/aprs_events.dart';
 import '../aprs/aprs_packet.dart';
 import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../allstar/allstar_client.dart' show allStarDeviceId;
+import '../sdr/sdr_radio_controller.dart' show sdrRadioDeviceId;
 import '../models/station_info.dart';
 import '../radio/ax25_packet.dart';
 import '../radio/bss_packet.dart';
@@ -637,11 +638,7 @@ class CommsHandler {
     _speechToTextEnabled =
         isRadioSpeechSupported &&
         (_broker.getValue<bool>(0, 'SpeechToTextEnabled', true) ?? true);
-    for (final name in [
-      'VoiceModel',
-      'VoiceLanguage',
-      'SpeechModelReady',
-    ]) {
+    for (final name in ['VoiceModel', 'VoiceLanguage', 'SpeechModelReady']) {
       _broker.subscribe(
         deviceId: 0,
         name: name,
@@ -764,6 +761,10 @@ class CommsHandler {
 
   /// Enables the voice handler to listen to a specific radio device.
   void enable(int deviceId, String language, String? model) {
+    if (deviceId == sdrRadioDeviceId) {
+      _broker.logError('[CommsHandler] The SDR radio is receive-only');
+      return;
+    }
     if (_enabled &&
         _targetDeviceId == deviceId &&
         _voiceLanguage == language &&
@@ -1943,7 +1944,9 @@ class CommsHandler {
   ) async {
     for (final name in [desired, if (original != desired) original]) {
       try {
-        await staged.rename('${staged.parent.path}${Platform.pathSeparator}$name');
+        await staged.rename(
+          '${staged.parent.path}${Platform.pathSeparator}$name',
+        );
         return name;
       } on FileSystemException catch (error) {
         _broker.logError('[Recording] Failed to save $name: $error');
@@ -3324,6 +3327,11 @@ class CommsHandler {
     if (deviceId == echoLinkDeviceId) return;
     // AllStarLink (device 202) is an internet pseudo-radio with no BSS path.
     if (deviceId == allStarDeviceId) return;
+    // The SDR radio is receive-only and has no BSS transmit path.
+    if (deviceId == sdrRadioDeviceId) {
+      _broker.logError('[CommsHandler] The SDR radio is receive-only');
+      return;
+    }
     final message = data;
     // Validate message length (must be between 1 and 254 characters).
     if (message.isEmpty || message.length >= 255) {
@@ -3345,6 +3353,10 @@ class CommsHandler {
     } else if (deviceId >= 100) {
       transmitDeviceId = deviceId;
     } else {
+      return;
+    }
+    if (transmitDeviceId == sdrRadioDeviceId) {
+      _broker.logError('[CommsHandler] The SDR radio is receive-only');
       return;
     }
 
@@ -3457,6 +3469,10 @@ class CommsHandler {
     } else {
       return;
     }
+    if (transmitDeviceId == sdrRadioDeviceId) {
+      _broker.logError('[CommsHandler] The SDR radio is receive-only');
+      return;
+    }
 
     try {
       final channelName = _getSelectedVfoChannelName(transmitDeviceId);
@@ -3554,6 +3570,10 @@ class CommsHandler {
     } else if (deviceId >= 100) {
       transmitDeviceId = deviceId;
     } else {
+      return;
+    }
+    if (transmitDeviceId == sdrRadioDeviceId) {
+      _broker.logError('[CommsHandler] The SDR radio is receive-only');
       return;
     }
 

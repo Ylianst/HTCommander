@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import '../l10n/app_localizations.dart';
 import '../services/bluetooth_service.dart';
 import '../services/data_broker_client.dart';
@@ -24,9 +25,14 @@ import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../echolink/echolink_station.dart';
 import '../allstar/allstar_client.dart' show allStarDeviceId;
 import '../allstar/allstar_node.dart';
+import '../sdr/sdr_fm_channel.dart';
+import '../sdr/sdr_radio_controller.dart';
 import '../satellite/satellite_models.dart' show SatelliteTrackParams;
+import 'sdr_fm_channels_dialog.dart';
 
 const vfoLabelTextStyle = TextStyle(fontSize: 22, fontWeight: FontWeight.w400);
+
+enum _SdrChannelAction { edit, delete, toggleEnabled }
 
 /// Radio panel control widget - displays radio image, VFO frequencies, and status
 class RadioPanelControl extends StatefulWidget {
@@ -126,6 +132,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   List<Map<String, Object?>> _allStarNodes = const [];
   double _allStarRxLevel = 0;
   bool _allStarTransmitting = false;
+  bool _sdrRadioConnected = false;
+  Map<Object?, Object?> _sdrInfo = const {};
+  List<SdrFmChannel> _sdrChannels = const [];
 
   // Receive level (0..1) and active flag for the audio-path RSSI bar, driven by
   // a paired radio-pipeline Audio Receive Device replaying this radio's audio.
@@ -235,6 +244,14 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       name: 'State',
       callback: _onAllStarSwitcherStateChanged,
     );
+    _sdrRadioConnected = _isAllStarOnlineState(
+      _broker.getValue<String>(sdrRadioDeviceId, 'State'),
+    );
+    _broker.subscribe(
+      deviceId: sdrRadioDeviceId,
+      name: 'State',
+      callback: _onSdrSwitcherStateChanged,
+    );
     _subscribeToDevice();
   }
 
@@ -283,6 +300,11 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         deviceId: allStarDeviceId,
         name: 'State',
         callback: _onAllStarSwitcherStateChanged,
+      );
+      _broker.subscribe(
+        deviceId: sdrRadioDeviceId,
+        name: 'State',
+        callback: _onSdrSwitcherStateChanged,
       );
       _clearCachedState();
       _subscribeToDevice();
@@ -338,7 +360,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   /// Tracks EchoLink's online state for the radio switcher (always subscribed,
   /// regardless of which radio this panel currently shows).
   void _onEchoLinkSwitcherStateChanged(
-      int deviceId, String name, Object? data) {
+    int deviceId,
+    String name,
+    Object? data,
+  ) {
     if (!mounted) return;
     final bool online = _isEchoLinkOnlineState(data is String ? data : null);
     if (online == _echoLinkRadioConnected) return;
@@ -348,9 +373,15 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   bool _isAllStarOnlineState(String? state) =>
       state == 'Online' || state == 'Connecting' || state == 'Connected';
 
+  void _onSdrSwitcherStateChanged(int deviceId, String name, Object? data) {
+    if (!mounted) return;
+    final connected = _isAllStarOnlineState(data is String ? data : null);
+    if (connected == _sdrRadioConnected) return;
+    setState(() => _sdrRadioConnected = connected);
+  }
+
   /// Tracks AllStarLink's online state for the radio switcher (always on).
-  void _onAllStarSwitcherStateChanged(
-      int deviceId, String name, Object? data) {
+  void _onAllStarSwitcherStateChanged(int deviceId, String name, Object? data) {
     if (!mounted) return;
     final bool online = _isAllStarOnlineState(data is String ? data : null);
     if (online == _allStarRadioConnected) return;
@@ -366,8 +397,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
           _allStarState = data as String?;
           break;
         case 'ConnectedNode':
-          _allStarConnectedNode =
-              data is Map ? Map<String, Object?>.from(data) : null;
+          _allStarConnectedNode = data is Map
+              ? Map<String, Object?>.from(data)
+              : null;
           break;
         case 'NodeList':
           _allStarNodes = <Map<String, Object?>>[
@@ -382,10 +414,13 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
 
   void _loadAllStarState() {
     _allStarState = _broker.getValue<String>(allStarDeviceId, 'State');
-    final Object? node =
-        _broker.getValueDynamic(allStarDeviceId, 'ConnectedNode');
-    _allStarConnectedNode =
-        node is Map ? Map<String, Object?>.from(node) : null;
+    final Object? node = _broker.getValueDynamic(
+      allStarDeviceId,
+      'ConnectedNode',
+    );
+    _allStarConnectedNode = node is Map
+        ? Map<String, Object?>.from(node)
+        : null;
     final Object? list = _broker.getValueDynamic(allStarDeviceId, 'NodeList');
     _allStarNodes = <Map<String, Object?>>[
       if (list is List)
@@ -542,14 +577,18 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         if (decoded is List) {
           for (final item in decoded) {
             if (item is Map) {
-              final callsign = (item['callsign'] ?? item['Callsign']) as String?;
+              final callsign =
+                  (item['callsign'] ?? item['Callsign']) as String?;
               if (callsign == null || callsign.isEmpty) continue;
-              list.add(StationData(
-                callsign: callsign,
-                description:
-                    (item['description'] ?? item['Description'] ?? '') as String,
-                id: (item['id'] ?? item['Id'] ?? 0) as int,
-              ));
+              list.add(
+                StationData(
+                  callsign: callsign,
+                  description:
+                      (item['description'] ?? item['Description'] ?? '')
+                          as String,
+                  id: (item['id'] ?? item['Id'] ?? 0) as int,
+                ),
+              );
             }
           }
         }
@@ -561,8 +600,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }
 
   void _saveEchoLinkFavorites(List<StationData> favorites) {
-    final json = jsonEncode(favorites
-        .map((s) => <String, Object?>{
+    final json = jsonEncode(
+      favorites
+          .map(
+            (s) => <String, Object?>{
               'callsign': s.callsign,
               'description': s.description,
               'id': s.id,
@@ -576,7 +617,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   void _addEchoLinkFavorite(StationData station) {
     if (_echoLinkFavorites.length >= _kMaxEchoLinkFavorites) return;
     if (_echoLinkFavorites.any(
-        (f) => f.callsign.toUpperCase() == station.callsign.toUpperCase())) {
+      (f) => f.callsign.toUpperCase() == station.callsign.toUpperCase(),
+    )) {
       return;
     }
     final updated = [..._echoLinkFavorites, station];
@@ -586,7 +628,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   void _removeEchoLinkFavorite(StationData station) {
     final updated = _echoLinkFavorites
         .where(
-            (f) => f.callsign.toUpperCase() != station.callsign.toUpperCase())
+          (f) => f.callsign.toUpperCase() != station.callsign.toUpperCase(),
+        )
         .toList();
     _saveEchoLinkFavorites(updated);
   }
@@ -647,6 +690,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     _vfoChannels = {};
     _fullChannels = {};
     _friendlyName = '';
+    _sdrInfo = const {};
+    _sdrChannels = const [];
     _gpsEnabled = false;
     _position = null;
     _lockState = null;
@@ -672,6 +717,18 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
 
   void _subscribeToDevice() {
     if (widget.deviceId <= 0) return;
+
+    if (_isSdr) {
+      _loadSdrInfo(_broker.getValueDynamic(sdrRadioDeviceId, sdrRadioInfo));
+      _broker.subscribe(
+        deviceId: sdrRadioDeviceId,
+        name: sdrRadioInfo,
+        callback: (_, _, data) {
+          if (mounted) setState(() => _loadSdrInfo(data));
+        },
+      );
+      return;
+    }
 
     if (widget.deviceId == allStarDeviceId) {
       _loadAllStarState();
@@ -808,8 +865,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       'LockState',
       (json) => RadioLockState.fromJson(json),
     );
-    _lockStatus =
-        _broker.getValue<String>(widget.deviceId, 'LockStatus') ?? '';
+    _lockStatus = _broker.getValue<String>(widget.deviceId, 'LockStatus') ?? '';
 
     _audioPathActive =
         _broker.getValue<bool>(widget.deviceId, 'AudioPathActive') ?? false;
@@ -861,17 +917,26 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     // EchoLink is not part of `ConnectedRadios`, but is offered in the switcher
     // as a connected radio while it is online (connected as a radio).
     if (_echoLinkRadioConnected && seen.add(echoLinkDeviceId)) {
-      unique.add(ConnectedRadioInfo(
-        deviceId: echoLinkDeviceId,
-        friendlyName: 'EchoLink',
-      ));
+      unique.add(
+        ConnectedRadioInfo(
+          deviceId: echoLinkDeviceId,
+          friendlyName: 'EchoLink',
+        ),
+      );
     }
     // AllStarLink is likewise offered in the switcher while it is online.
     if (_allStarRadioConnected && seen.add(allStarDeviceId)) {
-      unique.add(ConnectedRadioInfo(
-        deviceId: allStarDeviceId,
-        friendlyName: 'AllStarLink',
-      ));
+      unique.add(
+        ConnectedRadioInfo(
+          deviceId: allStarDeviceId,
+          friendlyName: 'AllStarLink',
+        ),
+      );
+    }
+    if (_sdrRadioConnected && seen.add(sdrRadioDeviceId)) {
+      unique.add(
+        ConnectedRadioInfo(deviceId: sdrRadioDeviceId, friendlyName: 'SDR'),
+      );
     }
     return unique;
   }
@@ -884,12 +949,14 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       for (final r in (data['radios'] as List)) {
         if (r is Map && r['deviceId'] is int) {
           final name = r['name'];
-          out.add(ConnectedRadioInfo(
-            deviceId: r['deviceId'] as int,
-            friendlyName: (name is String && name.isNotEmpty)
-                ? name
-                : 'Radio ${r['deviceId']}',
-          ));
+          out.add(
+            ConnectedRadioInfo(
+              deviceId: r['deviceId'] as int,
+              friendlyName: (name is String && name.isNotEmpty)
+                  ? name
+                  : 'Radio ${r['deviceId']}',
+            ),
+          );
         }
       }
     }
@@ -901,7 +968,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   int _switcherSelectedId() {
     if (HostBridge.isHosted) {
       final data = _broker.getValueDynamic(1, 'HostRadioList', null);
-      if (data is Map && data['selected'] is int) return data['selected'] as int;
+      if (data is Map && data['selected'] is int) {
+        return data['selected'] as int;
+      }
       return -1;
     }
     return widget.deviceId;
@@ -929,8 +998,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     if (radios.length < 2) return;
     final currentId = _switcherSelectedId();
 
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final selected = await showMenu<int>(
       context: context,
       position: RelativeRect.fromRect(
@@ -1116,6 +1184,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   // Computed properties based on broker state
   bool get _isConnected => _currentState == 'Connected';
   bool get _isConnecting => _currentState == 'Connecting';
+  bool get _isSdr => widget.deviceId == sdrRadioDeviceId;
 
   // True when connected but the radio reports it is powered off (its control
   // channel stays up so we can turn it back on).
@@ -1252,6 +1321,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       _freqModeFreqHz > 0 ? _freqModeFreqHz : _satelliteRxFreqHz;
 
   String get _vfo1Label {
+    if (_isSdr) return _selectedSdrChannel?.name ?? '';
     // In satellite mode the large top box shows the tracked bird name and the
     // frequency drops to the small box below.
     if (_isSatelliteMode) {
@@ -1276,6 +1346,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }
 
   String get _vfo1Freq {
+    if (_isSdr) {
+      final frequency = _selectedSdrChannel?.frequency ?? _sdrCenterFrequency;
+      return frequency == null ? '' : _formatSdrFrequency(frequency);
+    }
     // In satellite mode the small box shows the Doppler-corrected downlink
     // frequency beneath the bird name.
     if (_isSatelliteMode) {
@@ -1526,7 +1600,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     // slot. The channel-share token does not carry the slot id, so compare by
     // re-encoding both channels: an identical channel produces an identical
     // token.
-    bool pasteEnabled = widget.deviceId > 0 &&
+    bool pasteEnabled =
+        widget.deviceId > 0 &&
         (clipboardChannel != null || clipboardUrl != null);
     if (pasteEnabled && clipboardChannel != null) {
       if (ChannelShare.encode(clipboardChannel) ==
@@ -1682,6 +1757,192 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
+  void _loadSdrInfo(Object? data) {
+    if (data is! Map<Object?, Object?>) return;
+    _sdrInfo = data;
+    _currentState = switch (data['status']) {
+      final String status => status,
+      _ => null,
+    };
+    _sdrChannels = SdrFmChannel.decode(data['channels']) ?? const [];
+  }
+
+  int? get _sdrCenterFrequency => switch (_sdrInfo['frequency']) {
+    final int frequency => frequency,
+    _ => null,
+  };
+
+  String? get _sdrError => switch (_sdrInfo['error']) {
+    final String error when error.isNotEmpty => error,
+    _ => null,
+  };
+
+  SdrFmChannel? get _selectedSdrChannel => _sdrChannels
+      .where((channel) => channel.id == _sdrInfo['selectedId'])
+      .firstOrNull;
+
+  String _formatSdrFrequency(int hz) {
+    final format = NumberFormat(
+      '0.000###',
+      Localizations.localeOf(context).toString(),
+    );
+    return '${format.format(hz / 1000000)} MHz';
+  }
+
+  void _sdrCommand(String action, [Map<String, Object?> values = const {}]) {
+    _broker.dispatch(
+      deviceId: 1,
+      name: sdrRadioCommand,
+      data: {'action': action, ...values},
+      store: false,
+    );
+  }
+
+  void _saveSdrChannels(Iterable<SdrFmChannel> channels) =>
+      _sdrCommand('saveChannels', {
+        'channels': [for (final channel in channels) channel.toJson()],
+      });
+
+  Future<void> _editSdrChannel([SdrFmChannel? channel]) async {
+    final edited = await showSdrFmChannelEditorDialog(
+      context,
+      channel: channel,
+      seedFrequency: _sdrCenterFrequency ?? 145000000,
+    );
+    if (!mounted || edited == null || !_isSdr) return;
+    if (channel != null) {
+      _saveSdrChannels(
+        _sdrChannels.map(
+          (existing) => existing.id == channel.id ? edited : existing,
+        ),
+      );
+      return;
+    }
+    var id = DateTime.now().millisecondsSinceEpoch;
+    while (_sdrChannels.any((existing) => existing.id == id)) {
+      id++;
+    }
+    _saveSdrChannels([
+      ..._sdrChannels,
+      SdrFmChannel(
+        id: id,
+        frequency: edited.frequency,
+        name: edited.name,
+        wide: edited.wide,
+        usage: edited.usage,
+        squelch: edited.squelch,
+        enabled: edited.enabled,
+      ),
+    ]);
+  }
+
+  Future<void> _showSdrChannelMenu(
+    Offset position,
+    SdrFmChannel channel,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final selected = await showMenu<_SdrChannelAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        position & const Size(40, 40),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        CheckedPopupMenuItem(
+          value: _SdrChannelAction.toggleEnabled,
+          checked: channel.enabled,
+          child: Text(l10n.sdrFmEnabled),
+        ),
+        PopupMenuItem(
+          value: _SdrChannelAction.edit,
+          child: Text(l10n.commonEdit),
+        ),
+        PopupMenuItem(
+          value: _SdrChannelAction.delete,
+          child: Text(l10n.commonDelete),
+        ),
+      ],
+    );
+    if (!mounted || !_isSdr || selected == null) return;
+    switch (selected) {
+      case _SdrChannelAction.edit:
+        await _editSdrChannel(channel);
+      case _SdrChannelAction.delete:
+        _saveSdrChannels(
+          _sdrChannels.where((existing) => existing.id != channel.id),
+        );
+      case _SdrChannelAction.toggleEnabled:
+        _sdrCommand('setEnabled', {
+          'id': channel.id,
+          'enabled': !channel.enabled,
+        });
+    }
+  }
+
+  Widget _buildSdrChannelsPanel(double maxHeight, {bool fill = false}) {
+    if (maxHeight <= 0) return const SizedBox.shrink();
+    final palette = ChannelPalette.of(context);
+    final l10n = AppLocalizations.of(context);
+    final channels = _sdrChannels;
+    final entries = _sdrInfo['channels'];
+    final selectedId = _sdrInfo['selectedId'];
+    final rowCount = (channels.length + 3) ~/ 3;
+    final tileHeight = fill ? 44.0 : (maxHeight / rowCount).clamp(40.0, 50.0);
+    return SizedBox(
+      height: fill ? maxHeight : math.min(maxHeight, tileHeight * rowCount),
+      child: ColoredBox(
+        color: palette.base,
+        child: GridView.builder(
+          padding: EdgeInsets.zero,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisExtent: tileHeight,
+          ),
+          itemCount: channels.length + 1,
+          itemBuilder: (context, index) {
+            if (index == channels.length) {
+              return _buildAddChannelTile(
+                _editSdrChannel,
+                tooltip: l10n.commonAdd,
+              );
+            }
+            final channel = channels[index];
+            final tile = GestureDetector(
+              onTap: () => _sdrCommand('select', {'id': channel.id}),
+              onDoubleTap: () => _editSdrChannel(channel),
+              onSecondaryTapDown: (d) =>
+                  _showSdrChannelMenu(d.globalPosition, channel),
+              onLongPressStart: (d) =>
+                  _showSdrChannelMenu(d.globalPosition, channel),
+              child: _buildChannelTileFace(
+                label: channel.name,
+                frequency: _formatSdrFrequency(channel.frequency),
+                background: channel.id == selectedId
+                    ? palette.selected
+                    : palette.base,
+              ),
+            );
+            if (entries is List) {
+              if (entries[index] case {'state': final String stateName}) {
+                final state = SdrFmState.values
+                    .where((state) => state.name == stateName)
+                    .firstOrNull;
+                if (state == null) return tile;
+                return Tooltip(
+                  message: sdrFmStateLabel(l10n, state),
+                  triggerMode: TooltipTriggerMode.manual,
+                  child: tile,
+                );
+              }
+            }
+            return tile;
+          },
+        ),
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // EchoLink panel
   // ---------------------------------------------------------------------------
@@ -1717,14 +1978,17 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     // pending-connect target set beforehand (see _onEchoLinkEvent), leaving the
     // tile un-highlighted. Setting the pending target AFTER the dispatch — once
     // the state has settled on 'Connecting' — makes the highlight reliable.
-    _echoLinkDispatch('EchoLinkConnect', data: <String, Object?>{
-      'Callsign': station.callsign,
-      'Description': station.description,
-      'Status': station.status.name,
-      'Time': station.time,
-      'Id': station.id,
-      'Ip': station.ip,
-    });
+    _echoLinkDispatch(
+      'EchoLinkConnect',
+      data: <String, Object?>{
+        'Callsign': station.callsign,
+        'Description': station.description,
+        'Status': station.status.name,
+        'Time': station.time,
+        'Id': station.id,
+        'Ip': station.ip,
+      },
+    );
     if (!mounted) return;
     setState(() => _echoLinkPendingConnect = station);
   }
@@ -1779,8 +2043,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
           0.0,
           double.infinity,
         );
-        final double topCrop =
-            (_kCropStartHeight - maxHeight).clamp(0.0, maxTopCrop);
+        final double topCrop = (_kCropStartHeight - maxHeight).clamp(
+          0.0,
+          maxTopCrop,
+        );
 
         final double rssiTop =
             scaledImageHeight * (_kDisplayTop + _kDisplayHeight) +
@@ -1813,7 +2079,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             ),
             // LCD display.
             Positioned(
-              left: leftMargin +
+              left:
+                  leftMargin +
                   (_kFixedImageWidth * _kDisplayLeft) +
                   _kDisplayLeftOffset,
               top: scaledImageHeight * _kDisplayTop - topCrop,
@@ -1824,17 +2091,18 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             Positioned(
               left: leftMargin + 4,
               width: _kFixedImageWidth,
-              top: scaledImageHeight * _kFriendlyNameTop +
+              top:
+                  scaledImageHeight * _kFriendlyNameTop +
                   _kFriendlyNameTopOffset -
                   topCrop,
-              child: Center(child: _buildAllStarNameSwitcher()),
+              child: Center(child: _buildRadioNameSwitcher('AllStarLink')),
             ),
             // RSSI / Transmit bar: red while transmitting, green (rising with
             // the received audio level) while receiving. Same look as a radio.
-            if (_allStarInCall &&
-                (_allStarTransmitting || _allStarRxLevel > 0))
+            if (_allStarInCall && (_allStarTransmitting || _allStarRxLevel > 0))
               Positioned(
-                left: leftMargin +
+                left:
+                    leftMargin +
                     (_kFixedImageWidth * _kDisplayLeft) +
                     _kDisplayLeftOffset,
                 top: rssiTop,
@@ -1871,19 +2139,16 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
-  /// The "AllStarLink" name shown where a radio's friendly name appears, with a
-  /// dropdown affordance to switch to another connected radio.
-  Widget _buildAllStarNameSwitcher() {
-    final bool hasMultiple = _connectedRadios().length >= 2;
+  Widget _buildRadioNameSwitcher(String name) {
     final text = Text(
-      'AllStarLink',
+      name,
       style: TextStyle(
         color: Colors.grey.shade500,
         fontSize: 14,
         fontWeight: FontWeight.w400,
       ),
     );
-    if (!hasMultiple) return text;
+    if (_connectedRadios().length < 2) return text;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -1908,8 +2173,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   Widget _buildAllStarDisplayPanel() {
     if (!_allStarInCall) {
       final l10n = AppLocalizations.of(context);
-      final String centerText =
-          _allStarConnecting ? l10n.stateConnecting : l10n.stateDisconnected;
+      final String centerText = _allStarConnecting
+          ? l10n.stateConnecting
+          : l10n.stateDisconnected;
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -1934,8 +2200,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     }
 
     final Color aColor = _activeVfoColor;
-    final AllStarNode node =
-        AllStarNode.fromMap(_allStarConnectedNode ?? const {});
+    final AllStarNode node = AllStarNode.fromMap(
+      _allStarConnectedNode ?? const {},
+    );
     final String aLabel = node.name.isNotEmpty ? node.name : node.nodeNumber;
     final String aSub = node.effectiveHost;
     final int? nodeNumber = int.tryParse(node.nodeNumber);
@@ -2071,16 +2338,16 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
           if (index < nodes.length) {
             return _buildAllStarNodeTile(nodes[index]);
           }
-          return _buildAllStarAddTile();
+          return _buildAddChannelTile(_addAllStarNodeViaDialog);
         },
       ),
     );
   }
 
-  Widget _buildAllStarAddTile() {
+  Widget _buildAddChannelTile(VoidCallback onTap, {String? tooltip}) {
     final palette = ChannelPalette.of(context);
-    return GestureDetector(
-      onTap: _addAllStarNodeViaDialog,
+    final tile = GestureDetector(
+      onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
@@ -2093,18 +2360,20 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         ),
       ),
     );
+    return tooltip == null ? tile : Tooltip(message: tooltip, child: tile);
   }
 
   Widget _buildAllStarNodeTile(Map<String, Object?> node) {
     final palette = ChannelPalette.of(context);
-    final bool isConnected = _isSameAllStarNode(node, _allStarConnectedNode) &&
-        _allStarInCall;
+    final bool isConnected =
+        _isSameAllStarNode(node, _allStarConnectedNode) && _allStarInCall;
     final bool isConnecting =
         _isSameAllStarNode(node, _allStarConnectedNode) && _allStarConnecting;
     final bool highlighted = isConnected || isConnecting;
 
-    final Color dotColor =
-        highlighted ? Colors.lightBlueAccent : palette.border;
+    final Color dotColor = highlighted
+        ? Colors.lightBlueAccent
+        : palette.border;
     final Color bgColor = highlighted ? palette.selected : palette.base;
 
     final String name = node['Name']?.toString().isNotEmpty == true
@@ -2189,8 +2458,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }
 
   void _removeAllStarNode(Map<String, Object?> node) {
-    final next =
-        _allStarNodes.where((n) => !_isSameAllStarNode(n, node)).toList();
+    final next = _allStarNodes
+        .where((n) => !_isSameAllStarNode(n, node))
+        .toList();
     _persistAllStarNodes(next);
   }
 
@@ -2206,10 +2476,11 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }
 
   void _showAllStarNodeMenu(
-      Offset globalPosition, Map<String, Object?> node) async {
+    Offset globalPosition,
+    Map<String, Object?> node,
+  ) async {
     final l10n = AppLocalizations.of(context);
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final selected = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
@@ -2247,8 +2518,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
           0.0,
           double.infinity,
         );
-        final double topCrop =
-            (_kCropStartHeight - maxHeight).clamp(0.0, maxTopCrop);
+        final double topCrop = (_kCropStartHeight - maxHeight).clamp(
+          0.0,
+          maxTopCrop,
+        );
 
         final double rssiTop =
             scaledImageHeight * (_kDisplayTop + _kDisplayHeight) +
@@ -2281,7 +2554,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             ),
             // LCD display.
             Positioned(
-              left: leftMargin +
+              left:
+                  leftMargin +
                   (_kFixedImageWidth * _kDisplayLeft) +
                   _kDisplayLeftOffset,
               top: scaledImageHeight * _kDisplayTop - topCrop,
@@ -2292,17 +2566,19 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             Positioned(
               left: leftMargin + 4,
               width: _kFixedImageWidth,
-              top: scaledImageHeight * _kFriendlyNameTop +
+              top:
+                  scaledImageHeight * _kFriendlyNameTop +
                   _kFriendlyNameTopOffset -
                   topCrop,
-              child: Center(child: _buildEchoLinkNameSwitcher()),
+              child: Center(child: _buildRadioNameSwitcher('EchoLink')),
             ),
             // RSSI / Transmit bar: red while transmitting, green (rising with
             // the received audio level) while receiving. Same look as a radio.
             if (_echoLinkInQso &&
                 (_echoLinkTransmitting || _echoLinkRxLevel > 0))
               Positioned(
-                left: leftMargin +
+                left:
+                    leftMargin +
                     (_kFixedImageWidth * _kDisplayLeft) +
                     _kDisplayLeftOffset,
                 top: rssiTop,
@@ -2339,37 +2615,6 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     );
   }
 
-  /// The "EchoLink" name shown where a radio's friendly name appears, with a
-  /// dropdown affordance to switch to another connected radio.
-  Widget _buildEchoLinkNameSwitcher() {
-    final bool hasMultiple = _connectedRadios().length >= 2;
-    final text = Text(
-      'EchoLink',
-      style: TextStyle(
-        color: Colors.grey.shade500,
-        fontSize: 14,
-        fontWeight: FontWeight.w400,
-      ),
-    );
-    if (!hasMultiple) return text;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (d) => _showRadioSelectionMenu(context, d.globalPosition),
-        onSecondaryTapDown: (d) =>
-            _showRadioSelectionMenu(context, d.globalPosition),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            text,
-            Icon(Icons.arrow_drop_down, size: 18, color: Colors.grey.shade500),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// LCD panel styled like the radio display: VFO A shows "EchoLink" + online
   /// state, VFO B shows the station currently in QSO, and the bottom-right shows
   /// the "Internet" mode label.
@@ -2383,8 +2628,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     if (!inQso) {
       final l10n = AppLocalizations.of(context);
       final bool connecting = _echoLinkState == 'Connecting';
-      final String centerText =
-          connecting ? l10n.stateConnecting : l10n.stateDisconnected;
+      final String centerText = connecting
+          ? l10n.stateConnecting
+          : l10n.stateDisconnected;
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -2414,8 +2660,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     final StationData? station = _echoLinkConnected;
     final String aLabel = station?.callsign ?? '';
     final String aSub = station?.description ?? '';
-    final int? nodeNumber =
-        (station != null && station.id > 0) ? station.id : null;
+    final int? nodeNumber = (station != null && station.id > 0)
+        ? station.id
+        : null;
 
     Widget vfoBlock(String label, String sub, Color color) {
       return Column(
@@ -2565,12 +2812,14 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     final StationStatus status = live?.status ?? StationStatus.unknown;
     final bool online = status == StationStatus.online;
     final bool busy = status == StationStatus.busy;
-    final bool isConnected = _echoLinkConnected != null &&
+    final bool isConnected =
+        _echoLinkConnected != null &&
         _echoLinkConnected!.callsign.toUpperCase() ==
             favorite.callsign.toUpperCase();
     // A connection attempt is in progress to this station: light it up as if
     // connected so the user knows a tap will cancel the pending connection.
-    final bool isConnecting = _echoLinkPendingConnect != null &&
+    final bool isConnecting =
+        _echoLinkPendingConnect != null &&
         _echoLinkPendingConnect!.callsign.toUpperCase() ==
             favorite.callsign.toUpperCase();
     final bool highlighted = isConnected || isConnecting;
@@ -2578,10 +2827,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     final Color dotColor = highlighted
         ? Colors.lightBlueAccent
         : busy
-            ? Colors.orange
-            : online
-                ? Colors.green
-                : palette.border;
+        ? Colors.orange
+        : online
+        ? Colors.green
+        : palette.border;
 
     final Color bgColor = highlighted ? palette.selected : palette.base;
     final String description = favorite.description.isNotEmpty
@@ -2686,15 +2935,17 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     StationData favorite,
     StationData? live,
   ) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
-    final bool isConnected = _echoLinkConnected != null &&
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+    final bool isConnected =
+        _echoLinkConnected != null &&
         _echoLinkConnected!.callsign.toUpperCase() ==
             favorite.callsign.toUpperCase();
-    final bool isConnecting = _echoLinkPendingConnect != null &&
+    final bool isConnecting =
+        _echoLinkPendingConnect != null &&
         _echoLinkPendingConnect!.callsign.toUpperCase() ==
             favorite.callsign.toUpperCase();
-    final bool canConnect = live != null &&
+    final bool canConnect =
+        live != null &&
         (live.status == StationStatus.online ||
             live.status == StationStatus.busy);
 
@@ -2764,10 +3015,13 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         // Maximum amount we can crop off the top: bring the top edge to 6px
         // above the VFO A label. The VFO A label sits ~18px above the display
         // panel top (Transform.translate -20 + 2px container padding).
-        final double maxTopCrop = (displayPanelTop - 18 - 6).clamp(
-          0.0,
-          double.infinity,
-        );
+        final double maxTopCrop =
+            (_isSdr
+                    ? scaledImageHeight * _kFriendlyNameTop +
+                          _kFriendlyNameTopOffset -
+                          4
+                    : displayPanelTop - 18 - 6)
+                .clamp(0.0, double.infinity);
 
         // Decide compact mode (very limited height).
         final bool compact = maxHeight < _kCompactModeMaxHeight;
@@ -2879,7 +3133,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       // Friendly name overlay (above the display). Cropped away first when the
       // available height shrinks. When more than one radio is connected, tapping
       // or right-clicking the name opens a menu to switch the active radio.
-      if (_friendlyName.isNotEmpty)
+      if (_isSdr || _friendlyName.isNotEmpty)
         Positioned(
           left: leftMargin + 4,
           width: _kFixedImageWidth,
@@ -2888,41 +3142,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
               _kFriendlyNameTopOffset -
               topCrop,
           child: Center(
-            child: Builder(
-              builder: (ctx) {
-                final hasMultiple = _connectedRadios().length >= 2;
-                final text = Text(
-                  _friendlyName,
-                  style: TextStyle(
-                    color: Colors.grey.shade500,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                  ),
-                );
-                if (!hasMultiple) return text;
-                return MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) =>
-                        _showRadioSelectionMenu(ctx, d.globalPosition),
-                    onSecondaryTapDown: (d) =>
-                        _showRadioSelectionMenu(ctx, d.globalPosition),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        text,
-                        Icon(
-                          Icons.arrow_drop_down,
-                          size: 18,
-                          color: Colors.grey.shade500,
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
+            child: _buildRadioNameSwitcher(_isSdr ? 'SDR' : _friendlyName),
           ),
         ),
 
@@ -2944,9 +3164,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
               : ClipRRect(
                   borderRadius: BorderRadius.circular(1),
                   child: LinearProgressIndicator(
-                    value: _audioPathActive
-                        ? _audioPathRxLevel
-                        : _rssi / 15,
+                    value: _audioPathActive ? _audioPathRxLevel : _rssi / 15,
                     backgroundColor: _displayBgColor,
                     valueColor: const AlwaysStoppedAnimation<Color>(
                       Colors.green,
@@ -2969,13 +3187,27 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }) {
     final bool satellitePanel = _isConnected && _isSatelliteMode;
     final bool hasChannels =
-        satellitePanel || (_isConnected && _hasVisibleChannels);
+        _isSdr || satellitePanel || (_isConnected && _hasVisibleChannels);
     final bool showChannels = hasChannels && _compactShowChannels;
 
     return Stack(
       clipBehavior: Clip.hardEdge,
       children: [
-        if (showChannels)
+        if (showChannels && _isSdr) ...[
+          Positioned(
+            top: 4,
+            left: 0,
+            right: 0,
+            child: Center(child: _buildRadioNameSwitcher('SDR')),
+          ),
+          Positioned.fill(
+            top: 36,
+            child: _buildSdrChannelsPanel(
+              constraints.maxHeight - 36,
+              fill: true,
+            ),
+          ),
+        ] else if (showChannels)
           Positioned.fill(
             child: satellitePanel
                 ? _buildSatellitePanel(
@@ -3022,13 +3254,17 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   Widget _buildPowerToggleButton() {
     final l10n = AppLocalizations.of(context);
     return Tooltip(
-      message: l10n.radioPowerTooltip,
+      message: _isSdr ? l10n.commonDisconnect : l10n.radioPowerTooltip,
       child: Material(
         color: Colors.black54,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: () {
+            if (_isSdr) {
+              _sdrCommand('disconnect');
+              return;
+            }
             final next = !_powerOn;
             _broker.dispatch(
               deviceId: widget.deviceId,
@@ -3086,7 +3322,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         ),
         child: Center(
           child: Text(
-            _connectionState,
+            _sdrError ?? _connectionState,
             style: const TextStyle(
               color: Color(0xFFD3D3D3),
               fontSize: 16,
@@ -3176,7 +3412,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   /// the highlighted VFO ([vfoIndex]: 1 = A, 2 = B).
   Widget _buildVfoLabel(int vfoIndex, String label, Color color) {
     final scanning = _isScanning && !_isFmBroadcast;
-    final reserveMarkerSlot = (_isDualChannel || scanning) && !_showFrequencyMode;
+    final reserveMarkerSlot =
+        (_isDualChannel || scanning) && !_showFrequencyMode;
     final markerVfo = scanning ? (_isVfo2Active ? 2 : 1) : _displayedVfo;
     final showMarker = markerVfo == vfoIndex && label.isNotEmpty;
     return SizedBox(
@@ -3217,7 +3454,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // VFO1 main label (channel name) - large font
-        _buildVfoLabel(1, _vfo1Label, _vfo1Color),        // Frequency and status row
+        _buildVfoLabel(1, _vfo1Label, _vfo1Color), // Frequency and status row
         Row(
           children: [
             Expanded(
@@ -3365,6 +3602,17 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }
 
   Widget _buildStatusRow() {
+    if (_sdrError case final String error when _isSdr) {
+      return Tooltip(
+        message: error,
+        child: Text(
+          error,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: _inactiveColor, fontSize: 10),
+        ),
+      );
+    }
     final gpsText = Text(
       _gpsStatus,
       style: TextStyle(color: Colors.grey.shade500, fontSize: 10),
@@ -3387,6 +3635,16 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
   }
 
   Widget _buildBottomPanel(double panelWidth, double maxHeight) {
+    if (_isSdr) {
+      if (_isConnected) return _buildSdrChannelsPanel(maxHeight);
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildSdrChannelsPanel(maxHeight - 60),
+          _buildConnectPanel(),
+        ],
+      );
+    }
     if (_isConnected) {
       // While tracking a satellite the channel grid is replaced by the live
       // pass countdown and look-angle.
@@ -3418,7 +3676,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
         width: double.infinity,
         height: 44,
         child: ElevatedButton(
-          onPressed: _onConnect,
+          onPressed: _isSdr
+              ? (_isConnecting ? null : () => _sdrCommand('connect'))
+              : _onConnect,
           style: ElevatedButton.styleFrom(
             backgroundColor: scheme.surface,
             foregroundColor: scheme.onSurface,
@@ -3427,7 +3687,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             ),
           ),
           child: Text(
-            _isConnecting ? l10n.commonDisconnect : l10n.commonConnect,
+            _isConnecting
+                ? (_isSdr ? l10n.stateConnecting : l10n.commonDisconnect)
+                : l10n.commonConnect,
           ),
         ),
       ),
@@ -3449,8 +3711,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       countdownValue = '—';
     } else if (t.elevationDeg > 0) {
       countdownLabel = 'In view · sets in';
-      countdownValue =
-          t.secondsToLos > 0 ? _formatCountdown(t.secondsToLos) : 'Now';
+      countdownValue = t.secondsToLos > 0
+          ? _formatCountdown(t.secondsToLos)
+          : 'Now';
     } else {
       countdownLabel = 'Next pass in';
       countdownValue = t.secondsToNextPass > 0
@@ -3473,11 +3736,11 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     }
 
     Widget row(List<Widget> tiles) => Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (final tile in tiles) Expanded(child: tile)],
-          ),
-        );
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final tile in tiles) Expanded(child: tile)],
+      ),
+    );
 
     final tiles = [
       _buildSatelliteTile(countdownLabel, countdownValue, palette.selected),
@@ -3517,7 +3780,9 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: singleColumn
-            ? [for (final tile in tiles) row([tile])]
+            ? [
+                for (final tile in tiles) row([tile]),
+              ]
             : [row(tiles.sublist(0, 3)), row(tiles.sublist(3))],
       ),
     );
@@ -3676,7 +3941,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       onTap: _onVfoTileTap,
       onSecondaryTapDown: (details) =>
           _showVfoContextMenu(details.globalPosition),
-      onLongPressStart: (details) => _showVfoContextMenu(details.globalPosition),
+      onLongPressStart: (details) =>
+          _showVfoContextMenu(details.globalPosition),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
@@ -3746,8 +4012,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
 
     // Calculate panel height based on number of visible channels (3 per row)
     // Similar to C# implementation
-    final int rowCount =
-        ((tileCount + 2) ~/ 3); // Integer division rounds down
+    final int rowCount = ((tileCount + 2) ~/ 3); // Integer division rounds down
 
     // Calculate block height, cap at 50
     double blockHeight = maxHeight / rowCount;
@@ -3834,7 +4099,8 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
     final isChannelA = channel.channelId == selectedChannelA;
     // While FM broadcast is active VFO B shows the FM station rather than a
     // memory channel, so don't highlight VFO B's channel in the grid.
-    final isChannelB = _isDualChannel &&
+    final isChannelB =
+        _isDualChannel &&
         !_isFmBroadcast &&
         channel.channelId == selectedChannelB;
     final palette = ChannelPalette.of(context);
@@ -3861,96 +4127,120 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       onLongPressStart: (details) {
         _showChannelContextMenu(details.globalPosition, full);
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(2),
-          border: Border.all(color: palette.border, width: 0.5),
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            // Only show frequency if there's enough vertical space (need ~28px for both)
-            final bool showFrequency =
-                _showChannelFrequency &&
-                channel.rxFreq > 0 &&
-                constraints.maxHeight >= 28;
-            final String label = channel.rxFreq > 0 && channel.name.isNotEmpty
-                ? channel.name
-                : 'Ch ${channel.channelId + 1}';
-            // When the frequency isn't shown, size the name to the biggest
-            // step that fits on one line, shrinking further on narrow screens
-            // before finally ellipsizing very wide names (e.g. long Chinese).
-            double nameFontSize = 11;
-            if (!showFrequency &&
-                constraints.hasBoundedWidth &&
-                constraints.hasBoundedHeight) {
-              final td = Directionality.of(context);
-              // Reserve a little vertical breathing room so the glyphs don't
-              // fill the whole tile in short (all-channels) rows; this makes
-              // the font shrink with height, not just width.
-              final double availWidth = constraints.maxWidth;
-              final double availHeight = constraints.maxHeight - 4;
-              const candidates = [
-                20.0,
-                17.0,
-                14.0,
-                12.0,
-                11.0,
-                10.0,
-                9.0,
-                8.0,
-                7.0,
-                6.0,
-              ];
-              nameFontSize = candidates.last;
-              for (final candidate in candidates) {
-                final painter = TextPainter(
-                  text: TextSpan(
-                    text: label,
-                    style: TextStyle(
-                      fontSize: candidate,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  maxLines: 1,
-                  textDirection: td,
-                )..layout();
-                if (painter.width <= availWidth &&
-                    painter.height <= availHeight) {
-                  nameFontSize = candidate;
-                  break;
-                }
-              }
-            }
-            return Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: showFrequency
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.center,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: nameFontSize,
-                    fontWeight: FontWeight.bold,
-                    color: palette.onChannel,
-                  ),
-                  textAlign: showFrequency ? TextAlign.start : TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (showFrequency)
-                  Text(
-                    '${channel.frequencyDisplay} MHz',
-                    style: TextStyle(fontSize: 9, color: palette.onChannelSecondary),
-                  ),
-              ],
-            );
-          },
-        ),
+      child: _buildChannelTileFace(
+        label: channel.rxFreq > 0 && channel.name.isNotEmpty
+            ? channel.name
+            : 'Ch ${channel.channelId + 1}',
+        frequency: channel.rxFreq > 0
+            ? '${channel.frequencyDisplay} MHz'
+            : null,
+        background: bgColor,
       ),
     );
+    return _wrapDraggableChannel(tile, channel, full);
+  }
 
+  Widget _buildChannelTileFace({
+    required String label,
+    required String? frequency,
+    required Color background,
+  }) {
+    final palette = ChannelPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(2),
+        border: Border.all(color: palette.border, width: 0.5),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Only show frequency if there's enough vertical space (need ~28px for both)
+          final bool showFrequency =
+              _showChannelFrequency &&
+              frequency != null &&
+              constraints.maxHeight >= 28;
+          // When the frequency isn't shown, size the name to the biggest
+          // step that fits on one line, shrinking further on narrow screens
+          // before finally ellipsizing very wide names (e.g. long Chinese).
+          double nameFontSize = 11;
+          if (!showFrequency &&
+              constraints.hasBoundedWidth &&
+              constraints.hasBoundedHeight) {
+            final td = Directionality.of(context);
+            // Reserve a little vertical breathing room so the glyphs don't
+            // fill the whole tile in short (all-channels) rows; this makes
+            // the font shrink with height, not just width.
+            final double availWidth = constraints.maxWidth;
+            final double availHeight = constraints.maxHeight - 4;
+            const candidates = [
+              20.0,
+              17.0,
+              14.0,
+              12.0,
+              11.0,
+              10.0,
+              9.0,
+              8.0,
+              7.0,
+              6.0,
+            ];
+            nameFontSize = candidates.last;
+            for (final candidate in candidates) {
+              final painter = TextPainter(
+                text: TextSpan(
+                  text: label,
+                  style: TextStyle(
+                    fontSize: candidate,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                maxLines: 1,
+                textDirection: td,
+              )..layout();
+              if (painter.width <= availWidth &&
+                  painter.height <= availHeight) {
+                nameFontSize = candidate;
+                break;
+              }
+            }
+          }
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: showFrequency
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: nameFontSize,
+                  fontWeight: FontWeight.bold,
+                  color: palette.onChannel,
+                ),
+                textAlign: showFrequency ? TextAlign.start : TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (showFrequency)
+                Text(
+                  frequency,
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: palette.onChannelSecondary,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _wrapDraggableChannel(
+    Widget tile,
+    RadioChannelInfo channel,
+    radio.RadioChannelInfo full,
+  ) {
     // Make the channel draggable so it can be dropped into the Comms/APRS tabs
     // to be shared with another operator. The payload is the full channel
     // (tones, de-emphasis, power, ...) so nothing is lost when it is encoded.
@@ -4015,8 +4305,7 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
       return;
     }
     final name = channel.name.isNotEmpty ? channel.name : 'Channel';
-    final freq =
-        channel.rxFreq > 0 ? ' (${channel.frequencyDisplay} MHz)' : '';
+    final freq = channel.rxFreq > 0 ? ' (${channel.frequencyDisplay} MHz)' : '';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -4204,7 +4493,11 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
             borderRadius: BorderRadius.circular(3),
             border: Border.all(color: palette.border, width: 1),
             boxShadow: const [
-              BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2)),
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 4,
+                offset: Offset(0, 2),
+              ),
             ],
           ),
           child: Column(
@@ -4225,7 +4518,10 @@ class _RadioPanelControlState extends State<RadioPanelControl> {
               if (channel.rxFreq > 0)
                 Text(
                   '${channel.frequencyDisplay} MHz',
-                  style: TextStyle(fontSize: 9, color: palette.onChannelSecondary),
+                  style: TextStyle(
+                    fontSize: 9,
+                    color: palette.onChannelSecondary,
+                  ),
                 ),
             ],
           ),

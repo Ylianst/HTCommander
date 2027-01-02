@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:htcommander/sdr/sdr_receiver.dart';
 import 'package:htcommander/sdr/usb/sdr_usb_device.dart';
+import 'package:htcommander/services/data_broker.dart';
+import 'package:htcommander/sdr/sdr_fm_channel.dart';
 
 import 'helpers/fake_rtl_sdr.dart';
 
@@ -70,6 +72,7 @@ void main() {
   late StreamIterator<Socket> peers;
 
   setUp(() async {
+    DataBroker.reset();
     receiver = SdrReceiver();
     server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     peers = StreamIterator(server);
@@ -79,6 +82,7 @@ void main() {
     receiver.dispose();
     await peers.cancel();
     await server.close();
+    DataBroker.reset();
   });
 
   Future<Socket> connect() async {
@@ -246,6 +250,28 @@ void main() {
 
       usb.disconnect();
       expect(usb.status, SdrStatus.disconnected);
+    });
+
+    test('selecting an out-of-window channel retunes the SDR', () async {
+      const channel = SdrFmChannel(
+        id: 1,
+        frequency: 500000000,
+        name: 'Test voice',
+        wide: true,
+        usage: SdrFmUsage.voice,
+        squelch: 2,
+        enabled: false,
+      );
+      await usb.loadFmChannels();
+      await usb.saveFmChannels([channel]);
+      usb.selectFmChannel(channel.id);
+
+      await usb.connect(const SdrUsbSource(), sdrDefaultSettings);
+      await _waitFor(usb, SdrStatus.connected);
+
+      expect(usb.settings.frequency, 499488000);
+      expect(usb.selectedFmChannelId, channel.id);
+      expect(usb.fmState(channel), isNot(SdrFmState.disabled));
     });
 
     test('reports libusb errors with their code', () async {

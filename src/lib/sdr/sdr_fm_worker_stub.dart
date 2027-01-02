@@ -14,6 +14,7 @@ class SdrFmWorker {
     List<SdrFmChannel> channels,
     int center,
     int rate, {
+    int? selectedId,
     int discardBytes = 0,
   }) {}
   void add(Uint8List data, int offset) {}

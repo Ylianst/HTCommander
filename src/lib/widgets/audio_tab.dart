@@ -17,6 +17,8 @@ import '../audio_rx/audio_rx_device.dart';
 import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../echolink/pcm_resampler.dart';
 import '../allstar/allstar_client.dart' show allStarDeviceId;
+import '../sdr/sdr_fm_channel.dart' show sdrFmAudioDeviceIdStart;
+import '../sdr/sdr_radio_controller.dart';
 import '../radio/pcm_player.dart';
 import '../services/audio_output_devices.dart';
 import '../services/data_broker.dart';
@@ -40,7 +42,8 @@ enum GraphType { spectrogram, amplitude }
 /// Audio tab - radio + application + computer audio controls.
 ///
 /// This is the Flutter port of the C# RadioAudioForm. It exposes:
-///   * Radio volume (0-15) and squelch (0-9) for the connected radio.
+///   * Hardware radio volume (0-15) and squelch (0-9), or per-channel squelch
+///     for SDR.
 ///   * The application's audio output volume (software gain on received radio
 ///     audio) and mute.
 ///   * The computer's master output volume and mute (macOS only).
@@ -70,6 +73,10 @@ class _AudioTabState extends State<AudioTab>
   // Radio controls.
   int _radioVolume = 0; // 0-15
   int _squelchLevel = 0; // 0-9
+  ({int id, int level})? _sdrSquelch;
+  int? _sdrSquelchDraft;
+
+  bool get _isSdr => _currentRadioDeviceId == sdrRadioDeviceId;
 
   // Application audio output (software gain on received radio audio).
   double _appVolume = 1.0; // 0.0-1.0
@@ -160,6 +167,11 @@ class _AudioTabState extends State<AudioTab>
       deviceId: 1,
       name: 'SelectedRadioDeviceId',
       callback: _onSelectedRadioChanged,
+    );
+    _broker.subscribe(
+      deviceId: sdrRadioDeviceId,
+      name: sdrRadioInfo,
+      callback: _onSdrInfoChanged,
     );
 
     // Radio + application audio state (all devices, filtered to the current one).
@@ -291,7 +303,8 @@ class _AudioTabState extends State<AudioTab>
 
     // Restore the persisted audio device selections (device 0 = global) and
     // enumerate the currently available devices for the dropdowns.
-    _outputDeviceId = _broker.getValue<String>(0, 'OutputAudioDevice', '') ?? '';
+    _outputDeviceId =
+        _broker.getValue<String>(0, 'OutputAudioDevice', '') ?? '';
     _inputDeviceId = _broker.getValue<String>(0, 'InputAudioDevice', '') ?? '';
     _loadAudioDevices();
 
@@ -310,9 +323,9 @@ class _AudioTabState extends State<AudioTab>
     // Restore the persisted graph style.
     _graphType =
         (_broker.getValue<String>(0, 'AudioGraphType', 'spectrogram') ==
-                'amplitude')
-            ? GraphType.amplitude
-            : GraphType.spectrogram;
+            'amplitude')
+        ? GraphType.amplitude
+        : GraphType.spectrogram;
     if (_spectrogramSource != SpectrogramSource.none) {
       _ensureGraph(_spectrogramSource);
       _updateMicCapture();
@@ -344,7 +357,10 @@ class _AudioTabState extends State<AudioTab>
     );
     final selected =
         DataBroker.getValue<int>(1, 'SelectedRadioDeviceId', -1) ?? -1;
-    if (selected > 0 && connectedIds.contains(selected)) return selected;
+    if (selected == sdrRadioDeviceId ||
+        (selected > 0 && connectedIds.contains(selected))) {
+      return selected;
+    }
     return connectedIds.isNotEmpty ? connectedIds.first : -1;
   }
 
@@ -372,6 +388,15 @@ class _AudioTabState extends State<AudioTab>
 
   /// Load the current radio's stored audio state into the UI.
   void _loadForCurrentRadio() {
+    final sdrSquelch = _isSdr
+        ? _readSdrSquelch(
+            _broker.getValueDynamic(sdrRadioDeviceId, sdrRadioInfo),
+          )
+        : null;
+    if (sdrSquelch != _sdrSquelch) {
+      _sdrSquelch = sdrSquelch;
+      _sdrSquelchDraft = null;
+    }
     final id = _currentRadioDeviceId;
     if (id <= 0) return;
 
@@ -400,6 +425,33 @@ class _AudioTabState extends State<AudioTab>
   // ---------------------------------------------------------------------------
   // Broker event handlers
   // ---------------------------------------------------------------------------
+
+  ({int id, int level})? _readSdrSquelch(Object? info) {
+    if (info case {
+      'selectedId': final int selectedId,
+      'channels': final List channels,
+    }) {
+      for (final channel in channels) {
+        if (channel case {
+          'id': final int id,
+          'squelch': final int level,
+        } when id == selectedId && level >= 0 && level <= 9) {
+          return (id: id, level: level);
+        }
+      }
+    }
+    return null;
+  }
+
+  void _onSdrInfoChanged(int deviceId, String name, Object? data) {
+    if (!mounted || !_isSdr) return;
+    final squelch = _readSdrSquelch(data);
+    if (squelch == _sdrSquelch) return;
+    setState(() {
+      _sdrSquelch = squelch;
+      _sdrSquelchDraft = null;
+    });
+  }
 
   void _onConnectedRadiosChanged(int deviceId, String name, Object? data) {
     if (!mounted) return;
@@ -454,7 +506,7 @@ class _AudioTabState extends State<AudioTab>
   }
 
   void _onRadioStateChanged(int deviceId, String name, Object? data) {
-    if (!mounted || deviceId != _currentRadioDeviceId) return;
+    if (!mounted || _isSdr || deviceId != _currentRadioDeviceId) return;
     setState(() {
       if (data == 'Connected') _loadForCurrentRadio();
     });
@@ -521,7 +573,9 @@ class _AudioTabState extends State<AudioTab>
     // connected-radios aggregate.
     if (deviceId != _currentRadioDeviceId &&
         deviceId != echoLinkDeviceId &&
-        deviceId != allStarDeviceId) {
+        deviceId != allStarDeviceId &&
+        !(_currentRadioDeviceId == sdrRadioDeviceId &&
+            deviceId >= sdrFmAudioDeviceIdStart)) {
       return;
     }
     if (data is! Map) return;
@@ -642,6 +696,42 @@ class _AudioTabState extends State<AudioTab>
     );
   }
 
+  Widget _buildSdrSquelch() {
+    final channel = _sdrSquelch;
+    final level = _sdrSquelchDraft ?? channel?.level ?? 0;
+    return KeyedSubtree(
+      key: ValueKey(channel?.id),
+      child: _buildSliderRow(
+        label: AppLocalizations.of(context).audioSquelch,
+        value: level.toDouble(),
+        min: 0,
+        max: 9,
+        divisions: 9,
+        valueLabel: channel == null ? '' : '$level',
+        enabled: channel != null,
+        onChanged: (value) {
+          setState(() => _sdrSquelchDraft = value.round());
+        },
+        onChangeEnd: channel == null
+            ? null
+            : (value) {
+                if (!_isSdr || _sdrSquelch?.id != channel.id) return;
+                setState(() => _sdrSquelchDraft = null);
+                _broker.dispatch(
+                  deviceId: 1,
+                  name: sdrRadioCommand,
+                  data: {
+                    'action': 'setSquelch',
+                    'id': channel.id,
+                    'level': value.round(),
+                  },
+                  store: false,
+                );
+              },
+      ),
+    );
+  }
+
   void _onAppVolumeChanged(double value) {
     final clamped = value.clamp(0.0, 1.0);
     setState(() => _appVolume = clamped);
@@ -703,7 +793,11 @@ class _AudioTabState extends State<AudioTab>
   // Reception analysis
   // ---------------------------------------------------------------------------
 
-  void _onSignalAnalysisEnabledChanged(int deviceId, String name, Object? data) {
+  void _onSignalAnalysisEnabledChanged(
+    int deviceId,
+    String name,
+    Object? data,
+  ) {
     if (!mounted || data is! bool) return;
     setState(() => _signalAnalysisEnabled = data);
   }
@@ -852,11 +946,15 @@ class _AudioTabState extends State<AudioTab>
     _updateMicCapture();
   }
 
-  void _setSpectrogramSource(SpectrogramSource source, {int audioDeviceId = -1}) {
+  void _setSpectrogramSource(
+    SpectrogramSource source, {
+    int audioDeviceId = -1,
+  }) {
     setState(() {
       _spectrogramSource = source;
-      _spectrogramAudioDeviceId =
-          source == SpectrogramSource.audioDevice ? audioDeviceId : -1;
+      _spectrogramAudioDeviceId = source == SpectrogramSource.audioDevice
+          ? audioDeviceId
+          : -1;
       if (source != SpectrogramSource.none) {
         _ensureGraph(source);
       }
@@ -882,12 +980,15 @@ class _AudioTabState extends State<AudioTab>
   /// tabs stay in sync.
   void _onGraphTypeChanged(int deviceId, String name, Object? data) {
     if (!mounted) return;
-    final GraphType type =
-        (data?.toString() == 'amplitude') ? GraphType.amplitude : GraphType.spectrogram;
+    final GraphType type = (data?.toString() == 'amplitude')
+        ? GraphType.amplitude
+        : GraphType.spectrogram;
     if (type == _graphType) return;
     setState(() {
       _graphType = type;
-      if (_spectrogramSource != SpectrogramSource.none) _ensureGraph(_spectrogramSource);
+      if (_spectrogramSource != SpectrogramSource.none) {
+        _ensureGraph(_spectrogramSource);
+      }
     });
   }
 
@@ -895,7 +996,9 @@ class _AudioTabState extends State<AudioTab>
     if (type == _graphType) return;
     setState(() {
       _graphType = type;
-      if (_spectrogramSource != SpectrogramSource.none) _ensureGraph(_spectrogramSource);
+      if (_spectrogramSource != SpectrogramSource.none) {
+        _ensureGraph(_spectrogramSource);
+      }
     });
     _broker.dispatch(
       deviceId: 0,
@@ -928,8 +1031,7 @@ class _AudioTabState extends State<AudioTab>
     if (!SharedMicrophone.isSupported) {
       if (mounted) {
         setState(
-          () => _micError =
-              AppLocalizations.of(context).audioMicNotSupported,
+          () => _micError = AppLocalizations.of(context).audioMicNotSupported,
         );
       }
       return;
@@ -937,8 +1039,9 @@ class _AudioTabState extends State<AudioTab>
     if (_micHandle != null || _micStarting) return;
     _micStarting = true;
     SharedMicrophone.instance.gain = _micGain;
-    await SharedMicrophone.instance
-        .setDeviceId(_inputDeviceId.isEmpty ? null : _inputDeviceId);
+    await SharedMicrophone.instance.setDeviceId(
+      _inputDeviceId.isEmpty ? null : _inputDeviceId,
+    );
     final handle = await SharedMicrophone.instance.acquire(_onMicPcm);
     _micHandle = handle;
     _micStarting = false;
@@ -1053,8 +1156,10 @@ class _AudioTabState extends State<AudioTab>
     }
     setState(() {
       _listenPlayer = player;
-      _listenResampler =
-          LinearResampler(inputRate: audioRxSampleRate, outputRate: 32000);
+      _listenResampler = LinearResampler(
+        inputRate: audioRxSampleRate,
+        outputRate: 32000,
+      );
       _listenEnabled = true;
     });
   }
@@ -1193,12 +1298,16 @@ class _AudioTabState extends State<AudioTab>
     if (value == _outputDeviceId) return;
     setState(() => _outputDeviceId = value);
     // Move an active listen stream to the newly selected output device.
-    if (_listenEnabled && _listenPlayer != null && !windowService.isChildWindow) {
-      unawaited(_listenPlayer!.setup(
-        sampleRate: 32000,
-        channelCount: 1,
-        deviceId: value.isEmpty ? null : value,
-      ));
+    if (_listenEnabled &&
+        _listenPlayer != null &&
+        !windowService.isChildWindow) {
+      unawaited(
+        _listenPlayer!.setup(
+          sampleRate: 32000,
+          channelCount: 1,
+          deviceId: value.isEmpty ? null : value,
+        ),
+      );
     }
   }
 
@@ -1294,153 +1403,165 @@ class _AudioTabState extends State<AudioTab>
                 thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
               ),
               child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ..._buildDevicesSection(),
-                _buildSectionTitle(AppLocalizations.of(context).tabRadio),
-                _buildSliderRow(
-                  label: AppLocalizations.of(context).audioVolume,
-                  value: _radioVolume.toDouble(),
-                  min: 0,
-                  max: 15,
-                  divisions: 15,
-                  valueLabel: '$_radioVolume',
-                  enabled: _isConnected,
-                  onChanged: _onRadioVolumeChanged,
-                  onChangeEnd: _onRadioVolumeCommitted,
-                ),
-                _buildSliderRow(
-                  label: AppLocalizations.of(context).audioSquelch,
-                  value: _squelchLevel.toDouble(),
-                  min: 0,
-                  max: 9,
-                  divisions: 9,
-                  valueLabel: '$_squelchLevel',
-                  enabled: _isConnected,
-                  onChanged: _onSquelchChanged,
-                  onChangeEnd: _onSquelchCommitted,
-                ),
-                // Web and iOS expose only the Radio controls above: there is no
-                // audio channel for application/microphone/computer audio or
-                // the spectrograph, so those sections are hidden there.
-                if (_audioChannelSupported) ...[
-                  const SizedBox(height: 16),
-                  _buildSectionTitle(AppLocalizations.of(context).audioSectionComputer),
-                  _buildSliderRow(
-                    label: AppLocalizations.of(context).audioApplication,
-                    value: _appVolume,
-                    min: 0,
-                    max: 1,
-                    valueLabel: '${(_appVolume * 100).round()}%',
-                    enabled: _currentRadioDeviceId > 0,
-                    muted: _appMuted,
-                    onMuteToggled: _currentRadioDeviceId > 0
-                        ? _onAppMuteToggled
-                        : null,
-                    onChanged: _onAppVolumeChanged,
-                  ),
-                  if (SystemAudio.isSupported)
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ..._buildDevicesSection(),
+                  _buildSectionTitle(AppLocalizations.of(context).tabRadio),
+                  if (_isSdr)
+                    _buildSdrSquelch()
+                  else ...[
                     _buildSliderRow(
-                      label: AppLocalizations.of(context).audioMaster,
-                      value: _masterVolume,
+                      label: AppLocalizations.of(context).audioVolume,
+                      value: _radioVolume.toDouble(),
+                      min: 0,
+                      max: 15,
+                      divisions: 15,
+                      valueLabel: '$_radioVolume',
+                      enabled: _isConnected,
+                      onChanged: _onRadioVolumeChanged,
+                      onChangeEnd: _onRadioVolumeCommitted,
+                    ),
+                    _buildSliderRow(
+                      label: AppLocalizations.of(context).audioSquelch,
+                      value: _squelchLevel.toDouble(),
+                      min: 0,
+                      max: 9,
+                      divisions: 9,
+                      valueLabel: '$_squelchLevel',
+                      enabled: _isConnected,
+                      onChanged: _onSquelchChanged,
+                      onChangeEnd: _onSquelchCommitted,
+                    ),
+                  ],
+                  // Web and iOS expose only the Radio controls above: there is no
+                  // audio channel for application/microphone/computer audio or
+                  // the spectrograph, so those sections are hidden there.
+                  if (_audioChannelSupported) ...[
+                    const SizedBox(height: 16),
+                    _buildSectionTitle(
+                      AppLocalizations.of(context).audioSectionComputer,
+                    ),
+                    _buildSliderRow(
+                      label: AppLocalizations.of(context).audioApplication,
+                      value: _appVolume,
                       min: 0,
                       max: 1,
-                      valueLabel: _masterAvailable
-                          ? '${(_masterVolume * 100).round()}%'
-                          : AppLocalizations.of(context).audioNa,
-                      enabled: _masterAvailable,
-                      muted: _masterMuted,
-                      onMuteToggled: _masterAvailable
-                          ? _onMasterMuteToggled
+                      valueLabel: '${(_appVolume * 100).round()}%',
+                      enabled: _currentRadioDeviceId > 0,
+                      muted: _appMuted,
+                      onMuteToggled: _currentRadioDeviceId > 0
+                          ? _onAppMuteToggled
                           : null,
-                      onChangeStart: (_) => _draggingMaster = true,
-                      onChanged: _onMasterVolumeChanged,
-                      onChangeEnd: (_) => _draggingMaster = false,
+                      onChanged: _onAppVolumeChanged,
                     ),
-                  _buildSliderRow(
-                    label: AppLocalizations.of(context).audioMicGain,
-                    value: _micGain,
-                    min: 1,
-                    max: 8,
-                    valueLabel: '${(_micGain * 100).round()}%',
-                    enabled: MicrophoneCapture.isSupported,
-                    onChanged: _onMicGainSliderChanged,
-                  ),
-                  if (!MicrophoneCapture.isSupported)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, top: 2),
-                      child: Text(
-                        AppLocalizations.of(context).audioMicNotAvailable,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                    if (SystemAudio.isSupported)
+                      _buildSliderRow(
+                        label: AppLocalizations.of(context).audioMaster,
+                        value: _masterVolume,
+                        min: 0,
+                        max: 1,
+                        valueLabel: _masterAvailable
+                            ? '${(_masterVolume * 100).round()}%'
+                            : AppLocalizations.of(context).audioNa,
+                        enabled: _masterAvailable,
+                        muted: _masterMuted,
+                        onMuteToggled: _masterAvailable
+                            ? _onMasterMuteToggled
+                            : null,
+                        onChangeStart: (_) => _draggingMaster = true,
+                        onChanged: _onMasterVolumeChanged,
+                        onChangeEnd: (_) => _draggingMaster = false,
                       ),
+                    _buildSliderRow(
+                      label: AppLocalizations.of(context).audioMicGain,
+                      value: _micGain,
+                      min: 1,
+                      max: 8,
+                      valueLabel: '${(_micGain * 100).round()}%',
+                      enabled: MicrophoneCapture.isSupported,
+                      onChanged: _onMicGainSliderChanged,
                     ),
-                  if (_showSpectrogram) ...[
-                    const SizedBox(height: 16),
-                    _buildSpectrogramHeader(),
-                    ClipRect(
-                      child: SizedBox(
-                        height: 200,
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _setGraphType(
-                              _graphType == GraphType.amplitude
-                                  ? GraphType.spectrogram
-                                  : GraphType.amplitude,
-                            ),
-                            child: _buildGraph(),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (_micNeeded && _micError != null)
+                    if (!MicrophoneCapture.isSupported)
                       Padding(
-                        padding: const EdgeInsets.only(left: 4, top: 4),
+                        padding: const EdgeInsets.only(left: 4, top: 2),
                         child: Text(
-                          _micError!,
-                          style: const TextStyle(
+                          AppLocalizations.of(context).audioMicNotAvailable,
+                          style: TextStyle(
                             fontSize: 11,
-                            color: Colors.redAccent,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),
+                    if (_showSpectrogram) ...[
+                      const SizedBox(height: 16),
+                      _buildSpectrogramHeader(),
+                      ClipRect(
+                        child: SizedBox(
+                          height: 200,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _setGraphType(
+                                _graphType == GraphType.amplitude
+                                    ? GraphType.spectrogram
+                                    : GraphType.amplitude,
+                              ),
+                              child: _buildGraph(),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (_micNeeded && _micError != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4, top: 4),
+                          child: Text(
+                            _micError!,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.redAccent,
+                            ),
+                          ),
+                        ),
+                    ],
+                    if (_analysisProtocol != null &&
+                        _signalAnalysisEnabled) ...[
+                      const SizedBox(height: 16),
+                      _buildSectionTitle(
+                        AppLocalizations.of(
+                          context,
+                        ).audioSignalQuality(_analysisProtocol!),
+                      ),
+                      SignalAnalysisSection(
+                        analysis: _signalAnalysis?.protocol == _analysisProtocol
+                            ? _signalAnalysis
+                            : null,
+                        protocol: _analysisProtocol!,
+                      ),
+                    ],
                   ],
-                  if (_analysisProtocol != null && _signalAnalysisEnabled) ...[
+                  // Hosted web build: the desktop audio sections don't apply, but
+                  // the Application volume controls this browser's playback of the
+                  // host's mirrored audio — independent of the host's own volume and
+                  // saved locally in the browser.
+                  if (HostBridge.isHosted) ...[
                     const SizedBox(height: 16),
-                    _buildSectionTitle(AppLocalizations.of(context)
-                        .audioSignalQuality(_analysisProtocol!)),
-                    SignalAnalysisSection(
-                      analysis: _signalAnalysis?.protocol == _analysisProtocol
-                          ? _signalAnalysis
-                          : null,
-                      protocol: _analysisProtocol!,
+                    _buildSectionTitle(
+                      AppLocalizations.of(context).audioSectionComputer,
+                    ),
+                    _buildSliderRow(
+                      label: AppLocalizations.of(context).audioApplication,
+                      value: _appVolume,
+                      min: 0,
+                      max: 1,
+                      valueLabel: '${(_appVolume * 100).round()}%',
+                      enabled: true,
+                      onChanged: _onAppVolumeChanged,
                     ),
                   ],
                 ],
-                // Hosted web build: the desktop audio sections don't apply, but
-                // the Application volume controls this browser's playback of the
-                // host's mirrored audio — independent of the host's own volume and
-                // saved locally in the browser.
-                if (HostBridge.isHosted) ...[
-                  const SizedBox(height: 16),
-                  _buildSectionTitle(
-                    AppLocalizations.of(context).audioSectionComputer,
-                  ),
-                  _buildSliderRow(
-                    label: AppLocalizations.of(context).audioApplication,
-                    value: _appVolume,
-                    min: 0,
-                    max: 1,
-                    valueLabel: '${(_appVolume * 100).round()}%',
-                    enabled: true,
-                    onChanged: _onAppVolumeChanged,
-                  ),
-                ],
-              ],
               ),
             ),
           ),
@@ -1527,7 +1648,8 @@ class _AudioTabState extends State<AudioTab>
                 : 'Show amplitude (level) graph',
             child: InkWell(
               onTap: () => _setGraphType(
-                  amplitude ? GraphType.spectrogram : GraphType.amplitude),
+                amplitude ? GraphType.spectrogram : GraphType.amplitude,
+              ),
               borderRadius: BorderRadius.circular(4),
               child: Padding(
                 padding: const EdgeInsets.all(4),
@@ -1640,7 +1762,10 @@ class _AudioTabState extends State<AudioTab>
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
                   tooltip: (muted ?? false)
                       ? AppLocalizations.of(context).audioUnmute
                       : AppLocalizations.of(context).audioMute,
@@ -1696,7 +1821,10 @@ class _AudioTabState extends State<AudioTab>
             children: [
               Text(
                 AppLocalizations.of(context).tabAudio,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
               const Spacer(),
               if (showButton && _audioChannelSupported)
@@ -1830,8 +1958,9 @@ class _AudioTabState extends State<AudioTab>
             height: menuItemHeight,
             padding: menuItemPadding,
             child: checkRow(
-              AppLocalizations.of(context)
-                  .audioSignalAnalysis(_analysisProtocol!),
+              AppLocalizations.of(
+                context,
+              ).audioSignalAnalysis(_analysisProtocol!),
               _signalAnalysisEnabled,
             ),
           ),
@@ -1854,11 +1983,12 @@ class _AudioTabState extends State<AudioTab>
     ).then((value) {
       if (!mounted || value == null) return;
       if (value.startsWith('audiorx:')) {
-        final int id =
-            int.tryParse(value.substring('audiorx:'.length)) ?? -1;
+        final int id = int.tryParse(value.substring('audiorx:'.length)) ?? -1;
         if (id >= 0) {
-          _setSpectrogramSource(SpectrogramSource.audioDevice,
-              audioDeviceId: id);
+          _setSpectrogramSource(
+            SpectrogramSource.audioDevice,
+            audioDeviceId: id,
+          );
         }
         return;
       }

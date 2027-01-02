@@ -13,8 +13,11 @@ enum SdrFmState {
 }
 
 const sdrFmChannelLimit = 4;
+const sdrFmAudioDeviceIdStart = 0x100000;
 const sdrFmChannelsKey = 'SdrFmChannels';
+const sdrFmSelectedChannelKey = 'SdrFmSelectedChannel';
 const sdrFmSaveChannels = 'SdrFmSaveChannels';
+const sdrFmSaveSelectedChannel = 'SdrFmSaveSelectedChannel';
 const sdrFmAudio = 'SdrFmAudio';
 const sdrFmReset = 'SdrFmReset';
 const sdrFmGap = 'SdrFmGap';
@@ -38,6 +41,16 @@ class SdrFmChannel {
   final SdrFmUsage usage;
   final int squelch;
   final bool enabled;
+
+  SdrFmChannel copyWith({bool? enabled, int? squelch}) => SdrFmChannel(
+    id: id,
+    frequency: frequency,
+    name: name,
+    wide: wide,
+    usage: usage,
+    squelch: squelch ?? this.squelch,
+    enabled: enabled ?? this.enabled,
+  );
 
   Map<String, Object> toJson() => {
     'id': id,
@@ -107,10 +120,21 @@ bool sdrFmInRange(SdrFmChannel channel, int center, int rate) {
 Iterable<SdrFmChannel> sdrFmEligible(
   List<SdrFmChannel> channels,
   int center,
-  int rate,
-) => channels
-    .where((channel) => channel.enabled && sdrFmInRange(channel, center, rate))
-    .take(sdrFmChannelLimit);
+  int rate, {
+  int? selectedId,
+}) {
+  final eligible = channels
+      .where(
+        (channel) =>
+            (channel.enabled || channel.id == selectedId) &&
+            sdrFmInRange(channel, center, rate),
+      )
+      .toList();
+  return [
+    ...eligible.where((channel) => channel.id == selectedId),
+    ...eligible.where((channel) => channel.id != selectedId),
+  ].take(sdrFmChannelLimit);
+}
 
 List<SdrFmChannel>? decodeSdrFmSettings(Object? value) {
   if (value is! String) return null;

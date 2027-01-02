@@ -26,7 +26,6 @@ import '../sdr/sdr_receiver.dart';
 import '../sdr/sdr_viewport.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
-import 'sdr_fm_channels_dialog.dart';
 
 typedef _Band = ({String name, int low, int high, Color color});
 
@@ -972,19 +971,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   }
 
   Future<void> _editChannel(_ChannelTarget target) async {
-    if (target.fm) {
-      final receiver = widget.receiver;
-      for (final channel in receiver.fmChannels) {
-        if (channel.id == target.id) {
-          return showSdrFmChannelEditor(
-            context,
-            receiver: receiver,
-            channel: channel,
-          );
-        }
-      }
-      return;
-    }
+    if (target.fm) return;
     final id = sdrActiveBluetoothRadio();
     if (id == null) return;
     return showRadioChannelDialog(context, deviceId: id, channelId: target.id);
@@ -997,13 +984,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
     _lastClickTimer?.cancel();
     _lastClick = null;
     final l10n = AppLocalizations.of(context);
-    final receiver = widget.receiver;
-    SdrFmChannel? fmChannel() => receiver.fmChannels
-        .where((channel) => channel.id == target.id)
-        .firstOrNull;
-    final channel = target.fm ? fmChannel() : null;
-    if (target.fm && channel == null) return;
-    final monitoring = receiver.fmMonitorId == target.id;
+    if (target.fm) return;
     final overlay =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final action = await showMenu<_ChannelMenuAction>(
@@ -1013,65 +994,27 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
         Offset.zero & overlay.size,
       ),
       items: [
-        if (!target.fm) ...[
-          PopupMenuItem(
-            value: _ChannelMenuAction.vfoA,
-            child: Text(l10n.sdrSetVfoA),
-          ),
-          PopupMenuItem(
-            value: _ChannelMenuAction.vfoB,
-            child: Text(l10n.sdrSetVfoB),
-          ),
-          const PopupMenuDivider(),
-        ],
-        if (channel != null) ...[
-          CheckedPopupMenuItem(
-            value: _ChannelMenuAction.toggleEnabled,
-            checked: channel.enabled,
-            child: Text(l10n.sdrFmEnabled),
-          ),
-          if (channel.usage == SdrFmUsage.voice)
-            PopupMenuItem(
-              value: _ChannelMenuAction.toggleMonitor,
-              enabled: channel.enabled,
-              child: Text(
-                monitoring ? l10n.sdrFmStopMonitor : l10n.sdrFmMonitor,
-              ),
-            ),
-          const PopupMenuDivider(),
-        ],
+        PopupMenuItem(
+          value: _ChannelMenuAction.vfoA,
+          child: Text(l10n.sdrSetVfoA),
+        ),
+        PopupMenuItem(
+          value: _ChannelMenuAction.vfoB,
+          child: Text(l10n.sdrSetVfoB),
+        ),
+        const PopupMenuDivider(),
         PopupMenuItem(
           value: _ChannelMenuAction.edit,
           child: Text(l10n.commonEditEllipsis),
         ),
       ],
     );
-    if (action == null || !mounted || widget.receiver != receiver) return;
+    if (action == null || !mounted) return;
     switch (action) {
       case _ChannelMenuAction.vfoA:
         _selectChannel(target.id);
       case _ChannelMenuAction.vfoB:
         _selectChannel(target.id, vfoB: true);
-      case _ChannelMenuAction.toggleEnabled:
-        if (channel == null) return;
-        try {
-          await receiver.setFmChannelEnabled(target.id, !channel.enabled);
-        } on Exception {
-          if (!mounted) return;
-          ScaffoldMessenger.maybeOf(
-            context,
-          )?.showSnackBar(SnackBar(content: Text(l10n.sdrFmSaveError)));
-        }
-      case _ChannelMenuAction.toggleMonitor:
-        final current = fmChannel();
-        if (current == null ||
-            !current.enabled ||
-            current.usage != SdrFmUsage.voice) {
-          return;
-        }
-        if (!monitoring || receiver.fmMonitorId == target.id) {
-          receiver.monitorFm(monitoring ? null : target.id);
-        }
       case _ChannelMenuAction.edit:
         await _editChannel(target);
     }
@@ -1080,7 +1023,8 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
   void _primaryClick(_ChannelTarget target, PointerUpEvent event) {
     final last = _lastClick;
     _lastClickTimer?.cancel();
-    if (last != null &&
+    if (!target.fm &&
+        last != null &&
         last.target == target &&
         (event.localPosition - last.position).distance <= kDoubleTapSlop) {
       _lastClick = null;
@@ -1253,7 +1197,7 @@ class _SdrSpectrumState extends State<SdrSpectrum> {
 /// A Bluetooth radio channel slot or a saved SDR FM channel id.
 typedef _ChannelTarget = ({int id, bool fm});
 
-enum _ChannelMenuAction { vfoA, vfoB, toggleEnabled, toggleMonitor, edit }
+enum _ChannelMenuAction { vfoA, vfoB, edit }
 
 typedef _ChannelMarker = ({
   int? channelId,

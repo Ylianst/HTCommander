@@ -1,17 +1,23 @@
 # One SDR, Many FM Channels: From Waterfall to Voice and Packets
 
-*A desktop receive-only feature for HTCommander. The SDR tab's **FM channels**
-dialog works with USB and `rtl_tcp` and supports up to four simultaneously
+*A desktop receive-only feature for HTCommander. The Radio tab manages FM
+channels from a USB or `rtl_tcp` SDR and supports up to four simultaneously
 active narrow or conventional-wide FM channels. Broadcast FM is not included.*
 
-Open **FM channels** on the SDR tab, add a frequency and name, and select
-**APRS**, **Comms + Voice**, or a Comms packet modem. New channels default to
-**Wide FM** and squelch level **2**. Squelch is adjustable per channel; zero
-leaves voice audio open. The headphones button sends one voice
-channel to the speaker without stopping any other eligible channel. Packet
-decoders continue to listen even when that channel's squelch indicator is
-closed. If more than four channels fit, the first four enabled entries run;
-the dialog marks the others as over capacity.
+Once the SDR is connected, use the radio-name drop-down on the Radio tab to
+switch between it and other connected radios. Use the **+** tile to add a
+channel and right-click or long-press a yellow channel tile to edit, remove, or
+enable it. Select a tile to tune the SDR and show its name and frequency on
+VFO A. The Radio tab's **Channel Frequency** setting also shows frequencies
+on the tiles when there's room. Select a voice channel to hear it; other
+enabled channels that fit in the captured window continue decoding. Channels can use **APRS**,
+**Comms + Voice**, or a Comms packet modem. New channels default to **Wide FM**
+and squelch level **2**. Squelch is adjustable per channel; zero leaves voice
+audio open. With SDR selected, the Audio tab's Squelch slider adjusts and saves
+the selected channel's level. The slider is disabled when no channel is
+selected. Packet decoders continue listening even when that channel's squelch
+indicator is closed. If more than four channels fit, the selected channel gets
+priority, followed by the first enabled channels.
 
 If playback falls behind, the speaker drops excess audio rather than building
 up delay. A gap in SDR samples ends the current Comms audio run without
@@ -19,12 +25,8 @@ reopening the speaker.
 
 Saved channels in the visible spectrum appear by name alongside any Bluetooth
 radio channel markers. Enabled SDR channels also show cyan receive triangles.
-Right-click or touch and hold a channel's marker, name, or the area directly
-above its marker in the amplitude graph to open its context menu. Choose
-**Edit...** to open the SDR FM editor (or the radio's channel editor for a
-Bluetooth radio channel). You can also double-click the marker or name to edit.
-For saved SDR FM channels, **Enable channel** toggles the setting, and you can
-start or stop monitoring an enabled voice channel.
+The waterfall markers are for reference; select, add, edit, remove, and enable
+SDR channels from the Radio tab.
 
 The native DSP uses SIMD where available to turn blocks of IQ directly into
 32 kHz PCM. The Dart worker sends only audio blocks and state to the rest of

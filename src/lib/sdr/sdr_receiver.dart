@@ -36,6 +36,7 @@ const SdrSettings sdrDefaultSettings = (
 );
 const sdrSampleRates = [250000, 1024000, 1536000, 2048000, 2400000];
 const sdrFftSize = 1024;
+const _fmCenterGuardHz = 35000;
 const _timeout = Duration(seconds: 5);
 
 enum SdrStatus { disconnected, connecting, connected }
@@ -86,7 +87,11 @@ SdrUsbDevice _openUsb(SdrUsbSource source) =>
 enum _Signal { start, row, stop, fmConsumed }
 
 typedef _Configure = ({int revision, SdrSettings settings, int fmRevision});
-typedef _ConfigureFm = ({int fmRevision, List<SdrFmChannel> channels});
+typedef _ConfigureFm = ({
+  int fmRevision,
+  List<SdrFmChannel> channels,
+  int? selectedId,
+});
 typedef _FmDiscontinuity = ({int fmGapRevision});
 typedef _Row = ({int revision, Uint8List levels});
 typedef _Tuner = ({int type, int gainSteps, String? name});
@@ -133,10 +138,12 @@ class SdrReceiver extends ChangeNotifier {
   List<SdrFmChannel> _fmChannels = const [];
   DataBrokerClient? _fmBroker;
   int? _fmMonitorId;
+  int? _selectedFmChannelId;
   Object? _fmValue;
 
   List<SdrFmChannel> get fmChannels => _fmChannels;
   int? get fmMonitorId => _fmMonitorId;
+  int? get selectedFmChannelId => _selectedFmChannelId;
 
   Future<void> loadFmChannels() async {
     if (_fmBroker != null) return;
@@ -146,7 +153,22 @@ class SdrReceiver extends ChangeNotifier {
       name: sdrFmChannelsKey,
       callback: (_, _, value) => _loadFmValue(value),
     );
+    broker.subscribe(
+      deviceId: 0,
+      name: sdrFmSelectedChannelKey,
+      callback: (_, _, value) => _loadSelectedFmChannel(value),
+    );
+    _loadSelectedFmChannel(
+      DataBroker.getValue<int>(0, sdrFmSelectedChannelKey),
+    );
     _loadFmValue(DataBroker.getValue<String>(0, sdrFmChannelsKey));
+  }
+
+  void _loadSelectedFmChannel(Object? value) {
+    final id = value is int ? value : null;
+    if (id == _selectedFmChannelId) return;
+    _selectedFmChannelId = id;
+    _syncFmSelection();
   }
 
   void _loadFmValue(Object? value) {
@@ -159,16 +181,79 @@ class SdrReceiver extends ChangeNotifier {
     _fmValue = value;
     _resetFm();
     _fmChannels = channels;
-    if (!channels.any(
-      (channel) =>
-          channel.id == _fmMonitorId &&
-          channel.enabled &&
-          channel.usage == SdrFmUsage.voice,
-    )) {
-      _fmMonitorId = null;
+    if (!channels.any((channel) => channel.id == _selectedFmChannelId)) {
+      _selectedFmChannelId = null;
     }
-    _commands?.send((fmRevision: _fmRevision, channels: channels));
+    _syncFmSelection();
+    _commands?.send((
+      fmRevision: _fmRevision,
+      channels: channels,
+      selectedId: _selectedFmChannelId,
+    ));
     notifyListeners();
+  }
+
+  void _syncFmSelection() {
+    final selected = _fmChannels
+        .where((channel) => channel.id == _selectedFmChannelId)
+        .firstOrNull;
+    _fmMonitorId = selected?.usage == SdrFmUsage.voice ? selected!.id : null;
+    _resetFm();
+    DataBroker.dispatch(
+      deviceId: 1,
+      name: sdrFmMonitor,
+      data: DataBroker.isClient,
+      store: false,
+    );
+    _commands?.send((
+      fmRevision: _fmRevision,
+      channels: _fmChannels,
+      selectedId: _selectedFmChannelId,
+    ));
+    if (selected != null && status == SdrStatus.connected) {
+      _tuneFmChannel(selected);
+    }
+    notifyListeners();
+  }
+
+  void selectFmChannel(int? id) {
+    if (id != null && !_fmChannels.any((channel) => channel.id == id)) return;
+    if (_selectedFmChannelId == id) {
+      if (id != null && status == SdrStatus.connected) {
+        _tuneFmChannel(_fmChannels.firstWhere((channel) => channel.id == id));
+      }
+      return;
+    }
+    _selectedFmChannelId = id;
+    DataBroker.dispatch(
+      deviceId: DataBroker.isClient ? 1 : 0,
+      name: DataBroker.isClient
+          ? sdrFmSaveSelectedChannel
+          : sdrFmSelectedChannelKey,
+      data: id,
+      store: !DataBroker.isClient,
+    );
+    _syncFmSelection();
+  }
+
+  void _tuneFmChannel(SdrFmChannel channel) {
+    final offset = (channel.frequency - settings.frequency).abs();
+    if (sdrFmInRange(channel, settings.frequency, settings.sampleRate) &&
+        offset >= _fmCenterGuardHz) {
+      return;
+    }
+    final tuneOffset = settings.sampleRate ~/ 4;
+    final lowerCenter = channel.frequency - tuneOffset;
+    final frequency = lowerCenter > 0
+        ? lowerCenter
+        : channel.frequency + tuneOffset;
+    configure((
+      frequency: frequency,
+      sampleRate: settings.sampleRate,
+      gain: settings.gain,
+      ppm: settings.ppm,
+      digitalAgc: settings.digitalAgc,
+    ));
   }
 
   Future<void> saveFmChannels(List<SdrFmChannel> channels) async {
@@ -197,18 +282,23 @@ class SdrReceiver extends ChangeNotifier {
     }
     await saveFmChannels([
       for (final channel in channels)
-        if (channel.id == id)
-          SdrFmChannel(
-            id: channel.id,
-            frequency: channel.frequency,
-            name: channel.name,
-            wide: channel.wide,
-            usage: channel.usage,
-            squelch: channel.squelch,
-            enabled: enabled,
-          )
-        else
-          channel,
+        if (channel.id == id) channel.copyWith(enabled: enabled) else channel,
+    ]);
+  }
+
+  Future<void> setSelectedFmSquelch(int id, int level) async {
+    final channels = fmChannels;
+    final selected = channels.where((channel) => channel.id == id).firstOrNull;
+    if (id != _selectedFmChannelId || selected == null) {
+      throw ArgumentError('The SDR channel is no longer selected.');
+    }
+    if (level < 0 || level > 9) {
+      throw ArgumentError('SDR squelch must be between 0 and 9.');
+    }
+    if (selected.squelch == level) return;
+    await saveFmChannels([
+      for (final channel in channels)
+        channel.id == id ? channel.copyWith(squelch: level) : channel,
     ]);
   }
 
@@ -225,7 +315,9 @@ class SdrReceiver extends ChangeNotifier {
   }
 
   SdrFmState fmState(SdrFmChannel channel) {
-    if (!channel.enabled) return SdrFmState.disabled;
+    if (!channel.enabled && channel.id != _selectedFmChannelId) {
+      return SdrFmState.disabled;
+    }
     if (status != SdrStatus.connected) return SdrFmState.disconnected;
     if (!sdrFmInRange(channel, settings.frequency, settings.sampleRate)) {
       return SdrFmState.outOfRange;
@@ -234,6 +326,7 @@ class SdrReceiver extends ChangeNotifier {
       _fmChannels,
       settings.frequency,
       settings.sampleRate,
+      selectedId: _selectedFmChannelId,
     ).any((candidate) => candidate.id == channel.id)) {
       return SdrFmState.capacity;
     }
@@ -314,7 +407,11 @@ class SdrReceiver extends ChangeNotifier {
           _revision,
           settings,
           _usbOpener,
-          (fmRevision: _fmRevision, channels: _fmChannels),
+          (
+            fmRevision: _fmRevision,
+            channels: _fmChannels,
+            selectedId: _selectedFmChannelId,
+          ),
         ),
         onError: events.sendPort,
         onExit: events.sendPort,
@@ -336,11 +433,21 @@ class SdrReceiver extends ChangeNotifier {
     switch (message) {
       case final SendPort commands:
         _commands = commands;
-        commands.send((fmRevision: _fmRevision, channels: _fmChannels));
+        commands.send((
+          fmRevision: _fmRevision,
+          channels: _fmChannels,
+          selectedId: _selectedFmChannelId,
+        ));
         if (_isolate != null) commands.send(_Signal.start);
       case final _Tuner tuner:
         _tuner = tuner;
         _status = SdrStatus.connected;
+        if (_selectedFmChannelId case final id?) {
+          final selected = _fmChannels
+              .where((channel) => channel.id == id)
+              .firstOrNull;
+          if (selected != null) _tuneFmChannel(selected);
+        }
         notifyListeners();
       case (:final int revision, :final Uint8List levels):
         _requested = false;
@@ -496,13 +603,18 @@ class _Worker {
       fmConfig.channels,
       settings.frequency,
       settings.sampleRate,
+      selectedId: fmConfig.selectedId,
       discardBytes: math.max(iqPosition & 1, _fmResumeAt - iqPosition),
     );
   }
 
   void applyFmRevision(int revision) {
     if (revision > fmConfig.fmRevision) {
-      fmConfig = (fmRevision: revision, channels: fmConfig.channels);
+      fmConfig = (
+        fmRevision: revision,
+        channels: fmConfig.channels,
+        selectedId: fmConfig.selectedId,
+      );
     }
   }
 
@@ -724,7 +836,12 @@ Future<void> _runUsb(
         worker.applyFmRevision(update.fmRevision);
         final previous = applied!;
         final newCapture =
-            worker.fmConfig.channels.any((c) => c.enabled) &&
+            sdrFmEligible(
+              worker.fmConfig.channels,
+              update.settings.frequency,
+              update.settings.sampleRate,
+              selectedId: worker.fmConfig.selectedId,
+            ).isNotEmpty &&
             (previous.frequency != update.settings.frequency ||
                 previous.sampleRate != update.settings.sampleRate ||
                 previous.ppm != update.settings.ppm);
@@ -749,6 +866,7 @@ Future<void> _runUsb(
           worker.fmConfig.channels,
           settings.frequency,
           settings.sampleRate,
+          selectedId: worker.fmConfig.selectedId,
         ).isNotEmpty) {
           // The drop count does not locate the gap inside the ring. Replace
           // the capture rather than decode across a potentially spliced frame.

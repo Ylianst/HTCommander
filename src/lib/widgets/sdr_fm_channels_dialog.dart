@@ -9,16 +9,26 @@ import '../sdr/sdr_receiver.dart';
 
 enum _ChannelAction { edit, delete }
 
+Future<SdrFmChannel?> showSdrFmChannelEditorDialog(
+  BuildContext context, {
+  required int seedFrequency,
+  SdrFmChannel? channel,
+}) => showDialog<SdrFmChannel>(
+  context: context,
+  builder: (_) =>
+      _ChannelEditor(channel: channel, seedFrequency: seedFrequency),
+);
+
 /// Opens the editor for one saved FM [channel] and saves the result.
 Future<void> showSdrFmChannelEditor(
   BuildContext context, {
   required SdrReceiver receiver,
   required SdrFmChannel channel,
 }) async {
-  final edited = await showDialog<SdrFmChannel>(
-    context: context,
-    builder: (_) =>
-        _ChannelEditor(channel: channel, seedFrequency: channel.frequency),
+  final edited = await showSdrFmChannelEditorDialog(
+    context,
+    channel: channel,
+    seedFrequency: channel.frequency,
   );
   final channels = receiver.fmChannels;
   if (edited == null || !channels.any((c) => c.id == channel.id)) return;
@@ -72,10 +82,10 @@ class _SdrFmChannelsDialogState extends State<SdrFmChannelsDialog> {
       _save(() => widget.receiver.saveFmChannels(channels));
 
   Future<void> _edit([SdrFmChannel? channel]) async {
-    final edited = await showDialog<SdrFmChannel>(
-      context: context,
-      builder: (_) =>
-          _ChannelEditor(channel: channel, seedFrequency: widget.seedFrequency),
+    final edited = await showSdrFmChannelEditorDialog(
+      context,
+      channel: channel,
+      seedFrequency: widget.seedFrequency,
     );
     if (!mounted || edited == null) return;
     final channels = widget.receiver.fmChannels;
@@ -134,7 +144,7 @@ class _SdrFmChannelsDialogState extends State<SdrFmChannelsDialog> {
                     '${format.format(channel.frequency / 1000000)} MHz'
                     ' · ${_bandwidthLabel(l10n, channel.wide)}'
                     ' · ${_usageLabel(l10n, channel.usage)}'
-                    '\n${_stateLabel(l10n, receiver.fmState(channel))}',
+                    '\n${sdrFmStateLabel(l10n, receiver.fmState(channel))}',
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -408,11 +418,12 @@ String _usageLabel(AppLocalizations l10n, SdrFmUsage usage) => switch (usage) {
   SdrFmUsage.psk2400 => l10n.sdrFmPsk2400,
 };
 
-String _stateLabel(AppLocalizations l10n, SdrFmState state) => switch (state) {
-  SdrFmState.disabled => l10n.menuModemDisabled,
-  SdrFmState.disconnected => l10n.stateDisconnected,
-  SdrFmState.outOfRange => l10n.sdrFmOutOfRange,
-  SdrFmState.capacity => l10n.sdrFmCapacity,
-  SdrFmState.squelched => l10n.sdrFmSquelched,
-  SdrFmState.listening => l10n.sdrFmListening,
-};
+String sdrFmStateLabel(AppLocalizations l10n, SdrFmState state) =>
+    switch (state) {
+      SdrFmState.disabled => l10n.menuModemDisabled,
+      SdrFmState.disconnected => l10n.stateDisconnected,
+      SdrFmState.outOfRange => l10n.sdrFmOutOfRange,
+      SdrFmState.capacity => l10n.sdrFmCapacity,
+      SdrFmState.squelched => l10n.sdrFmSquelched,
+      SdrFmState.listening => l10n.sdrFmListening,
+    };

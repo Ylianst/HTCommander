@@ -12,6 +12,7 @@ import 'dialog_utils.dart';
 import '../l10n/app_localizations.dart';
 import '../echolink/echolink_client.dart' show echoLinkDeviceId;
 import '../allstar/allstar_client.dart' show allStarDeviceId;
+import '../sdr/sdr_radio_controller.dart';
 import '../services/bluetooth_service.dart';
 import '../services/data_broker.dart';
 import '../services/data_broker_client.dart';
@@ -35,12 +36,16 @@ class CompatibleDevice {
   /// Bluetooth.
   final bool isAllStar;
 
+  /// True for the receive-only SDR pseudo-radio (device 206).
+  final bool isSdr;
+
   CompatibleDevice({
     required this.name,
     required this.mac,
     this.bluetoothName = '',
     this.isEchoLink = false,
     this.isAllStar = false,
+    this.isSdr = false,
   });
 }
 
@@ -169,6 +174,8 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
 
   // Current device-202 (AllStarLink) state, used when an AllStar row is shown.
   String _allStarState = 'Disconnected';
+  String _sdrState = 'Disconnected';
+  String? _sdrError;
 
   // Devices listed in the dialog; grows as the background scan finds radios.
   late final List<CompatibleDevice> _devices = List<CompatibleDevice>.of(
@@ -201,6 +208,8 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
     // Load initial AllStarLink state (device 202).
     _allStarState =
         _broker.getValue<String>(allStarDeviceId, 'State') ?? 'Disconnected';
+    _sdrState =
+        _broker.getValue<String>(sdrRadioDeviceId, 'State') ?? 'Disconnected';
 
     // Subscribe to connected radios updates
     _broker.subscribe(
@@ -214,6 +223,11 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
       deviceId: DataBroker.allDevices,
       name: 'State',
       callback: _onRadioStateChanged,
+    );
+    _broker.subscribe(
+      deviceId: sdrRadioDeviceId,
+      name: sdrRadioInfo,
+      callback: _onSdrInfoChanged,
     );
   }
 
@@ -300,6 +314,10 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
         });
         return;
       }
+      if (deviceId == sdrRadioDeviceId) {
+        setState(() => _sdrState = data);
+        return;
+      }
       final macAddress = _deviceIdToMac[deviceId];
       if (macAddress != null) {
         setState(() {
@@ -307,6 +325,12 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
         });
       }
     }
+  }
+
+  void _onSdrInfoChanged(int _, String _, Object? data) {
+    if (!mounted || data is! Map) return;
+    final error = data['error'];
+    setState(() => _sdrError = error is String ? error : null);
   }
 
   /// Maps the EchoLink device-200 `State` onto the connection-dialog status
@@ -331,8 +355,15 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
   String _statusForDevice(CompatibleDevice device) {
     if (device.isEchoLink) return _echoLinkStatus();
     if (device.isAllStar) return _allStarStatus();
+    if (device.isSdr) return _sdrStatus();
     return _getRadioStatus(device.mac);
   }
+
+  String _sdrStatus() => switch (_sdrState) {
+    'Connected' => 'Connected',
+    'Connecting' => 'Connecting',
+    _ => 'Disconnected',
+  };
 
   /// Maps the AllStarLink device-202 `State` onto the dialog status vocabulary.
   String _allStarStatus() {
@@ -423,6 +454,16 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
     );
   }
 
+  void _toggleSdr() {
+    final connected = _isConnectedOrConnecting(_sdrStatus());
+    _broker.dispatch(
+      deviceId: 1,
+      name: sdrRadioCommand,
+      data: {'action': connected ? 'disconnect' : 'connect'},
+      store: false,
+    );
+  }
+
   void _toggleDevice(CompatibleDevice device) {
     final status = _statusForDevice(device);
     if (device.isEchoLink) {
@@ -439,6 +480,10 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
       } else if (_isConnectable(status)) {
         _connectAllStar();
       }
+      return;
+    }
+    if (device.isSdr) {
+      _toggleSdr();
       return;
     }
     if (_isConnectedOrConnecting(status)) {
@@ -623,8 +668,8 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
     // order, so newly found radios are only ever appended at the bottom and
     // never shift an entry the user is about to click.
     final sortedDevices = <CompatibleDevice>[
-      ..._devices.where((d) => d.isEchoLink || d.isAllStar),
-      ..._devices.where((d) => !d.isEchoLink && !d.isAllStar),
+      ..._devices.where((d) => d.isEchoLink || d.isAllStar || d.isSdr),
+      ..._devices.where((d) => !d.isEchoLink && !d.isAllStar && !d.isSdr),
     ];
 
     return HTDialog(
@@ -687,6 +732,8 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
                                           : Icons.public_off)
                                     : device.isAllStar
                                     ? Icons.cell_tower
+                                    : device.isSdr
+                                    ? Icons.settings_input_antenna
                                     : (connected
                                           ? Icons.bluetooth_connected
                                           : Icons.bluetooth_disabled),
@@ -701,7 +748,18 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
                               style: DialogStyles.bodyStyle,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            subtitle: (device.isEchoLink || device.isAllStar)
+                            subtitle: device.isSdr && _sdrError != null
+                                ? Text(
+                                    _sdrError!,
+                                    style: DialogStyles.bodyStyle.copyWith(
+                                      fontSize: 11,
+                                      color: scheme.error,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                : (device.isEchoLink ||
+                                      device.isAllStar ||
+                                      device.isSdr)
                                 ? Text(
                                     l10n.radioConnectionInternet,
                                     style: DialogStyles.bodyStyle.copyWith(
@@ -723,7 +781,9 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (!device.isEchoLink && !device.isAllStar)
+                                if (!device.isEchoLink &&
+                                    !device.isAllStar &&
+                                    !device.isSdr)
                                   IconButton(
                                     visualDensity: VisualDensity.compact,
                                     tooltip: l10n.commonRename,
@@ -875,7 +935,7 @@ class _RadioConnectionDialogState extends State<RadioConnectionDialog> {
           ),
         );
       case _ScanState.done:
-        if (_devices.any((d) => !d.isEchoLink && !d.isAllStar)) {
+        if (_devices.any((d) => !d.isEchoLink && !d.isAllStar && !d.isSdr)) {
           return const SizedBox.shrink();
         }
         return _buildScanMessage(
